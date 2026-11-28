@@ -51,22 +51,23 @@ def _call_with_deadline(fn: Callable[[], pd.DataFrame], seconds: float) -> pd.Da
     outside. A timed-out thread is abandoned, not killed: it is a daemon, so
     it can never hold the process open, and its late answer is discarded.
     """
-    outcome: dict[str, object] = {}
+    values: list[pd.DataFrame] = []
+    errors: list[BaseException] = []
 
     def run() -> None:
         try:
-            outcome["value"] = fn()
+            values.append(fn())
         except BaseException as exc:  # re-raised on the caller's thread below
-            outcome["error"] = exc
+            errors.append(exc)
 
     worker = threading.Thread(target=run, name="akshare-call", daemon=True)
     worker.start()
     worker.join(seconds)
     if worker.is_alive():
         raise _CallTimedOut(f"no answer within {seconds:g}s")
-    if "error" in outcome:
-        raise outcome["error"]  # type: ignore[misc]
-    return outcome["value"]  # type: ignore[return-value]
+    if errors:
+        raise errors[0]
+    return values[0]
 
 
 def fetch_one(symbol: str, *, deadline: float | None = None) -> pd.DataFrame:
