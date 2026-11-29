@@ -37,7 +37,9 @@ The streak is read from earlier runs, not kept: this relay writes the run's
 pilot states to ``data/reconciliation/relay_outcome.json``, the workflow
 uploads it in the ``trusted-reconciliation`` artifact, and a later run walks
 back over completed main runs' artifacts (``unavailable_streaks`` has the
-counting rule). No issue, DB or committed file holds the count.
+counting rule). No issue, DB or committed file holds the count. If that
+read fails, this run's own alarms are still raised: streaks count this run
+only, the issue body says the lookback failed, and the relay exits 1.
 
 It comments **only on a state change**, and closes the issue once nothing is
 diverged. FX pairs in ``trust.read_path.V1_SOURCE_DIFFERS`` (CNY) are never
@@ -495,11 +497,22 @@ def main(argv: list[str] | None = None) -> int:
     # the history read or the issue calls below fail.
     write_outcome(results, args.report_dir)
     this_run = {result.pilot: result.state for result in results}
-    streaks = unavailable_streaks(
-        this_run,
-        prior_outcomes(os.environ.get("GITHUB_RUN_ID", ""), config.RECONCILE_UNAVAILABLE_LOOKBACK_RUNS),
-        cap=config.RECONCILE_UNAVAILABLE_ALARM_RUNS,
-    )
+    # A failed read of earlier runs must not swallow this run's own alarms
+    # (review of #696): fall back to this run alone, which is a lower bound on
+    # every streak (it never invents a blind alarm, and a standing one is
+    # carried by current_keys), say so in the issue, and exit 1 at the end so
+    # the step is marked failed.
+    lookback_error: str | None = None
+    try:
+        streaks = unavailable_streaks(
+            this_run,
+            prior_outcomes(os.environ.get("GITHUB_RUN_ID", ""), config.RECONCILE_UNAVAILABLE_LOOKBACK_RUNS),
+            cap=config.RECONCILE_UNAVAILABLE_ALARM_RUNS,
+        )
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+        lookback_error = f"{type(exc).__name__}: {exc}"
+        logger.error("Streak lookback failed (%s) — counting this run only", lookback_error)
+        streaks = {pilot: 1 for pilot, state in this_run.items() if state == "unavailable"}
     for result in results:
         result.streak = streaks.get(result.pilot, 0)
         streak_note = (f" (streak {result.streak}/{config.RECONCILE_UNAVAILABLE_ALARM_RUNS})"
@@ -515,13 +528,22 @@ def main(argv: list[str] | None = None) -> int:
         before = found or set()
     now, carried = current_keys(results, before)
 
+    def body(prior: set[str]) -> str:
+        text = build_body(results, now, prior, carried)
+        if lookback_error is None:
+            return text
+        return (f"**Warning: streak lookback failed** ({lookback_error}). Unavailable streaks count this "
+                f"run only, so a blind pilot may be alarming later than it should.\n\n{text}")
+
+    failed = 1 if lookback_error is not None else 0
+
     if not now:
         if existing is None:
             logger.info("Nothing alarming and no open %s issue — nothing to do", ALARM_LABEL)
-            return 0
+            return failed
         logger.info("Nothing alarming — closing #%d", existing)
-        _gh("issue", "close", str(existing), "--comment", build_body(results, now, before, carried))
-        return 0
+        _gh("issue", "close", str(existing), "--comment", body(before))
+        return failed
 
     if existing is None:
         logger.warning("Reconciliation alarm: %s — opening a %s issue", ", ".join(sorted(now)), ALARM_LABEL)
@@ -529,15 +551,15 @@ def main(argv: list[str] | None = None) -> int:
             "Automated alert: the trusted path diverged from v1, or a reconciler is blind (#239, #668)",
             "--color", "B60205")
         _gh("issue", "create", "--title", ALARM_TITLE, "--label", ALARM_LABEL,
-            "--body", build_body(results, now, set(), carried))
-        return 0
+            "--body", body(set()))
+        return failed
 
     if now != before or not known_before:
         logger.warning("Reconciliation alarm changed: %s → %s", sorted(before), sorted(now))
-        _gh("issue", "comment", str(existing), "--body", build_body(results, now, before, carried))
+        _gh("issue", "comment", str(existing), "--body", body(before))
     else:
         logger.info("Reconciliation alarm unchanged (%s) — no comment", ", ".join(sorted(now)))
-    return 0
+    return failed
 
 
 if __name__ == "__main__":

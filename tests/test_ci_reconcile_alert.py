@@ -518,3 +518,45 @@ def test_a_malformed_outcome_record_is_refused(tmp_path) -> None:
     with pytest.raises(ValueError):
         relay.read_outcome(path)
     assert relay.read_outcome(tmp_path / "absent.json") is None
+
+
+def test_a_failed_streak_lookback_still_raises_this_runs_divergence(tmp_path, gh, monkeypatch) -> None:
+    """Review of #696: the lookback must not swallow a divergence in the same run.
+
+    MAGyP is blind (exit 2), so the relay reads earlier runs, and that read
+    fails. The CBOT divergence must still open the issue. The body says the
+    streak is this run's only, and the relay exits 1 so the step is marked
+    failed, not silently green.
+    """
+    calls, _ = gh
+    reports(tmp_path, cbot_meal_ok=False)
+
+    def broken(*_args, **_kwargs):
+        raise relay.subprocess.CalledProcessError(1, ["gh", "run", "list"], stderr="HTTP 502")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(relay, "prior_outcomes", broken)
+
+    assert run(tmp_path, cbot="1", magyp="2") == 1
+    assert ("issue", "create") in _commands(calls)
+    body = _body(calls, ("issue", "create"))
+    assert "cbot:" in body
+    assert "streak lookback failed" in body
+    # One unavailable run is a lower bound, below N: no blind alarm is invented.
+    assert "magyp:unavailable" not in (relay.parse_state(body) or set())
+
+
+def test_a_failed_lookback_carries_a_standing_blind_alarm(tmp_path, gh, monkeypatch) -> None:
+    calls, state = gh
+    reports(tmp_path)
+    state["open_issue"] = 7
+    state["body"] = relay.marker({"magyp:unavailable"})
+
+    def broken(*_args, **_kwargs):
+        raise relay.subprocess.CalledProcessError(1, ["gh", "run", "list"])
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(relay, "prior_outcomes", broken)
+
+    assert run(tmp_path, magyp="2") == 1
+    assert ("issue", "close") not in _commands(calls)
