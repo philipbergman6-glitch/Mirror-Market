@@ -308,6 +308,9 @@ def attach(
             status=record.status,
             ladder=ladder,
             suggested_next_action=next_action,
+            # The gap is what a *signal* lacks to become a lead; one the desk
+            # promoted past that rung no longer lacks it (#682).
+            signal_gap=opportunity.signal_gap if ladder is Ladder.MARKET_SIGNAL else "",
         ))
         if record.status is OpportunityStatus.ACTIONABLE and opportunity.has_hard_blocker:
             codes = sorted({b.code.value for b in opportunity.blockers if b.is_hard})

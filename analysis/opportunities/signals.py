@@ -205,8 +205,21 @@ class Detection:
     #: ``None``: it is what the board prints on the market-signal card, and an
     #: empty one would be a signal that cannot say what would make it a lead.
     lane_absent_reason: str = ""
+    #: Key this detection's identity by its signal's ``subject`` alone, whatever
+    #: lane it names (#682). For a detector whose lane comes and goes with the
+    #: *level* of its own measurement: a crush margin struck on cash legs names
+    #: the crushers' country, the board crush it falls back to names no place
+    #: (#672), and both are the same market's margin. Keyed by the lane, every
+    #: gross↔board flip minted a new id, reset first-seen, orphaned any desk
+    #: record on the old id and listed it as "stopped detecting".
+    identity_by_subject: bool = False
 
     def __post_init__(self) -> None:
+        if self.identity_by_subject and not (self.signal.subject or "").strip():
+            raise OpportunityError(
+                f"{self.signal.signal_id}: identity_by_subject with no subject — the "
+                "identity would be the rule and product alone"
+            )
         if not self.has_physical_place:
             if not self.lane_absent_reason.strip():
                 raise OpportunityError(
@@ -236,14 +249,29 @@ class Detection:
         return self.origin is not None or self.destination is not None
 
     def identity(self) -> str:
-        """This detection's :func:`identity_key`, scoped by subject when it names no place."""
+        """This detection's :func:`identity_key`.
+
+        Keyed by the lane, except where the lane cannot say which opportunity
+        this is: a detection naming no place (#672), and one that declares
+        ``identity_by_subject`` because its lane depends on its level (#682).
+        Both are keyed by subject instead, so the two shapes of one crush
+        margin produce one identity.
+        """
+        if self.identity_by_subject or not self.has_physical_place:
+            return identity_key(
+                rule_id=self.rule_id,
+                product=self.product,
+                origin_key=None,
+                destination_key=None,
+                window_start=self.window.start if self.window else None,
+                subject=self.signal.subject,
+            )
         return identity_key(
             rule_id=self.rule_id,
             product=self.product,
             origin_key=self.origin.key if self.origin else None,
             destination_key=self.destination.key if self.destination else None,
             window_start=self.window.start if self.window else None,
-            subject=None if self.has_physical_place else self.signal.subject,
         )
 
 
@@ -1069,6 +1097,10 @@ def crush_margin_detections(conn, *, today: date, assumptions=None) -> list[Dete
             origin=None,
             destination=destination,
             lane_absent_reason=lane_absent_reason,
+            # One market's margin is one opportunity at every level: gross
+            # names the crushers' country, the board fallback names none, and
+            # the lane must not decide which opportunity it is (#682).
+            identity_by_subject=True,
             dislocation=Dislocation(
                 kind="margin",
                 label=label,

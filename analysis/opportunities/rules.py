@@ -45,6 +45,7 @@ from analysis.opportunities.domain import (
     Grade,
     Ladder,
     Opportunity,
+    OpportunityError,
     OpportunityStatus,
     PartyRole,
     opportunity_id,
@@ -409,12 +410,31 @@ def signal_gap_for(detection: Detection, ladder: Ladder) -> str:
         return detection.lane_absent_reason
     wants_buyer = detection.role_wanted is PartyRole.BUYER
     side = "buyer" if wants_buyer else "seller"
+    # A buyer is found where the beans land, a seller where they load. When
+    # that end is the one this detection does not name — the FX case, an
+    # origin wanting a buyer (#682) — the missing fact is the end itself, and
+    # "no buyer candidate for <origin>" would send the reader to the wrong one.
     wanted_end = detection.destination if wants_buyer else detection.origin
-    place = wanted_end or detection.destination or detection.origin
-    where = place.name if place is not None else ""
+    if wanted_end is None:
+        end = "destination" if wants_buyer else "origin"
+        named = detection.origin if wants_buyer else detection.destination
+        if named is None:  # unreachable: has_physical_place is checked above
+            raise OpportunityError(
+                f"{detection.signal.signal_id}: names no place, yet reached the "
+                "counterparty gap"
+            )
+        flow = (
+            f"{detection.product} from {named.name}" if wants_buyer
+            else f"{detection.product} into {named.name}"
+        )
+        return (
+            f"no {side} candidate: it names no {end}, and a {side} is found at the "
+            f"{end} — name the {end} for {flow}, then research a {side} there into "
+            "data/reference/players/ — this engine will not invent a counterparty"
+        )
     return (
-        f"no {side} candidate for {where}: research one into data/reference/players/ — "
-        "this engine will not invent a counterparty"
+        f"no {side} candidate for {wanted_end.name}: research one into "
+        "data/reference/players/ — this engine will not invent a counterparty"
     )
 
 
