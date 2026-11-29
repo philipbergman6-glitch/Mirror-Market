@@ -13,6 +13,9 @@ The independence boundary, enforced by ``tests/test_verify_boundary.py``:
   ``mirror_mcp`` — only the standard library and third-party HTTP, parsing,
   PDF and browser libraries;
 * it imports no LLM SDK. An agent may *run* it; no model decides a result.
+* it imports nothing dynamically — no ``exec``, ``eval``, ``compile``,
+  ``__import__``, ``importlib``, ``runpy``, ``imp``, ``pkgutil`` or ``builtins`` —
+  because a string can name product code where no static check reads it (#684).
 
 What it shares with the product is one seam, the product's ``data-verify-*``
 locators on rendered numbers (``config.VERIFY_LOCATED_BLOCKS``). They find an

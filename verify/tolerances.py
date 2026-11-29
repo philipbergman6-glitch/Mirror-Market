@@ -32,6 +32,25 @@ class UnknownProductError(ValueError):
     """A leg names no product the tolerance file thresholds, or more than one."""
 
 
+# Every ``native_tolerance.plus`` phrase the file may use, and the rounding
+# parts it grants. A closed table, not a substring match: "display and
+# conversion rounding" once matched nothing and graded strata 1/1b at 0 (#684).
+PLUS_PARTS: dict[str, frozenset[str]] = {
+    "display rounding": frozenset({"display"}),
+    "display and conversion rounding": frozenset({"display", "conversion"}),
+    "none: whole dollars": frozenset(),
+}
+
+
+def _plus_parts(where: str, native: dict[str, Any]) -> frozenset[str]:
+    plus = native.get("plus")
+    if plus is None:
+        return frozenset()
+    if plus not in PLUS_PARTS:
+        raise ToleranceFileError(f"{where}: native_tolerance plus {plus!r} is not one of {sorted(PLUS_PARTS)}")
+    return PLUS_PARTS[plus]
+
+
 def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -104,13 +123,34 @@ class Tolerances:
         return float(value)
 
     @staticmethod
-    def native_allowance(block: dict[str, Any], decimals: int) -> float:
-        """The native tolerance, plus half a unit in the last displayed place when the block says so."""
+    def native_allowance(block: dict[str, Any], decimals: int, conversion: float | None = None) -> float:
+        """The native tolerance, plus each rounding part the block's ``plus`` names.
+
+        Display rounding is half a unit in the last displayed place. Conversion
+        rounding depends on the check's own arithmetic, so the check passes its
+        residue as ``conversion``: required where the block names it, refused
+        where it does not (it would widen a tolerance the file never granted).
+        """
         native = block.get("native_tolerance")
         if not isinstance(native, dict) or not isinstance(native.get("value"), (int, float)):
             raise ToleranceFileError(f"native_tolerance {native!r} names no numeric 'value'")
-        display = 0.5 * 10 ** -decimals if "display rounding" in str(native.get("plus", "")) else 0.0
-        return float(native["value"]) + display
+        parts = _plus_parts(str(block.get("name", "stratum")), native)
+        allowance = float(native["value"])
+        if "display" in parts:
+            allowance += 0.5 * 10 ** -decimals
+        if "conversion" in parts:
+            if conversion is None or conversion < 0:
+                raise ValueError(
+                    f"{block.get('name', 'stratum')}: native_tolerance names conversion rounding; "
+                    f"the check must pass its non-negative conversion residue, got {conversion!r}"
+                )
+            allowance += conversion
+        elif conversion is not None:
+            raise ValueError(
+                f"{block.get('name', 'stratum')}: native_tolerance names no conversion rounding, "
+                f"so a conversion residue ({conversion!r}) is not the file's to grant"
+            )
+        return allowance
 
 
 def load(path: Path = DEFAULT_PATH) -> Tolerances:
@@ -134,6 +174,8 @@ def load(path: Path = DEFAULT_PATH) -> Tolerances:
                 raise ToleranceFileError(f"{path}: stratum {key} has no {field!r}")
         if block["kind"] not in STRATUM_KINDS:
             raise ToleranceFileError(f"{path}: stratum {key} kind {block['kind']!r} is not one of {STRATUM_KINDS}")
+        if isinstance(block.get("native_tolerance"), dict):
+            _plus_parts(f"{path}: stratum {key}", block["native_tolerance"])
         if block["kind"] != "unverifiable":
             if block.get("threshold_usd_mt") is None:
                 raise ToleranceFileError(f"{path}: stratum {key} has no threshold_usd_mt")
