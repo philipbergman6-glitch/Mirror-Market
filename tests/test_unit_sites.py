@@ -7,9 +7,12 @@ Three contracts:
    ``tests/fixtures/unit_sites/golden.json`` was written by
    ``python -m tests._unit_sites_capture`` on the code *before* the move
    (commit history of #665), running each parser on its recorded fixture;
-   floats are compared by ``repr``, so any last-bit drift fails.
+   floats are compared by ``repr``, so any last-bit drift fails. #670 did the
+   same for ``analysis/`` and ``trust/``: ``golden_analysis.json``, written by
+   ``python -m tests._unit_sites_analysis_capture`` before that move.
 2. **The units are the published ones**, from worked examples, not recomputed.
-3. **No fetcher or pipeline module grows its own factor again** — a static scan.
+3. **No product module grows its own factor again** — a static scan of
+   ``fetchers/``, ``pipeline/``, ``analysis/`` and ``trust/``.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import units
+from tests import _unit_sites_analysis_capture as analysis_capture
 from tests._unit_sites_capture import CAPTURES, GOLDEN
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +38,14 @@ def test_stored_values_identical_to_the_pre_move_capture(name: str) -> None:
     assert set(golden) == set(CAPTURES), "golden capture and CAPTURES roster drifted"
     # Round-trip through JSON so tuples/lists compare the way the golden stored them.
     now = json.loads(json.dumps(CAPTURES[name](), ensure_ascii=False))
+    assert now == golden[name]
+
+
+@pytest.mark.parametrize("name", sorted(analysis_capture.CAPTURES))
+def test_analysis_and_trust_values_identical_to_the_pre_move_capture(name: str) -> None:
+    golden = json.loads(analysis_capture.GOLDEN.read_text(encoding="utf-8"))
+    assert set(golden) == set(analysis_capture.CAPTURES), "golden capture and CAPTURES roster drifted"
+    now = json.loads(json.dumps(analysis_capture.CAPTURES[name](), ensure_ascii=False))
     assert now == golden[name]
 
 
@@ -90,6 +102,31 @@ def test_conversions_accept_a_pandas_series() -> None:
     assert list(out) == [70_000.0, 72_500.0]
 
 
+def test_a_cbot_grain_contract_in_metric_tons() -> None:
+    # CME: one 5,000 bu contract is ~136 MT of soybeans or wheat, ~127 MT of corn
+    # (a 60 lb and a 56 lb bushel).
+    assert round(5000 / units.BUSHELS_PER_MT_60LB, 2) == 136.08
+    assert round(5000 / units.BUSHELS_PER_MT_56LB, 2) == 127.01
+
+
+def test_the_soybean_bushel_is_sixty_pounds() -> None:
+    # Two published facts that must agree: a 60 lb bushel, and 36.74 bu per tonne.
+    assert units.POUNDS_PER_SOYBEAN_BUSHEL == 60.0
+    assert round(units.POUNDS_PER_MT / units.POUNDS_PER_SOYBEAN_BUSHEL, 2) == round(
+        units.BUSHELS_PER_MT_60LB, 2
+    ) == 36.74
+
+
+def test_wasde_million_bushels_of_soybeans_in_metric_tons() -> None:
+    # WASDE's metric table: 1,825 million bu of US soybean exports is 49.67 MMT.
+    assert round(units.million_bushels_60lb_to_metric_tons(1825.0) / 1e6, 2) == 49.67
+
+
+def test_psd_thousand_metric_tons() -> None:
+    # USDA PSD prints "(1000 MT)": South Africa's 3,050 is a 3,050,000 t crop.
+    assert units.thousand_metric_tons_to_metric_tons(3050.0) == 3_050_000.0
+
+
 def test_cepea_keeps_the_sack_alias_pr_663_pins() -> None:
     """PR #663's verifier tripwire reads ``fetchers.cepea._SACK_KG``. The alias
     is the units constant itself, so the tripwire still checks the product."""
@@ -103,44 +140,123 @@ def test_cepea_keeps_the_sack_alias_pr_663_pins() -> None:
 # A module-level constant whose name says "unit factor". Bands (``_SACK_MIN_BRL``)
 # and labels are not factors and do not match.
 _FACTOR_NAME_PARTS = (
-    "_KG", "KG_", "_TO_MT", "_PER_MT", "PER_SACK", "PER_QUINTAL", "QUINTALS_PER",
-    "_PER_LB", "LBS_PER", "POUNDS_PER", "BU_PER", "BUSHELS_PER", "_PER_BU",
+    "_KG", "KG_", "_TO_MT", "_PER_MT", "MT_PER", "PER_SACK", "PER_QUINTAL", "QUINTALS_PER",
+    "_PER_LB", "LBS_PER", "POUNDS_PER", "BU_PER", "BUSHEL", "_PER_BU",
     "SHORT_TON", "PER_TON", "LAKH",
 )
+
+#: Every product folder that converts (#670 added ``analysis/`` and ``trust/``).
+#: ``verify/`` is deliberately absent: the accuracy verifier restates its units
+#: from NIST on purpose (#663), and ``tests/test_verify_units_tripwire.py`` is
+#: what catches a product factor drifting from it. The second legal site,
+#: ``app/markets.py`` (``Source.to_usd_mt``), is outside every scanned folder.
+_SCANNED_FOLDERS = ("fetchers", "pipeline", "analysis", "trust")
+_UNIT_SITE = ROOT / "pipeline" / "units.py"
+
+#: Inline literals that can only be a mass factor: bushels per tonne (60 and
+#: 56 lb), pounds per tonne, tonnes per short ton, kg per lb, tonnes per bushel,
+#: at the precisions they are commonly written. Generic factors (10, 60, 100,
+#: 1000) are not listed: they are also percents, minutes and years, so an
+#: inline ``* 1000`` is not caught. Only a *named* one is, by the scan above.
+_UNIT_LITERALS = frozenset({
+    36.7437, 36.74, 39.3683, 39.37, 2204.62, 2204.6, 2204.623,
+    0.907185, 0.90718474, 0.9072, 0.453592, 0.45359237, 0.4536,
+    0.0272155, 0.02721554, 0.0254012, 0.02540117,
+})
+
+
+def _is_constant_number(node: ast.expr | None) -> bool:
+    """A literal number, or arithmetic over literals only (``1_000_000 / 36.7437``)."""
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (int, float)) and not isinstance(node.value, bool)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return _is_constant_number(node.operand)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mult, ast.Div, ast.Add, ast.Sub)):
+        return _is_constant_number(node.left) and _is_constant_number(node.right)
+    return False
 
 
 def _numeric_unit_constants(path: Path, root: Path = ROOT) -> list[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     found = []
     for node in tree.body:
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or not _is_constant_number(node.value):
             continue
+        assert node.value is not None
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        value = node.value
-        if not (isinstance(value, ast.Constant) and isinstance(value.value, (int, float))
-                and not isinstance(value.value, bool)):
-            continue
         for target in targets:
             if isinstance(target, ast.Name) and any(p in target.id.upper() for p in _FACTOR_NAME_PARTS):
-                found.append(f"{path.relative_to(root)}:{node.lineno} {target.id} = {value.value!r}")
+                found.append(f"{path.relative_to(root)}:{node.lineno} {target.id} = {ast.unparse(node.value)}")
     return found
 
 
-def test_no_fetcher_or_pipeline_module_defines_its_own_unit_factor() -> None:
-    offenders = [
-        hit
-        for folder in ("fetchers", "pipeline")
+def _inline_unit_literals(path: Path, root: Path = ROOT) -> list[str]:
+    """A distinctive mass factor anywhere in code: as a number, or as the string
+    a ``Decimal("2204.62")`` is built from. A docstring that *mentions* a factor
+    does not match; a string must *be* the number."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Constant) or isinstance(node.value, bool):
+            continue
+        value = node.value
+        if isinstance(value, str):
+            try:
+                value = float(value.strip())
+            except ValueError:
+                continue
+        if isinstance(value, (int, float)) and float(value) in _UNIT_LITERALS:
+            found.append(f"{path.relative_to(root)}:{node.lineno} {node.value!r}")
+    return found
+
+
+def _product_modules() -> list[Path]:
+    return [
+        path
+        for folder in _SCANNED_FOLDERS
         for path in sorted((ROOT / folder).rglob("*.py"))
-        if path != ROOT / "pipeline" / "units.py"
-        for hit in _numeric_unit_constants(path)
+        if path != _UNIT_SITE
     ]
+
+
+def test_no_product_module_defines_its_own_unit_factor() -> None:
+    offenders = [hit for path in _product_modules() for hit in _numeric_unit_constants(path)]
     assert offenders == [], (
         "invariant 7: unit factors live in pipeline/units.py only — " + "; ".join(offenders)
     )
 
 
+def test_no_product_module_writes_a_mass_factor_inline() -> None:
+    offenders = [hit for path in _product_modules() for hit in _inline_unit_literals(path)]
+    assert offenders == [], (
+        "invariant 7: import the factor from pipeline/units.py — " + "; ".join(offenders)
+    )
+
+
 def test_the_scan_catches_the_constants_it_replaced(tmp_path: Path) -> None:
     sample = tmp_path / "sample.py"
-    sample.write_text("_SACK_KG = 60.0\n_QUINTAL_TO_MT = 10.0\n_KG_PER_MT = 1000.0\n_SACK_MIN_BRL = 60.0\n")
+    sample.write_text(
+        "_SACK_KG = 60.0\n_QUINTAL_TO_MT = 10.0\n_KG_PER_MT = 1000.0\n_SACK_MIN_BRL = 60.0\n"
+        # #670's sites: analysis/futures/domain.py, analysis/spreads.py, the briefing.
+        "BUSHELS_PER_MT_60LB = 36.7437\n_BUSHEL_LBS = 60.0\n"
+        "MT_PER_MILLION_BUSHELS_SOY = 1_000_000 / 36.7437\n"
+        "SIGNAL_WINDOW = 1_000 / 10\nKG_ALIAS = OTHER_CONSTANT\n"  # not a factor / not a literal
+    )
     hits = [h.split(" ", 1)[1] for h in _numeric_unit_constants(sample, root=tmp_path)]
-    assert hits == ["_SACK_KG = 60.0", "_QUINTAL_TO_MT = 10.0", "_KG_PER_MT = 1000.0"]
+    assert hits == [
+        "_SACK_KG = 60.0", "_QUINTAL_TO_MT = 10.0", "_KG_PER_MT = 1000.0",
+        "BUSHELS_PER_MT_60LB = 36.7437", "_BUSHEL_LBS = 60.0",
+        "MT_PER_MILLION_BUSHELS_SOY = 1000000 / 36.7437",
+    ]
+
+
+def test_the_inline_scan_catches_decimal_strings_and_bare_factors(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.py"
+    sample.write_text(
+        '"""1 MT = 36.7437 bushels."""\n'  # mentions a factor: not a hit
+        "from decimal import Decimal\n"
+        'F = {"beans": Decimal("36.7437") / Decimal("100")}\n'  # trust/derived.py's old shape
+        "def f(x):\n    return x * 2204.62 / 100 + x * 1000\n"
+    )
+    hits = [h.split(" ", 1)[1] for h in _inline_unit_literals(sample, root=tmp_path)]
+    assert hits == ["'36.7437'", "2204.62"]
