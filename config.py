@@ -2231,6 +2231,27 @@ MAGYP_FOB_LOOKBACK_DAYS = 7
 # budget also carries the CBOT and FX reconciliations (#527, #615 review).
 MAGYP_RECONCILE_MAX_TRANSPORT_FAILURES = 1
 
+# A reconcile pilot that is `unavailable` (exit 2, or its step timed out) this
+# many relay runs in a row opens the rolling ci-reconcile-divergence issue as
+# `<pilot>:unavailable`: the detector is blind (#668). Runs, not days, because
+# the streak is read from prior runs' relay records (scripts/ci_reconcile_alert.py).
+# Why 3, from `gh run list --workflow deploy-dashboard.yml` + the jobs API,
+# 2026-08-11 → 2026-11-28 (264 reconcile jobs, 193 with the MAGyP step run):
+# - 5 exit-2 runs, all MAGyP (09-04, 10-05, 10-19 ×2, 11-19), and every one
+#   was isolated: the next run that reached MAGyP graded. Longest streak = 1.
+# - Cadence floor is one scheduled run per weekday; push bursts add up to
+#   9–12 runs on merge days (11-25, 11-26), some minutes apart. N = 2 is one
+#   above the observed maximum but a ~30-minute MAGyP blip across two
+#   back-to-back merge-train runs would trip it; N = 3 needs three.
+# - On the floor cadence N = 3 alarms on the third weekday run of an outage —
+#   acceptable for a detector that gates nothing (#239) and is not urgent.
+RECONCILE_UNAVAILABLE_ALARM_RUNS = 3
+# How many earlier completed main runs the relay lists when looking for that
+# streak. Runs with no record (job skipped by `needs: check`, cancelled, an
+# expired artifact) are skipped, so this is headroom over the N - 1 records
+# needed; 41 of 264 jobs were skipped and 30 cancelled over the window above.
+RECONCILE_UNAVAILABLE_LOOKBACK_RUNS = 20
+
 # ---------------------------------------------------------------------------
 # Layer 18 — SAFEX/JSE South Africa domestic soy prices (free, no API key)
 # JSE agricultural *last traded* prices in ZAR/MT — not settlement/MTM. The
