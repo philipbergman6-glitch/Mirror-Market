@@ -5,12 +5,12 @@ import logging
 import pandas as pd
 
 from pipeline.query import read_export_sales, read_wasde
+from pipeline.units import million_bushels_60lb_to_metric_tons
 
 logger = logging.getLogger(__name__)
 
-# Soybean bushel → metric ton. Mirrors pipeline/units.py (36.7437 bu/MT);
-# WASDE stores US soybean exports in million bushels.
-MT_PER_MILLION_BUSHELS_SOY = 1_000_000 / 36.7437
+# WASDE stores US soybean exports in million (60 lb) bushels; the factor is
+# pipeline/units.py's (#670).
 
 # The % of forecast is only computed when the WASDE row carries this unit —
 # on a mismatch we show both raw numbers with their units instead.
@@ -49,7 +49,7 @@ def wasde_soy_export_forecast(marketing_year: str) -> dict:
     out["raw_value"] = float(latest["value"])
     out["unit"] = str(latest.get("unit", "") or "") or None
     if (out["unit"] or "").strip().lower() == _WASDE_SOY_EXPORT_UNIT:
-        out["value_mt"] = out["raw_value"] * MT_PER_MILLION_BUSHELS_SOY
+        out["value_mt"] = million_bushels_60lb_to_metric_tons(out["raw_value"])
     return out
 
 

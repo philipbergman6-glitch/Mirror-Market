@@ -79,7 +79,12 @@ from pipeline.query import (
     read_wasde,
     read_weather,
 )
-from pipeline.units import convert_df_to_mt, mt_label, to_metric_tons
+from pipeline.units import (
+    convert_df_to_mt,
+    mt_label,
+    thousand_metric_tons_to_metric_tons,
+    to_metric_tons,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -542,7 +547,7 @@ def _cec_estimate_view(df: pd.DataFrame, psd: pd.DataFrame | None) -> dict[str, 
         ]
         if not rows.empty:
             # PSD publishes in 1000 MT; the CEC in tons.
-            usda_t = float(rows.iloc[-1]["value"]) * 1000
+            usda_t = thousand_metric_tons_to_metric_tons(float(rows.iloc[-1]["value"]))
             out["usda_psd_year"] = psd_year
             out["usda_psd_t"] = round(usda_t, 0)
             if usda_t:

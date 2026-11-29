@@ -26,10 +26,7 @@ from math import isfinite
 
 import pandas as pd
 
-from analysis.briefing.sections.export_sales import (
-    MT_PER_MILLION_BUSHELS_SOY,
-    soy_marketing_year,
-)
+from analysis.briefing.sections.export_sales import soy_marketing_year
 from analysis.futures.curve import GROSS_OF_CARRY_COSTS, CurveAnalysis, CurveStructure
 from analysis.futures.stored_curves import read_stored_curves
 from analysis.spreads import daily_close, strike_cross_venue_spread
@@ -60,6 +57,7 @@ from pipeline.query import (
     read_wasde,
     read_weather,
 )
+from pipeline.units import million_bushels_60lb_to_metric_tons
 
 # Weather rules that can put a premium on the crop this week.
 _PREMIUM_RULES = frozenset({RULE_HEAT, RULE_POD_FILL_HEAT, RULE_HEAVY_RAIN})
@@ -228,7 +226,7 @@ def _wasde_export_forecast_mt(wasde: pd.DataFrame, marketing_year: str) -> float
     unit = str(rows.iloc[-1].get("unit", "") or "").strip().lower()
     if unit != _WASDE_SOY_EXPORT_UNIT:
         return None
-    value = float(rows.iloc[-1]["value"]) * MT_PER_MILLION_BUSHELS_SOY
+    value = million_bushels_60lb_to_metric_tons(float(rows.iloc[-1]["value"]))
     return value if isfinite(value) and value > 0 else None
 
 

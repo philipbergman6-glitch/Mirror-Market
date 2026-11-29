@@ -368,7 +368,7 @@ curve.py   continuous.py   hedge.py       positions.py    events.py
 `domain.py` holds `CONTRACT_SPECS` (size, native unit, tick, published expiry
 rule, first notice rule) for nine products, `NamedContract`, `ContractQuote`,
 `ContinuousSeries`, the exchange holiday calendar and the business-day
-arithmetic. Its MT factors are pinned against `pipeline/units.py` by test —
+arithmetic. Its MT factors are imported from `pipeline/units.py` (#670) —
 one table of densities, not two. `QuoteProvider` is a Protocol and
 `SqliteQuoteProvider` its one implementation: an authoritative feed replaces
 that class and nothing else.
@@ -617,6 +617,8 @@ delta is taken on every DCE leg on the page, from its visible CNY/MT print.
 **The reader cutover is not proceeding; the `reconcile-trusted` job stays as a drift detector on probation until the 2027-03-01 checkpoint, where the default is excise.** Decision record, 276-run tally and checkpoint text: `docs/plans/trusted-path-decision-2026-11-25.md`. Reopening trigger: `ROADMAP.md`.
 
 **The alarm is an issue, never a red run.** Each reconcile step records its exit code; `scripts/ci_reconcile_alert.py` reads those and the three JSON reports and keeps one rolling `ci-reconcile-divergence` issue, opened, commented on or closed **only on a state change** (the `ci-dead-source` pattern). The state is the set of alarm keys (`cbot:Soybean Meal`, `fx:ZAR/USD`, `magyp:FOB`, `<pilot>:errored`) carried as a hidden marker in the issue thread, so the relay keeps no store of its own. A pilot that graded nothing this run (no session, exit 2 unavailable, step not run) **carries** its previous divergences: not re-checking a leg is not a recovery. A reconciler that crashed (exit 1 without a diverged report, exit 0 without a report) alarms as `<pilot>:errored`, because a detector that dies silently is the invariant-1 failure. The job and every step are `continue-on-error`, and `build-deploy` does not depend on it: a red Update Dashboard run keeps meaning "the edition did not go out". `needs: check` stays (#239 Q3). Tests: `tests/test_ci_reconcile_alert.py`.
+
+**`trust/` is product code for invariant 7, not an independent check (#670).** Its Decimal USD/MT factors (`trust/derived.py`) are built from `pipeline/units.py`'s floats at their written decimals, not restated. Unlike `verify/`, the trusted path is a candidate read path for the same published numbers (DT-18), and a green reconcile shows the two adapters agree, not that a number is right (G6 in the decision record); a private copy of the factors would only let the two paths disagree silently. The accuracy verifier stays the independent check. `tests/test_unit_sites.py` scans `trust/` with `fetchers/`, `pipeline/` and `analysis/`.
 
 ## Latency (`latency/`, LATENCY.md)
 
