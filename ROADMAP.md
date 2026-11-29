@@ -47,8 +47,8 @@ Two failure modes were available and both were rejected:
   sell this. Deleting the destination makes those look like over-engineering.
 - **Keep the claim and build toward it.** Costs money before there is anyone to
   charge. Every item below needs paid data (CME/DCE/MATIF settlements, Platts,
-  Baltic) or a counterparty network. Invariant 9 already says licensing gates
-  publishing, not building; this is the same rule pointed at scope.
+  Baltic) or a counterparty network. Licensing gates publishing, not
+  building; this is the same rule pointed at scope.
 
 ### What is on the expansion track
 
@@ -90,7 +90,7 @@ seam open for it, and nothing should be.
 Things that are free today only because nothing is sold. Each one is swapped out
 when the trigger above fires, *before* the first paid edition. None is
 speculative work to start now. Licensing gates publishing for money, not
-building (invariant 9; A18).
+building (A18).
 
 ### Open-Meteo customer key (Layer 5 weather)
 
