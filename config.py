@@ -1975,7 +1975,7 @@ MARS_API_KEY: str = os.getenv("MARS_API_KEY", "")
 #              and grade `failed` under the #175 rules. tests/test_doctor.py
 #              pins the split against main._build_dict_layers so it cannot
 #              drift.
-# `required_in_ci` is the deploy contract: CLAUDE.md lists the keys the daily
+# `required_in_ci` is the deploy contract: `main.py --doctor` lists the keys the daily
 # run cannot do without. MARS is the exception — Layer 30 is designed to
 # withhold with a reason when it is absent (LAYERS.md → API keys).
 @dataclass(frozen=True)

@@ -124,7 +124,7 @@ A Refresh Prices edition is the 3 fetched layers plus every other layer **from t
 
 **Today: no rendered price is cross-checked against a second provider.** The trust registry knows three sources (`yahoo-finance`, `magyp`, `agrural`; `trust/registry.py`). The `reconcile-trusted` job (`deploy-dashboard.yml`, `continue-on-error`) compares the v1 parse with the trusted parse **of the same download** for CBOT named contracts, required FX (BRL, CNY, INR, ZAR) and MAGyP FOB. That checks *rules*, not *providers*. #447 is the proof: the ZAR divergence was the trusted OHLC rule catching a Yahoo candle with Close outside its own High/Low, not a second provider disagreeing.
 
-**Licence frame.** A cross-check that is computed and never rendered is internal use. Invariant 9 gates publishing, not building, so a second source needs access rights, not redistribution rights. "Critical" here means the price feeds a rendered buyer number: crush, spread, landed cost, basis or hedge.
+**Licence frame.** A cross-check that is computed and never rendered is internal use. Licensing gates publishing, not building, so a second source needs access rights, not redistribution rights. "Critical" here means the price feeds a rendered buyer number: crush, spread, landed cost, basis or hedge.
 
 | Price | Provider today | Second provider in code? | Free second source | Verdict |
 |---|---|---|---|---|
