@@ -24,7 +24,7 @@ from config import (
     CRUSH_OIL_FACTOR,
     FX_ALIGNMENT_MAX_GAP_DAYS,
 )
-from pipeline.units import to_metric_tons
+from pipeline.units import POUNDS_PER_SOYBEAN_BUSHEL, to_metric_tons
 from pricing.fx_alignment import align_fx
 
 # Metric-native crush yields, derived from the same 60-lb-bushel mass
@@ -32,10 +32,10 @@ from pricing.fx_alignment import align_fx
 # per bushel. CRUSH_OIL_FACTOR is the oil pounds directly; CRUSH_MEAL_FACTOR
 # is in cents/bu terms ($/short ton × 44/2000 × 100), so the meal pounds are
 # recovered as factor × 20. Kept derived so a yield-assumption change in
-# config.py propagates here automatically.
-_BUSHEL_LBS = 60.0
-CRUSH_OIL_YIELD_MT = CRUSH_OIL_FACTOR / _BUSHEL_LBS               # ≈0.183 MT oil/MT beans
-CRUSH_MEAL_YIELD_MT = (CRUSH_MEAL_FACTOR * 20.0) / _BUSHEL_LBS    # ≈0.733 MT meal/MT beans
+# config.py propagates here automatically. The 60 lb bushel is
+# pipeline/units.py's (#670).
+CRUSH_OIL_YIELD_MT = CRUSH_OIL_FACTOR / POUNDS_PER_SOYBEAN_BUSHEL             # ≈0.183 MT oil/MT beans
+CRUSH_MEAL_YIELD_MT = (CRUSH_MEAL_FACTOR * 20.0) / POUNDS_PER_SOYBEAN_BUSHEL  # ≈0.733 MT meal/MT beans
 
 def compute_crush_spread(
     soybeans_df: pd.DataFrame,

@@ -51,6 +51,12 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any, cast
 
+from pipeline.units import (
+    BUSHELS_PER_MT_56LB,
+    BUSHELS_PER_MT_60LB,
+    MT_PER_SHORT_TON,
+    POUNDS_PER_MT,
+)
 from pricing.semantics import PriceType
 
 # ---------------------------------------------------------------------------
@@ -189,14 +195,8 @@ MONTH_ABBR = {
     7: "Jul", 8: "Aug", 9: "Sep", 10: "Oct", 11: "Nov", 12: "Dec",
 }
 
-# Mass conversions. Identical to pipeline/units.py's factors, expressed as the
-# physical constants they come from rather than as pre-multiplied display
-# factors — tests/test_futures_domain.py pins the two against each other so a
-# change in one cannot drift from the other.
-BUSHELS_PER_MT_60LB = 36.7437     # soybeans & wheat (60 lb bushel)
-BUSHELS_PER_MT_56LB = 39.3683     # corn (56 lb bushel)
-POUNDS_PER_MT = 2204.62
-MT_PER_SHORT_TON = 0.907185
+# Mass conversions (BUSHELS_PER_MT_*, POUNDS_PER_MT, MT_PER_SHORT_TON) are
+# imported from pipeline/units.py, the one site invariant 7 allows (#670).
 
 
 # ---------------------------------------------------------------------------
@@ -1103,16 +1103,12 @@ def fingerprint(payload: Any) -> str:
 
 
 __all__ = [
-    "BUSHELS_PER_MT_56LB",
-    "BUSHELS_PER_MT_60LB",
     "CODE_MONTHS",
     "CONTRACT_SPECS",
     "METHOD_VERSION",
     "MONTH_ABBR",
     "MONTH_CODES",
-    "MT_PER_SHORT_TON",
     "NO_NOTICE_DAY",
-    "POUNDS_PER_MT",
     "ROLL_METHOD_DESCRIPTIONS",
     "SOY_COMPLEX",
     "SPEC_BY_ROOT",

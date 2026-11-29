@@ -15,6 +15,7 @@ from decimal import Decimal
 from types import MappingProxyType
 
 import config
+from pipeline import units
 from trust.domain import (
     DatasetResult,
     FreshnessState,
@@ -69,11 +70,31 @@ DerivedCalculator = Callable[[Mapping[str, ObservationRevision]], Decimal | int 
 USD_MT_CONVERSION_VERSION = "usd-mt/1.0.0"
 _FX_INPUT_NAME = "fx"
 _PRICE_INPUT_NAME = "price"
+
+
+def _exact_decimal(factor: float) -> Decimal:
+    """A ``pipeline.units`` factor as the decimal literal it is written as.
+
+    ``repr`` is the shortest string that round-trips the float, which is the
+    literal in ``units.py`` (``36.7437``), not the long binary expansion that
+    ``Decimal(36.7437)`` would carry (``36.743699999999996919...``).
+    """
+    if not isinstance(factor, float) or not factor > 0:
+        raise ValueError(f"unit factor must be a positive float, got {factor!r}")
+    return Decimal(repr(factor))
+
+
+# The factors are pipeline/units.py's (invariant 7, #670). trust/ is *not*
+# independent by design the way verify/ is: it is a candidate read path for the
+# same published numbers (DT-18), and reconcile-trusted checks that two
+# adapters agree, not that a number is right — the accuracy verifier does that
+# (docs/plans/trusted-path-decision-2026-11-25.md, G6). A private copy of the
+# factors here would only let the two paths disagree silently.
 _USD_MT_FACTORS: Mapping[tuple[str, str, str], Decimal] = MappingProxyType(
     {
-        ("soybean", "beans", "cents-bu"): Decimal("36.7437") / Decimal("100"),
-        ("soybean-meal", "meal", "usd-short-ton"): Decimal("1") / Decimal("0.907185"),
-        ("soybean-oil", "oil", "cents-lb"): Decimal("2204.62") / Decimal("100"),
+        ("soybean", "beans", "cents-bu"): _exact_decimal(units.BUSHELS_PER_MT_60LB) / Decimal("100"),
+        ("soybean-meal", "meal", "usd-short-ton"): Decimal("1") / _exact_decimal(units.MT_PER_SHORT_TON),
+        ("soybean-oil", "oil", "cents-lb"): _exact_decimal(units.POUNDS_PER_MT) / Decimal("100"),
         ("soybean", "beans", "usd-mt"): Decimal("1"),
         ("soybean-meal", "meal", "usd-mt"): Decimal("1"),
         ("soybean-oil", "oil", "usd-mt"): Decimal("1"),

@@ -1,27 +1,36 @@
 """
-Metric ton conversion utilities for display-layer price conversion.
+The product's one site for unit factors (invariant 7).
 
-All commodity futures prices are stored in their native exchange units
-(cents/bushel, cents/lb, $/short ton). This module converts
-them to USD/MT for professional international display.
+Every mass and unit factor the product converts with is defined here, and
+only here: ``fetchers/``, ``pipeline/``, ``analysis/`` and ``trust/`` import
+them (``tests/test_unit_sites.py`` scans all four). The other site invariant 7
+allows is ``app.markets.Source.to_usd_mt``, which applies these factors and the
+FX leg to one market's quote. ``verify/`` restates its own units from NIST on
+purpose, so it can catch a factor here drifting (#663).
 
-Key concept: Raw database data stays in native units — conversion
-happens only at the display layer. This avoids double-conversion bugs
-and keeps the internal math (crush spread, technicals) working with
-the same units the exchange uses.
+Where a conversion happens depends on what the stored number is:
+
+* **Exchange futures** are stored in their native exchange units (cents/bu,
+  cents/lb, $/short ton) and converted to USD/MT when a page, the briefing or
+  a spread needs it (:data:`CONVERSION_FACTORS`, :func:`convert_df_to_mt`), so
+  the internal math (crush spread, technicals) runs in the exchange's units.
+* **Physical quotes** printed per sack, quintal or kg are converted to
+  per-metric-ton by their fetcher, at ingest, and stored that way.
+* **Quantities** (contract sizes, hedge tonnage, WASDE million bushels, PSD
+  1000 MT, customs kg) are converted where they are used.
 
 Conversion factors:
-    Soybeans:     1 MT = 36.7437 bushels
+    Soybeans:     1 MT = 36.7437 bushels (60 lb bushel)
     Soybean Oil:  1 MT = 2204.62 lbs
     Soybean Meal: 1 short ton = 0.907185 MT
-    Corn:         1 MT = 39.3683 bushels
-    Wheat:        1 MT = 36.7437 bushels
+    Corn:         1 MT = 39.3683 bushels (56 lb bushel)
+    Wheat:        1 MT = 36.7437 bushels (60 lb bushel)
     Sugar/Cotton/Cattle/Hogs: 1 MT = 2204.62 lbs
     Palm Oil:     already USD/MT (CME calendar swap — identity)
 
 Physical-market units (currency-free, per-mass):
     Brazil sack (saca):  60 kg      India quintal:  100 kg
-    kg → MT:             × 1000
+    kg → MT:             × 1000     PSD "1000 MT":  × 1000
 """
 
 from typing import TypeVar
@@ -33,43 +42,54 @@ import pandas as pd
 _Num = TypeVar("_Num", float, pd.Series)
 
 # ---------------------------------------------------------------------------
+# Mass factors behind every exchange conversion below. The bushel is a volume
+# unit with a legal weight per crop: 60 lb for soybeans and wheat, 56 lb for
+# corn, so the commodity always decides which factor applies (#670 moved the
+# copies analysis/futures/domain.py kept here; the values are unchanged).
+# ---------------------------------------------------------------------------
+BUSHELS_PER_MT_60LB = 36.7437     # soybeans & wheat (60 lb bushel)
+BUSHELS_PER_MT_56LB = 39.3683     # corn (56 lb bushel)
+POUNDS_PER_MT = 2204.62
+MT_PER_SHORT_TON = 0.907185
+POUNDS_PER_SOYBEAN_BUSHEL = 60.0  # the crush mass balance's bushel (analysis/spreads.py)
+
+# ---------------------------------------------------------------------------
 # Conversion factors: native exchange unit → USD/MT
 #
-# Each entry is a tuple: (multiplier, description)
 # To convert: price_native * multiplier = USD/MT
 # ---------------------------------------------------------------------------
 CONVERSION_FACTORS = {
     # Soybeans: cents/bu → USD/MT
     # cents/bu × (36.7437 bu/MT) / 100 = USD/MT
-    "Soybeans": 36.7437 / 100,
+    "Soybeans": BUSHELS_PER_MT_60LB / 100,
 
     # Soybean Oil: cents/lb → USD/MT
     # cents/lb × (2204.62 lb/MT) / 100 = USD/MT
-    "Soybean Oil": 2204.62 / 100,
+    "Soybean Oil": POUNDS_PER_MT / 100,
 
     # Soybean Meal: USD/short ton → USD/MT
     # USD/short ton × (1 / 0.907185) = USD/MT
-    "Soybean Meal": 1 / 0.907185,
+    "Soybean Meal": 1 / MT_PER_SHORT_TON,
 
     # Corn: cents/bu → USD/MT
     # cents/bu × (39.3683 bu/MT) / 100 = USD/MT
-    "Corn": 39.3683 / 100,
+    "Corn": BUSHELS_PER_MT_56LB / 100,
 
     # Wheat: cents/bu → USD/MT
     # cents/bu × (36.7437 bu/MT) / 100 = USD/MT
-    "Wheat": 36.7437 / 100,
+    "Wheat": BUSHELS_PER_MT_60LB / 100,
 
     # Sugar: cents/lb → USD/MT
-    "Sugar": 2204.62 / 100,
+    "Sugar": POUNDS_PER_MT / 100,
 
     # Cotton: cents/lb → USD/MT
-    "Cotton": 2204.62 / 100,
+    "Cotton": POUNDS_PER_MT / 100,
 
     # Live Cattle: cents/lb → USD/MT
-    "Live Cattle": 2204.62 / 100,
+    "Live Cattle": POUNDS_PER_MT / 100,
 
     # Lean Hogs: cents/lb → USD/MT
-    "Lean Hogs": 2204.62 / 100,
+    "Lean Hogs": POUNDS_PER_MT / 100,
 
     # Palm Oil (CME): USD/MT already — identity conversion
     "Palm Oil (CME)": 1.0,
@@ -84,10 +104,8 @@ CONVERSION_FACTORS = {
 # 3511 prints soybean oil in cents/lb and meal in dollars per short ton, and
 # says so per row. These are keyed by the unit the row names, so a reader can
 # check each one against the report rather than against a commodity table.
-# They are the same factors — the tests pin that.
+# They are the same factors (POUNDS_PER_MT, MT_PER_SHORT_TON above).
 # ---------------------------------------------------------------------------
-POUNDS_PER_MT = 2204.62
-MT_PER_SHORT_TON = 0.907185
 
 
 def cents_per_lb_to_usd_mt(value: float) -> float:
@@ -130,6 +148,27 @@ def kg_to_million_metric_tons(kg: float) -> float:
 def metric_tons_to_kg(value: _Num) -> _Num:
     """Metric tons → kilograms; also t/ha → kg/ha (CONAB yield, Layer 15)."""
     return value * KG_PER_METRIC_TON
+
+
+# Agency balance sheets publish quantities at scale, per crop (#670).
+# WASDE prints US soybean exports in million (60 lb) bushels; the factor is
+# computed once, so a forecast is multiplied by exactly the number the
+# briefing always used.
+MT_PER_MILLION_BUSHELS_60LB = 1_000_000 / BUSHELS_PER_MT_60LB
+
+
+def million_bushels_60lb_to_metric_tons(value: _Num) -> _Num:
+    """Million 60 lb bushels (WASDE soybeans) → metric tons."""
+    return value * MT_PER_MILLION_BUSHELS_60LB
+
+
+# USDA PSD heads its quantity columns "(1000 MT)".
+MT_PER_THOUSAND_MT = 1000.0
+
+
+def thousand_metric_tons_to_metric_tons(value: _Num) -> _Num:
+    """PSD "1000 MT" → metric tons."""
+    return value * MT_PER_THOUSAND_MT
 
 
 # Physical-market price units (#665). Each is a price *per* a mass unit, so the

@@ -44,11 +44,7 @@ from typing import Any
 
 from analysis.futures.curve import CurveAnalysis, hedge_month_candidates
 from analysis.futures.domain import (
-    BUSHELS_PER_MT_56LB,
-    BUSHELS_PER_MT_60LB,
     METHOD_VERSION,
-    MT_PER_SHORT_TON,
-    POUNDS_PER_MT,
     ContractQuote,
     NamedContract,
     Side,
@@ -60,6 +56,12 @@ from analysis.futures.domain import (
 # than restated so the hedge calculator and the board crush cannot disagree
 # about how much oil a tonne of beans makes.
 from analysis.spreads import CRUSH_MEAL_YIELD_MT, CRUSH_OIL_YIELD_MT
+from pipeline.units import (
+    BUSHELS_PER_MT_56LB,
+    BUSHELS_PER_MT_60LB,
+    MT_PER_SHORT_TON,
+    POUNDS_PER_MT,
+)
 
 # The two refusals every sizing call makes, held centrally so a second sizing
 # path cannot be written without them: a stitched series is not an instrument,

@@ -127,6 +127,20 @@ def test_psd_thousand_metric_tons() -> None:
     assert units.thousand_metric_tons_to_metric_tons(3050.0) == 3_050_000.0
 
 
+def test_trust_reads_the_units_factors_as_their_written_decimals() -> None:
+    # trust/derived.py prices in Decimal; the factor must be the literal
+    # 36.7437, not the float's binary expansion, or every USD/MT revision moves.
+    from decimal import Decimal
+
+    from trust.derived import _exact_decimal
+
+    assert _exact_decimal(units.BUSHELS_PER_MT_60LB) == Decimal("36.7437")
+    assert _exact_decimal(units.MT_PER_SHORT_TON) == Decimal("0.907185")
+    for bad in (0.0, -1.0, float("nan"), 36):
+        with pytest.raises(ValueError, match="positive float"):
+            _exact_decimal(bad)  # type: ignore[arg-type]
+
+
 def test_cepea_keeps_the_sack_alias_pr_663_pins() -> None:
     """PR #663's verifier tripwire reads ``fetchers.cepea._SACK_KG``. The alias
     is the units constant itself, so the tripwire still checks the product."""
