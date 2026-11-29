@@ -50,7 +50,7 @@ from bs4 import BeautifulSoup, Tag
 from config import CEPEA_INDICATORS, CEPEA_SOYBEAN_URL, MAX_RETRIES, REQUEST_TIMEOUT
 from fetchers._backoff import retry_sleep
 from pipeline.results import FetchResult, ScraperShapeError
-from pipeline.units import KG_PER_SACK, per_sack_to_per_metric_ton
+from pipeline.units import per_sack_to_per_metric_ton
 
 logger = logging.getLogger(__name__)
 
@@ -59,10 +59,6 @@ _HEADERS = {
     "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
 }
 
-# Alias of the one sack constant (invariant 7, #665), kept because PR #663's
-# verifier tripwire reads ``cepea._SACK_KG``; drop it once that test reads
-# ``pipeline.units.KG_PER_SACK``. Not used for arithmetic here.
-_SACK_KG = KG_PER_SACK
 # Plausibility band, R$ per 60 kg sack. Soy has traded ~70–180 for a
 # decade; a silent switch to R$/MT (~2,500) or R$/kg (~2.6) lands far
 # outside it.
