@@ -664,6 +664,12 @@ class ScoreCard:
             raise OpportunityError(f"score weights sum to {total}, not 1.0")
         if {name for name, _ in self.weights} != set(self._COMPONENTS):
             raise OpportunityError("score weights must name exactly the five components")
+        if self.withheld_reason and not self.withheld_reason.strip():
+            # Any non-empty reason withholds the total, so a blank one would
+            # print "n/a · composite withheld" over nothing (#682).
+            raise OpportunityError(
+                "composite withheld with a blank reason — a withheld total must say why"
+            )
 
     @property
     def composite(self) -> float:

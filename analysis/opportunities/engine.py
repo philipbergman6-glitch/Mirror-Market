@@ -42,7 +42,13 @@ from analysis.opportunities import rules as rules_mod
 from analysis.opportunities import scoring as scoring_mod
 from analysis.opportunities import signals as signals_mod
 from analysis.opportunities import workflow as workflow_mod
-from analysis.opportunities.domain import Ladder, Opportunity, ScoreCard
+from analysis.opportunities.domain import (
+    Ladder,
+    Opportunity,
+    OpportunityError,
+    OpportunityStatus,
+    ScoreCard,
+)
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +61,22 @@ class ScoredOpportunity:
 
     opportunity: Opportunity
     score: ScoreCard
+
+    def __post_init__(self) -> None:
+        # The card must describe the rung it is printed beside (#682): a
+        # proposed trade carrying a signal's withheld total, or a signal
+        # printing one. An expired row is exempt on purpose — it keeps the
+        # card it was last scored with, and prune_expired demotes an
+        # actionable one to a signal while listing it as expired.
+        if self.opportunity.status is OpportunityStatus.EXPIRED:
+            return
+        is_signal = self.opportunity.ladder is Ladder.MARKET_SIGNAL
+        if is_signal != bool(self.score.withheld_reason):
+            raise OpportunityError(
+                f"{self.opportunity.opportunity_id}: a {self.opportunity.ladder.value} "
+                + ("must have its composite withheld" if is_signal else "with a withheld composite")
+                + " — the card was scored on a different rung"
+            )
 
     def to_dict(self, *, audience: str, today: date) -> dict[str, Any]:
         return {

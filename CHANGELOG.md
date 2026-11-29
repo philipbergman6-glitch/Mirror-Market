@@ -27,17 +27,35 @@ any), and the test/coverage impact.
   `Opportunity` refuses a `signal_gap` on any non-signal rung, desk-touched or
   not. The archive still holds the detector's (pre-attach) card. A signal the
   desk is only reviewing keeps its withheld composite, its reason and its gap.
+  A promoted signal whose desk record has no `next_action` no longer shows
+  the detector's "Not a lead until it names a place …"; it says the desk
+  marked it, that no `next_action` is recorded, and where to add one.
+  `engine.ScoredOpportunity` now refuses a live card that disagrees with its
+  rung (withheld on a non-signal, printed on a signal); expired rows keep
+  their last card and are exempt.
 - **FX buyer gap text.** An origin-only detection wanting a buyer (a stronger
   real or peso) said "no buyer candidate for Brazil". It now names the
   missing end: "no buyer candidate: it names no destination … name the
   destination for beans from Brazil". The mirror case (destination-only,
   wanting a seller) says the same of the origin.
+- **Review nits.** A `Detection` whose `role_wanted` is neither buyer nor
+  seller raises (every rule read "not a buyer" as "a seller"). A `ScoreCard`
+  with a blank `withheld_reason` raises. The opportunities headline carries
+  `top_score_withheld_reason`, so a `None` `top_score` from a withheld top
+  row is told apart from an empty board. The crush detector classifies its
+  legs once (`_MarginBasis`: traded / administered / board) instead of
+  passing `board=` and `is_board=`/`is_administered=` side by side, checked
+  in opposite orders; a board crush with a decreed leg now raises. The FX
+  origin's `psd_country` naming is pinned by a test where it differs from the
+  market's `name`.
 
 Tests: `tests/test_opportunity_registry.py` (engine run across a gross →
-board → gross flip), `tests/test_opportunities_page.py` (contacted vs
-reviewing crush signal, through the private render),
-`tests/test_opportunity_rules.py` (both one-ended gap texts). The review's
-nits (#682 item 4) are not in this run.
+board → gross flip, every detector clean), `tests/test_opportunities_page.py`
+(contacted vs reviewing crush signal through the private render, desk
+next action, headline top score), `tests/test_opportunity_rules.py` (both
+one-ended gap texts, role refusal), `tests/test_opportunity_scoring.py`
+(blank reason, card/rung agreement), `tests/test_opportunity_signals.py`
+(psd_country origin, mixed board/decreed legs).
 
 ## Unreleased — curve reading names its pair; legacy analyser retired (2026-11-26)
 

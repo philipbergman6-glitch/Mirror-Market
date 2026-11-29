@@ -356,3 +356,45 @@ def test_signal_gap_belongs_to_market_signals_only():
         make_opportunity(ladder=Ladder.MARKET_SIGNAL, signal_gap="")
     with pytest.raises(OpportunityError, match="signal_gap"):
         make_opportunity(ladder=Ladder.LEAD, signal_gap="no physical destination: x")
+
+
+def test_a_withheld_composite_must_say_why():
+    """A blank reason would still withhold the total (it is truthy) and print
+    "n/a · composite withheld" over nothing (#682, invariant 1)."""
+    from dataclasses import replace
+
+    import pytest
+
+    from analysis.opportunities.domain import Ladder, OpportunityError
+
+    card = score(make_opportunity(ladder=Ladder.LEAD), today=TODAY)
+    for blank in ("   ", "\n"):
+        with pytest.raises(OpportunityError, match="withheld"):
+            replace(card, withheld_reason=blank)
+
+
+def test_a_live_card_withholds_exactly_when_its_opportunity_is_a_market_signal():
+    """The card and the rung it describes cannot disagree (#682): a proposed
+    trade carrying a signal's withheld total, or a signal printing a total."""
+    from dataclasses import replace
+
+    import pytest
+
+    from analysis.opportunities.domain import Ladder, OpportunityError
+    from analysis.opportunities.engine import ScoredOpportunity
+
+    signal = make_opportunity(ladder=Ladder.MARKET_SIGNAL, signal_gap="no physical destination: x")
+    lead = make_opportunity(ladder=Ladder.LEAD)
+    signal_card, lead_card = score(signal, today=TODAY), score(lead, today=TODAY)
+    ScoredOpportunity(signal, signal_card)
+    ScoredOpportunity(lead, lead_card)
+    with pytest.raises(OpportunityError, match="withheld"):
+        ScoredOpportunity(lead, signal_card)
+    with pytest.raises(OpportunityError, match="withheld"):
+        ScoredOpportunity(signal, lead_card)
+    # An expired row keeps the card it was last scored with: it is listed as
+    # expired, and prune_expired demotes an actionable one to a signal.
+    from analysis.opportunities.domain import OpportunityStatus
+
+    ScoredOpportunity(replace(lead, status=OpportunityStatus.EXPIRED, ladder=Ladder.MARKET_SIGNAL,
+                              signal_gap=""), lead_card)

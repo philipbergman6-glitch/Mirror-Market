@@ -442,6 +442,26 @@ def test_a_contacted_signal_is_scored_as_the_proposed_trade_it_became(
     assert "composite withheld" not in card
     assert str(escape(SIGNAL_COMPOSITE_WITHHELD)) not in card
     assert '<div class="miss"' not in card, "the signal-gap line"
+    # Its next action was the detector's signal-only one ("Not a lead until it
+    # names a place ..."). With no desk next_action it says so, not nothing.
+    action = item.opportunity.suggested_next_action
+    assert "Not a lead until" not in action
+    assert "no next_action recorded" in action
+    assert "contacted" in action
+    assert "Not a lead until" not in card
+
+
+def test_a_desk_next_action_on_a_promoted_signal_is_kept(board_db, monkeypatch, tmp_path):
+    crush_id = _crush_signal_id(board_db, monkeypatch)
+    directory = tmp_path / "desk-with-action"
+    directory.mkdir()
+    (directory / "desk.yml").write_text(yaml.safe_dump([{
+        "opportunity_id": crush_id, "status": "contacted",
+        "next_action": "ZZ-call the crusher back",
+    }]), encoding="utf-8")
+    result = engine_mod.run(board_db, today=TODAY, workflow_dir=str(directory), archive=False)
+    item = next(i for i in result.private if i.opportunity.opportunity_id == crush_id)
+    assert item.opportunity.suggested_next_action == "ZZ-call the crusher back"
 
 
 def test_a_signal_the_desk_is_only_reviewing_stays_a_withheld_signal(
@@ -467,3 +487,39 @@ def test_a_signal_the_desk_is_only_reviewing_stays_a_withheld_signal(
     assert "composite withheld" in card
     assert str(escape(SIGNAL_COMPOSITE_WITHHELD)) in card
     assert '<div class="miss"' in card, "the signal-gap line"
+
+
+# ---------------------------------------------------------------------------
+# The headline's top score (#682)
+# ---------------------------------------------------------------------------
+def test_a_withheld_top_score_carries_its_reason(tmp_db, monkeypatch):
+    """When the top row is a market signal its composite is withheld, so
+    ``top_score`` is None -- and None must not read as "no board"."""
+    from opportunity_fixtures import board_crush_result, stub_crush_stack
+
+    from analysis.opportunities.scoring import SIGNAL_COMPOSITE_WITHHELD
+
+    stub_crush_stack(monkeypatch, {"cbot": board_crush_result("cbot")})
+    view = build_view(tmp_db, today=TODAY, archive=False)
+    headline = view["headline"]
+    assert headline["top_id"] is not None
+    assert headline["top_score"] is None
+    assert headline["top_score_withheld_reason"] == SIGNAL_COMPOSITE_WITHHELD
+    assert "Engine v" in render(view)
+
+
+def test_a_printed_top_score_has_no_withheld_reason(board_db):
+    view = build_view(board_db, today=TODAY, archive=False)
+    headline = view["headline"]
+    rows = next(s for s in view["sections"] if s["id"] == "board")["data"]["rows"]
+    assert rows and rows[0]["ladder"] != Ladder.MARKET_SIGNAL.value
+    assert isinstance(headline["top_score"], float)
+    assert headline["top_score_withheld_reason"] is None
+
+
+def test_an_empty_board_has_no_top_score_and_says_so(tmp_db):
+    headline = build_view(tmp_db, today=TODAY, archive=False)["headline"]
+    assert headline["top_id"] is None
+    assert headline["top_score"] is None
+    assert headline["top_score_withheld_reason"] is None
+    assert headline["lead_sentence"] == "nothing on the board"

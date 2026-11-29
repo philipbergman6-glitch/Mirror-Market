@@ -36,6 +36,7 @@ import sqlite3
 import statistics
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import Enum
 from typing import Any
 
 import config
@@ -215,6 +216,13 @@ class Detection:
     identity_by_subject: bool = False
 
     def __post_init__(self) -> None:
+        if self.role_wanted not in (PartyRole.BUYER, PartyRole.SELLER):
+            # Every rule downstream reads "not a buyer" as "a seller" (#682):
+            # a facility would be labelled, counted and gap-texted as one.
+            raise OpportunityError(
+                f"{self.signal.signal_id}: role_wanted {self.role_wanted.value!r} — a "
+                "detection wants a buyer or a seller, and no rule handles anything else"
+            )
         if self.identity_by_subject and not (self.signal.subject or "").strip():
             raise OpportunityError(
                 f"{self.signal.signal_id}: identity_by_subject with no subject — the "
@@ -877,6 +885,31 @@ def _has_administered_leg(result) -> bool:
     )
 
 
+class _MarginBasis(Enum):
+    """What a crush margin's three legs are — the one fact its prose and lane
+    are conditioned on (#682: two booleans, ``board`` and ``administered``,
+    passed side by side and checked in different orders)."""
+
+    TRADED = "traded"              # cash legs a plant buys and sells at
+    ADMINISTERED = "administered"  # at least one leg set by decree
+    BOARD = "board"                # three futures contracts
+
+
+def _margin_basis(result) -> _MarginBasis:
+    """Classify the chosen level once. A board crush with a decreed leg is not
+    a case anyone has defined, so it raises rather than picking an order."""
+    board = bool(result.level.is_board)
+    administered = _has_administered_leg(result)
+    if board and administered:
+        raise OpportunityError(
+            f"{result.market}: a board crush with an administered leg — neither a paper "
+            "margin on three contracts nor a decreed reference"
+        )
+    if board:
+        return _MarginBasis.BOARD
+    return _MarginBasis.ADMINISTERED if administered else _MarginBasis.TRADED
+
+
 def _crush_label(result, *, administered: bool) -> str:
     """The level label, or the administered relabel where the legs demand it."""
     return ADMINISTERED_CRUSH_LABEL if administered else result.label
@@ -906,8 +939,7 @@ def _crush_why_now(
     as_of: date,
     floor: float,
     *,
-    administered: bool,
-    board: bool,
+    basis: _MarginBasis,
 ) -> str:
     """The first sentence a trader reads. Level-conditional on purpose.
 
@@ -922,14 +954,14 @@ def _crush_why_now(
         f"{as_of.isoformat()}, above the {floor:,.0f} USD/MT this engine treats as "
         "worth a call."
     )
-    if administered:
+    if basis is _MarginBasis.ADMINISTERED:
         return (
             f"{opener} The legs are {PriceType.ADMINISTERED.label} values, so this is "
             "the gap between official reference prices for the three products, not a "
             "margin anybody earned. It says where the decree puts product values "
             "against beans; it does not say what a crusher can pay."
         )
-    if board:
+    if basis is _MarginBasis.BOARD:
         return (
             f"{opener} It is a paper margin on three futures contracts — roughly what a "
             "hedge locks — and it does not show that any plant earns it."
@@ -938,7 +970,7 @@ def _crush_why_now(
 
 
 def _crush_destination(
-    market: dict[str, Any], iso: str, *, is_board: bool, is_administered: bool
+    market: dict[str, Any], iso: str, *, basis: _MarginBasis
 ) -> tuple[Port | None, str]:
     """Where the crushers who earn this margin sit — or why no such place is shown.
 
@@ -951,13 +983,13 @@ def _crush_destination(
     three futures contracts and an administered one is three decreed values; no
     plant buys or sells at either, so they name no place and say what would.
     """
-    if is_board:
+    if basis is _MarginBasis.BOARD:
         return None, (
             "no physical destination: a board crush is three futures contracts at a "
             "pricing venue, not a plant's buy and sell — name a crusher or import port "
             "that earns it to make this a lead"
         )
-    if is_administered:
+    if basis is _MarginBasis.ADMINISTERED:
         return None, (
             "no physical destination: every leg is a decreed reference value and no "
             "plant buys or sells at a decree — name a crusher or import port that earns "
@@ -1023,8 +1055,8 @@ def crush_margin_detections(conn, *, today: date, assumptions=None) -> list[Dete
         if not evidence:
             continue
 
-        is_board = chosen.level.is_board
-        is_administered = _has_administered_leg(chosen)
+        basis = _margin_basis(chosen)
+        is_administered = basis is _MarginBasis.ADMINISTERED
         label = _crush_label(chosen, administered=is_administered)
         meaning = _crush_meaning(chosen, administered=is_administered)
         signal = MarketSignal(
@@ -1049,7 +1081,7 @@ def crush_margin_detections(conn, *, today: date, assumptions=None) -> list[Dete
                 remedy="Size it from the plant's own capacity and run rate.",
             )
         ]
-        if is_board:
+        if basis is _MarginBasis.BOARD:
             blockers.append(Blocker(
                 code=BlockerCode.LIQUIDITY_UNPROVEN,
                 message=(
@@ -1087,7 +1119,7 @@ def crush_margin_detections(conn, *, today: date, assumptions=None) -> list[Dete
                 ),
             ))
         destination, lane_absent_reason = _crush_destination(
-            market, iso, is_board=is_board, is_administered=is_administered
+            market, iso, basis=basis
         )
         out.append(Detection(
             signal=signal,
@@ -1124,8 +1156,7 @@ def crush_margin_detections(conn, *, today: date, assumptions=None) -> list[Dete
                 margin,
                 chosen.as_of,
                 float(settings["min_margin_usd_mt"]),
-                administered=is_administered,
-                board=is_board,
+                basis=basis,
             ),
             context={
                 "level": chosen.level.value,

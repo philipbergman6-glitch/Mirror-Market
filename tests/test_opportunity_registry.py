@@ -222,17 +222,22 @@ def test_a_crush_falling_back_from_gross_to_board_is_the_same_opportunity(
     blocked = crush_mod._blocked("brazil", CrushLevel.GROSS_PHYSICAL, "no cash oil today")
     empty_desk = str(tmp_path / "no-desk")
 
+    from analysis.origins.assumptions import AssumptionSet
+
     def run(on: date, *, board, gross):
         _stub_crush_levels(monkeypatch, "brazil", board=replace(board, as_of=on),
                            gross=replace(gross, as_of=on) if gross.is_ok else gross)
         conn = sqlite3.connect(str(patched_db))
         try:
             result = engine_mod.run(
-                conn, today=on, assumptions={}, workflow_dir=empty_desk,
-                players_entries=PLAYER_ENTRIES,
+                conn, today=on, assumptions=AssumptionSet(assumptions=()),
+                workflow_dir=empty_desk, players_entries=PLAYER_ENTRIES,
             )
         finally:
             conn.close()
+        # Every detector ran cleanly: the flip is the only thing under test.
+        assert result.errors == ()
+        assert all(entry["ran"] for entry in result.coverage)
         crush = [item.opportunity for item in result.private if item.opportunity.rule_id == "crush_margin"]
         assert len(crush) == 1, [item.opportunity.identity for item in result.private]
         return result, crush[0]

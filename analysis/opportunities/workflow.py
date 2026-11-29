@@ -302,6 +302,20 @@ def attach(
         if promoted is not None and promoted.rank > ladder.rank:
             ladder = promoted
         next_action = record.next_action or opportunity.suggested_next_action
+        if (
+            not record.next_action
+            and opportunity.ladder is Ladder.MARKET_SIGNAL
+            and ladder is not Ladder.MARKET_SIGNAL
+        ):
+            # The detector wrote its action for a signal ("Not a lead until it
+            # names a place …"), which is false of the proposed trade the desk
+            # made of it (#682). Nothing replaces it but the desk's own next
+            # step, so say that one is missing rather than print a blank.
+            next_action = (
+                f"Marked {record.status.value} by the desk, with no next_action recorded — "
+                "the detector's action was written for a market signal and no longer "
+                "applies; add next_action to this record under data/reference/opportunities/."
+            )
         out.append(replace(
             opportunity,
             workflow=record,
