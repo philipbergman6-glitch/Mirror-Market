@@ -239,7 +239,10 @@ def test_main_writes_every_output_the_workflow_reads(tmp_path, monkeypatch):
                     "--github-output", str(out)]) == 0
     written = dict(line.split("=", 1) for line in out.read_text().splitlines())
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
-    declared = set(jobs["slot"]["outputs"])
+    # Only the outputs routed by this script; build_sha comes from its own
+    # step (#686, tests/test_refresh_builds_main_tip.py).
+    declared = {k for k, v in jobs["slot"]["outputs"].items() if "steps.slot." in v}
+    assert declared and set(jobs["slot"]["outputs"]) - declared == {"build_sha"}
     assert set(written) == declared
     assert written["layers"] == "prices,forward_curve"
 

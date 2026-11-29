@@ -272,7 +272,10 @@ hours later would re-stamp an on-time number as a later one. The routing is
   data. It now reads `closed`, or `unknown` while its pipeline leg is
   unmeasured, for every CME year entered in `latency/calendars.py`. A board run queued behind a
   running deploy is in the `pages` concurrency group, where a newer pending run
-  replaces it; the 10:30 backstop then catches it.
+  replaces it; the 10:30 backstop then catches it. A queued run that does
+  start builds from main's tip as it was when the wait ended, not from the
+  SHA it was dispatched on. It therefore includes the history the deploy
+  ahead of it just committed, and the run summary records both SHAs (#686).
 
 **The latency gate.** Every refresh slot ends by reading the published
 edition's `manifest.json` through `scripts/latency_report.py

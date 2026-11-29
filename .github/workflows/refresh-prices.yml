@@ -180,8 +180,33 @@ jobs:
       backstop: ${{ steps.slot.outputs.backstop }}
       board_backstop: ${{ steps.slot.outputs.board_backstop }}
       board_gate: ${{ steps.slot.outputs.board_gate }}
+      build_sha: ${{ steps.build_sha.outputs.sha }}
     steps:
+      # A run on main builds from main's tip at the moment it starts, not
+      # from the SHA it was dispatched on (#686). The `pages` group queues
+      # this run behind a running deploy, and that deploy commits new
+      # history (data_freshness.csv, data/history/) when it finishes. A run
+      # built from the dispatched SHA would then know less than the edition
+      # it replaces, and the promotion gate would refuse it correctly, as a
+      # guaranteed red run. Workflow-level concurrency holds the whole run, so
+      # this checkout happens after the wait. The refresh job checks out the
+      # SHA resolved here, so both jobs run the same code. A run on any other
+      # ref keeps its own SHA.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
+
+      - name: Record the SHA this run builds
+        id: build_sha
+        env:
+          DISPATCHED: ${{ github.sha }}
+        run: |
+          BUILT=$(git rev-parse HEAD)
+          echo "sha=$BUILT" >> "$GITHUB_OUTPUT"
+          echo "dispatched ${DISPATCHED} · built ${BUILT}" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$BUILT" != "$DISPATCHED" ]]; then
+            echo "::notice title=Built from newer main::dispatched at ${DISPATCHED:0:7}, main moved while queued; building ${BUILT:0:7}"
+          fi
 
       # Which layers this slot fetches, which layers its latency gate is
       # allowed to fail on, and whether a backstop stands down. The routing
@@ -221,6 +246,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.slot.outputs.build_sha }}
 
       - uses: actions/setup-python@v5
         with:
