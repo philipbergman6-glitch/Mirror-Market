@@ -121,24 +121,42 @@ jobs:
   # diverged, 2 upstream unavailable) for the relay, which also reads the
   # JSON reports. `needs: check` stays (#239 Q3): a commit that fails its
   # tests deploys nothing either, and reconciling it would invite false alarms.
+  #
+  # A blind detector alarms too (#668). Every step has its own
+  # `timeout-minutes`, and their sum (23) stays under the job's 25, so the job
+  # timeout cannot be what ends a run: a hung reconciler is killed alone, its
+  # step records no exit code, and the relay reads that (via
+  # `steps.<id>.outcome`) as `unavailable`, not as a skip. Budgets are ~3x the
+  # longest step seen in 193 jobs (install 1.3 min, CBOT 0.55, FX 0.10),
+  # except MAGyP: its worst legitimate walk is two transport-failed days at
+  # ~97 s each plus the rest of the lookback (config.py,
+  # MAGYP_RECONCILE_MAX_TRANSPORT_FAILURES). The relay writes this run's pilot
+  # states to data/reconciliation/relay_outcome.json *before* the upload; a
+  # pilot unavailable RECONCILE_UNAVAILABLE_ALARM_RUNS runs in a row (read back
+  # from earlier runs' artifacts) raises `<pilot>:unavailable`. 25 min is
+  # within build-deploy's 30, so it adds no worst-case hold on `pages`.
   reconcile-trusted:
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 2
 
       - uses: actions/setup-python@v5
+        timeout-minutes: 2
         with:
           python-version: '3.12'
           cache: 'pip'
 
       - name: Install dependencies
+        timeout-minutes: 4
         run: pip install -r requirements.txt
 
       - name: Reconcile MAGyP FOB (v1 vs trusted)
         id: reconcile_magyp
+        timeout-minutes: 6
         continue-on-error: true
         run: |
           set +e
@@ -153,6 +171,7 @@ jobs:
       - name: Reconcile CBOT named contracts (v1 vs trusted)
         id: reconcile_cbot
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
         continue-on-error: true
         run: |
           set +e
@@ -167,6 +186,7 @@ jobs:
       - name: Reconcile required FX pairs (v1 vs trusted)
         id: reconcile_fx
         if: ${{ !cancelled() }}
+        timeout-minutes: 2
         continue-on-error: true
         run: |
           set +e
@@ -175,17 +195,12 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           exit "$code"
 
-      - name: Upload reconciliation reports
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: trusted-reconciliation
-          path: data/reconciliation/
-          if-no-files-found: warn
-
-      # The alarm (#239). A relay like the dead-source one: never reddens a run.
+      # The alarm (#239, #668). A relay like the dead-source one: never reddens
+      # a run. It runs before the upload so its relay_outcome.json ships in the
+      # artifact a later run reads its unavailable streak from.
       - name: Relay reconciliation divergences
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        timeout-minutes: 3
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -194,6 +209,18 @@ jobs:
           --exit "magyp=${{ steps.reconcile_magyp.outputs.code }}"
           --exit "cbot=${{ steps.reconcile_cbot.outputs.code }}"
           --exit "fx=${{ steps.reconcile_fx.outputs.code }}"
+          --outcome "magyp=${{ steps.reconcile_magyp.outcome }}"
+          --outcome "cbot=${{ steps.reconcile_cbot.outcome }}"
+          --outcome "fx=${{ steps.reconcile_fx.outcome }}"
+
+      - name: Upload reconciliation reports
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: trusted-reconciliation
+          path: data/reconciliation/
+          if-no-files-found: warn
 
   build-deploy:
     needs: check
