@@ -4,6 +4,59 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — opportunity board: #675 review follow-ups (2026-11-29)
+
+**#682**, from the independent review of PR #675 (#672).
+
+- **A crush margin keeps its id when its level flips.** The detector takes
+  the gross margin when it is ok and the board otherwise; gross names the
+  crushers' country as its destination, the board names none (#672), so the
+  identity flipped between `crush_margin|beans|-|country:br|-` and
+  `crush_margin|beans|-|-|-|subject:br` — a new id, a reset first-seen date, an
+  orphaned desk record and a "stopped detecting" row on every flip. Crush
+  detections now set `Detection.identity_by_subject`, and are keyed
+  `crush_margin|beans|-|-|-|subject:<iso>` at every level. Live ids are
+  unchanged: the archived CBOT (board) and Argentina (administered) rows
+  already carry those keys since #675, and no Brazil or Dalian crush appears
+  in `opportunity_detections`; a future one is minted under the subject key.
+- **A desk-promoted signal is scored on its promoted rung.** Score cards were
+  built before `workflow.attach`, so a signal the desk marked `contacted` (a
+  proposed trade) still printed "n/a · composite withheld: a market signal …"
+  and its signal gap. The engine now re-scores and re-ranks the private set
+  after `attach`; `attach` clears `signal_gap` above the signal rung, and
+  `Opportunity` refuses a `signal_gap` on any non-signal rung, desk-touched or
+  not. The archive still holds the detector's (pre-attach) card. A signal the
+  desk is only reviewing keeps its withheld composite, its reason and its gap.
+  A promoted signal whose desk record has no `next_action` no longer shows
+  the detector's "Not a lead until it names a place …"; it says the desk
+  marked it, that no `next_action` is recorded, and where to add one.
+  `engine.ScoredOpportunity` now refuses a live card that disagrees with its
+  rung (withheld on a non-signal, printed on a signal); expired rows keep
+  their last card and are exempt.
+- **FX buyer gap text.** An origin-only detection wanting a buyer (a stronger
+  real or peso) said "no buyer candidate for Brazil". It now names the
+  missing end: "no buyer candidate: it names no destination … name the
+  destination for beans from Brazil". The mirror case (destination-only,
+  wanting a seller) says the same of the origin.
+- **Review nits.** A `Detection` whose `role_wanted` is neither buyer nor
+  seller raises (every rule read "not a buyer" as "a seller"). A `ScoreCard`
+  with a blank `withheld_reason` raises. The opportunities headline carries
+  `top_score_withheld_reason`, so a `None` `top_score` from a withheld top
+  row is told apart from an empty board. The crush detector classifies its
+  legs once (`_MarginBasis`: traded / administered / board) instead of
+  passing `board=` and `is_board=`/`is_administered=` side by side, checked
+  in opposite orders; a board crush with a decreed leg now raises. The FX
+  origin's `psd_country` naming is pinned by a test where it differs from the
+  market's `name`.
+
+Tests: `tests/test_opportunity_registry.py` (engine run across a gross →
+board → gross flip, every detector clean), `tests/test_opportunities_page.py`
+(contacted vs reviewing crush signal through the private render, desk
+next action, headline top score), `tests/test_opportunity_rules.py` (both
+one-ended gap texts, role refusal), `tests/test_opportunity_scoring.py`
+(blank reason, card/rung agreement), `tests/test_opportunity_signals.py`
+(psd_country origin, mixed board/decreed legs).
+
 ## Unreleased — curve reading names its pair; legacy analyser retired (2026-11-26)
 
 **#671**, from the Codex audit 2026-11-26. On session 2026-11-25 the bean

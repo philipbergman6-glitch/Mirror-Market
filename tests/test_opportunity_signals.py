@@ -137,6 +137,21 @@ def test_a_stronger_origin_currency_flips_the_side(tmp_db):
     assert "slows farmer selling" in detection.why_now
 
 
+def test_an_fx_origin_is_named_by_its_psd_country_not_the_market_name(tmp_db, monkeypatch):
+    """#672 renamed the FX origin from the market's ``name`` to ``psd_country``.
+    Brazil's two fields agree, so the rename is only visible when they differ —
+    as they do for CBOT and Dalian, where ``name`` is a pricing venue (#682)."""
+    venue_named = {**config.MARKETS["brazil"], "name": "B3 Venue"}
+    monkeypatch.setitem(config.MARKETS, "brazil", venue_named)
+    seed_currency(tmp_db, pair="BRL/USD", start=0.20, end=0.18)
+    detection = [
+        d for d in signals_mod.currency_detections(tmp_db, today=TODAY)
+        if d.origin.country_iso == "BR"
+    ][0]
+    assert detection.origin.name == venue_named["psd_country"] == "Brazil"
+    assert detection.origin.country == "Brazil"
+
+
 def test_a_small_currency_move_does_not_fire(tmp_db):
     seed_currency(tmp_db, pair="BRL/USD", start=0.200, end=0.198)  # -1%
     assert signals_mod.currency_detections(tmp_db, today=TODAY) == []
@@ -320,6 +335,31 @@ def test_an_administered_crush_names_no_destination(monkeypatch):
 
     assert det.destination is None
     assert det.lane_absent_reason.startswith("no physical destination")
+
+
+def test_a_board_crush_with_a_decreed_leg_is_refused_not_ordered(monkeypatch):
+    """One classification of the legs feeds both the why-now and the lane
+    (#682). Before, the two read ``board`` and ``administered`` in opposite
+    orders, so this undefined mix got administered prose and a board lane."""
+    from dataclasses import replace
+
+    import pytest
+
+    from analysis.opportunities.domain import OpportunityError
+    from analysis.origins.domain import QuoteKind
+    from pricing.semantics import confidence_for_quote_kind
+
+    board = board_crush_result("cbot")
+    mixed = replace(
+        board,
+        legs=(replace(board.legs[0], quote_kind=QuoteKind("administered")), *board.legs[1:]),
+        # The worst leg's ceiling, so the evidence contract admits it and the
+        # classification is what is under test.
+        confidence=confidence_for_quote_kind("administered"),
+    )
+    stub_crush_stack(monkeypatch, {"cbot": mixed})
+    with pytest.raises(OpportunityError, match="board crush with an administered leg"):
+        signals_mod.crush_margin_detections(None, today=TODAY, assumptions={})
 
 
 def test_a_board_crush_does_not_claim_a_crusher_earns_it(monkeypatch):

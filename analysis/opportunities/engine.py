@@ -12,6 +12,7 @@ a reason that would otherwise be a bug:
     expire            past its shortest evidence budget, kept for a grace period
     link              corroborating rules cross-referenced, never merged
     attach            the local, private workflow
+    re-score          on the rung the desk's record left it on, then re-rank
     split             public set and private set
 
 Two placements matter more than the rest.
@@ -41,7 +42,13 @@ from analysis.opportunities import rules as rules_mod
 from analysis.opportunities import scoring as scoring_mod
 from analysis.opportunities import signals as signals_mod
 from analysis.opportunities import workflow as workflow_mod
-from analysis.opportunities.domain import Ladder, Opportunity, ScoreCard
+from analysis.opportunities.domain import (
+    Ladder,
+    Opportunity,
+    OpportunityError,
+    OpportunityStatus,
+    ScoreCard,
+)
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +61,22 @@ class ScoredOpportunity:
 
     opportunity: Opportunity
     score: ScoreCard
+
+    def __post_init__(self) -> None:
+        # The card must describe the rung it is printed beside (#682): a
+        # proposed trade carrying a signal's withheld total, or a signal
+        # printing one. An expired row is exempt on purpose — it keeps the
+        # card it was last scored with, and prune_expired demotes an
+        # actionable one to a signal while listing it as expired.
+        if self.opportunity.status is OpportunityStatus.EXPIRED:
+            return
+        is_signal = self.opportunity.ladder is Ladder.MARKET_SIGNAL
+        if is_signal != bool(self.score.withheld_reason):
+            raise OpportunityError(
+                f"{self.opportunity.opportunity_id}: a {self.opportunity.ladder.value} "
+                + ("must have its composite withheld" if is_signal else "with a withheld composite")
+                + " — the card was scored on a different rung"
+            )
 
     def to_dict(self, *, audience: str, today: date) -> dict[str, Any]:
         return {
@@ -124,17 +147,8 @@ def run(
     )
     candidates = registry_mod.collapse_exact_duplicates(candidates)
 
-    cards: dict[str, ScoreCard] = {}
-    kept: list[Opportunity] = []
-    for candidate in candidates:
-        try:
-            cards[candidate.opportunity_id] = scoring_mod.score(candidate, today=today)
-            kept.append(candidate)
-        except Exception as exc:  # noqa: BLE001 — one bad score must not empty the screen
-            log.warning("could not score %s", candidate.opportunity_id, exc_info=True)
-            errors.append(f"scoring {candidate.opportunity_id}: {type(exc).__name__}: {exc}")
-
-    ranked = scoring_mod.rank([(item, cards[item.opportunity_id]) for item in kept])
+    ranked = scoring_mod.rank(_score_each(candidates, today=today, errors=errors))
+    cards: dict[str, ScoreCard] = {item.opportunity_id: card for item, card in ranked}
 
     archived = 0
     if archive:
@@ -160,10 +174,19 @@ def run(
     attached = workflow_mod.attach(live, workflow, today=today)
     warnings.extend(attached.warnings)
 
+    # Scored again now the desk's rung is known (#682). The cards above are the
+    # detector's view, which is what the archive must hold; a record that
+    # raised a signal to a proposed trade changes what its card says — a
+    # composite withheld "because it is a market signal" is false of a proposed
+    # trade — and, through rank's rung-first key, where it sorts. An
+    # opportunity nobody touched scores exactly as it did above.
     private = tuple(
-        ScoredOpportunity(item, cards[item.opportunity_id])
-        for item in attached.opportunities
-        if item.opportunity_id in cards
+        ScoredOpportunity(item, card)
+        for item, card in scoring_mod.rank(_score_each(
+            [item for item in attached.opportunities if item.opportunity_id in cards],
+            today=today,
+            errors=errors,
+        ))
     )
     public = tuple(item for item in private if item.opportunity.is_public_safe)
 
@@ -188,6 +211,24 @@ def run(
         archived_rows=archived,
         errors=tuple(errors),
     )
+
+
+def _score_each(
+    opportunities, *, today: date, errors: list[str]
+) -> list[tuple[Opportunity, ScoreCard]]:
+    """Score each opportunity on its current rung, isolating failures.
+
+    One bad score must not empty the screen; the failure is reported in
+    ``errors`` and that opportunity is left out, never shown unscored.
+    """
+    out: list[tuple[Opportunity, ScoreCard]] = []
+    for item in opportunities:
+        try:
+            out.append((item, scoring_mod.score(item, today=today)))
+        except Exception as exc:  # noqa: BLE001 — one bad score must not empty the screen
+            log.warning("could not score %s", item.opportunity_id, exc_info=True)
+            errors.append(f"scoring {item.opportunity_id}: {type(exc).__name__}: {exc}")
+    return out
 
 
 def method_note() -> str:

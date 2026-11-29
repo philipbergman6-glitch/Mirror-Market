@@ -184,3 +184,76 @@ def test_stopped_detecting_reports_identities_not_re_seen(patched_db):
         assert still_here == []
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# A crush margin keeps its identity when its level flips (#682)
+# ---------------------------------------------------------------------------
+def _stub_crush_levels(monkeypatch, slug: str, *, board, gross) -> None:
+    """``crush_stack`` returns ``(board, gross, net)`` for ``slug``; blocked elsewhere."""
+    import analysis.origins.crush as crush_mod
+    from analysis.futures.crush import CrushLevel
+
+    def fake(conn, market, assumptions, *, today):
+        if market != slug:
+            blocked = crush_mod._blocked(market, CrushLevel.GROSS_PHYSICAL, "stubbed out")
+            return blocked, blocked, blocked
+        return board, gross, gross
+
+    monkeypatch.setattr(crush_mod, "crush_stack", fake)
+
+
+def test_a_crush_falling_back_from_gross_to_board_is_the_same_opportunity(
+    patched_db, monkeypatch, tmp_path
+):
+    """Brazil's gross physical crush names the crushers' country; the board crush
+    it falls back to names no place (#672). Same market, same rule, same subject —
+    so it is the same opportunity: the id and first-seen date survive the flip,
+    and nothing is listed as "stopped detecting"."""
+    from opportunity_fixtures import PLAYER_ENTRIES, board_crush_result, crush_result
+
+    import analysis.origins.crush as crush_mod
+    from analysis.futures.crush import CrushLevel
+    from analysis.opportunities import engine as engine_mod
+
+    day_one, day_two = TODAY, TODAY + timedelta(days=1)
+    gross = crush_result("brazil", "physical")
+    board = board_crush_result("brazil")
+    blocked = crush_mod._blocked("brazil", CrushLevel.GROSS_PHYSICAL, "no cash oil today")
+    empty_desk = str(tmp_path / "no-desk")
+
+    from analysis.origins.assumptions import AssumptionSet
+
+    def run(on: date, *, board, gross):
+        _stub_crush_levels(monkeypatch, "brazil", board=replace(board, as_of=on),
+                           gross=replace(gross, as_of=on) if gross.is_ok else gross)
+        conn = sqlite3.connect(str(patched_db))
+        try:
+            result = engine_mod.run(
+                conn, today=on, assumptions=AssumptionSet(assumptions=()),
+                workflow_dir=empty_desk, players_entries=PLAYER_ENTRIES,
+            )
+        finally:
+            conn.close()
+        # Every detector ran cleanly: the flip is the only thing under test.
+        assert result.errors == ()
+        assert all(entry["ran"] for entry in result.coverage)
+        crush = [item.opportunity for item in result.private if item.opportunity.rule_id == "crush_margin"]
+        assert len(crush) == 1, [item.opportunity.identity for item in result.private]
+        return result, crush[0]
+
+    _, first = run(day_one, board=board, gross=gross)
+    assert first.destination is not None and first.destination.country_iso == "BR"
+
+    result, fallback = run(day_two, board=board, gross=blocked)
+    assert fallback.destination is None  # the board crush still names no place
+    assert fallback.ladder is Ladder.MARKET_SIGNAL
+    assert fallback.opportunity_id == first.opportunity_id
+    assert fallback.first_detected_on == day_one
+    assert [row["opportunity_id"] for row in result.stopped_detecting] == []
+
+    # And back again: the flip is symmetric.
+    result, back = run(day_two + timedelta(days=1), board=board, gross=gross)
+    assert back.opportunity_id == first.opportunity_id
+    assert back.first_detected_on == day_one
+    assert [row["opportunity_id"] for row in result.stopped_detecting] == []

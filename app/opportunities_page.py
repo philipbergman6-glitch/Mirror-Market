@@ -573,7 +573,10 @@ def _headline(rows: list[dict], result: engine_mod.EngineResult) -> dict:
         "expired": len(result.expired),
         "top_id": top["opportunity_id"] if top else None,
         "top_headline": top["why_now"] if top else None,
+        # None both for "no board" and for a top row that is a market signal
+        # (#672 withholds its composite); the reason tells them apart (#682).
         "top_score": top["score"]["composite"] if top else None,
+        "top_score_withheld_reason": top["score"]["withheld_reason"] if top else None,
         "lead_sentence": (
             f"{len(actionable)} actionable, {len(leads)} lead(s)"
             if rows else "nothing on the board"

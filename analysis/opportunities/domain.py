@@ -664,6 +664,12 @@ class ScoreCard:
             raise OpportunityError(f"score weights sum to {total}, not 1.0")
         if {name for name, _ in self.weights} != set(self._COMPONENTS):
             raise OpportunityError("score weights must name exactly the five components")
+        if self.withheld_reason and not self.withheld_reason.strip():
+            # Any non-empty reason withholds the total, so a blank one would
+            # print "n/a · composite withheld" over nothing (#682).
+            raise OpportunityError(
+                "composite withheld with a blank reason — a withheld total must say why"
+            )
 
     @property
     def composite(self) -> float:
@@ -957,18 +963,21 @@ class Opportunity:
                 f"{self.opportunity_id}: workflow record belongs to "
                 f"{self.workflow.opportunity_id}"
             )
-        if self.workflow is None and self.status is OpportunityStatus.DETECTED:
-            is_signal = self.ladder is Ladder.MARKET_SIGNAL
-            if is_signal and not self.signal_gap.strip():
-                raise OpportunityError(
-                    f"{self.opportunity_id}: a market signal must name the missing fact "
-                    "that would make it a lead (signal_gap)"
-                )
-            if not is_signal and self.signal_gap.strip():
-                raise OpportunityError(
-                    f"{self.opportunity_id}: signal_gap set on a {self.ladder.value} — only "
-                    "a market signal is missing the fact that would make it a lead"
-                )
+        is_signal = self.ladder is Ladder.MARKET_SIGNAL
+        detected = self.workflow is None and self.status is OpportunityStatus.DETECTED
+        if detected and is_signal and not self.signal_gap.strip():
+            raise OpportunityError(
+                f"{self.opportunity_id}: a market signal must name the missing fact "
+                "that would make it a lead (signal_gap)"
+            )
+        # On every rung and every status, desk-promoted ones included (#682): a
+        # signal the desk raised to a proposed trade is no longer missing the
+        # fact that would make it a lead, and printing it says it still is.
+        if not is_signal and self.signal_gap.strip():
+            raise OpportunityError(
+                f"{self.opportunity_id}: signal_gap set on a {self.ladder.value} — only "
+                "a market signal is missing the fact that would make it a lead"
+            )
         if self.economics is not None:
             has_total = self.economics.total_low_usd is not None
             if has_total and self.volume is None:

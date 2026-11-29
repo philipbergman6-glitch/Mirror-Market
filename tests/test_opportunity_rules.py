@@ -380,6 +380,54 @@ def test_a_no_counterparty_signal_names_the_missing_party():
     assert "data/reference/players/" in opportunity.signal_gap
 
 
+def test_an_origin_only_signal_wanting_a_buyer_names_the_missing_destination():
+    """The FX case (#682): a stronger real wants a buyer, and a buyer is found
+    where the beans land. "no buyer candidate for Brazil" pointed the reader at
+    the origin, which is the one end this detection already names."""
+    opportunity = build_candidate(
+        make_detection(
+            rule_id="currency_shift",
+            origin=country_port("BR", "Brazil", role="origin"),
+            destination=None,
+            role_wanted=PartyRole.BUYER,
+            without_window=True,
+        ),
+        today=TODAY, entries=PLAYER_ENTRIES,
+    )
+    assert opportunity.ladder is Ladder.MARKET_SIGNAL
+    gap = opportunity.signal_gap
+    assert gap.startswith("no buyer candidate: it names no destination"), gap
+    assert "for Brazil" not in gap
+    assert "beans from Brazil" in gap
+    assert "data/reference/players/" in gap
+
+
+def test_a_destination_only_signal_wanting_a_seller_names_the_missing_origin():
+    """The mirror case: a seller is found where the beans load."""
+    opportunity = build_candidate(
+        make_detection(
+            origin=None,
+            destination=country_port("YY", "Elsewhere"),
+            role_wanted=PartyRole.SELLER,
+            without_window=True,
+        ),
+        today=TODAY, entries=PLAYER_ENTRIES,
+    )
+    assert opportunity.ladder is Ladder.MARKET_SIGNAL
+    gap = opportunity.signal_gap
+    assert gap.startswith("no seller candidate: it names no origin"), gap
+    assert "beans into Elsewhere" in gap
+
+
+def test_a_detection_wanting_neither_a_buyer_nor_a_seller_is_refused():
+    """Every rule reads "not a buyer" as "a seller" (#682); a facility would
+    have been labelled, counted and gap-texted as a seller."""
+    import pytest
+
+    with pytest.raises(ValueError, match="role_wanted"):
+        make_detection(role_wanted=PartyRole.FACILITY)
+
+
 def test_a_lead_carries_no_signal_gap():
     opportunity = build_candidate(
         make_detection(destination=None, without_window=True), today=TODAY, entries=PLAYER_ENTRIES
