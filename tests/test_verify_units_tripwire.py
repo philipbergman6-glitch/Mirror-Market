@@ -4,9 +4,8 @@ Invariant 7 (as amended, #479): the verifier holds its own constants, derived
 independently and compared by test. This is that test. It pins
 
 * each verifier constant to the figure its cited source prints, and
-* each verifier constant to the product's — ``pipeline/units.py``, and for the
-  60 kg sack ``fetchers/cepea.py`` — within the residue the product's rounded
-  constants allow: 2 × 10⁻⁶ relative (36.7437 vs 36.74371 is 2.8 × 10⁻⁷;
+* each verifier constant to the product's — ``pipeline/units.py``, the one
+  site (#665) — within the residue the product's rounded constants allow: 2 × 10⁻⁶ relative (36.7437 vs 36.74371 is 2.8 × 10⁻⁷;
   2,204.62 vs 2,204.62262 is 1.2 × 10⁻⁶).
 
 A wrong constant on either side, beyond that residue, fails here.
@@ -18,7 +17,6 @@ from decimal import Decimal
 
 import pytest
 
-from fetchers import cepea
 from pipeline import units as product
 from verify import units as verifier
 
@@ -29,7 +27,7 @@ def relative_gap(a: float, b: float) -> float:
     return abs(a - b) / abs(b)
 
 
-def _pairs(v=verifier, p=product, sack_kg: float = cepea._SACK_KG) -> dict[str, tuple[float, float]]:
+def _pairs(v=verifier, p=product) -> dict[str, tuple[float, float]]:
     """verifier constant vs the product's, each as the same physical quantity."""
     return {
         "bu/MT soybeans": (v.BU_PER_MT_SOYBEANS, p.CONVERSION_FACTORS["Soybeans"] * 100),
@@ -39,7 +37,7 @@ def _pairs(v=verifier, p=product, sack_kg: float = cepea._SACK_KG) -> dict[str, 
         "MT/st (commodity table)": (v.MT_PER_SHORT_TON, 1 / p.CONVERSION_FACTORS["Soybean Meal"]),
         "MT/st (unit-named)": (v.MT_PER_SHORT_TON, p.MT_PER_SHORT_TON),
         "kg/MT": (v.KG_PER_MT, p.KG_PER_METRIC_TON),
-        "sc/MT": (v.SACKS_PER_MT, p.KG_PER_METRIC_TON / sack_kg),
+        "sc/MT": (v.SACKS_PER_MT, p.KG_PER_METRIC_TON / p.KG_PER_SACK),
     }
 
 
@@ -87,6 +85,7 @@ class _Shifted:
     ("verifier", "SACKS_PER_MT", 16.67),                # 2.0e-4
     ("product", "POUNDS_PER_MT", 2204.63),              # 3.4e-6
     ("product", "MT_PER_SHORT_TON", 0.90719),           # 5.8e-6
+    ("product", "KG_PER_SACK", 60.5),                   # 8.3e-3
     ("product", "CONVERSION_FACTORS", {**product.CONVERSION_FACTORS, "Soybeans": 36.75 / 100}),
 ])
 def test_a_perturbed_constant_on_either_side_trips_the_wire(side, name, value):
@@ -95,7 +94,3 @@ def test_a_perturbed_constant_on_either_side_trips_the_wire(side, name, value):
     else:
         pairs = _pairs(p=_Shifted(product, **{name: value}))
     assert _breaches(pairs), f"moving {side} {name} to {value} went unnoticed"
-
-
-def test_a_perturbed_sack_weight_trips_the_wire():
-    assert _breaches(_pairs(sack_kg=60.5))

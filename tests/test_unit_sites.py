@@ -141,14 +141,6 @@ def test_trust_reads_the_units_factors_as_their_written_decimals() -> None:
             _exact_decimal(bad)  # type: ignore[arg-type]
 
 
-def test_cepea_keeps_the_sack_alias_pr_663_pins() -> None:
-    """PR #663's verifier tripwire reads ``fetchers.cepea._SACK_KG``. The alias
-    is the units constant itself, so the tripwire still checks the product."""
-    from fetchers import cepea
-
-    assert cepea._SACK_KG is units.KG_PER_SACK
-
-
 # ── 3. no factor outside the two sites ──────────────────────────────────────
 
 # A module-level constant whose name says "unit factor". Bands (``_SACK_MIN_BRL``)

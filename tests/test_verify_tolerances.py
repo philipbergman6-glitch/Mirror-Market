@@ -110,3 +110,51 @@ def test_a_file_without_the_product_table_is_refused(tmp_path):
     path = _with(tmp_path, lambda d: d.pop("leg_products"))
     with pytest.raises(tolerances.ToleranceFileError, match="leg_products"):
         tolerances.load(path)
+
+
+# #684 nit: strata 1 and 1b say "display and conversion rounding". Matching the
+# literal "display rounding" gave them a 0 allowance; each named part counts.
+@pytest.mark.parametrize("stratum", ["1", "1b"])
+def test_cbot_strata_get_display_and_conversion_rounding(stratum):
+    tol = tolerances.load()
+    block = tol.stratum(stratum)
+    # 2 dp displayed (USD/MT): half a cent, plus the check's own conversion residue.
+    assert tol.native_allowance(block, 2, conversion=0.0012) == pytest.approx(0.005 + 0.0012)
+    assert tol.native_allowance(block, 2, conversion=0.0) == pytest.approx(0.005)
+
+
+@pytest.mark.parametrize("stratum", ["1", "1b"])
+def test_a_conversion_rounding_block_refuses_an_allowance_without_the_conversion_residue(stratum):
+    tol = tolerances.load()
+    with pytest.raises(ValueError, match="conversion"):
+        tol.native_allowance(tol.stratum(stratum), 2)
+
+
+def test_a_negative_conversion_residue_is_refused():
+    tol = tolerances.load()
+    with pytest.raises(ValueError, match="conversion"):
+        tol.native_allowance(tol.stratum("1"), 2, conversion=-0.001)
+
+
+@pytest.mark.parametrize(("stratum", "decimals", "allowance"), [
+    ("2", 0, 0.5),            # display rounding only
+    ("3", 2, 0.005 + 0.005),  # 0.005 BRL/sc native, plus display rounding
+    ("4", 0, 0.0),            # "none: whole dollars"
+    ("6", 4, 0.00005),
+])
+def test_the_other_plus_phrases_keep_their_allowance(stratum, decimals, allowance):
+    tol = tolerances.load()
+    assert tol.native_allowance(tol.stratum(stratum), decimals) == pytest.approx(allowance)
+
+
+def test_a_block_with_no_conversion_part_refuses_a_conversion_residue():
+    # Passing one where the file names none would widen a tolerance the file never granted.
+    tol = tolerances.load()
+    with pytest.raises(ValueError, match="conversion"):
+        tol.native_allowance(tol.stratum("6"), 4, conversion=0.001)
+
+
+def test_an_unknown_plus_phrase_is_refused_at_load(tmp_path):
+    path = _with(tmp_path, lambda d: d["strata"]["6"]["native_tolerance"].__setitem__("plus", "display roundin"))
+    with pytest.raises(tolerances.ToleranceFileError, match="display roundin"):
+        tolerances.load(path)
