@@ -9,8 +9,15 @@ on:
 permissions:
   contents: read
 
+# Keyed by the *calling* workflow too. deploy-dashboard.yml runs this file as
+# a reusable workflow, and in a called workflow `github.ref` is the caller's
+# ref, so a push to main put the push CI and the deploy's nested CI in one
+# group ("ci-refs/heads/main"), and whichever started second cancelled the
+# other: main CI read "cancelled" on every merge of 2026-11-28/29.
+# `github.workflow` is the caller's name ("CI" or "Update Dashboard"), which
+# keeps the groups apart while still collapsing superseded pushes and PR runs.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
