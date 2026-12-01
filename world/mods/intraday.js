@@ -5,9 +5,10 @@
    The page re-reads it every 60 s. A missing, failed or stale (> 30 min) file hides the whole strip:
    the edition is daily, not live. When fresh it is labelled as trade after this edition, not part of it.
    Hosted (the site's front page marks #world-front data-intraday-feed="none"): no feed runs beside the
-   page (MW.hosted), so a file there is one frozen read. It is read once, never polled; absent or "off"
-   hides the strip; otherwise it shows the time the feed retrieved it (with the day when not today) and says the feed is not running on this site —
-   no "delayed ~N min" counter, which would only grow. Standalone (no marker) is unchanged. */
+   page (MW.hosted) and the edition bundle ships no data/intraday.json, so the strip stays off and no
+   request is made (QA m1: it only ever 404ed). The hosted wording below (retrieval time, "feed not
+   running on this site", no growing delay counter) is kept for the day a bundle ships a frozen file
+   and this guard is lifted. Standalone (no marker) is unchanged. */
 (window.MW_MODS = window.MW_MODS || []).push({
   name: 'intraday',
   async init(MW) {
@@ -100,6 +101,9 @@
           : `Refreshed by the feed every ${Math.round(J.feed.every_s / 60)} min, last at ${gotAt}; this page checks every minute.`} Source: ${esc(J.feed.source)}.</p>`;
     }
 
+    // Hosted: nothing ships data/intraday.json to the site (world.build skips the intraday step, and no
+    // feed runs beside the page), so a request could only 404 into the console. The strip stays off.
+    if (HOSTED) { el.dataset.state = 'off'; return; }
     let last = null, lastErr = null;
     async function poll() {
       try {

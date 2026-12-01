@@ -22,8 +22,6 @@
     };
     const SHORT = { us_gulf: 'US Gulf', us_pnw: 'US PNW', br_paranagua: 'Paranaguá', ar_up_river: 'Up-River', ua: 'Ukraine' };
     const nm = k => SHORT[k] || k;
-    // The globe's label typeface has ASCII glyphs only, so globe labels use plain place names.
-    const GLOBE_NAME = { us_gulf: 'US Gulf', us_pnw: 'US PNW', br_paranagua: 'Brazil', ar_up_river: 'Argentina' };
     const f2 = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const fp = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 }); // as published
     const NA = '<span class="withheld"><b>n/a</b></span>';
@@ -107,12 +105,28 @@
     }
 
     // ---- the headline ----------------------------------------------------------------------------
+    // Why a row is not ranked, in a few words (the panel's reason line says it in full).
+    const outWhy = row => row.same_basis_block === 'missing_input' ? (freightLeg(row)?.step ? 'an input is missing' : 'no freight rate')
+      : row.same_basis_block === 'stale' ? 'FOB quote past its age budget' : 'not on one basis';
+    // No route can be costed: the stop still answers, on FOB alone. Every FOB leg is the same EC weekly
+    // file, so the order is one basis; it is the exporter's numbers in ascending order, nothing added.
+    function fobOnly(B) {
+      const dest = place(B.destination_name);
+      const why = B.rows.map(r => `${nm(r.origin)}: ${outWhy(r)}`);
+      let fob = B.rows.filter(r => ok(r.fob_leg?.usd_mt)).sort((a, b) => a.fob_leg.usd_mt - b.fob_leg.usd_mt);
+      if (new Set(fob.map(r => r.fob_leg.observed)).size > 1) fob = []; // not one week: no order is drawn
+      const lead = `<p class="mod-landed-lead">Landed cost to ${esc(dest)} is withheld today: ${esc(why.join('; ') || 'no route can be costed')}.${fob.length > 1 ? ` On FOB alone, before freight, <b>${esc(nm(fob[0].origin))}</b> is cheapest at ${usdmt(fob[0].fob_leg.usd_mt, 2)}.` : ''}</p>`;
+      if (fob.length < 2) return lead;
+      return `${lead}<p class="mod-landed-basis">FOB vessel, European Commission (EC) file ${chip(fob[0].fob_leg.kind_label)} of ${dShort(fob[0].fob_leg.observed)}. Freight decides the landed order, so this is not a landed ranking.</p>
+        <ol class="mod-landed-fob">${fob.map(r => `<li><span class="mod-landed-name">${esc(nm(r.origin))}</span><span class="num">${f2(r.fob_leg.usd_mt)}</span><span class="unit">USD/MT FOB</span></li>`).join('')}</ol>`;
+    }
     function headline(B) {
       const dest = place(B.destination_name);
       const w = B.rows.find(r => r.origin === B.winner), r2 = B.rows.find(r => r.origin === B.runner_up);
       if (!(B.decisive && w && r2)) {
         const one = B.rows.find(r => r.rank === 1);
-        return `<p class="mod-landed-lead">No winner named today. ${one ? `Only <b>${esc(nm(one.origin))}</b> can be costed to ${esc(dest)} on one basis (${usdmt(one.cfr_usd_mt)} CFR), and a ranking of one is not a ranking.` : `No origin can be costed to ${esc(dest)} on one basis.`}</p>`;
+        if (!one) return fobOnly(B);
+        return `<p class="mod-landed-lead">No winner named today. Only <b>${esc(nm(one.origin))}</b> can be costed to ${esc(dest)} on one basis (${usdmt(one.cfr_usd_mt)} CFR), and a ranking of one is not a ranking.</p>`;
       }
       const holds = B.robust && B.robust.origin === w.origin && B.robust.order_holds
         ? ` It still leads at the top of the up-river freight range (${n1(B.robust.cfr_high, 'no high-range CFR')} USD/MT CFR).` : '';
@@ -231,14 +245,26 @@
       <p class="fine">${tidy(L.cfr_note)} Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}. Edition of ${dLong(ED)}.</p>`;
     MW.remeasure();
 
-    // ---- globe labels: one CFR figure at each American origin, only on this stop ---------------
+    // ---- globe labels: each American origin's ranked CFR, or why it is not ranked, only on this stop --
+    // The label typeface has ASCII glyphs only: plain digits, a plain date, accents stripped.
+    const ascii = s => String(s).normalize('NFD').replace(/[^\x20-\x7E]/g, '');
+    const plainDay = iso => ascii(dShort(iso).replace(/\u00a0/g, ' '));
+    const anyRanked = lead.rows.some(r => r.rank);
+    const pinText = r => {
+      const n = nm(r.origin); // the panel's own row name, so a pin and its row read alike
+      if (r.rank && ok(r.cfr_usd_mt)) return `${r.rank}. ${n} ${f1(r.cfr_usd_mt)} USD/MT CFR, ${plainDay(EC.week)}`;
+      if (!r.fob_leg) return `${n}: not ranked, no FOB quote`;
+      // Nothing ranked: the stop reads on FOB, so the pin carries the same FOB figure the panel orders.
+      if (!anyRanked && ok(r.fob_leg.usd_mt)) return `${n} ${f2(r.fob_leg.usd_mt)} USD/MT FOB, ${plainDay(r.fob_leg.observed)}`;
+      return `${n}: not ranked, ${outWhy(r)}`;
+    };
     const labels = lead.rows.concat(lead.unavailable.map(u => ({ origin: u.origin, cfr_usd_mt: null, rank: null })))
       .filter(r => SPOT[r.origin])
-      .map(r => ({ ...SPOT[r.origin], text: `${GLOBE_NAME[r.origin] || r.origin} ${ok(r.cfr_usd_mt) ? `${f1(r.cfr_usd_mt)} USD/MT CFR` : 'n/a'}`, best: lead.winner === r.origin, ranked: !!r.rank }));
+      .map(r => ({ ...SPOT[r.origin], text: ascii(pinText(r)), best: lead.winner === r.origin, ranked: !!r.rank }));
     const G = MW.G;
     const ink = d => MW.REAL ? (d.best ? 'rgba(170,255,205,1)' : d.ranked ? 'rgba(255,248,225,0.95)' : 'rgba(255,248,225,0.6)') : (d.best ? '#2D6A4F' : d.ranked ? '#191C1A' : '#5D6660');
     G.labelLat('lat').labelLng('lng').labelText('text').labelColor(ink)
-      .labelSize(() => (MW.narrow ? 2.6 : 1.9)).labelDotRadius(() => (MW.narrow ? 0.8 : 0.6)).labelAltitude(0.013)
+      .labelSize(() => (MW.narrow ? 2.2 : 1.7)).labelDotRadius(() => (MW.narrow ? 0.8 : 0.6)).labelAltitude(0.013)
       .labelResolution(2).labelsTransitionDuration(MW.RM ? 0 : 400);
     const sync = () => G.labelsData(MW.wp === 'landed' && !MW.room ? labels : []);
     MW.on('wp', sync); MW.on('room', sync); sync();

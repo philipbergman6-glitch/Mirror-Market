@@ -68,7 +68,7 @@
       function lede() {
         if (!beans || beans.state !== 'ok') return `<p class="mod-eu-lede">EU soybean imports: ${NA(beans ? beans.reason : im.reason)}</p>`;
         const us = beans.shares.US;
-        return `<p class="mod-eu-lede">EU soybean imports are <b class="num">${mt(beans.mt)}</b> this season to ${dShort(beans.week_end)}, <b>${pp(beans.yoy_pct, (beans.why || {}).yoy_pct)}</b> on last season. The US share is <b>${pct(us.now, 'no tonnage recorded this season')}</b>, from ${ok(us.ly) ? f1(us.ly) + '%' : gap(bean(s.why || {}).share_ly || 'no tonnage recorded last season')} a year ago. ${chip(im.kind)} ${age(beans.age_days, 10)}${carriedChip(beans)}</p>`;
+        return `<p class="mod-eu-lede">EU soybean imports are <b class="num">${mt(beans.mt)}</b> this season to ${dShort(beans.week_end)}, <b>${pp(beans.yoy_pct, (beans.why || {}).yoy_pct)}</b> on last season. The US share is <b>${pct(us.now, 'no tonnage recorded this season')}</b>, from ${ok(us.ly) ? f1(us.ly) + '%' : gap((beans.why || {}).share_ly || 'no tonnage recorded last season')} a year ago. ${chip(im.kind)} ${age(beans.age_days, 10)}${carriedChip(beans)}</p>`;
       }
       function eudrLine() {
         if (ud.state !== 'ok') return NA(ud.reason);
