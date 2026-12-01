@@ -84,9 +84,10 @@
       const rows = J.instruments || [], lead = rows.find(r => r.short === 'beans') || rows[0];
       const x = read(lead);
       const readAt = esc(when(J.generated_at, 'CBOT'));
-      const hostedNote = HOSTED ? ` <span class="mod-intraday-st mod-intraday-hosted">· read ${readAt} · feed not running on this site</span>` : '';
+      // Phones keep two lines: the bar time moves to the panel and the note shortens.
+      const hostedNote = HOSTED ? ` <span class="mod-intraday-st mod-intraday-long">· read ${readAt} · feed not running on this site</span><span class="mod-intraday-st mod-intraday-short">· read ${readAt} · feed not running here</span>` : '';
       line.innerHTML = x.head ? x.head
-        : `<span><span class="mod-intraday-dot${x.live ? ' is-live' : ''}" aria-hidden="true"></span><span class="mod-intraday-name"><span class="mod-intraday-venue">${esc(lead.venue)} </span>${esc(lead.short)}</span>${conOf(lead)}</span> <span>${x.price}</span> ${ok(lead.change) ? `<span title="vs ${esc(dShort(lead.base.date))} stored close">${sgn(lead.change, DP[lead.short] ?? 2)}</span>` : ''} <span class="mod-intraday-st mod-intraday-long">· ${x.status}</span><span class="mod-intraday-st mod-intraday-short">· ${x.short}</span>`;
+        : `<span><span class="mod-intraday-dot${x.live ? ' is-live' : ''}" aria-hidden="true"></span><span class="mod-intraday-name"><span class="mod-intraday-venue">${esc(lead.venue)} </span>${esc(lead.short)}</span>${conOf(lead)}</span> <span>${x.price}</span> ${ok(lead.change) ? `<span title="vs ${esc(dShort(lead.base.date))} stored close">${sgn(lead.change, DP[lead.short] ?? 2)}</span>` : ''} <span class="mod-intraday-st mod-intraday-long">· ${x.status}</span>${HOSTED ? '' : `<span class="mod-intraday-st mod-intraday-short">· ${x.short}</span>`}`;
       line.innerHTML += hostedNote;
       el.dataset.state = HOSTED ? 'snapshot' : x.live ? 'open' : 'closed';
       btn.hidden = false;
