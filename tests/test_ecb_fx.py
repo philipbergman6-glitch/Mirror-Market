@@ -91,7 +91,7 @@ def test_an_empty_body_withholds_cny_and_leaves_the_other_pairs_standing(monkeyp
     monkeypatch.setattr(yf_module, "fetch_one", lambda ticker, period=None, rule=None: pd.DataFrame())
     _serve(monkeypatch, "")
     frames = yf_module.fetch_currencies(period="5d")
-    assert frames["CNY/USD"].empty and len(frames) == 10
+    assert frames["CNY/USD"].empty and frames["EUR/USD"].empty and len(frames) == 11
     assert "empty response body" in caplog.text
 
 
@@ -190,3 +190,35 @@ def test_ecb_shape_drift_withholds_cny_and_says_why(monkeypatch, caplog) -> None
     frames = yf_module.fetch_currencies(period="5d")
     assert frames["CNY/USD"].empty
     assert "OBS_VALUE" in caplog.text
+
+
+# QA M10 (1 Dec 2026): EUR/USD is the ECB's own USD-per-euro series, not a cross. Values are the
+# ECB reference rates the globe's EU card already showed (EXR D.USD.EUR.SP00.A, read 2026-12-01).
+ECB_EUR_CSV = """KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE
+EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-11-27,1.0957
+EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-11-30,1.0894
+EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-01,1.0907
+"""
+
+
+def test_eur_is_the_ecbs_usd_per_euro_series_itself(monkeypatch) -> None:
+    seen: list[dict] = []
+    _serve(monkeypatch, ECB_EUR_CSV, seen)
+    frame = ecb_fx.download_ecb_cross("EUR", period="5d", today=date(2026, 12, 2))
+    assert seen[0]["url"].endswith("/EXR/D.USD.EUR.SP00.A")
+    assert list(frame.index.strftime("%Y-%m-%d")) == ["2026-11-27", "2026-11-30", "2026-12-01"]
+    assert frame.loc["2026-12-01", "Close"] == 1.0907  # USD per EUR, as published: no division
+    assert (frame["Open"] == frame["Close"]).all()
+
+
+def test_eur_refuses_an_answer_without_the_usd_series(monkeypatch) -> None:
+    _serve(monkeypatch, ECB_CSV.replace("USD,EUR,SP00,A", "GBP,EUR,SP00,A").replace("D.USD.EUR", "D.GBP.EUR"))
+    with pytest.raises(ecb_fx.EcbShapeError, match="USD"):
+        ecb_fx.download_ecb_cross("EUR", period="5d", today=date(2026, 10, 18))
+
+
+def test_eur_usd_is_read_from_the_ecb_and_never_from_yahoo() -> None:
+    import config
+
+    assert config.FX_ECB_CROSS_PAIRS["EUR/USD"] == "EUR"
+    assert "EUR/USD" in config.CURRENCY_TICKERS

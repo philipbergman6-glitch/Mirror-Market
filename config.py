@@ -86,7 +86,7 @@ DCE_FETCH_BUDGET_S = 180                 # seconds per fetch_dce_* call
 # floor here fits inside its catalog.
 LAYER_MIN_KEYS = {
     "prices": 8,       # of 10 tickers
-    "currencies": 8,   # of 10 pairs
+    "currencies": 8,   # of 11 pairs
     "fred": 8,         # of 9 series
     "weather": 18,     # of 24 regions (M14 #207 remapped the set)
     "cot": 7,          # of 10 commodities
@@ -139,7 +139,7 @@ PRODUCTION_LAYERS = (
     ("cot", "4", "CFTC", "Weekly", "10 commodities positioning"),
     ("weather", "5", "Open-Meteo", "Daily + forecast", "19 growing regions"),
     ("psd", "6", "USDA FAS (PSD)", "Monthly", "10 commodities × 28 countries + World"),
-    ("currencies", "7", "Yahoo Finance (FX); ECB reference rates (CNY)", "Daily", "10 currency pairs"),
+    ("currencies", "7", "Yahoo Finance (FX); ECB reference rates (CNY, EUR)", "Daily", "11 currency pairs"),
     ("worldbank", "8", "World Bank Pink Sheet", "Monthly", "Palm and rapeseed oil benchmarks"),
     ("dce", "9", "AKShare (DCE/CZCE)", "Daily", "Chinese oilseed futures"),
     ("export_sales", "10", "USDA FAS (Export Sales)", "Weekly", "6 commodities and buyers"),
@@ -875,6 +875,10 @@ CURRENCY_TICKERS = {
     # ── Africa ──
     "ZAR/USD": "ZARUSD=X",   # South African Rand — emerging soy producer
     "NGN/USD": "NGNUSD=X",   # Nigerian Naira — emerging soy market (may have limited data)
+
+    # ── Europe ──
+    # Read from the ECB, never Yahoo (FX_ECB_CROSS_PAIRS); the ticker stays for the trusted pilot.
+    "EUR/USD": "EURUSD=X",   # Euro — MATIF rapeseed (Layer 37) quotes EUR/t
 }
 
 # B25 (#495): pairs Layer 7 reads from the ECB euro reference rates instead of
@@ -889,7 +893,9 @@ CURRENCY_TICKERS = {
 # unrefreshed and pricing.fx_alignment withholds past its gap cap. Value is
 # the ECB currency code. The ticker in CURRENCY_TICKERS stays for the trusted
 # pilot, which still ingests the Yahoo series (see trust.read_path).
-FX_ECB_CROSS_PAIRS = {"CNY/USD": "CNY"}
+# EUR/USD (QA M10, 2026-12-01) is the ECB's own USD-per-euro series (no cross): the rate MATIF's
+# EUR/t converts at, same day only (analysis/matif_curve.py), and Europe's block 05.
+FX_ECB_CROSS_PAIRS = {"CNY/USD": "CNY", "EUR/USD": "EUR"}
 FX_ECB_CROSS_LABEL = "ECB reference cross (EUR legs)"
 ECB_EXR_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{series}.EUR.SP00.A"
 
