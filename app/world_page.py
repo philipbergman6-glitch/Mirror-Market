@@ -132,6 +132,10 @@ def read_source(source_dir: Path = WORLD_SOURCE_DIR) -> WorldSource:
     if soup.head is None or soup.body is None:
         raise WorldBundleError(f"{index} has no <head> or no <body>")
 
+    # data-standalone: a file or slot only the Mac standalone page uses (the intraday strip, whose
+    # feed never runs beside the site). The front page drops it, so it never requests its data.
+    for tag in soup.select("[data-standalone]"):
+        tag.decompose()
     styles: list[str] = []
     for link in soup.head.select('link[rel="stylesheet"]'):
         href = str(link.get("href", ""))

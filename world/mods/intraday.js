@@ -4,11 +4,9 @@
    Data: data/intraday.json, written every 5 min by mods/intraday_feed.py (Yahoo 15-minute bars).
    The page re-reads it every 60 s. A missing, failed or stale (> 30 min) file hides the whole strip:
    the edition is daily, not live. When fresh it is labelled as trade after this edition, not part of it.
-   Hosted (the site's front page marks #world-front data-intraday-feed="none"): no feed runs beside the
-   page (MW.hosted) and the edition bundle ships no data/intraday.json, so the strip stays off and no
-   request is made (QA m1: it only ever 404ed). The hosted wording below (retrieval time, "feed not
-   running on this site", no growing delay counter) is kept for the day a bundle ships a frozen file
-   and this guard is lifted. Standalone (no marker) is unchanged. */
+   Standalone only: world/index.html marks this mod's files data-standalone, and the site's front page
+   (app/world_page.read_source) drops them, because no feed runs beside the site and the edition bundle
+   ships no data/intraday.json (QA m1: the request only ever 404ed). */
 (window.MW_MODS = window.MW_MODS || []).push({
   name: 'intraday',
   async init(MW) {
@@ -16,7 +14,6 @@
     if (!el) return;
     const { esc, tidy, fx, ok, chip, dShort } = MW.h;
     const POLL_MS = 60e3, STALE_MS = 30 * 60e3;
-    const HOSTED = MW.hosted;
     const DP = { beans: 2, meal: 1, oil: 2, corn: 2, palm: 2, BRL: 4, CNY: 4 };
     const TZ = { CBOT: ['America/Chicago', 'CT'], CME: ['America/Chicago', 'CT'], FX: ['UTC', 'UTC'] };
     const parts = (iso, tz) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map(p => [p.type, p.value]));
@@ -49,14 +46,13 @@
       }
       const chg = ok(r.change) ? `${sgn(r.change, dp)} <span class="fine">vs ${esc(dShort(r.base.date))}</span>` : '';
       const t = when(r.as_at_utc, v);
-      // Hosted: no age counter; the bar's own time is the fact, the read time is said once.
-      const status = r.state === 'open' ? (HOSTED ? `last bar ${esc(t)}` : `${esc(t)} · delayed ~${mins(r.as_at_utc)} min`)
+      const status = r.state === 'open' ? `${esc(t)} · delayed ~${mins(r.as_at_utc)} min`
         : r.state === 'no_new_bar' ? `no new bar since ${esc(t)}`
         : `closed, last at ${esc(t)}`;
       const tShort = t.replace(/ (\d+) \w{3}$/, '');  // "12:04 CT Fri" for the phone line
-      const short = r.state === 'open' ? (HOSTED ? `last bar ${esc(tShort)}` : `${esc(tShort)} · ~${mins(r.as_at_utc)} min late`)
+      const short = r.state === 'open' ? `${esc(tShort)} · ~${mins(r.as_at_utc)} min late`
         : r.state === 'no_new_bar' ? `no bar since ${esc(tShort)}` : `closed ${esc(tShort)}`;
-      return { live: !HOSTED && r.state === 'open', price: `${num(r.last, dp)}${unitOf(r)}`, chg, status, short };
+      return { live: r.state === 'open', price: `${num(r.last, dp)}${unitOf(r)}`, chg, status, short };
     }
     function rowHtml(r) {
       const x = read(r), c = r.contract;
@@ -74,8 +70,8 @@
     function render(J, err) {
       const gen = J && Date.parse(J.generated_at);
       // Missing, failed or stale: the strip is not shown at all (no message, no old number).
-      // Hosted: never hidden for age (the read time is shown instead); standalone: hidden after 30 min.
-      if (!J || J.feed?.state !== 'ok' || !ok(gen) || (!HOSTED && Date.now() - gen > STALE_MS)) {
+      // Hidden after 30 min: the edition is daily, and a feed that stopped is not a live strip.
+      if (!J || J.feed?.state !== 'ok' || !ok(gen) || Date.now() - gen > STALE_MS) {
         el.hidden = true; panel.hidden = true; btn.setAttribute('aria-expanded', 'false');
         el.dataset.state = !J || J.feed?.state !== 'ok' ? 'off' : 'stale';
         if (err) console.info('intraday strip hidden:', err);
@@ -85,25 +81,17 @@
       const rows = J.instruments || [], lead = rows.find(r => r.short === 'beans') || rows[0];
       const x = read(lead);
       const gotAt = esc(when(J.generated_at, 'CBOT'));  // the feed's own retrieval time (mods/README: "retrieved")
-      // Phones keep two lines: the bar time moves to the panel and the note shortens.
-      const hostedNote = HOSTED ? ` <span class="mod-intraday-st mod-intraday-long">· retrieved ${gotAt} · feed not running on this site</span><span class="mod-intraday-st mod-intraday-short">· retrieved ${gotAt} · feed not running here</span>` : '';
       line.innerHTML = x.head ? x.head
-        : `<span><span class="mod-intraday-dot${x.live ? ' is-live' : ''}" aria-hidden="true"></span><span class="mod-intraday-name"><span class="mod-intraday-venue">${esc(lead.venue)} </span>${esc(lead.short)}</span>${conOf(lead)}</span> <span>${x.price}</span> ${ok(lead.change) ? `<span title="vs ${esc(dShort(lead.base.date))} stored close">${sgn(lead.change, DP[lead.short] ?? 2)}</span>` : ''} <span class="mod-intraday-st mod-intraday-long">· ${x.status}</span>${HOSTED ? '' : `<span class="mod-intraday-st mod-intraday-short">· ${x.short}</span>`}`;
-      line.innerHTML += hostedNote;
-      el.dataset.state = HOSTED ? 'snapshot' : x.live ? 'open' : 'closed';
+        : `<span><span class="mod-intraday-dot${x.live ? ' is-live' : ''}" aria-hidden="true"></span><span class="mod-intraday-name"><span class="mod-intraday-venue">${esc(lead.venue)} </span>${esc(lead.short)}</span>${conOf(lead)}</span> <span>${x.price}</span> ${ok(lead.change) ? `<span title="vs ${esc(dShort(lead.base.date))} stored close">${sgn(lead.change, DP[lead.short] ?? 2)}</span>` : ''} <span class="mod-intraday-st mod-intraday-long">· ${x.status}</span><span class="mod-intraday-st mod-intraday-short">· ${x.short}</span>`;
+      el.dataset.state = x.live ? 'open' : 'closed';
       btn.hidden = false;
       btn.innerHTML = `<span class="mod-intraday-count">${rows.length - 1} more</span><span class="mod-intraday-caret" aria-hidden="true">▾</span>`;
       btn.setAttribute('aria-label', `Show ${rows.length - 1} more instruments`);
       panel.innerHTML = `<div class="mod-intraday-head"><b>Overnight trade, delayed</b> ${chip('not part of this edition')} ${chip(J.kind_label)} ${chip(J.feed.interval + ' bars')}</div>
         <div class="mod-intraday-scroll"><table class="mod-intraday-table"><tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
-        <p class="fine">${tidy(J.caveat)} Prices in each venue's own unit. Change is against the same contract's stored daily close (FX: the same source). ${HOSTED
-          ? `Retrieved by the feed once, at ${gotAt}. The feed does not run on this site, so this is that one retrieval and it is never refreshed.`
-          : `Refreshed by the feed every ${Math.round(J.feed.every_s / 60)} min, last at ${gotAt}; this page checks every minute.`} Source: ${esc(J.feed.source)}.</p>`;
+        <p class="fine">${tidy(J.caveat)} Prices in each venue's own unit. Change is against the same contract's stored daily close (FX: the same source). Refreshed by the feed every ${Math.round(J.feed.every_s / 60)} min, last at ${gotAt}; this page checks every minute. Source: ${esc(J.feed.source)}.</p>`;
     }
 
-    // Hosted: nothing ships data/intraday.json to the site (world.build skips the intraday step, and no
-    // feed runs beside the page), so a request could only 404 into the console. The strip stays off.
-    if (HOSTED) { el.dataset.state = 'off'; return; }
     let last = null, lastErr = null;
     async function poll() {
       try {
@@ -114,6 +102,6 @@
       render(last, lastErr);
     }
     await poll();
-    if (!HOSTED) setInterval(poll, POLL_MS);
+    setInterval(poll, POLL_MS);
   },
 });

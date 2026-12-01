@@ -223,18 +223,19 @@ def test_an_edition_json_missing_a_field_names_it(world_bundle):
         world_page.check_bundle(world_bundle)
 
 
-def test_the_hosted_page_tells_the_intraday_strip_no_feed_runs_here(tmp_path, world_bundle):
-    """Nothing refreshes data/intraday.json on Pages (world.build skips the
-    intraday step). The front page says so to world/mods/intraday.js, which
-    then shows a copied file as one frozen read, never a growing delay; the
-    standalone page (world/index.html, the Mac feed beside it) has no marker."""
+def test_the_hosted_page_carries_no_intraday_strip_and_never_asks_for_its_file(tmp_path, world_bundle):
+    """Nothing refreshes data/intraday.json on Pages (world.build skips the intraday step, no feed
+    runs beside the site). world/index.html marks the strip's files data-standalone; the front page
+    drops them, so nothing on it can request data/intraday.json. The Mac standalone page keeps them."""
     soup = _render(tmp_path / "docs", world_bundle)
-    assert soup.select_one('#world-front[data-intraday-feed="none"]') is not None
-    assert "data-intraday-feed" not in (REPO / "world" / "index.html").read_text(encoding="utf-8")
-    app = (REPO / "world" / "app.js").read_text(encoding="utf-8")
-    assert "hosted: !!document.querySelector('[data-intraday-feed=\"none\"]')" in app
-    js = (REPO / "world" / "mods" / "intraday.js").read_text(encoding="utf-8")
-    assert "const HOSTED = MW.hosted;" in js and "if (!HOSTED) setInterval(poll" in js
+    html = (tmp_path / "docs" / "index.html").read_text(encoding="utf-8")
+    assert not re.search(r"intraday\.(js|css|json)|mod-intraday", html) and soup.select("[data-standalone]") == []
+    assert not any("intraday" in a for a in world_page.published_assets())
+    assert not (tmp_path / "docs" / "world" / "mods" / "intraday.js").exists()
+    standalone = BeautifulSoup((REPO / "world" / "index.html").read_text(encoding="utf-8"), "html.parser")
+    assert [t.name for t in standalone.select("[data-standalone]")] == ["link", "div", "script"]
+    assert "hosted: !!document.getElementById('world-front')" in (REPO / "world" / "app.js").read_text(encoding="utf-8")
+    assert "HOSTED" not in (REPO / "world" / "mods" / "intraday.js").read_text(encoding="utf-8")
 
 
 def test_the_exporter_states_are_published_so_a_failed_mod_shows_its_own_reason(tmp_path, world_bundle):

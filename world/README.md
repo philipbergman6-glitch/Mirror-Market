@@ -21,12 +21,11 @@ the table below is this folder's migration plan.
 `ruff` still skips `world/` (`pyproject.toml`): the Mac code carries ~370 findings, mostly
 line length. `world/tests` runs in CI's check job under `world/pytest.ini`.
 
-On the hosted site no intraday feed runs, so `world.build` skips the intraday step and a CI
-bundle has no `data/intraday.json`: the masthead strip does not render. The front page marks
-itself `data-intraday-feed="none"`, so a bundle that does carry a copied file shows it as one
-retrieval, with its time and "feed not running on this site", never a growing delay. A file
-whose feed is off carries no prices, so it hides the strip, the same as no file. Run
-standalone beside `mods/intraday_feed.py`, the strip polls the feed as before.
+On the hosted site no intraday feed runs, so `world.build` skips the intraday step and the
+front page does not load the strip at all: `index.html` marks its stylesheet, slot and script
+`data-standalone`, and `app/world_page.read_source` drops them, so nothing there requests
+`data/intraday.json`. Run standalone beside `mods/intraday_feed.py`, the strip polls the feed
+as before.
 
 ## What is here
 

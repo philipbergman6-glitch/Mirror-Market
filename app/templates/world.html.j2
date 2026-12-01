@@ -120,12 +120,9 @@ html.earth-real .world-front .how-to-read .htr-body {
 {% endblock %}
 
 {% block content %}
-{# data-intraday-feed="none": no intraday feed runs beside this site, so
-   world/mods/intraday.js reads any data/intraday.json once, as a frozen read
-   shown with its own read time, never with a growing "delayed ~N min". #}
 {# The site's market pages and the scan, from the same registry the nav is
    built from (market_nav), so a room links only to a page that exists. #}
-<div id="world-front" data-intraday-feed="none" data-market-pages='{{ market_nav | tojson }}' data-scan-href="{{ root }}scan.html">
+<div id="world-front" data-market-pages='{{ market_nav | tojson }}' data-scan-href="{{ root }}scan.html">
 {{ world.body_html | safe }}
 </div>
 {% endblock %}

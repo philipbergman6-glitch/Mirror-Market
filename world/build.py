@@ -84,7 +84,7 @@ DEPS: dict[str, tuple[str, ...]] = {
 
 #: Exporters the build never runs, with the reason (recorded in edition.json).
 SKIP = {
-    "intraday": "writes the local feed's 'not running' file; the hosted page serves a static intraday file",
+    "intraday": "the Mac feed's strip only: the site's front page does not load it (world/index.html data-standalone)",
 }
 
 #: Seconds before a step is killed (refresh.sh's budgets).
