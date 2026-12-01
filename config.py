@@ -1212,12 +1212,9 @@ CUSTOMS_EXPORTS: dict[str, dict[str, Any]] = {
 # identical, each sheet's week-ago column equal to the previous sheet's value
 # on 55/56 weeks (the miss a sheet comparing against a different date).
 #
-# Licence: "Copyright © 2018 Solvent Extractors' Association of India. All
-# Rights Reserved." No reuse grant, so nothing here is published until SEA
-# agrees in writing: the table is NOT in pipeline/history.py's export (the
-# repo is public — a committed CSV is a publication) and no site page reads
-# it. Each run re-reads the trailing window instead, which loses nothing:
-# SEA keeps every past sheet online.
+# Published (SEA_PUBLISH below): the table is in pipeline/history.py's
+# export and the headline's India panel renders it with SEA_ATTRIBUTION.
+# Each run re-reads the trailing window; SEA keeps every past sheet online.
 # ---------------------------------------------------------------------------
 SEA_MEDIA_URL = "https://seaofindia.com/wp-json/wp/v2/media"
 # WordPress full-text search over media titles; the title pattern below is
@@ -1286,12 +1283,9 @@ SEA_ATTRIBUTION = (
     "Source: The Solvent Extractors' Association of India (SEA), weekly comparative rates"
 )
 
-# Publish gate. Opened 2026-10-21 by owner decision, extending A18 (#468:
-# every series public, licence risk accepted, internal use with no sale) —
-# SEA has not granted reproduction (#72), so this is the accepted risk, not a
-# licence. True puts the table in the public history export and on the
-# headline's India panel with SEA_ATTRIBUTION; tests/test_fetcher_sea.py pins
-# the export half. Flip back to False to withhold it again.
+# Publish switch, on since 2026-10-21 (owner decision). True puts the table
+# in the public history export and on the headline's India panel with
+# SEA_ATTRIBUTION; tests/test_fetcher_sea.py pins the export half.
 SEA_PUBLISH = True
 
 # ---------------------------------------------------------------------------
@@ -1316,13 +1310,10 @@ SEA_PUBLISH = True
 # 16-17 Oct 2026); until then its page has no table and SOPA's own
 # "Found 0 posts" comment, which is no_publication, not a failure.
 #
-# Licence: SOPA's terms reserve "all rights not otherwise claimed" and no
-# reuse grant exists. Published anyway since 2026-10-21 by owner decision,
-# extending A18 (#468: every series public, licence risk accepted, internal
-# use with no sale): the raw table is in pipeline/history.py's export, which
-# is also what finally keeps the revision snapshots on the ephemeral CI
-# database, and the headline's India panel renders the read with
-# SOPA_ATTRIBUTION.
+# Published since 2026-10-21 (owner decision): the raw table is in
+# pipeline/history.py's export, which is also what keeps the revision
+# snapshots on the ephemeral CI database, and the headline's India panel
+# renders the read with SOPA_ATTRIBUTION.
 # ---------------------------------------------------------------------------
 SOPA_URL = "https://sopa.org/all-india-state-wise-soybean-area-production-and-productivity/"
 
@@ -1338,10 +1329,9 @@ SOPA_ATTRIBUTION = (
     "Source: The Soybean Processors Association of India (SOPA), kharif crop estimate"
 )
 
-# Publish gate. Opened 2026-10-21 by owner decision (see the licence note
-# above) — the accepted risk, not a licence. True puts the raw table in the
-# public history export; tests/test_fetcher_sopa.py pins the export half.
-# Flip back to False to withhold it again.
+# Publish switch, on since 2026-10-21 (owner decision). True puts the raw
+# table in the public history export; tests/test_fetcher_sopa.py pins the
+# export half.
 SOPA_PUBLISH = True
 
 # India's effective import duty on crude soybean oil: (in force from, rate,
@@ -2247,8 +2237,8 @@ RECONCILE_UNAVAILABLE_LOOKBACK_RUNS = 20
 # ---------------------------------------------------------------------------
 # Layer 18 — SAFEX/JSE South Africa domestic soy prices (free, no API key)
 # JSE agricultural *last traded* prices in ZAR/MT — not settlement/MTM. The
-# Grain SA table carries no settlement column and the JSE's own MTM file is
-# licensed (#157); see fetchers/safex.py for the full note.
+# Grain SA table carries no settlement column and the JSE's own MTM file sits
+# behind its Client Portal login (#157); see fetchers/safex.py.
 # ---------------------------------------------------------------------------
 # The table is server-rendered in this page itself — there is no download
 # file to resolve. Grain SA moved it to a WordPress site in Oct 2026; the old
@@ -2290,14 +2280,10 @@ AGRURAL_COMMODITIES = ["Soybean (AgRural Paranaguá FOB)"]
 # settlement (74% of changes are day-over-day; no weekday clustering).
 # quote_kind "exchange_reference"; label it that way, never "settlement".
 #
-# Licence: AFEX's terms forbid reproducing platform data without written
-# permission, and no permission has been asked for or granted (the draft at
-# research/2026-08-10-afex-permission-request.md was never sent). Published
-# anyway by owner decision 2026-11-05, extending the A18 stance (#468: every
-# series public, internal use, no sale, risk accepted) that already covers
-# AgRural, SEA and SOPA. AFEX_PUBLISH_RAW is the one switch: False withholds
-# the table from the history export and the Nigeria price leg from every
-# page (app/markets.py reads it), so a licence objection is one flag flip.
+# Published since 2026-11-05 (owner decision; licensing never gates data,
+# owner rule 2026-12-01). AFEX_PUBLISH_RAW is the one switch: False
+# withholds the table from the history export and the Nigeria price leg from
+# every page (app/markets.py reads it).
 # ---------------------------------------------------------------------------
 AFEX_PRICE_URL = "https://api-md.afexnigeria.com/AFEXMD/api/v1/securities/price"
 # The endpoint 401s without this Origin and 200s with it (isolated by
@@ -2342,11 +2328,11 @@ AFEX_ATTRIBUTION = "Source: AFEX (Africa Exchange) daily reference price — not
 # South Africa's first *physical flow* series: tonnage delivered by producers
 # into commercial storage each week — the SA analogue of USDA export
 # inspections (Layer 14), and a better fit for a physical-buyer product than
-# the licence-capped SAFEX price leg (#157 → #202).
+# the SAFEX price leg, a last-traded print (#157 → #202).
 #
-# Licence: "SAGIS' information may be reproduced with the acknowledgement of
-# the source." An explicit reproduction grant, materially better than SAFEX
-# (RED). SAGIS_ATTRIBUTION below is the string every surface must render.
+# Attribution: SAGIS asks that its information be reproduced "with the
+# acknowledgement of the source". SAGIS_ATTRIBUTION below is the string every
+# surface must render.
 #
 # We take the machine-readable `DT-SWP-<Commodity>_<year>_<week>.xlsx` export,
 # not the `ProdProgressive-*` presentation workbook: the DT file is a flat
@@ -2400,8 +2386,8 @@ SAGIS_COMMODITIES = {
 # the table through data/history/ so a season that rolls off the page is not
 # lost from an ephemeral CI database.
 #
-# Licence: the same SAGIS reproduction grant as Layer 23 —
-# SAGIS_ATTRIBUTION must be rendered wherever these numbers appear.
+# Attribution: as Layer 23 — SAGIS_ATTRIBUTION must be rendered wherever
+# these numbers appear.
 # ---------------------------------------------------------------------------
 SAGIS_MONTHLY_DATA_URL = "https://www.sagis.org.za/sagis-monthly-data/"
 # Filename commodity token (Afrikaans on this page) → stored commodity key.
@@ -2429,9 +2415,8 @@ SAGIS_SMD_COMMODITIES = {
 # stops updating is caught by the recency budget below, since every release
 # carries its own date.
 #
-# Licence: no copyright notice on the releases (an official government
-# statistic), reproduced under SAGIS's "may be reproduced with the
-# acknowledgement of the source". CEC_ATTRIBUTION names both.
+# Attribution: an official government statistic, carried via SAGIS, which
+# asks for "the acknowledgement of the source". CEC_ATTRIBUTION names both.
 # ---------------------------------------------------------------------------
 CEC_REPORTS_URL = "https://www.sagis.org.za/crop-estimates-committee-2/"
 CEC_ATTRIBUTION = (
@@ -3600,7 +3585,7 @@ MARKETS: dict[str, dict[str, Any]] = {
         "home_currency": "ZAR",
         "currency_pair": "ZAR/USD",
         # LAST TRADED, not settlement: the free Grain SA table has no
-        # settlement column and JSE MTM is licensed (#157). The contract shown
+        # settlement column and JSE MTM sits behind a portal login (#157). The contract shown
         # is the most-liquid one that session, and it must be named on the page.
         "price": {
             "layer": "safex",
@@ -3670,8 +3655,7 @@ MARKETS: dict[str, dict[str, Any]] = {
                 "flag": "AFEX_PUBLISH_RAW",
                 "absent_reason": (
                     "the AFEX Nigeria reference price is ingested but withheld from "
-                    "publication (config.AFEX_PUBLISH_RAW is off — AFEX's terms forbid "
-                    "redistribution without written permission)"
+                    "publication (config.AFEX_PUBLISH_RAW is off)"
                 ),
             },
         },

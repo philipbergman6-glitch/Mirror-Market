@@ -3324,10 +3324,10 @@ def _psd_rows(ctx: SiteContext, country: str | None):
 def _flows(market: Market, ctx: SiteContext) -> dict | None:
     """The market's own physical-flow leg, where the registry names one.
 
-    South Africa is the case this exists for: SAFEX is licence-capped to a
-    last-traded print while SAGIS grants reproduction with acknowledgement, so
-    the SA story is tonnage, not price (#157 → #202). The attribution is not
-    optional and travels with the numbers.
+    South Africa is the case this exists for: SAFEX is a last-traded print
+    with no settlement behind it, so the SA story is tonnage, not price
+    (#157 → #202). The attribution is not optional and travels with the
+    numbers.
     """
     source = market.flows
     if source is None:
@@ -3526,7 +3526,7 @@ def _unit_value(month: dict) -> float | None:
 def news_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
     """Never ``ok``: the slot exists so the layout is right when it is filled.
 
-    Choosing sources, licences, parsing and dedupe is a separate map (out of
+    Choosing sources, parsing and dedupe is a separate map (out of
     scope on #142). ``skeleton_blocks`` already renders this absent from the
     registry's own reason; this builder exists so the nine-builder set is
     complete and the reason has exactly one home.

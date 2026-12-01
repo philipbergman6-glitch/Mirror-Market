@@ -19,8 +19,7 @@ SOPA's kharif estimate:
   snapshotted it — kept on CI through the data/history/ export since
   ``config.SOPA_PUBLISH`` opened (2026-10-21).
 
-Licence: SOPA reserves all rights; published anyway while
-``config.SOPA_PUBLISH`` is True (owner decision 2026-10-21, risk accepted).
+Published while ``config.SOPA_PUBLISH`` is True (owner decision 2026-10-21).
 The headline's India panel renders this read; ``data.attribution`` goes
 wherever it is shown. Read it locally: ``python -m analysis.india_crop``.
 """

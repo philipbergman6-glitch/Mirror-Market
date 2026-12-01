@@ -31,8 +31,8 @@ Unit: CEPEA publishes R$ per 60 kg sack ("Reais por saca de 60 kg"); we
 store BRL/MT via ``pipeline.units.per_sack_to_per_metric_ton`` (sack × 1000 / 60).
 USD conversion happens downstream.
 
-Licence: the page footer reads "CEPEA (CC BY-NC 4.0)" — the same terms that
-governed the republication; publishing it is covered by the A18 stance.
+Attribution: the page footer reads "CEPEA (CC BY-NC 4.0)"; surfaces credit
+CEPEA with that line.
 """
 
 from __future__ import annotations

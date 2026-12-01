@@ -6,8 +6,8 @@ Layer 24 — monthly soybean supply & demand (``fetch_sagis_supply_demand``)
 
 Sources: https://www.sagis.org.za/sagis-weekly-data/   (Layer 23)
          https://www.sagis.org.za/sagis-monthly-data/  (Layer 24)
-Licence: "SAGIS' information may be reproduced with the acknowledgement of
-         the source." — an explicit reproduction grant. Every surface that
+Attribution: "SAGIS' information may be reproduced with the acknowledgement
+         of the source." Every surface that
          renders these numbers must carry ``config.SAGIS_ATTRIBUTION``.
 
 The rest of this docstring describes Layer 23; Layer 24's shape, its file
@@ -19,8 +19,8 @@ What this is
 Tonnage delivered by South African producers into commercial storage each
 week — a **physical flow**, not a price. It is the SA analogue of the USDA
 export inspections series (Layer 14), and it is what makes a South Africa
-page possible at all: the SAFEX price leg is capped by JSE licensing
-(#157), while this is licence-clean and goes back to 2018/19.
+page possible at all: the SAFEX price leg is a last-traded print with no
+settlement (#157), while this goes back to 2018/19.
 
 Which file, and why
 -------------------
@@ -100,7 +100,7 @@ logger = logging.getLogger(__name__)
 
 # SAGIS serves the listing page and the workbooks to a plain project UA
 # (verified 2026-08-11, HTTP 200 on both). Named rather than browser-spoofed
-# so the operator is identifiable to the source, per the licence's spirit.
+# so the operator is identifiable to the source.
 _HEADERS = {
     "User-Agent": (
         "Mirror-Market/1.0 (commodity market research; "

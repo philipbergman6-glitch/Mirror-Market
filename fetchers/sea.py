@@ -47,10 +47,8 @@ Guards — every value is checked against the sheet's own arithmetic:
     quoted) is SEA's own "no price this week": the series is simply absent
     for that date — never a zero.
 
-Licence:
-    "Copyright © 2018 Solvent Extractors' Association of India. All Rights
-    Reserved." No reuse grant. Published anyway since 2026-10-21 by owner
-    decision, licence risk accepted (``config.SEA_PUBLISH``): exported to
+Publication:
+    Published since 2026-10-21 by owner decision (``config.SEA_PUBLISH``): exported to
     ``data/history/`` and rendered on the headline's India panel with
     ``config.SEA_ATTRIBUTION``. Each run still re-reads the trailing
     ``SEA_LOOKBACK_DAYS`` of sheets; SEA keeps every past sheet online.

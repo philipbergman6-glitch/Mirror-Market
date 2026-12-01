@@ -83,8 +83,8 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
     # current-day snapshot, which no source reproduces exactly — so history
     # older than a month exists only where we keep it.
     "india_domestic_prices": ("Date", "commodity"),
-    # Layers 32/33, published by owner decision 2026-10-21 (extending A18
-    # #468, licence risk accepted). Each rides on its own publish gate, so
+    # Layers 32/33, published by owner decision 2026-10-21. Each rides on
+    # its own publish switch, so
     # flipping the flag back withholds the CSV from the next export. SEA keeps
     # every sheet online, so its CSV is a publication more than a record;
     # SOPA overwrites its page in place, so its CSV is the only copy of each

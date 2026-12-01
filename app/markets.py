@@ -860,7 +860,7 @@ def _market(slug: str, raw: dict) -> Market:
     # A block behind a publish gate (`"publish_gate": {"flag": <config name>,
     # "absent_reason": ...}`) is withdrawn when its flag is False: the
     # descriptor becomes None and the reason is what the page says. The gate
-    # is a descriptor field, not a slug test, so a licence flip is one config
+    # is a descriptor field, not a slug test, so a withdrawal is one config
     # edit and no builder learns a market's name (invariant 5).
     raw = dict(raw)
     for block in ("price", "crush", "basis", "flows"):

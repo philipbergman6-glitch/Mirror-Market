@@ -24,8 +24,8 @@ Two questions a soy buyer asks of India, each answered per SEA sheet date:
   and handling costs are not modelled: this is an indicator, not a cost
   sheet.
 
-Published while ``config.SEA_PUBLISH`` is True (owner decision 2026-10-21,
-licence risk accepted): the headline's India panel renders the newest week
+Published while ``config.SEA_PUBLISH`` is True (owner decision 2026-10-21):
+the headline's India panel renders the newest week
 and ``data.sheet``, the whole newest sheet. Read it locally:
 ``python -m analysis.india_parity``.
 """

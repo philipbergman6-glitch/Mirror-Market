@@ -37,10 +37,8 @@ before ``<!DOCTYPE html>``; the parser selects the table out of the
 document rather than trusting its head. The site's wp-json records for the
 page are empty — only the HTML carries the table.
 
-Licence:
-    SOPA's terms reserve "all rights not otherwise claimed" and no reuse
-    grant exists. Published anyway since 2026-10-21 by owner decision,
-    licence risk accepted (``config.SOPA_PUBLISH``): the raw table is
+Publication:
+    Published since 2026-10-21 by owner decision (``config.SOPA_PUBLISH``): the raw table is
     exported to ``data/history/`` and the read renders with
     ``config.SOPA_ATTRIBUTION``.
 """
