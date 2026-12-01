@@ -22,6 +22,14 @@
     const safe = u => (/^https?:\/\//.test(String(u || '')) ? esc(u) : '#');
     const glyph = t => `<i class="mod-facilities-g mod-facilities-g--${esc(t)}" aria-hidden="true"></i>`;
     const placed = r => (r.precision === 'site' ? 'site' : r.precision === 'port-level' ? 'port' : 'city');
+    // The reader's citation is the OpenStreetMap map at the stored point; the geocoder query that found
+    // it (a Nominatim API URL, coords_source) is provenance, kept in the link's tooltip, never shown as a source.
+    const mapLink = r => {
+      if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return '<span class="withheld"><b>n/a</b> <span class="fine">(no stored point)</span></span>';
+      const la = r.lat.toFixed(4), lo = r.lon.toFixed(4);
+      const how = r.coords_source ? ` title="Placed by an OpenStreetMap Nominatim search for this ${placed(r) === 'site' ? 'site' : 'town'}"` : '';
+      return `<a href="https://www.openstreetmap.org/?mlat=${la}&amp;mlon=${lo}#map=12/${la}/${lo}" target="_blank" rel="noopener"${how}>OpenStreetMap</a>`;
+    };
     const globeApi = MW.globe && typeof MW.globe.setHtml === 'function' ? MW.globe : null;
 
     // ── room list ───────────────────────────────────────────────────────────────────────────────
@@ -31,7 +39,7 @@
         <div class="mod-facilities-p">${tidy(r.player_label)}${r.status ? ` · <span class="mod-facilities-st">${tidy(r.status)}</span>` : ''}</div>
         <details class="mod-facilities-src"><summary>Source</summary><dl class="facts">${cap}
           <dt>Source</dt><dd>"${tidy(r.snippet)}" <a href="${safe(r.source_url)}" target="_blank" rel="noopener">${host(r.source_url)}</a>, checked ${dShort(r.checked)}</dd>
-          <dt>On the map</dt><dd>${placed(r)} level: ${tidy(r.coords_match)} <a href="${safe(r.coords_source)}" target="_blank" rel="noopener">OpenStreetMap lookup</a></dd></dl></details></div></li>`;
+          <dt>On the map</dt><dd>${placed(r)} level: ${tidy(r.coords_match)} ${mapLink(r)}</dd></dl></details></div></li>`;
     }
     function roomSection(iso) {
       const sec = document.createElement('section');
