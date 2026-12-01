@@ -133,3 +133,28 @@ def test_m9_base_ships_a_print_stylesheet_that_drops_the_navigation():
     assert "@media print" in css
     print_css = css[css.index("@media print"):]
     assert ".market-nav" in print_css and ".index-nav" in print_css and "break-inside: avoid" in print_css
+
+
+# ---------------------------------------------------------------------------
+# m12: "NGN/USD 0.0007 USD per NGN" lost the rate (1/1356.05 = 0.000737).
+# ---------------------------------------------------------------------------
+def _currency_val(usd_per_home: float) -> str:
+    from bs4 import BeautifulSoup
+
+    env = Environment(loader=FileSystemLoader(str(_TEMPLATES)), autoescape=True)
+    html = env.get_template("blocks/05_currency.html.j2").render(block={"data": {
+        "pair": "XXX/USD", "usd_per_home": usd_per_home, "home_per_usd": 1 / usd_per_home,
+        "home_currency": "XXX", "as_of": "2026-11-30", "age_days": 1,
+        "chg_5_pct": 0.1, "chg_21_pct": 0.2, "conversion_note": "",
+    }})
+    return BeautifulSoup(html, "html.parser").select_one(".mc-val").get_text(strip=True)
+
+
+def test_m12_a_small_rate_keeps_four_significant_figures():
+    assert _currency_val(1 / 1356.05) == "0.0007374"
+    assert _currency_val(5.44962e-05) == "0.00005450"
+
+
+def test_m12_ordinary_rates_keep_at_least_four_places():
+    assert _currency_val(0.179934) == "0.1799"
+    assert _currency_val(0.0576451) == "0.05765"
