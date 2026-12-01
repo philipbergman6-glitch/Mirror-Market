@@ -284,11 +284,12 @@ def cash_leg_panel(conn, market_slug: str, *, today: date, provider=None) -> dic
             "has_basis": bool(ends),
             "premium_note": (
                 "AMS printed no basis over a named month" if not ends
-                else f"{unnamed_ends[0]} end: AMS named no futures month for its basis, "
-                     "so no board to strike it over" if unnamed_ends
-                else None if not withheld_ends or not strike
-                else "AMS's price less basis does not reproduce the CBOT close on the "
-                     "strike session for this row"
+                else "; ".join(
+                    [f"{end} end: AMS named no futures month for its basis, so no board to "
+                     "strike it over" for end in unnamed_ends]
+                    + (["AMS's price less basis does not reproduce the CBOT close on the "
+                        "strike session for this row"] if withheld_ends and strike else [])
+                ) or None
             ),
         })
 
