@@ -39,7 +39,7 @@ CHINA = country_port("CN", "China")
 
 
 def source(layer: str = "gulf_bids", table: str = "gulf_bids", key: str = "Soybeans") -> SourceRef:
-    return SourceRef(layer=layer, table=table, key=key, detail="fixture", href="index.html")
+    return SourceRef(layer=layer, table=table, key=key, detail="fixture", href="scan.html")
 
 
 def make_evidence(
