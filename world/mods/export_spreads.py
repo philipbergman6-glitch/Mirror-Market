@@ -389,12 +389,14 @@ def matif(refresh: dict) -> dict:
         "curve_session": d["curve_session"], "age_days": d["age_days"],
         "source": "Euronext delayed trades (MiFIR Art. 13) via analysis.matif_curve; ESMA FIRDS instrument map",
         "refresh": refresh,
-        "months": [{k: m[k] for k in ("contract_month", "session", "stale", "last", "vwap", "lots", "expiry_date")}
+        "months": [{k: m[k] for k in ("contract_month", "session", "stale", "last", "vwap", "lots", "expiry_date",
+                                      "usd_mt", "eur_usd", "usd_reason")}
                    for m in months],
         # Spreads only as the builder struck them: same session, consecutive months.
         "spreads": [sp for sp in d["calendar_spreads"] if sp["near"] in wanted and sp["far"] in wanted],
-        "usd_per_mt": None,
-        "usd_reason": "no USD/EUR series is stored, so no repo builder converts it",
+        # The front month's USD/MT at the ECB EUR/USD of its own session, or its reason (QA M10).
+        "usd_per_mt": months[0]["usd_mt"] if months else None,
+        "usd_reason": months[0]["usd_reason"] if months else "no ECO month stored",
     }
 
 

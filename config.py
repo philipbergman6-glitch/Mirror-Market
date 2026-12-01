@@ -1009,8 +1009,8 @@ GTR_VESSEL_MAX_COUNT = 200
 # Layer 22 — European Commission Oilseeds Market Observatory (no API key)
 #
 # The EU rapeseed leg of the Europe market page. The MATIF (ECO) board is
-# Layer 37 below (last trades in EUR/t, never settlements); no same-day
-# EUR/USD is stored to set it against this USD leg. `Rapeseed - EU Moselle` is the Commission's weekly
+# Layer 37 below (last trades in EUR/t, never settlements); no basis sets it
+# against this USD leg yet (see MARKETS["europe"]). `Rapeseed - EU Moselle` is the Commission's weekly
 # physical FOB assessment for the same commodity in the same region,
 # CC BY 4.0, sourced by the EC from the International Grains Council.
 #
@@ -1069,8 +1069,9 @@ EC_OILSEEDS_QUOTE_KIND = "physical FOB assessment"
 # delay, kept ~24 h) plus ESMA FIRDS to resolve each ISIN to a contract.
 # What arrives is trades, so every row is `board_last_traded` and never a
 # settlement — the DSP sits on a page this layer does not call
-# (research/2026-11-05-matif-rapeseed-source.md). EUR/t only: no same-day
-# EUR/USD is stored, so nothing converts it to USD/MT (invariant 7).
+# (research/2026-11-05-matif-rapeseed-source.md). Stored in EUR/t; USD/MT is
+# printed only at the ECB EUR/USD rate of the same session (Layer 7, QA M10
+# 2026-12-01; analysis/matif_curve.py), never another day's (invariant 7).
 # ---------------------------------------------------------------------------
 MATIF_PUBLISH = True
 MATIF_CONTRACT = "ECO"
@@ -3534,23 +3535,12 @@ MARKETS: dict[str, dict[str, Any]] = {
         "name": "Europe",
         "venue": "EC Oilseeds Observatory (EU Moselle rapeseed)",
         "home_currency": "EUR",
-        # EUR is absent from CURRENCY_TICKERS; the EC workbook publishes USD
-        # itself (and derives its own EUR column from it), so the page quotes
-        # the authoritative USD leg rather than a rate we do not hold.
-        "currency_pair": None,
-        # Required by the loader: a non-USD market with no pair must say why
-        # it renders no rate, or block 05 would claim EUR is the numeraire.
-        # QA M10 (1 Dec 2026): the old "none is needed" contradicted the globe's EU card,
-        # which converts EC EUR/t rows at the ECB rate its own exporter reads.
-        "currency_absent_reason": (
-            "the pipeline stores no EUR/USD rate yet, so this page converts nothing: the EC "
-            "workbook publishes USD/MT itself, and every Europe figure here is that USD number. "
-            "The globe's EU card reads the ECB reference rate on its own for its EUR/t rows; "
-            "until the pipeline stores it, MATIF (Layer 37, EUR/t) has no USD figure here "
-            "(invariant 7)"
-        ),
+        # QA M10 (2026-12-01): the ECB EUR/USD reference rate (Layer 7, FX_ECB_CROSS_PAIRS).
+        # The EC workbook still publishes USD/MT itself, so the price leg below converts
+        # nothing; block 05 shows the euro, and MATIF's USD/MT uses the same series.
+        "currency_pair": "EUR/USD",
         # Weekly physical assessment, not the MATIF futures curve (Layer 37,
-        # EUR/t last trades; no same-day EUR/USD is stored to convert them).
+        # EUR/t last trades, daily; analysis/matif_curve.py prints them).
         "price": {
             "layer": "ec_oilseeds",
             "table": "ec_oilseed_prices",
@@ -3571,8 +3561,8 @@ MARKETS: dict[str, dict[str, Any]] = {
         "crush_absent_reason": "no EU rapeseed oil or meal assessment is ingested",
         "basis": None,
         "basis_absent_reason": (
-            "no EU board basis: MATIF (Layer 37) quotes EUR/t and no same-day EUR/USD is stored "
-            "to set it against the USD Moselle FOB (invariant 7)"
+            "no EU board basis is built yet: it would set the Moselle FOB against MATIF's print "
+            "of the FOB's own Wednesday, at that day's ECB EUR/USD"
         ),
         # M14 #207 filled the empty block on the page whose leg is the most
         # locally weather-driven one on the map. These pins are RAPESEED, not
