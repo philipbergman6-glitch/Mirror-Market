@@ -103,7 +103,8 @@ def test_section_eleven_without_a_report_shows_the_fallback():
 def test_briefing_page_carries_the_report_and_marks_itself_current():
     html = site_environment().get_template("briefing.html.j2").render(
         generated_at="2026-10-07 13:11 UTC", masthead={}, market_nav=NAV, root="",
-        current_page="briefing", briefing_text="the report", briefing_uri="data:text/plain,x",
+        current_page="briefing", briefing_uri="data:text/plain,x",
+        briefing_view=generate_html._build_briefing_view("the report"),
     )
     soup = BeautifulSoup(html, "html.parser")
     assert soup.select_one("#briefing .briefing").get_text(strip=True) == "the report"

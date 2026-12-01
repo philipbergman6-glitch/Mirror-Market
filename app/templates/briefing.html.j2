@@ -67,10 +67,34 @@
 {% block content %}
 <section id="briefing">
   <div class="sec-head"><span class="sec-no">11</span><h2>The Full Briefing</h2><span class="why">the complete daily report, in text — same number as the Morning Scan's section 11</span></div>
-  {% if briefing_text %}
-  {#- Escaped and structured by _build_briefing_html — a trusted fragment,
-      not raw upstream text, hence the explicit safe. -#}
-  <div class="briefing">{{ briefing_text | safe }}</div>
+  {% if briefing_view %}
+  {#- The tree comes from scripts/generate_html._build_briefing_view; every
+      string in it is report text, escaped here by autoescape. -#}
+  {%- macro segs(segments) -%}
+    {%- for g in segments -%}{% if g.dir %}<span class="num {{ g.dir }}">{{ g.text }}</span>{% else %}{{ g.text }}{% endif %}{%- endfor -%}
+  {%- endmacro -%}
+  {%- macro nodes(items) -%}
+    {%- for n in items -%}
+      {%- if n.kind == 'sub' -%}<h4 class="bf-sub">{{ n.label }}</h4>
+      {%- elif n.kind == 'row' -%}<div class="bf-row"><span class="bf-k">{{ n.label }}</span>{% if n.segments %} <span class="bf-v">{{ segs(n.segments) }}</span>{% endif %}</div>
+      {%- else -%}<div class="bf-row"><span class="bf-t">{{ segs(n.segments) }}</span></div>
+      {%- endif -%}
+      {%- if n.kids %}<div class="bf-kids">{{ nodes(n.kids) }}</div>{% endif -%}
+    {%- endfor -%}
+  {%- endmacro %}
+  <div class="briefing">
+    {%- if briefing_view.title %}<div class="bf-title">{{ briefing_view.title }}</div>{% endif %}
+    {%- for sec in briefing_view.sections %}
+    <section class="bf-sec">
+      {%- if sec.head %}<h3>{{ sec.head }}</h3>{% endif %}
+      {%- for lede in sec.lede %}<p class="bf-lede">{{ segs(lede) }}</p>{% endfor %}
+      {{- nodes(sec.nodes) }}
+      {%- if sec.folded %}
+      <details class="bf-off"><summary>Beyond the soy complex: {{ sec.folded_names|join(', ') }} ({{ sec.folded|length }} {{ 'row' if sec.folded|length == 1 else 'rows' }})</summary>{{ nodes(sec.folded) }}</details>
+      {%- endif %}
+    </section>
+    {%- endfor %}
+  </div>
   <div style="margin-top: 16px;">
     {% if briefing_uri %}<a class="dl" href="{{ briefing_uri }}" download="mirror_market_briefing.txt">&#8595; Download briefing as TXT</a>{% endif %}
     <a class="dl" href="{{ root }}scan.html#briefing">&larr; Back to the Morning Scan</a>

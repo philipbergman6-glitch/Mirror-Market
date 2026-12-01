@@ -212,6 +212,11 @@ WASDE ESTIMATES (USDA Monthly Forecasts):
   SOYBEANS:
     Exports: 1,635 Million Bushels
 
+CORRELATIONS:
+  Cross-commodity (daily returns):
+    Soybeans vs Corn: 0.53 (moderate positive)
+    Wheat vs Soybeans: 0.31 (weak positive)
+
 MARKET DRIVERS:
   1. BRL/USD +7.0% over the week (BRL stronger) to 2026-11-30
      Reads as: Brazilian soy dearer in USD <b>
@@ -225,17 +230,24 @@ SIGNALS:
 
 
 def _brief_soup():
+    """The briefing section as the page renders it: builder data through the template."""
     from bs4 import BeautifulSoup
 
+    from app.templating import site_environment
     from scripts import generate_html
 
-    return BeautifulSoup(generate_html._build_briefing_html(_BRIEF), "html.parser")
+    html = site_environment().get_template("briefing.html.j2").render(
+        briefing_view=generate_html._build_briefing_view(_BRIEF), briefing_uri="", root="",
+        current_page="briefing", market_nav=[], masthead={}, generated_at="",
+    )
+    return BeautifulSoup(html, "html.parser").select_one("#briefing .briefing")
 
 
 def test_m11_each_report_section_is_a_headed_section():
     soup = _brief_soup()
     heads = [h.get_text(strip=True) for h in soup.select("section.bf-sec > h3")]
-    assert heads == ["NOTE", "PRICES", "WASDE ESTIMATES (USDA Monthly Forecasts)", "MARKET DRIVERS", "SIGNALS"]
+    assert heads == ["NOTE", "PRICES", "WASDE ESTIMATES (USDA Monthly Forecasts)", "CORRELATIONS",
+                     "MARKET DRIVERS", "SIGNALS"]
     assert soup.select_one("section.bf-sec .bf-lede").get_text(strip=True) == "Data is informational only."
     assert "Mirror Market Daily Briefing — 2026-12-01" in soup.select_one(".bf-title").get_text()
 
@@ -254,9 +266,9 @@ def test_m11_rows_beyond_the_soy_complex_fold_away_but_stay():
     unfolded = " ".join(
         r.get_text(" ", strip=True) for r in soup.select(".bf-row") if not r.find_parent("details")
     )
-    for kept in ("Soybeans", "BRL/USD", "Soybean Oil RSI", "Production 15,893", "Exports 1,635"):
+    for kept in ("Soybeans", "BRL/USD", "Soybean Oil RSI", "Production 15,893", "Exports 1,635", "Soybeans vs Corn"):
         assert kept in unfolded, kept
-    for gone in ("Wheat", "Lean Hogs", "COTTON", "Avg. Farm Price", "market pays to store"):
+    for gone in ("Wheat", "Lean Hogs", "COTTON", "Avg. Farm Price", "market pays to store", "Wheat vs Soybeans"):
         assert gone in folded and gone not in unfolded, gone
     assert all(not d.has_attr("open") for d in soup.select("details.bf-off"))
 

@@ -996,31 +996,37 @@ _BRIEFING_ROW_RE = re.compile(r"^(?P<k>[^:\[]{1,48}?):(?:\s+(?P<v>.+))?$")
 _SIGNED_PCT_RE = re.compile(r"(?<![\w.])([+-])(\d[\d,]*(?:\.\d+)?%)")
 
 
-def _briefing_inline(text: str) -> str:
-    """Escape one line of report text; a signed percentage carries its direction.
+def _briefing_segments(text: str) -> list[dict]:
+    """One line of report text as display segments; a signed percentage carries its direction.
 
     The report aligns its columns with runs of spaces, which HTML collapses;
-    each run becomes a " · " so the columns stay apart in proportional type.
+    each run becomes " · " so the columns stay apart in proportional type —
+    the one change to the report's wording.
     """
     text = re.sub(r"\s{2,}\|\s{2,}", " | ", text.strip())
     text = re.sub(r"\s{2,}", " · ", text)
-    escaped = _esc(text)
-    return _SIGNED_PCT_RE.sub(
-        lambda m: f'<span class="num {"up" if m.group(1) == "+" else "down"}">{m.group(1)}{m.group(2)}</span>',
-        escaped,
-    )
+    segments: list[dict] = []
+    last = 0
+    for m in _SIGNED_PCT_RE.finditer(text):
+        if m.start() > last:
+            segments.append({"text": text[last:m.start()], "dir": None})
+        segments.append({"text": m.group(0), "dir": "up" if m.group(1) == "+" else "down"})
+        last = m.end()
+    if last < len(text):
+        segments.append({"text": text[last:], "dir": None})
+    return segments
 
 
-def _build_briefing_html(text: str) -> str:
-    """The plain-text briefing as house-typography HTML (E2 audit M11).
+def _build_briefing_view(text: str) -> dict:
+    """The plain-text briefing as a tree briefing.html.j2 renders (E2 audit M11).
 
     ``analysis.briefing`` writes a text report — CAPS section heads at column
-    0, rows indented two spaces a level. That shape is read here, not
-    re-derived: every line of the report renders, escaped, in order; the only
-    reordering is that rows about the commodities in ``_BRIEFING_FOLDED``
-    (and anything indented under them) move into a closed disclosure at the
-    foot of their section. The TXT download beside it stays the report
-    verbatim.
+    0, rows indented two spaces a level. That shape is read here into data;
+    the markup is the template's. Every line of the report is kept, in order,
+    except that a row about a commodity in ``_BRIEFING_FOLDED`` (at any depth,
+    with everything indented under it) moves to its section's ``folded`` list,
+    which the page shows in a closed disclosure. The TXT download beside it
+    stays the report verbatim.
     """
     title = ""
     sections: list[dict] = []
@@ -1036,7 +1042,8 @@ def _build_briefing_html(text: str) -> str:
         content = line.strip()
         head = _BRIEFING_HEAD_RE.match(content) if indent == 0 else None
         if head:
-            sections.append({"head": head.group("head"), "lede": [head.group("lede")] if head.group("lede") else [], "rows": []})
+            sections.append({"head": head.group("head"),
+                             "lede": [head.group("lede")] if head.group("lede") else [], "rows": []})
             continue
         if not sections:
             sections.append({"head": "", "lede": [], "rows": []})
@@ -1045,59 +1052,54 @@ def _build_briefing_html(text: str) -> str:
             continue
         sections[-1]["rows"].append((indent, content))
 
+    def node(content: str) -> dict:
+        sub = _BRIEFING_SUBHEAD_RE.match(content)
+        if sub:
+            return {"kind": "sub", "label": sub.group("dash") or sub.group("caps"), "segments": [], "kids": []}
+        row = _BRIEFING_ROW_RE.match(content)
+        if row and not (row.group("v") or "").startswith("//"):
+            return {"kind": "row", "label": row.group("k"),
+                    "segments": _briefing_segments(row.group("v") or ""), "kids": []}
+        return {"kind": "text", "label": "", "segments": _briefing_segments(content), "kids": []}
+
     def tree(rows: list[tuple[int, str]]) -> list[dict]:
         root: list[dict] = []
         stack: list[tuple[int, list[dict]]] = [(-1, root)]
         for indent, content in rows:
             while stack[-1][0] >= indent:
                 stack.pop()
-            node = {"text": content, "kids": []}
-            stack[-1][1].append(node)
-            stack.append((indent, node["kids"]))
+            item = dict(node(content), source=content)
+            stack[-1][1].append(item)
+            stack.append((indent, item["kids"]))
         return root
 
-    def render(nodes: list[dict]) -> str:
-        out = []
-        for node in nodes:
-            content = node["text"]
-            sub = _BRIEFING_SUBHEAD_RE.match(content)
-            if sub:
-                label = sub.group("dash") or sub.group("caps")
-                out.append(f'<h4 class="bf-sub">{_esc(label)}</h4>')
+    def split(nodes: list[dict], folded: list[dict]) -> list[dict]:
+        kept = []
+        for item in nodes:
+            if _BRIEFING_FOLDED_RE.match(item["source"]):
+                folded.append(item)
             else:
-                row = _BRIEFING_ROW_RE.match(content)
-                if row and not (row.group("v") or "").startswith("//"):
-                    value = f' <span class="bf-v">{_briefing_inline(row.group("v"))}</span>' if row.group("v") else ""
-                    out.append(f'<div class="bf-row"><span class="bf-k">{_esc(row.group("k"))}</span>{value}</div>')
-                else:
-                    out.append(f'<div class="bf-row"><span class="bf-t">{_briefing_inline(content)}</span></div>')
-            if node["kids"]:
-                out.append(f'<div class="bf-kids">{render(node["kids"])}</div>')
-        return "".join(out)
+                item["kids"] = split(item["kids"], folded)
+                kept.append(item)
+        return kept
 
-    parts = []
-    if title:
-        parts.append(f'<div class="bf-title">{_esc(title)}</div>')
+    out = []
     for sec in sections:
-        nodes = tree(sec["rows"])
-        kept = [n for n in nodes if not _BRIEFING_FOLDED_RE.match(n["text"])]
-        folded = [n for n in nodes if _BRIEFING_FOLDED_RE.match(n["text"])]
-        body = [f'<h3>{_esc(sec["head"])}</h3>'] if sec["head"] else []
-        body += [f'<p class="bf-lede">{_briefing_inline(lede)}</p>' for lede in sec["lede"]]
-        body.append(render(kept))
-        if folded:
-            names = []
-            for n in folded:
-                name = _BRIEFING_FOLDED_RE.match(n["text"]).group(1).lower()  # type: ignore[union-attr]
-                if name not in names:
-                    names.append(name)
-            body.append(
-                '<details class="bf-off"><summary>Beyond the soy complex: '
-                f'{_esc(", ".join(names))} ({len(folded)} {"row" if len(folded) == 1 else "rows"})'
-                f'</summary>{render(folded)}</details>'
-            )
-        parts.append(f'<section class="bf-sec">{"".join(body)}</section>')
-    return "".join(parts)
+        folded: list[dict] = []
+        nodes = split(tree(sec["rows"]), folded)
+        names: list[str] = []
+        for item in folded:
+            name = _BRIEFING_FOLDED_RE.match(item["source"]).group(1).lower()  # type: ignore[union-attr]
+            if name not in names:
+                names.append(name)
+        out.append({
+            "head": sec["head"],
+            "lede": [_briefing_segments(lede) for lede in sec["lede"]],
+            "nodes": nodes,
+            "folded": folded,
+            "folded_names": names,
+        })
+    return {"title": title, "sections": out}
 
 
 def _build_health_html(health: dict) -> str:
@@ -1241,7 +1243,9 @@ def generate(
         # the same `crush_block` its market page's block 03 does — so the
         # headline and the page cannot print two different margins.
         "crush_board": crush_board,
-        "briefing_text": _build_briefing_html(briefing_text) if briefing_text else "",
+        # The raw text: a presence flag for the scan's section 11 pointer.
+        "briefing_text": briefing_text,
+        "briefing_view": _build_briefing_view(briefing_text) if briefing_text else None,
         "briefing_uri": _to_data_uri(briefing_text) if briefing_text else "",
         "briefing_lines": briefing_text.count("\n") + 1 if briefing_text else 0,
         "health_html": _build_health_html(health) if health else "",
