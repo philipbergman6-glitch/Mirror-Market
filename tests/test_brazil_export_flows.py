@@ -10,9 +10,9 @@ What these pin:
    pipeline/units.py — a per-row sum, never an average of rows.
 2. **The newest month is preliminary and says so**; the month MDIC has not
    released is named as not yet published, never shown as a zero.
-3. **The unit value is publish-gated.** Comex Stat is CC BY-ND 3.0 and FOB ÷
-   tonnes is our arithmetic on MDIC's figures — it does not leave the
-   builder while config gates it off.
+3. **The unit value is published** (owner rule 2026-12-01: licensing never
+   gates data). FOB ÷ tonnes, a ratio of the month's sums, labelled as an
+   average customs unit value, never a price.
 4. **Attribution travels with the numbers** into the markup.
 5. **No rows, no read** — withheld with a reason that blames our ingest, not
    the market.
@@ -137,18 +137,14 @@ def test_the_newest_month_is_labelled_preliminary_and_the_next_is_named_unreleas
     assert "not yet published" in data["unreleased_note"]
 
 
-def test_the_unit_value_does_not_leave_the_builder_while_gated(ctx, monkeypatch):
-    monkeypatch.setattr(config, "COMEXSTAT_PUBLISH_UNIT_VALUE", False)
-    _seed(ctx.conn)
-    _, exports = _exports(ctx)
-    for row in exports["data"]["rows"]:
-        assert "unit_value_usd_mt" not in row
-    assert "unit_value_trend" not in exports["data"]
-    assert "unit value" in exports["data"]["withheld_note"]
+def test_no_switch_gates_the_unit_value():
+    assert not hasattr(config, "COMEXSTAT_PUBLISH_UNIT_VALUE")
+    spec = config.CUSTOMS_EXPORTS["comexstat"]
+    assert "unit_value_gate" not in spec
+    assert "unit_value_withheld_note" not in spec
 
 
-def test_the_unit_value_is_a_customs_unit_value_when_ungated(ctx, monkeypatch):
-    monkeypatch.setattr(config, "COMEXSTAT_PUBLISH_UNIT_VALUE", True)
+def test_the_unit_value_is_a_customs_unit_value(ctx):
     _seed(ctx.conn)
     _, exports = _exports(ctx)
     beans = next(r for r in exports["data"]["rows"] if r["product"] == "Soybeans")
@@ -157,6 +153,18 @@ def test_the_unit_value_is_a_customs_unit_value_when_ungated(ctx, monkeypatch):
     trend = exports["data"]["unit_value_trend"]["Soybeans"]
     assert trend[-1] == (str(LATEST), pytest.approx(487.5))
     assert "not a price" in exports["data"]["unit_value_caveat"]
+    assert "withheld_note" not in exports["data"]
+
+
+def test_the_unit_value_reaches_the_markup_with_its_caveat(ctx):
+    _seed(ctx.conn)
+    sd, _ = _exports(ctx)
+    env = Environment(loader=FileSystemLoader("app/templates"), autoescape=True)
+    html = env.get_template("blocks/07_supply_demand.html.j2").render(block=sd)
+    assert "Unit value, USD/MT" in html
+    assert "$487.5<" in html
+    assert "not a price" in html
+    assert "withheld" not in html.lower()
 
 
 def test_attribution_reaches_the_markup(ctx):

@@ -10,10 +10,9 @@ cargo actually goes.
 What this is NOT:
     - Not a price. FOB USD ÷ tonnes is a *customs unit value*: an average over
       every contract that cleared in the month, struck weeks or months
-      earlier. It lags the market and is withheld from the public page anyway
-      (config.COMEXSTAT_PUBLISH_UNIT_VALUE — CC BY-ND, #351).
+      earlier. It lags the market; the page prints it with that caveat (#351).
     - Not a line-up. Monthly and ~1 month lagged; ANEC's weekly port line-ups
-      (#73, licence-gated) are the forward-looking complement.
+      (#73, not ingested) are the forward-looking complement.
 
 Traps this module exists to survive (all probed live 2026-10-05):
 

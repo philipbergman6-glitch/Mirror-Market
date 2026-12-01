@@ -16,7 +16,8 @@
 {% endif %}
 {% if d.flows %}
 {# The physical-flow leg, where the registry names one. South Africa is the
-   case it exists for: the price leg is licence-capped, the tonnage is not. #}
+   case it exists for: the price leg is a last-traded print with no
+   settlement behind it; the tonnage is the physical flow. #}
 <div class="subhdr">{{ d.flows.label }} — {{ d.flows.cadence }}</div>
 <div class="grid grid-{{ [d.flows.lines|length, 3]|min }}">
   {% for line in d.flows.lines %}
@@ -44,7 +45,7 @@
       <th>Product</th><th class="num">Total, million t</th><th class="num">To {{ xd.focus_destination }}, million t</th>
       <th class="num">Share</th><th class="num">Rest of world, million t</th>
       <th class="num">Total vs {{ xd.year_ago_label }}</th><th class="num">{{ xd.focus_destination }} vs {{ xd.year_ago_label }}</th>
-      {% if xd.unit_value_trend is defined %}<th class="num">Unit value, USD/MT</th>{% endif %}
+      <th class="num">Unit value, USD/MT</th>
     </tr>
   </thead>
   <tbody>
@@ -57,7 +58,7 @@
       <td class="num">{{ f.num(r.rest_million_t, 2) }}</td>
       <td class="num">{{ f.pct(r.yoy_pct) }}</td>
       <td class="num">{{ f.pct(r.focus_yoy_pct) }}</td>
-      {% if xd.unit_value_trend is defined %}<td class="num">{{ f.usd(r.unit_value_usd_mt) }}</td>{% endif %}
+      <td class="num">{{ f.usd(r.unit_value_usd_mt) }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -65,8 +66,7 @@
 </div>
 {{ f.asof(xd.as_of, xd.age_days) }}
 <div class="caption">{{ xd.unreleased_note }}. {{ xd.revision_note }}</div>
-{% if xd.unit_value_caveat is defined %}<div class="caption">{{ xd.unit_value_caveat }}</div>{% endif %}
-{% if xd.withheld_note is defined %}<div class="caption muted">{{ xd.withheld_note }}</div>{% endif %}
+<div class="caption">{{ xd.unit_value_caveat }}</div>
 <div class="caption">{{ xd.attribution }}</div>
 {% else %}
 <div class="subhdr">Customs exports — monthly</div>

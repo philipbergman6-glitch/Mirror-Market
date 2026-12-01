@@ -1160,10 +1160,9 @@ COMEXSTAT_LANGUAGE = "en"
 COMEXSTAT_ATTRIBUTION = "Source: MDIC/SECEX — Comex Stat (CC BY-ND 3.0)"
 
 # The customs unit value (FOB USD ÷ net tonnes) is our arithmetic on MDIC's
-# figures, and "no derivatives" may cover it. Computed at read time for
-# internal use, withheld from the public page until MDIC confirms in writing
-# (decided 2026-10-05, #351) — the same gate shape as AFEX_PUBLISH_RAW.
-COMEXSTAT_PUBLISH_UNIT_VALUE = False
+# figures, computed at read time and published (owner rule 2026-12-01:
+# licensing never gates data). It is an average over every contract that
+# cleared in the month, so the page labels it that way, never as a price.
 
 # Customs export feeds a market page can name (descriptor key
 # "customs_exports"). A registry, like RIVER_GAUGES, so the block builder
@@ -1183,14 +1182,7 @@ CUSTOMS_EXPORTS: dict[str, dict[str, Any]] = {
         "revision_note": (
             "MDIC revises every month of the current year until its February re-issue."
         ),
-        # Name of the config flag gating the unit value, read at render time
-        # so flipping it needs no code; and what the page says while gated.
-        "unit_value_gate": "COMEXSTAT_PUBLISH_UNIT_VALUE",
-        "unit_value_withheld_note": (
-            "The customs unit value (FOB ÷ tonnes) is withheld until MDIC confirms "
-            "its CC BY-ND licence permits publishing it."
-        ),
-        # Months of unit-value history carried when the gate is open.
+        # Months of unit-value history carried.
         "trend_months": 13,
     },
 }
