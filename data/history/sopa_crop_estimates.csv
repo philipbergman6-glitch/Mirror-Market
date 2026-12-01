@@ -17,6 +17,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,All India,2026-11-28,114.52,986.0,112.909
 2025,All India,2026-11-29,114.52,986.0,112.909
 2025,All India,2026-11-30,114.52,986.0,112.909
+2025,All India,2026-12-01,114.52,986.0,112.909
 2025,Chhattisgarh,2026-10-21,0.27,685.0,0.185
 2025,Chhattisgarh,2026-10-22,0.27,685.0,0.185
 2025,Chhattisgarh,2026-10-23,0.27,685.0,0.185
@@ -35,6 +36,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Chhattisgarh,2026-11-28,0.27,685.0,0.185
 2025,Chhattisgarh,2026-11-29,0.27,685.0,0.185
 2025,Chhattisgarh,2026-11-30,0.27,685.0,0.185
+2025,Chhattisgarh,2026-12-01,0.27,685.0,0.185
 2025,Gujarat,2026-10-21,2.775,875.0,2.428
 2025,Gujarat,2026-10-22,2.775,875.0,2.428
 2025,Gujarat,2026-10-23,2.775,875.0,2.428
@@ -53,6 +55,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Gujarat,2026-11-28,2.775,875.0,2.428
 2025,Gujarat,2026-11-29,2.775,875.0,2.428
 2025,Gujarat,2026-11-30,2.775,875.0,2.428
+2025,Gujarat,2026-12-01,2.775,875.0,2.428
 2025,Karnataka,2026-10-21,4.22,865.0,3.65
 2025,Karnataka,2026-10-22,4.22,865.0,3.65
 2025,Karnataka,2026-10-23,4.22,865.0,3.65
@@ -71,6 +74,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Karnataka,2026-11-28,4.22,865.0,3.65
 2025,Karnataka,2026-11-29,4.22,865.0,3.65
 2025,Karnataka,2026-11-30,4.22,865.0,3.65
+2025,Karnataka,2026-12-01,4.22,865.0,3.65
 2025,Madhya Pradesh,2026-10-21,48.64,889.0,43.247
 2025,Madhya Pradesh,2026-10-22,48.64,889.0,43.247
 2025,Madhya Pradesh,2026-10-23,48.64,889.0,43.247
@@ -89,6 +93,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Madhya Pradesh,2026-11-28,48.64,889.0,43.247
 2025,Madhya Pradesh,2026-11-29,48.64,889.0,43.247
 2025,Madhya Pradesh,2026-11-30,48.64,889.0,43.247
+2025,Madhya Pradesh,2026-12-01,48.64,889.0,43.247
 2025,Maharashtra,2026-10-21,44.683,1169.0,52.229
 2025,Maharashtra,2026-10-22,44.683,1169.0,52.229
 2025,Maharashtra,2026-10-23,44.683,1169.0,52.229
@@ -107,6 +112,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Maharashtra,2026-11-28,47.063,1166.0,54.871
 2025,Maharashtra,2026-11-29,47.063,1166.0,54.871
 2025,Maharashtra,2026-11-30,47.063,1166.0,54.871
+2025,Maharashtra,2026-12-01,47.063,1166.0,54.871
 2025,Rajasthan,2026-10-21,9.068,705.0,6.394
 2025,Rajasthan,2026-10-22,9.068,705.0,6.394
 2025,Rajasthan,2026-10-23,9.068,705.0,6.394
@@ -125,6 +131,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Rajasthan,2026-11-28,9.068,705.0,6.394
 2025,Rajasthan,2026-11-29,9.068,705.0,6.394
 2025,Rajasthan,2026-11-30,9.068,705.0,6.394
+2025,Rajasthan,2026-12-01,9.068,705.0,6.394
 2025,Rest Of India,2026-10-21,1.036,850.0,0.881
 2025,Rest Of India,2026-10-22,1.036,850.0,0.881
 2025,Rest Of India,2026-10-23,1.036,850.0,0.881
@@ -143,6 +150,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Rest Of India,2026-11-28,1.036,850.0,0.881
 2025,Rest Of India,2026-11-29,1.036,850.0,0.881
 2025,Rest Of India,2026-11-30,1.036,850.0,0.881
+2025,Rest Of India,2026-12-01,1.036,850.0,0.881
 2025,Telangana,2026-10-21,1.448,865.0,1.253
 2025,Telangana,2026-10-22,1.448,865.0,1.253
 2025,Telangana,2026-10-23,1.448,865.0,1.253
@@ -161,6 +169,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2025,Telangana,2026-11-28,1.448,865.0,1.253
 2025,Telangana,2026-11-29,1.448,865.0,1.253
 2025,Telangana,2026-11-30,1.448,865.0,1.253
+2025,Telangana,2026-12-01,1.448,865.0,1.253
 2026,All India,2026-11-06,109.978,981.0,107.93
 2026,All India,2026-11-07,109.978,981.0,107.93
 2026,All India,2026-11-16,109.978,981.0,107.93
@@ -176,6 +185,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,All India,2026-11-28,109.978,981.0,107.93
 2026,All India,2026-11-29,109.978,981.0,107.93
 2026,All India,2026-11-30,109.978,981.0,107.93
+2026,All India,2026-12-01,109.978,981.0,107.93
 2026,Chhattisgarh,2026-11-06,0.199,784.0,0.156
 2026,Chhattisgarh,2026-11-07,0.199,784.0,0.156
 2026,Chhattisgarh,2026-11-16,0.199,784.0,0.156
@@ -191,6 +201,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Chhattisgarh,2026-11-28,0.199,784.0,0.156
 2026,Chhattisgarh,2026-11-29,0.199,784.0,0.156
 2026,Chhattisgarh,2026-11-30,0.199,784.0,0.156
+2026,Chhattisgarh,2026-12-01,0.199,784.0,0.156
 2026,Gujarat,2026-11-06,2.971,805.0,2.391
 2026,Gujarat,2026-11-07,2.971,805.0,2.391
 2026,Gujarat,2026-11-16,2.971,805.0,2.391
@@ -206,6 +217,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Gujarat,2026-11-28,2.971,805.0,2.391
 2026,Gujarat,2026-11-29,2.971,805.0,2.391
 2026,Gujarat,2026-11-30,2.971,805.0,2.391
+2026,Gujarat,2026-12-01,2.971,805.0,2.391
 2026,Karnataka,2026-11-06,2.918,705.0,2.057
 2026,Karnataka,2026-11-07,2.918,705.0,2.057
 2026,Karnataka,2026-11-16,2.918,705.0,2.057
@@ -221,6 +233,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Karnataka,2026-11-28,2.918,705.0,2.057
 2026,Karnataka,2026-11-29,2.918,705.0,2.057
 2026,Karnataka,2026-11-30,2.918,705.0,2.057
+2026,Karnataka,2026-12-01,2.918,705.0,2.057
 2026,Madhya Pradesh,2026-11-06,51.564,1109.0,57.16
 2026,Madhya Pradesh,2026-11-07,51.564,1109.0,57.16
 2026,Madhya Pradesh,2026-11-16,51.564,1109.0,57.16
@@ -236,6 +249,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Madhya Pradesh,2026-11-28,51.564,1109.0,57.16
 2026,Madhya Pradesh,2026-11-29,51.564,1109.0,57.16
 2026,Madhya Pradesh,2026-11-30,51.564,1109.0,57.16
+2026,Madhya Pradesh,2026-12-01,51.564,1109.0,57.16
 2026,Maharashtra,2026-11-06,40.779,855.0,34.883
 2026,Maharashtra,2026-11-07,40.779,855.0,34.883
 2026,Maharashtra,2026-11-16,40.779,855.0,34.883
@@ -251,6 +265,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Maharashtra,2026-11-28,40.779,855.0,34.883
 2026,Maharashtra,2026-11-29,40.779,855.0,34.883
 2026,Maharashtra,2026-11-30,40.779,855.0,34.883
+2026,Maharashtra,2026-12-01,40.779,855.0,34.883
 2026,Rajasthan,2026-11-06,8.984,1054.0,9.472
 2026,Rajasthan,2026-11-07,8.984,1054.0,9.472
 2026,Rajasthan,2026-11-16,8.984,1054.0,9.472
@@ -266,6 +281,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Rajasthan,2026-11-28,8.984,1054.0,9.472
 2026,Rajasthan,2026-11-29,8.984,1054.0,9.472
 2026,Rajasthan,2026-11-30,8.984,1054.0,9.472
+2026,Rajasthan,2026-12-01,8.984,1054.0,9.472
 2026,Rest Of India,2026-11-06,1.447,785.0,1.136
 2026,Rest Of India,2026-11-07,1.447,785.0,1.136
 2026,Rest Of India,2026-11-16,1.447,785.0,1.136
@@ -281,6 +297,7 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Rest Of India,2026-11-28,1.447,785.0,1.136
 2026,Rest Of India,2026-11-29,1.447,785.0,1.136
 2026,Rest Of India,2026-11-30,1.447,785.0,1.136
+2026,Rest Of India,2026-12-01,1.447,785.0,1.136
 2026,Telangana,2026-11-06,1.116,605.0,0.675
 2026,Telangana,2026-11-07,1.116,605.0,0.675
 2026,Telangana,2026-11-16,1.116,605.0,0.675
@@ -296,3 +313,4 @@ crop_year,state,fetched_date,area_lakh_ha,yield_kg_ha,production_lakh_t
 2026,Telangana,2026-11-28,1.116,605.0,0.675
 2026,Telangana,2026-11-29,1.116,605.0,0.675
 2026,Telangana,2026-11-30,1.116,605.0,0.675
+2026,Telangana,2026-12-01,1.116,605.0,0.675
