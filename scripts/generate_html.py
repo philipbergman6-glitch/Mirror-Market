@@ -5,7 +5,8 @@ Usage:
 
 Reads from the SQLite database (populated by main.py), calls the same
 analyst functions from the analysis layer, builds Plotly charts,
-and renders a single index.html via Jinja2.
+and renders the headline, ``scan.html``, via Jinja2. (It was ``index.html``
+until the globe became the front page, W2 2026-12-01.)
 """
 
 import base64
@@ -53,7 +54,9 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 log = logging.getLogger(__name__)
 
 OUTPUT_DIR = PROJECT_ROOT / "docs"
-OUTPUT_FILE = OUTPUT_DIR / "index.html"
+# The headline's URL. The site's index.html is the globe (app.world_page).
+SCAN_FILENAME = "scan.html"
+OUTPUT_FILE = OUTPUT_DIR / SCAN_FILENAME
 TEMPLATE_DIR = PROJECT_ROOT / "app" / "templates"
 
 # Numbered sections for the index nav (scan order)
@@ -1068,7 +1071,7 @@ def generate(
         "sections": SECTIONS,
         "market_nav": nav,
         "root": "",
-        "current_page": "headline",
+        "current_page": "scan",
         "current_market": None,
         "generated_at": now.strftime("%Y-%m-%d %H:%M UTC"),
         "generated_at_iso": now.isoformat(),
@@ -1124,7 +1127,7 @@ def generate(
 
     # Write output
     output_dir = Path(output_dir)
-    output_file = output_dir / "index.html"
+    output_file = output_dir / SCAN_FILENAME
     output_dir.mkdir(parents=True, exist_ok=True)
     output_file.write_text(html_output, encoding="utf-8")
 
@@ -1182,7 +1185,10 @@ def static_site_deployer(*, public_dir: str | Path = OUTPUT_DIR):
         public_dir_path.mkdir(parents=True, exist_ok=True)
         evidence: list[str] = []
         for key, source_path in sorted(render.generated_artifact_paths.items()):
-            target_name = "index.html" if key == "dashboard" else Path(source_path).name
+            # The headline's public name is scan.html; index.html is the
+            # globe, which this deployer does not render and must not
+            # overwrite.
+            target_name = SCAN_FILENAME if key == "dashboard" else Path(source_path).name
             target_path = public_dir_path / target_name
             shutil.copy2(source_path, target_path)
             evidence.append(f"deployed.{key}.{target_name}")

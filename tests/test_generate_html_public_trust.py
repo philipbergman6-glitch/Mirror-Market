@@ -86,7 +86,8 @@ def test_static_site_candidate_renderer_writes_candidate_dashboard_without_touch
     renderer = generate_html.static_site_candidate_renderer(public_trust_state=trust_state)
     artifacts = renderer(cache_path, candidate_dir, object())
 
-    dashboard = candidate_dir / "index.html"
+    # The headline renders as scan.html (W2): index.html is the globe.
+    dashboard = candidate_dir / "scan.html"
     # The briefing page rides along (wayfinding pass, 2026-10-07): same
     # context, same call, so the two pages cannot disagree.
     assert artifacts == {"dashboard": dashboard, "briefing_page": candidate_dir / "briefing.html"}
@@ -99,11 +100,11 @@ def test_static_site_candidate_renderer_writes_candidate_dashboard_without_touch
     assert not (candidate_dir / "players.html").exists()
 
 
-def test_static_site_deployer_copies_rendered_dashboard_to_public_index(tmp_path) -> None:
+def test_static_site_deployer_copies_rendered_dashboard_to_public_scan(tmp_path) -> None:
     public_dir = tmp_path / "public"
     candidate_dir = tmp_path / "candidate"
     candidate_dir.mkdir()
-    rendered_dashboard = candidate_dir / "index.html"
+    rendered_dashboard = candidate_dir / "scan.html"
     rendered_dashboard.write_text("<main>verified edition</main>", encoding="utf-8")
     render = CandidateEditionRender(
         edition_id="edn_" + "1" * 64,
@@ -119,8 +120,10 @@ def test_static_site_deployer_copies_rendered_dashboard_to_public_index(tmp_path
 
     evidence = generate_html.static_site_deployer(public_dir=public_dir)(object(), render)
 
-    assert evidence == ("deployed.dashboard.index.html",)
-    assert (public_dir / "index.html").read_text(encoding="utf-8") == "<main>verified edition</main>"
+    assert evidence == ("deployed.dashboard.scan.html",)
+    assert (public_dir / "scan.html").read_text(encoding="utf-8") == "<main>verified edition</main>"
+    # index.html is the globe; this deployer never renders or overwrites it.
+    assert not (public_dir / "index.html").exists()
 
 
 def test_static_artifact_contract_exposes_trust_metadata_without_prohibited_raw_data(
@@ -153,9 +156,9 @@ def test_static_artifact_contract_exposes_trust_metadata_without_prohibited_raw_
 
     evidence = generate_html.static_site_deployer(public_dir=public_dir)(object(), render)
 
-    candidate_html = (candidate_dir / "index.html").read_text(encoding="utf-8")
-    public_html = (public_dir / "index.html").read_text(encoding="utf-8")
-    assert evidence == ("deployed.briefing_page.briefing.html", "deployed.dashboard.index.html")
+    candidate_html = (candidate_dir / "scan.html").read_text(encoding="utf-8")
+    public_html = (public_dir / "scan.html").read_text(encoding="utf-8")
+    assert evidence == ("deployed.briefing_page.briefing.html", "deployed.dashboard.scan.html")
     assert public_html == candidate_html
     assert trust_state.edition_id in public_html
     assert "2026-08-10T12:33:00+00:00" in public_html

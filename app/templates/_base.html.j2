@@ -21,6 +21,7 @@
     subnav      the page's own section-anchor bar, under the market nav
     content     the page body inside .page
     scripts     page-specific <script> tags before </body>
+    body_attrs  attributes on <body> (the globe's data-wp, W2)
 
   `root` is the relative prefix back to docs/ ("" for docs/index.html, "../"
   for docs/markets/<slug>.html). Pages sit at two depths and the nav is
@@ -104,7 +105,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .market-nav a.stub { color: var(--text-dim); }
 .market-nav .mn-end { margin-left: auto; color: var(--green); font-weight: 500; }
 /* Wayfinding pass (2026-10-07): the bar is two labelled groups — places
-   (Headline + markets) and desk tools — separated by a short vertical rule,
+   (Globe, Scan + markets) and desk tools — separated by a short vertical rule,
    so four task pages stop reading as four more markets. Same bar, same
    family, still no sidebar. The utilities at the right end (Briefing, How to
    read) are reading aids, not places, hence dim. */
@@ -197,7 +198,10 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .divider { border: none; border-top: 1px dotted var(--rule); margin: 20px 0; }
 .caption { font-size: 12px; color: var(--text-muted); margin-top: 4px; margin-bottom: 12px; }
 
-.alert { padding: 10px 16px; border-radius: 4px; font-size: 13px; margin-bottom: 12px; border-left: 3px solid; }
+/* :where() keeps this at zero specificity: the globe's own `.alert` (world.css,
+   loaded in head_extra, so *before* this sheet) must win on the front page. The
+   variants below still apply everywhere else. */
+:where(.alert) { padding: 10px 16px; border-radius: 4px; font-size: 13px; margin-bottom: 12px; border-left: 3px solid; }
 .alert-ok { background: rgba(31,122,61,0.07); border-color: var(--bullish); color: var(--bullish); }
 .alert-warn { background: rgba(168,115,10,0.08); border-color: var(--warning); color: var(--warning); }
 .alert-err { background: rgba(194,59,46,0.07); border-color: var(--bearish); color: var(--bearish); }
@@ -278,7 +282,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 {% block page_css %}{% endblock %}
 </style>
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
 <div class="page">
 
 <header class="masthead">
@@ -292,7 +296,10 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 <nav class="market-nav">
   <span class="mn-group">
   <span class="mn-label">Markets</span>
-  <a href="{{ root }}index.html"{% if current_page == 'headline' %} class="current"{% endif %}>Headline</a>
+  {# The globe is the front page (W2, 2026-12-01); the headline it replaced
+     is the Scan, one link along. #}
+  <a href="{{ root }}index.html"{% if current_page == 'world' %} class="current"{% endif %}>Globe</a>
+  <a href="{{ root }}scan.html"{% if current_page == 'scan' %} class="current"{% endif %}>Scan</a>
   {% for m in market_nav %}
   {%- set cls = ('current' if current_market == m.slug else '') ~ (' stub' if m.tier == 'stub' else '') %}
   <a href="{{ m.href }}"{% if cls.strip() %} class="{{ cls.strip() }}"{% endif %}>{{ m.name }}</a>

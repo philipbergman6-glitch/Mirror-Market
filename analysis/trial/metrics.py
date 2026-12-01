@@ -498,4 +498,4 @@ def _default_pages() -> tuple[str, ...]:
 
         return tuple(expected_site_paths())
     except Exception:  # pragma: no cover - defensive; the trial must not die here
-        return ("index.html",)
+        return ("index.html", "scan.html")

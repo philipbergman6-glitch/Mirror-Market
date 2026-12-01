@@ -198,10 +198,10 @@ body.room-open .pin { opacity: 0; pointer-events: none; }
 .trust li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trust .s-failed { color: var(--down); font-weight: 600; }
 .trust .s-success { color: var(--muted); }
-details#how-to-read { font-size: 12.5px; }
-details#how-to-read summary { cursor: pointer; font-weight: 600; }
-details#how-to-read ul { padding-left: 18px; margin: 8px 0 0; }
-details#how-to-read li { margin-bottom: 4px; }
+details#world-key { font-size: 12.5px; }
+details#world-key summary { cursor: pointer; font-weight: 600; }
+details#world-key ul { padding-left: 18px; margin: 8px 0 0; }
+details#world-key li { margin-bottom: 4px; }
 
 .noscript { position: fixed; inset: 40% 10% auto; text-align: center; }
 

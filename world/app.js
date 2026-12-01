@@ -3,6 +3,9 @@
    Nothing here converts units or invents a value: a missing number renders n/a with its reason. */
 (() => {
   'use strict';
+  // Every URL the page fetches resolves against this script's own folder, not the document's: on the
+  // published site the document is <site>/index.html and these files sit under <site>/world/.
+  const BASE = new URL('./', document.currentScript.src).href;
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -56,9 +59,9 @@
   let maxUS = 1, maxBR = 1, wIdx = 0, userTide = false, hoverIso = null, roomIso = null, userOrbit = false;
   let CT = null, ctErr = null; // data/contracts.json: the listed contract behind each price leg (mods/export_contracts.py)
 
-  Promise.all([fetch('data/world.json').then(r => { if (!r.ok) throw new Error('world.json ' + r.status); return r.json(); }),
-               fetch('vendor/countries-110m.json').then(r => r.json()),
-               fetch('data/contracts.json').then(r => { if (!r.ok) throw new Error('contracts.json ' + r.status); return r.json(); })
+  Promise.all([fetch(BASE + 'data/world.json').then(r => { if (!r.ok) throw new Error('world.json ' + r.status); return r.json(); }),
+               fetch(BASE + 'vendor/countries-110m.json').then(r => r.json()),
+               fetch(BASE + 'data/contracts.json').then(r => { if (!r.ok) throw new Error('contracts.json ' + r.status); return r.json(); })
                  .catch(e => { ctErr = e.message; console.error('contract names unavailable:', e); return null; })])
     .then(([world, topo, ct]) => { D = world; CT = ct; patchDisplay(); boot(topo); })
     .catch(err => { $('#stamp').textContent = 'Edition failed to load: ' + err.message; throw err; });
@@ -234,7 +237,7 @@
       .arcLabel(a => `<div class="pin" style="transform:none;translate:none">${esc(a.label)}</div>`);
     if (REAL) {
       // NASA Blue Marble (public domain) + relief bump; no key, no tiles, nothing fetched from a map vendor.
-      G.globeImageUrl('vendor/earth/blue-marble.jpg').bumpImageUrl('vendor/earth/topology.png');
+      G.globeImageUrl(BASE + 'vendor/earth/blue-marble.jpg').bumpImageUrl(BASE + 'vendor/earth/topology.png');
       const mat = G.globeMaterial(); if ('shininess' in mat) mat.shininess = 8; if ('bumpScale' in mat) mat.bumpScale = 6;
     } else {
       const mat = G.globeMaterial(); mat.color.set('#DDE5DF'); if ('shininess' in mat) mat.shininess = 4; if (mat.emissive) { mat.emissive.set('#C9D6CD'); mat.emissiveIntensity = 0.45; }
@@ -761,6 +764,8 @@
   function startMods() {
     window.MW = {
       G, D, WPS, REAL, RM, country, marketFor,
+      // The folder the page's files are served from; a mod that fetches a URL itself prefixes it with this.
+      base: BASE,
       h: { esc, tidy, dShort, dLong, monthName, f0, f1, fx, ok, usd, kt, chip, age, signed, withheldLine, DOW, home, homeNum, layerName, unitLabel, edition: () => EDITION, contract: contractOf },
       // The one edition stamp (the masthead's): { date, session, label }. Mods print this, never their own export time.
       edition: EDITION,
@@ -772,7 +777,7 @@
       go(id) { document.querySelector(`#route a[data-go="${id}"]`)?.click(); },
       // The overnight mod may retune its own two camera rows (K[2], K[3]) only.
       setCamRow(i, row) { if (i !== 2 && i !== 3) throw new Error('setCamRow: only the overnight rows (2, 3)'); if (!Array.isArray(row) || row.length !== 6 || !row.every(Number.isFinite)) throw new Error('setCamRow: row must be 6 finite numbers'); K[i] = row; },
-      async json(name) { const r = await fetch(`data/${name}.json`); if (!r.ok) throw new Error(`data/${name}.json ${r.status}`); return r.json(); },
+      async json(name) { const r = await fetch(`${BASE}data/${name}.json`); if (!r.ok) throw new Error(`data/${name}.json ${r.status}`); return r.json(); },
     };
     for (const m of window.MW_MODS || []) {
       Promise.resolve().then(() => m.init(window.MW)).catch(err => {

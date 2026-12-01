@@ -1,0 +1,22 @@
+Mirror World — third-party files served with the globe page
+============================================================
+
+globe.gl.min.js
+  globe.gl by Vasco Asturiano. MIT License: see LICENSE.globe.gl.
+
+topojson-client.min.js
+  topojson-client v3.1.0 by Mike Bostock. ISC License: see LICENSE.topojson-client.
+
+countries-110m.json
+  Country outlines at 1:110m, TopoJSON. The file's shape (a "countries" object
+  with ISO numeric ids and names) matches world-atlas by Mike Bostock (ISC),
+  built from Natural Earth (public domain). Its provenance is not recorded in
+  this repo; confirm the source before relying on this attribution.
+
+earth/blue-marble.jpg
+  Blue Marble imagery: NASA Earth Observatory / NASA Visible Earth.
+  NASA imagery is not copyrighted; credit "NASA" is requested.
+
+earth/topology.png
+  Relief (bump) texture used by the "?earth=real" view. Its source is not
+  recorded in this repo; confirm it before relying on any attribution.

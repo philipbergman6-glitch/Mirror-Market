@@ -931,16 +931,18 @@ def test_the_numeraire_has_no_currency_block(seeded, registry):
 # Rendered pages
 # ---------------------------------------------------------------------------
 def test_a_full_page_renders_real_numbers_not_a_placeholder(
-    seeded, registry, tmp_path, monkeypatch
+    seeded, registry, tmp_path, monkeypatch, world_bundle
 ):
     from scripts import generate_site
 
-    monkeypatch.setattr(generate_site, "_render_headline", lambda *a, **k: tmp_path / "index.html")
+    monkeypatch.setattr(generate_site, "_render_world", lambda *a, **k: tmp_path / "index.html")
+    monkeypatch.setattr(generate_site, "_render_scan", lambda *a, **k: tmp_path / "scan.html")
     monkeypatch.setattr(generate_site, "_render_players", lambda *a, **k: tmp_path / "players.html")
     (tmp_path / "index.html").write_text("x")
+    (tmp_path / "scan.html").write_text("x")
     (tmp_path / "players.html").write_text("x")
 
-    results = generate_site.generate_site(output_dir=tmp_path)
+    results = generate_site.generate_site(output_dir=tmp_path, world_bundle=world_bundle)
     assert all(result.ok for result in results)
     html = (tmp_path / "markets" / "cbot.html").read_text(encoding="utf-8")
     assert "builder not built yet" not in html   # M17's placeholder is gone

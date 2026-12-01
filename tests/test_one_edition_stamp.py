@@ -14,16 +14,16 @@ import scripts.generate_html as generate_html
 from scripts import generate_site
 
 
-def test_headline_renders_with_the_edition_clock(monkeypatch, tmp_path: Path):
+def test_scan_renders_with_the_edition_clock(monkeypatch, tmp_path: Path):
     edition = datetime(2026, 10, 12, 10, 44, 31, tzinfo=timezone.utc)
     seen: dict = {}
 
     def fake_generate(**kwargs):
         seen.update(kwargs)
-        return {"dashboard": tmp_path / "index.html"}
+        return {"dashboard": tmp_path / "scan.html"}
 
     monkeypatch.setattr(generate_html, "generate", fake_generate)
-    generate_site._render_headline(tmp_path, [], now=edition, public_trust_state=None)
+    generate_site._render_scan(tmp_path, [], now=edition, public_trust_state=None)
     assert seen["generated_at"] == edition
 
 

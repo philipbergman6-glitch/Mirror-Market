@@ -427,7 +427,7 @@ def _seed(conn: sqlite3.Connection) -> None:
 
 
 @pytest.fixture
-def published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, world_bundle: Path):
     """Generate the whole site off a seeded database. Returns (public, private)."""
     db_path = tmp_path / "semantic.db"
     conn = sqlite3.connect(str(db_path))
@@ -447,7 +447,7 @@ def published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(config, "OPPORTUNITY_PRIVATE_OUTPUT_DIR", str(private))
 
     out = tmp_path / "docs"
-    results = generate_site.generate_site(output_dir=out)
+    results = generate_site.generate_site(output_dir=out, world_bundle=world_bundle)
     assert all(result.ok for result in results), [r.error for r in results if not r.ok]
     conn.close()
     return out, private

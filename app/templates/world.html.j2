@@ -1,0 +1,109 @@
+{% extends "_base.html.j2" %}
+{#
+  The globe: the site's front page (W2, owner decision 2026-12-01).
+
+  The page's markup is NOT here. world/index.html stays its one source,
+  because the mods' contract (world/mods/README.md) gives each mod the text
+  between its markers in that file. app.world_page.read_source lifts the
+  body, stylesheets and scripts out of it; this template puts them inside
+  the site's chrome (masthead, nav, the "How to read" key, the generation
+  stamp and the overflow probe every page carries).
+
+  `world.body_html` is a committed file from this repo, not fetched text, so
+  it passes through `| safe` here, at the one spot it is embedded (#313).
+  Every number on the page is drawn by the browser from world/data/*.json,
+  the world bundle this run published beside it.
+
+  `asset_root` prefixes every file the page loads ("world/"); app.js resolves
+  its own fetches against the folder it was loaded from.
+
+  The world is a stack of fixed layers (globe stage, copy, its own masthead,
+  route, room) under a 1200vh spacer. The site chrome scrolls away above it:
+  the script below keeps --site-top at the chrome's visible bottom edge, and
+  every fixed layer starts there, so nothing of the world hides under the nav
+  and the nav is never under the globe.
+#}
+{% block title %}Mirror Market — The Soy World on One Globe{% endblock %}
+
+{% block head_extra %}
+<meta name="description" content="The soy complex on one globe: every venue's price in USD/MT, real trade flows week by week, and a room for every country. Daily edition.">
+{% for href in world.styles %}<link rel="stylesheet" href="{{ asset_root }}{{ href }}">
+{% endfor %}
+{% endblock %}
+
+{% block body_attrs %} class="world-front"{% for name, value in world.body_attrs.items() %} {{ name }}="{{ value }}"{% endfor %}{% endblock %}
+
+{% block brand %}<h1>Mirror <em>Market</em></h1>{% endblock %}
+
+{% block mast_meta %}
+    <div class="day">{{ day_line }}</div>
+    {# The bundle's own date, never the render's: a bundle carried forward when
+       the morning build failed shows its older date here, on purpose. The
+       promotion gate reads data-world-edition. #}
+    <div class="world-edition">Globe edition <b data-world-edition="{{ edition.edition_date.isoformat() }}">{{ edition.edition_date.strftime("%a %d %b %Y") }}</b>{% if edition.session %} · CBOT session {{ edition.session.strftime("%a %d %b") }}{% endif %}</div>
+    <div>Page generated {{ generated_at }} · globe built {{ edition.generated_at.strftime("%Y-%m-%d %H:%M UTC") }}</div>
+    <div>Soy complex on one globe · all prices USD/MT · <a href="{{ root }}scan.html">the morning scan &rarr;</a></div>
+{% endblock %}
+
+{% block page_css %}
+/* ---- the globe front page (W2) ---- */
+/* app.js chooses smooth or instant per jump; a global smooth would animate
+   every programmatic scroll the waypoints make. */
+html { scroll-behavior: auto; }
+/* The base reset zeroes every UA margin and padding; the globe was drawn
+   against the UA defaults. Zero specificity, so world.css's own rules win. */
+:where(#world-front) :where(*) { margin: revert; padding: revert; }
+
+/* The chrome: one paper band across the top, above the world's layers. */
+.world-front .page { max-width: none; padding: 0; }
+.world-front .masthead,
+.world-front .market-nav,
+.world-front .how-to-read { position: relative; z-index: 25; background: var(--paper); padding-left: var(--gutter); padding-right: var(--gutter); }
+.world-front .masthead { padding-top: 14px; padding-bottom: 10px; border-bottom-width: 2px; align-items: center; }
+.world-front .masthead h1 { font-size: 26px; }
+.world-front .mast-meta { font-size: 11.5px; }
+.world-front .mast-meta .day { font-size: 12px; }
+
+/* The world starts where the chrome ends (--site-top, kept by the script). */
+.world-front .stage,
+.world-front .copy,
+.world-front .mast { top: var(--site-top, 0px); }
+.world-front .room { top: var(--site-top, 0px); }
+@media (min-width: 861px) {
+  .world-front .route { top: calc(50% + var(--site-top, 0px) / 2); }
+}
+@media (max-width: 860px) {
+  .world-front .room { top: max(12vh, var(--site-top, 0px)); }
+  .world-front .tide { top: calc(var(--site-top, 0px) + var(--mast-h, 120px) + 10px); }
+}
+@media (max-width: 768px) {
+  .world-front .masthead { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .world-front .masthead h1 { font-size: 22px; }
+  .world-front .mast-meta { margin-left: auto; text-align: right; }
+  .world-front .mast-meta > div:not(.day):not(.world-edition) { display: none; }
+}
+{% endblock %}
+
+{% block content %}
+<div id="world-front">
+{{ world.body_html | safe }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  // --site-top: where the site chrome's visible bottom edge is now (0 once it
+  // has scrolled away). The globe's fixed layers start there.
+  const root = document.documentElement;
+  const world = document.getElementById('world-front');
+  const set = () => root.style.setProperty('--site-top', `${Math.max(0, Math.round(world.getBoundingClientRect().top))}px`);
+  set();
+  addEventListener('scroll', set, { passive: true });
+  addEventListener('resize', set);
+  document.getElementById('how-to-read')?.addEventListener('toggle', set);
+})();
+</script>
+{% for src in world.scripts %}<script src="{{ asset_root }}{{ src }}"></script>
+{% endfor %}
+{% endblock %}
