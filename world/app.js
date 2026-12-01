@@ -192,7 +192,8 @@
     for (const el of pins) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) { el.classList.remove('pin--hid'); continue; }
-      const off = block.some(b => hit(r, b)) || shown.some(b => hit(r, b));
+      // A tag that would hang off the screen's edge fades too: a cut price is worse than none.
+      const off = r.left < 0 || r.right > innerWidth || block.some(b => hit(r, b)) || shown.some(b => hit(r, b));
       el.classList.toggle('pin--hid', off);
       if (!off) shown.push(r);
     }
@@ -731,10 +732,26 @@
       <table><tbody>${cot.map(({ c, rows }) => { const last = rows.at(-1), prev = rows.at(-2); return last ? `<tr><td>${esc(c)}</td><td class="r"><span class="num">${f0(last.noncommercial_net)}</span><span class="unit">net</span></td><td>${prev ? signed(last.noncommercial_net - prev.noncommercial_net, 'w/w') : ''}</td><td>${spark(rows.map(r => r.noncommercial_net))}</td></tr>` : ''; }).join('')}</tbody></table>
       <p class="fine">Non-commercial net futures positions, contracts, last 26 weeks. ${esc(D.hedge.notes.cot)}.</p>`;
   }
-  function fillArrival() {
+  // Layer health. With the exporter's layer_health (world/edition_views.py), the globe states the Morning Scan
+  // masthead's own grading of the same rows, so the two pages cannot disagree. Without it, the raw run record,
+  // and a layer with no stored date says so rather than a bare n/a.
+  const HEALTH_CLASS = { old: 's-failed', partial: 's-warn', 'not-run': 's-failed', disabled: 's-warn' };
+  function fillTrust() {
+    const lh = D.layer_health;
+    if (lh) {
+      if (!Array.isArray(lh.items) || !lh.summary) throw new Error('world.json layer_health lacks items or summary');
+      const named = list => list.map(i => `${esc(layerName(i.name))} <span class="fine">(${esc(i.age)})</span>`).join(', ');
+      $('#trust-line').innerHTML = `${esc(lh.summary)}${lh.late?.length ? `. <b class="down">Late:</b> ${named(lh.late)}` : ', none late'}${lh.partial?.length ? `. <b>Partial:</b> ${named(lh.partial)}` : ''}. The Morning Scan's own grading, read ${dShort(lh.read_at)}.`;
+      $('#trust').innerHTML = lh.items.map(i => `<li${HEALTH_CLASS[i.status] ? ' class="is-late"' : ''} title="${esc(layerName(i.name))} · ${esc(i.source || '')}${i.cadence ? ' · ' + esc(i.cadence) : ''}: ${esc(i.age)}"><span>${esc(layerName(i.name))}</span><span class="${HEALTH_CLASS[i.status] || 's-success'}">${esc(i.age)}</span></li>`).join('');
+      return;
+    }
     const fr = D.freshness, bad = fr.filter(r => r.status === 'failed');
-    $('#trust-line').innerHTML = `${fr.length} public layers. ${bad.length ? `<b class="down">${bad.length} failed on the last run:</b> ${bad.map(r => esc(layerName(r.layer_name))).join(', ')}.` : 'All answered on the last run.'} Record from the deploy run of ${dShort(fr.map(r => r.last_attempt).sort().at(-1))}.`;
-    $('#trust').innerHTML = fr.map(r => `<li title="${esc(layerName(r.layer_name))}: ${esc(String(r.status).replace(/_/g, ' '))}, observed ${r.observed_at ? dShort(r.observed_at) : 'n/a'}"><span>${esc(layerName(r.layer_name))}</span><span class="s-${esc(r.status)}">${r.status === 'success' ? dShort(r.observed_at) : esc(String(r.status).replace(/_/g, ' '))}</span></li>`).join('');
+    const seen = r => r.observed_at ? dShort(r.observed_at) : 'no date stored';
+    $('#trust-line').innerHTML = `${fr.length} public layers. ${bad.length ? `<b class="down">${bad.length} failed on the last run:</b> ${bad.map(r => esc(layerName(r.layer_name))).join(', ')}.` : 'None failed on the last run.'} Run record from the deploy run of ${dShort(fr.map(r => r.last_attempt).sort().at(-1))}; the Morning Scan grades how late each one is.`;
+    $('#trust').innerHTML = fr.map(r => `<li title="${esc(layerName(r.layer_name))}: ${esc(String(r.status).replace(/_/g, ' '))}, data date ${seen(r)}"><span>${esc(layerName(r.layer_name))}</span><span class="s-${esc(r.status)}">${r.status === 'success' ? seen(r) : esc(String(r.status).replace(/_/g, ' '))}</span></li>`).join('');
+  }
+  function fillArrival() {
+    fillTrust();
     const un = Object.entries(D.flows.unmapped).filter(([, t]) => t > 0).sort((a, b) => b[1] - a[1]);
     if (un.length) { const tot = un.reduce((a, [, t]) => a + t, 0); $('#trust').insertAdjacentHTML('afterend', `<p class="fine" title="${esc(un.map(([n, t]) => `${n} ${f1(t / 1000)} kt`).join(', '))}">Left out of the lines and the totals: ${un.length} small destinations with no country shape at this scale, ${f1(tot / 1000)} kt in all (largest: ${esc(un[0][0])}, ${f1(un[0][1] / 1000)} kt).</p>`); }
     // Every market's room first (a region's market opens the region), then the large buyers no market covers.
@@ -805,24 +822,28 @@
     const link = m ? pageLink(slug, `${m.name} market page`) : '';
     return `<h2 id="room-title">${esc(c.name)}</h2><p class="room__venue">${venue}</p>${link ? `<p class="room__go">${link}</p>` : ''}`;
   }
-  // 05 Currency, rendered in the convention it is computed in. The repo's block (app/block_builders.py
-  // currency_block) computes chg_N_pct on usd_per_home, the USD price of one unit of home currency; a cluster-D
-  // field, when present, names its own convention. The sign is the data's, never inferred.
+  // 05 Currency. The level reads as the market quotes it, home currency per USD. The move is signed in a stated
+  // convention, never bare: the exporter's home-per-USD move when it ships one (world/edition_views.py
+  // currency_quote: home_per_usd_chg_N_pct, home_move_N, chg_N_withheld), else the block's own chg_N_pct, which
+  // app/block_builders.py currency_block computes on usd_per_home (USD per one unit of home currency).
   function fxMove(d, n = 5) {
-    const conv = d[`chg_${n}_convention`] || 'usd_per_home';
-    const v = d[`chg_${n}_pct`];
-    if (!ok(v)) return '';
     const cur = esc(d.home_currency || '');
-    if (conv !== 'usd_per_home' && conv !== 'home_per_usd') throw new Error(`currency move in an unknown convention: ${conv}`);
-    // USD per home up = the home currency buys more dollars = stronger; home per USD up = weaker.
-    const stronger = conv === 'usd_per_home' ? v > 0 : v < 0;
-    const word = v === 0 ? 'unchanged' : `${cur} ${stronger ? 'stronger' : 'weaker'}`;
-    const label = conv === 'usd_per_home' ? `USD per ${cur}` : `${cur} per USD`;
-    return `<br>${signed(v, '%')} <span class="fine">${label}, ${n} sessions · ${word}</span>`;
+    const withheld = d[`chg_${n}_withheld`];
+    if (`home_per_usd_chg_${n}_pct` in d) {
+      const v = d[`home_per_usd_chg_${n}_pct`];
+      if (!ok(v)) return withheld ? `<span class="reason">${n}-session move n/a: ${tidy(withheld)}</span>` : '';
+      const word = d[`home_move_${n}`] || (v === 0 ? 'unchanged' : `${cur} ${v > 0 ? 'weaker' : 'stronger'} against USD`);
+      return `<br>${signed(v, '%')} <span class="fine">${cur} per USD over ${n} sessions · ${esc(word)}</span>`;
+    }
+    const v = d[`chg_${n}_pct`];
+    if (!ok(v)) return withheld ? `<span class="reason">${n}-session move n/a: ${tidy(withheld)}</span>` : '';
+    // USD per home up = one unit of home currency buys more dollars = the home currency is stronger.
+    const word = v === 0 ? 'unchanged' : `${cur} ${v > 0 ? 'stronger' : 'weaker'} against USD`;
+    return `<br>${signed(v, '%')} <span class="fine">USD per ${cur} over ${n} sessions · ${word}</span>`;
   }
   function currencyLine(cur) {
     const d = cur.data, c = esc(d.home_currency || '');
-    return `<p><span class="num">${fx(d.home_per_usd, 4)}</span><span class="unit">${c} per USD</span> <span class="fine">${dShort(d.as_of)}</span>${fxMove(d)}</p>`;
+    return `<p><span class="num">${fx(d.home_per_usd, 4)}</span><span class="unit">${d.quote ? esc(d.quote) : `${c} per USD`}</span> ${d.rate_kind ? chip(d.rate_kind) + ' ' : ''}<span class="fine">${dShort(d.as_of)}</span>${fxMove(d)}</p>`;
   }
   function roomHtml(iso) {
     const c = country(iso), slug = marketFor(iso), m = slug && D.markets[slug];
@@ -963,7 +984,7 @@
     const at = wp.id === 'flow' ? 0.455 : wp.id === 'arrival' ? 1 : wp.a + 0.004;
     // A stop jump lands where the card rests at its top (the flow stop, on its latest week).
     const seg = SEGS.find(x => x.id === id && !x.sub || x.id === id && x.sub === wp.subs?.[0]?.[0]);
-    const y = wp.id === 'flow' || wp.id === 'arrival' || !seg ? yOf(at) : seg.y0 + 2;
+    const y = wp.id === 'flow' || !seg ? yOf(at) : seg.y0 + 2;
     scrollTo({ top: Math.min(maxScroll, y), behavior: smooth ? 'smooth' : 'auto' });
   }
   // Bring the page to whatever the URL names. Idempotent: popstate and hashchange may both fire for one step.
@@ -998,7 +1019,7 @@
       e.preventDefault(); closeRoom();
       goStop(a.dataset.go);
     }));
-    $('.skip').addEventListener('click', e => { e.preventDefault(); scrollTo({ top: maxScroll }); setTimeout(() => $('#finder-end').focus(), 50); });
+    $('.skip').addEventListener('click', e => { e.preventDefault(); closeRoom(); goStop('arrival', false); setTimeout(() => $('#finder-end').focus({ preventScroll: true }), 50); });
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     addEventListener('popstate', () => route());
     addEventListener('hashchange', () => route());

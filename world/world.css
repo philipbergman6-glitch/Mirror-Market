@@ -42,7 +42,7 @@ a { color: var(--green); }
 .mast__find { position: relative; }
 .finder__msg { position: absolute; right: 0; top: calc(100% + 6px); margin: 0; max-width: 300px; font-size: 12px; line-height: 1.35; background: var(--card); color: var(--ink); border: 1px solid var(--rule); border-left: 3px solid var(--warn); border-radius: 4px; padding: 6px 9px; box-shadow: 0 8px 18px -12px rgba(25,28,26,.35); }
 /* The way out and the view switch: quiet text links beside the finder */
-.mast__site { display: flex; align-items: center; gap: 16px; font: 500 12.5px var(--f-text); }
+.mast__site { display: flex; align-items: center; gap: 16px; font: 500 12.5px var(--f-text); padding: 7px 12px; border-radius: 8px; background: rgba(250,250,247,.82); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .mast__link, .mast__markets summary { color: var(--muted); text-decoration: none; cursor: pointer; white-space: nowrap; }
 .mast__link:hover, .mast__markets summary:hover { color: var(--ink); }
 .mast__markets { position: relative; }
@@ -218,15 +218,20 @@ body.room-open .pin { opacity: 0; pointer-events: none; }
 .players summary { cursor: pointer; color: var(--green); font-size: 12px; }
 
 /* Arrival */
+/* The arrival card is read by the page like every card; its trust column stays in view while the ask column reads */
+@media (min-width: 861px) { .arrive__trust { position: sticky; top: 0; align-self: start; } }
 .arrive__ask h2 { font-size: clamp(26px, 2.6vw, 34px); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .chips button { font: 500 12.5px var(--f-text); background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 4px 11px; cursor: pointer; color: var(--ink); transition: border-color .14s; }
 .chips button:hover { border-color: var(--green); color: var(--green); }
-.trust { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; font-size: 12px; }
+.trust { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; font-size: 12px; }
 .trust li { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--rule); padding: 3px 0; min-width: 0; }
 .trust li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trust .s-failed { color: var(--down); font-weight: 600; }
 .trust .s-success { color: var(--muted); }
+.trust .s-warn { color: var(--warn-ink); font-weight: 600; }
+.trust li.is-late { grid-column: 1 / -1; }
+.trust li span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 details#world-key { font-size: 12.5px; }
 details#world-key summary { cursor: pointer; font-weight: 600; }
 details#world-key ul { padding-left: 18px; margin: 8px 0 0; }
@@ -327,6 +332,7 @@ html.earth-real .route a.is-past::before { background: #6E7A76; }
 @media (min-width: 861px) {
   html.earth-real .route { background: rgba(10,15,18,.62); border-color: rgba(255,255,255,.08); }
 }
+html.earth-real .mast__site { background: rgba(10,15,18,.62); }
 html.earth-real .mast__link, html.earth-real .mast__markets summary { color: #C9D2CE; }
 html.earth-real .mast__link:hover, html.earth-real .mast__markets summary:hover { color: #FFFFFF; }
 html.earth-real .tide__note .tb-key, html.earth-real .tide__bars .tb-gap { border-color: #6E7A76; }
