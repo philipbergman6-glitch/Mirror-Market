@@ -1,0 +1,98 @@
+name: Mirror World Option Book
+
+# The evening read of the CBOT soy-complex option book, for the next
+# morning's world edition (world-edition.yml builds the options panel from
+# the newest stored book whose session the edition DB has a bar for).
+#
+# The book can only be read between a session's close and the next reopen:
+# 14:00 to 19:00 CT Mon-Thu, Fri 14:00 to Sun 19:00 CT. In UTC that is
+# 20:00-01:00 (CST) / 19:00-00:00 (CDT), so this fires at :35 past each hour
+# from 20:35 to 00:35 on the evening of every weekday session (the 00:35
+# firing is the next UTC day, Tue-Sat). export_options --fetch-only decides:
+#   exit 0  the session's book is stored (read now, or already in R2)
+#   exit 3  outside every window: nothing read (a normal no-op)
+#   other   the read failed; the next firing inside the window tries again
+#
+# Books live in R2 as world/options/<session>.tar.gz, newest 10 kept
+# (scripts/world_bundle.py, contract C3). The stored books are pulled first,
+# so a session already read by an earlier firing is not read again; only a
+# session this run read is pushed.
+
+on:
+  schedule:
+    - cron: '35 20-23 * * 1-5'
+    - cron: '35 0 * * 2-6'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# Not the Pages group: this deploys nothing. Its own group so two firings
+# never read and push the same session at once.
+concurrency:
+  group: world-options
+  cancel-in-progress: false
+
+jobs:
+  book:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        timeout-minutes: 6
+        run: pip install -r requirements.txt
+
+      - name: Set the book path
+        run: echo "WORLD_BOOKS=$RUNNER_TEMP/world-books" >> "$GITHUB_ENV"
+
+      # Same layout as world-edition.yml: $WORLD_BOOKS/sessions/<session>/.
+      # Only so a session already stored is not read again, so a failed pull
+      # (one corrupt object in R2) must not stop tonight's read: flagged, and
+      # the read below then stores and pushes the session afresh.
+      - name: Pull the stored books
+        id: books
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python scripts/world_bundle.py pull-books --dir "$WORLD_BOOKS/sessions"
+
+      - name: Flag a failed book pull
+        if: ${{ steps.books.outcome == 'failure' }}
+        run: |
+          mkdir -p "$WORLD_BOOKS/sessions"
+          echo "::error title=Stored option books not restored::see the Pull the stored books step; a corrupt object under world/options/ needs deleting in R2. Tonight's read still runs."
+
+      - name: Read tonight's book and push it
+        timeout-minutes: 10
+        run: |
+          before=$(find "$WORLD_BOOKS/sessions" -mindepth 1 -maxdepth 1 -type d -name '????-??-??' -printf '%f\n' | sort)
+          rc=0
+          python world/mods/export_options.py --fetch-only --books "$WORLD_BOOKS" || rc=$?
+          if [[ $rc -eq 3 ]]; then
+            echo "::notice title=Outside the option window::nothing read ($(date -u +%H:%M) UTC)"
+            exit 0
+          fi
+          if [[ $rc -ne 0 ]]; then
+            echo "::error title=Option book read failed::export_options --fetch-only exited $rc; the next firing inside the window tries again"
+            exit "$rc"
+          fi
+          after=$(find "$WORLD_BOOKS/sessions" -mindepth 1 -maxdepth 1 -type d -name '????-??-??' -printf '%f\n' | sort)
+          new=$(comm -13 <(echo "$before") <(echo "$after") | sed '/^$/d')
+          if [[ -z "$new" ]]; then
+            echo "::notice title=Book already stored::this session's book was already in R2; nothing pushed"
+            exit 0
+          fi
+          for session in $new; do
+            python scripts/world_bundle.py push-book --dir "$WORLD_BOOKS/sessions/$session"
+          done

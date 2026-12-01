@@ -52,6 +52,9 @@ on:
       - 'data/reference/assumptions/**'
       - 'config.py'
       - 'main.py'
+      # The globe's page and exporters: the front page renders world/'s
+      # static files around the R2 bundle, so a change there must rebuild.
+      - 'world/**'
 
 permissions:
   # write: the pipeline commits data/history/*.csv back to the repo — the
@@ -351,6 +354,27 @@ jobs:
           path: data/storage/pipeline_status.json
           if-no-files-found: ignore
           retention-days: 2
+
+      # The globe the front page draws: the morning world-edition.yml run's
+      # bundle (world/edition.tar.gz, scripts/world_bundle.py), not rebuilt
+      # here (its exporters take ~22 min). generate_site reads it from
+      # MIRROR_WORLD_BUNDLE and hard-fails without it, since the front page
+      # is never a tombstone, so a failed pull is a refused edition: the
+      # live site stays up. continue-on-error so the history commit and the
+      # run record below still happen. Not the day's briefing, though: it is
+      # written during generation, so a run with no bundle has no briefing
+      # row to export.
+      - name: Pull Mirror World bundle
+        id: world_bundle
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          echo "MIRROR_WORLD_BUNDLE=$RUNNER_TEMP/world-bundle" >> "$GITHUB_ENV"
+          python scripts/world_bundle.py pull --dir "$RUNNER_TEMP/world-bundle"
 
       # Render privately. Tombstones remain useful diagnostics inside the
       # candidate, but an incomplete candidate is never promoted over the
