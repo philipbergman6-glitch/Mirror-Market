@@ -88,6 +88,8 @@ def _validate(record: Record) -> None:
             f"ledger_edition {record.ledger_edition!r} is not L-YYYY-MM-DD-n")
     require(bool(_VERIFIER.match(record.verifier)), f"verifier {record.verifier!r} is not <script>@<sha> or human (XX)")
     require(bool(record.tolerance_version), "no tolerance_version")
+    require(record.publisher is None or record.publisher in publishers.PUBLISHER_ATTRIBUTION,
+            f"no attribution recorded for verifying publisher {record.publisher!r}: refusing to guess")
     if record.result in ("discrepancy", "metadata fail"):
         require(record.material is not None, "a discrepancy must say whether it is material")
         require(record.disposition is not None, "a discrepancy must say explained or unexplained")
@@ -104,8 +106,6 @@ def _validate(record: Record) -> None:
 def committed(record: Record) -> dict[str, Any]:
     """The record as written to the public repo: every field, nothing withheld."""
     _validate(record)
-    if record.publisher is not None:
-        publishers.attribution(record.publisher)
     return asdict(record)
 
 

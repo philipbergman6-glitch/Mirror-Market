@@ -52,7 +52,12 @@ def test_every_publishers_value_is_committed(publisher):
     assert "withheld_reason" not in out
 
 
-@pytest.mark.parametrize("stratum", ["1", "1b", "2", "3", "3u", "10"])
+# The strata whose displayed value was withheld before 2026-12-01 (CBOT, DCE,
+# CEPEA, AgRural, SAFEX): each is now committed like any other.
+FORMERLY_WITHHELD_STRATA = ["1", "1b", "2", "3", "3u", "10"]
+
+
+@pytest.mark.parametrize("stratum", FORMERLY_WITHHELD_STRATA)
 def test_every_displayed_series_value_is_committed(stratum):
     out = record.committed(replace(BASE, stratum=stratum, publisher="usda_ams"))
     assert out["displayed_value"] == "3,081.00"
@@ -71,7 +76,7 @@ def test_every_publisher_has_an_attribution_line():
 
 
 def test_an_unknown_publisher_is_refused_rather_than_guessed():
-    with pytest.raises(KeyError, match="refusing to guess"):
+    with pytest.raises(record.RecordError, match="refusing to guess"):
         record.committed(replace(BASE, publisher="somebody"))
 
 

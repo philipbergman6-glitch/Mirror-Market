@@ -293,7 +293,7 @@ def flows(conn) -> dict[str, Any]:
         "unmapped": unmapped,  # never silently dropped: shown on the trust ledger
         "notes": {
             "us_weekly": "USDA FGIS export inspections, soybeans, metric tonnes per week, by US port region → destination country",
-            "br_monthly": "Comex Stat (MDIC) customs exports, kg→t, by destination; unit value = FOB USD ÷ t, a monthly average, not a price",
+            "br_monthly": "Comex Stat (MDIC) customs exports, kg→t, by destination",
             "vessels": "USDA AMS GTR weekly vessel counts — counts only, no ship identities or positions",
             "arcs": "Arcs run between port regions / country centroids — they are trade lanes, not ship tracks",
         },

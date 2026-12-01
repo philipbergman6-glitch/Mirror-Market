@@ -1,9 +1,10 @@
 """The attribution line for each verifying publisher (spec #639).
 
-A committed record names its verifying ``publisher``; the ledger page prints
-that publisher's line beside the check. Attribution is provenance, not a gate:
-every value is committed (owner rule 2026-12-01, licensing never gates data).
-An unknown publisher is refused rather than guessed.
+A committed record names its verifying ``publisher``, and the record is
+refused when that key has no line here (``record._validate``) rather than
+guessed. The line is for the accuracy ledger page to print beside a check; no
+page reads it yet. Attribution is provenance, not a gate: every value is
+committed (owner rule 2026-12-01, licensing never gates data).
 """
 
 from __future__ import annotations
