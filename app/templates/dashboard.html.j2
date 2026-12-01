@@ -56,7 +56,11 @@ details summary::before { content: "\25B6"; font-size: 10px; margin-right: 8px; 
 details[open] summary::before { transform: rotate(90deg); }
 details .det-content { padding: 0 16px 16px; max-width: 100%; overflow-x: auto; }
 @media (max-width: 768px) {
-  .sec-head .why { flex-basis: 100%; margin-left: 0; overflow-wrap: anywhere; }
+  /* The why-note takes its own line; the collapse chevron (appended last by
+     the script) stays on the title's line rather than stranding alone under
+     the note (E2 audit m8). */
+  .sec-head .why { flex-basis: 100%; margin-left: 0; overflow-wrap: anywhere; order: 2; }
+  .sec-head .chev { order: 1; }
 }
 
 /* ---- misc ---- */

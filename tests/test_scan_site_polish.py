@@ -79,3 +79,57 @@ def test_m13_the_key_explains_both_pill_labels():
     assert "awaiting print" in by_label and "no print since" in by_label
     assert "overdue" in by_label["no print since"]["css"]
     assert "overdue" not in by_label["awaiting print"]["css"]
+
+
+# ---------------------------------------------------------------------------
+# M7 / M14 / m9: the shared <head> and chrome in _base.html.j2.
+# ---------------------------------------------------------------------------
+def _base_page(current_page, *, head_extra: str = "", **ctx):
+    from bs4 import BeautifulSoup
+
+    from app.templating import site_environment
+
+    env = site_environment()
+    child = (
+        '{% extends "_base.html.j2" %}{% block title %}Mirror Market — Test Page{% endblock %}'
+        '{% block head_extra %}' + head_extra + '{% endblock %}'
+    )
+    html = env.from_string(child).render(root="", current_page=current_page, market_nav=[], **ctx)
+    return BeautifulSoup(html, "html.parser")
+
+
+def test_m14_every_page_carries_a_description_share_card_and_favicon():
+    page = _base_page("scan")
+    descriptions = page.select('meta[name="description"]')
+    assert len(descriptions) == 1 and "Morning Scan" in descriptions[0]["content"]
+    assert page.select_one('meta[property="og:title"]')["content"] == "Mirror Market — Test Page"
+    assert page.select_one('meta[property="og:description"]')["content"] == descriptions[0]["content"]
+    assert page.select_one('meta[name="twitter:card"]')["content"] == "summary"
+    icon = page.select_one('link[rel="icon"]')
+    assert icon is not None and icon["href"].startswith("data:image/svg+xml,")
+
+
+def test_m14_a_market_page_description_names_the_market():
+    page = _base_page("market", market={"name": "Argentina"})
+    assert page.select_one('meta[name="description"]')["content"].startswith("Argentina soy prices in USD/MT")
+
+
+def test_m14_the_globe_keeps_one_description():
+    # world.html.j2 writes its own <meta name="description"> in head_extra.
+    page = _base_page("world", head_extra='<meta name="description" content="globe">')
+    assert len(page.select('meta[name="description"]')) == 1
+    assert "one globe" in page.select_one('meta[property="og:description"]')["content"]
+
+
+def test_m7_nav_has_no_separator_to_strand_and_the_utilities_travel_together():
+    nav = _base_page("scan").select_one("nav.market-nav")
+    assert nav.select(".mn-sep") == []
+    utils = nav.select_one(".mn-utils")
+    assert [a.get_text(strip=True) for a in utils.select("a")] == ["Briefing", "How to read"]
+
+
+def test_m9_base_ships_a_print_stylesheet_that_drops_the_navigation():
+    css = _base_page("scan").select_one("style").get_text()
+    assert "@media print" in css
+    print_css = css[css.index("@media print"):]
+    assert ".market-nav" in print_css and ".index-nav" in print_css and "break-inside: avoid" in print_css
