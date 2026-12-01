@@ -158,3 +158,13 @@ def test_m12_a_small_rate_keeps_four_significant_figures():
 def test_m12_ordinary_rates_keep_at_least_four_places():
     assert _currency_val(0.179934) == "0.1799"
     assert _currency_val(0.0576451) == "0.05765"
+
+
+# ---------------------------------------------------------------------------
+# m10: the scan had five names. It is the Morning Scan ("Scan" in the nav).
+# ---------------------------------------------------------------------------
+def test_m10_no_template_calls_the_scan_by_an_old_name():
+    for path in _TEMPLATES.rglob("*.j2"):
+        text = path.read_text().lower()
+        for old in ("daily read", "daily soy complex read"):
+            assert old not in text, f"{path.name} still says {old!r}"
