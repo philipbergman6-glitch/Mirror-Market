@@ -803,8 +803,8 @@ def _south_africa_groups(info: dict) -> list[dict | None]:
         basis = safex.get("safex_cbot_basis_usd")
         groups.append(_group(
             # "Last traded", never "settlement": the free Grain SA table has
-            # no settlement column and the JSE's own MTM file sits behind a login
-            # (#157). The dashboard published the wrong word for months.
+            # no settlement column and the JSE's own MTM file is not ingested
+            # yet (#157, #706). The dashboard published the wrong word for months.
             "SAFEX last-traded prices",
             [
                 _card("SAFEX soybean", safex.get("soybean_safex_zar"), prefix="R",

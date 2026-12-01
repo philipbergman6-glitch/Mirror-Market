@@ -8,8 +8,8 @@ Prices: ZAR/MT — the *last traded price* for JSE Agricultural futures contract
     NOT the JSE official mark-to-market (MTM) settlement. The Grain SA table
     has no settlement column at all — its columns are Instrument, Contract,
     LastTradedTime, LastTradedPrice, Difference, HighPrice, LowPrice, Volume,
-    OpenInterest. The JSE's own MTM file sits behind its Client Portal login,
-    so the MTM number is not ingested (#157). Every docstring and label
+    OpenInterest. The JSE's own daily MTM file is not ingested yet (#157,
+    #706). Every docstring and label
     downstream must therefore say "last traded", never "settlement".
 
 Why it matters:

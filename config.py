@@ -2237,8 +2237,8 @@ RECONCILE_UNAVAILABLE_LOOKBACK_RUNS = 20
 # ---------------------------------------------------------------------------
 # Layer 18 — SAFEX/JSE South Africa domestic soy prices (free, no API key)
 # JSE agricultural *last traded* prices in ZAR/MT — not settlement/MTM. The
-# Grain SA table carries no settlement column and the JSE's own MTM file sits
-# behind its Client Portal login (#157); see fetchers/safex.py.
+# Grain SA table carries no settlement column, and the JSE's own daily MTM
+# file is not ingested yet (#706); see fetchers/safex.py.
 # ---------------------------------------------------------------------------
 # The table is server-rendered in this page itself — there is no download
 # file to resolve. Grain SA moved it to a WordPress site in Oct 2026; the old
@@ -3585,7 +3585,7 @@ MARKETS: dict[str, dict[str, Any]] = {
         "home_currency": "ZAR",
         "currency_pair": "ZAR/USD",
         # LAST TRADED, not settlement: the free Grain SA table has no
-        # settlement column and JSE MTM sits behind a portal login (#157). The contract shown
+        # settlement column and JSE MTM is not ingested yet (#706). The contract shown
         # is the most-liquid one that session, and it must be named on the page.
         "price": {
             "layer": "safex",
