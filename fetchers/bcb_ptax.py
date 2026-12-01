@@ -27,8 +27,8 @@ Traps (probed live 2026-12-01; ``LAYERS.md`` → Layer 7):
   ``'MM-DD-YYYY'``, and an empty answer over the whole window is an error.
 - 2025-04-23 is published twice, 27 ms apart, with identical rates: one
   observation. Two *different* rates for one day raise.
-- Publication time is no finality signal: 10:00–11:00 on half days
-  (24/31 Dec), ~15:40 on Ash Wednesday, up to 17:48 during the 2022 BCB
+- Publication time is no finality signal: 10:00–11:22 on half days
+  (24/31 Dec), ~15:40 on Ash Wednesday, up to 17:51 during the 2022 BCB
   strike. The date of ``dataHoraCotacao`` (BRT, no zone) is the bulletin's day.
 """
 
