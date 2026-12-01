@@ -9,6 +9,11 @@ Where it reads and writes (`python -m world.build` sets all three; the Mac's ref
            earlier exporter's file from DATA. Default: <build> (so <build>/data/).
   MW_WORK  scratch for files an exporter generates for its own use (landed's freight YAML and
            register). Default: <build>/mods, where the Mac build keeps them.
+  MW_PREV  optional (world.build --prev): the previous edition bundle. An exporter that compares
+           against the last edition (EU revisions, policy change flags) reads ONLY
+           MW_PREV/state/<name>.json via `read_state`, and writes its updated state with
+           `write_state` to OUT/state/<name>.json. State is history for comparison, never data
+           shown again. Unset under world.build: no prior edition. On the Mac: <build>/state.
 The repo DB and data/history are never opened for writing.
 `refresh(...)` re-runs named public layers INTO THE EDITION DB only (pipeline code unchanged);
 under `--no-refresh` (NO_REFRESH) it raises: nothing may re-fetch into a frozen edition.
@@ -41,6 +46,13 @@ if _set:
 else:
     DB, OUT, WORK = BUILD / ".cache" / "mirror_market.db", BUILD, BUILD / "mods"
 DATA = OUT / "data"
+STATE = OUT / "state"
+if os.environ.get("MW_PREV"):
+    PREV: Path | None = Path(os.environ["MW_PREV"]).resolve()
+    if not PREV.is_dir():
+        sys.exit(f"MW_PREV {PREV} is not a directory")
+else:
+    PREV = None if _set else BUILD  # world.build without --prev: no prior edition
 NO_REFRESH = "--no-refresh" in sys.argv
 # --fetch-only (export_options' evening read) never opens the DB, so it may run where none exists.
 # Anything else hard-fails here: sqlite would otherwise create an empty DB at the path and every
@@ -113,6 +125,40 @@ def plain(o: Any) -> Any:
     if hasattr(o, "item") and callable(o.item):
         return plain(o.item())
     return o
+
+
+def read_state(name: str) -> dict | None:
+    """The previous edition's comparison state for mod `name`, or None when there is no prior edition.
+
+    Reads only PREV/state/<name>.json. A file that is there but does not parse hard-fails."""
+    if PREV is None:
+        return None
+    p = PREV / "state" / f"{name}.json"
+    if not p.exists():
+        return None
+    state = json.loads(p.read_text())
+    if not isinstance(state, dict):
+        raise SystemExit(f"{p}: state is not an object")
+    return state
+
+
+def prior_note(name: str, state: dict | None) -> dict:
+    """What the payload says about its comparison base: the prior edition's state, or none."""
+    if state is None:
+        return {"state": "none", "reason": "no prior edition: nothing to compare against on this run"}
+    return {"state": "ok", "written_at": state.get("written_at")}
+
+
+def write_state(name: str, state: dict) -> Path:
+    """This edition's comparison state for mod `name`, to OUT/state/<name>.json (the next edition's prior)."""
+    from analysis.futures.privacy import assert_no_client_records
+
+    state = plain({"written_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **state})
+    assert_no_client_records(state, where=f"mirror-world mod state {name}")
+    out = STATE / f"{name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(state, ensure_ascii=False, separators=(",", ":")))
+    return out
 
 
 def write(name: str, payload: dict) -> Path:

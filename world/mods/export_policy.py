@@ -52,9 +52,10 @@ from pipeline.query import read_export_sales  # noqa: E402
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/130 Safari/537.36"}
 TODAY = datetime.now(timezone.utc).date()  # UTC, the same clock as every checked_at
-PREV_PATH = E.DATA / "policy.json"
-PREV = json.loads(PREV_PATH.read_text()) if PREV_PATH.exists() else {}
-PREV_ITEMS = {i["id"]: i for i in PREV.get("items", []) if i.get("state") == "ok"}
+# The prior edition's comparison state (E.read_state): per item, the tariff list baseline and the
+# status hashes and last_change, so a change stays flagged CHANGE_SHOW_DAYS days. Never shown again.
+PREV = E.read_state("policy")
+PREV_ITEMS: dict[str, dict] = (PREV or {}).get("items", {})
 # Baselines from the 2026-11-29 hunt (sources/parts/policy.md), used when no earlier export exists.
 HUNT = "2026-11-29"
 BASE_HASH = {"tariff_list": "e0f12e5818a9cecf", "eudr_key_dates": "ceed37574e23647f"}
@@ -593,9 +594,8 @@ def run(name, fn):
         ids = ["tariff", "mfn"] if name == "tariff" else [name]
         res = []
         for i in ids:
-            last = PREV_ITEMS.get(i)
             res.append({"id": i, "state": "n/a", "title": TITLES[i],
-                        "reason": f"the publisher did not answer on this run ({e})", "last_ok": last})
+                        "reason": f"the publisher did not answer on this run ({e})"})
         return res
 
 
@@ -614,7 +614,21 @@ def main():
     E.write("policy", {
         "state": "ok", "as_of": TODAY.isoformat(), "checked_at": now(), "near_days": NEAR_DAYS,
         "kinds": KINDS, "items": items, "run_seconds": round(time.time() - t0, 1),
+        "prior": E.prior_note("policy", PREV),
     })
+    E.write_state("policy", {"items": policy_state(items)})
+
+
+def policy_state(items: list[dict]) -> dict[str, dict]:
+    """The next edition's comparison base: this run's ok items, and the prior state of any item
+    that was n/a this run (an outage does not reset its history)."""
+    state = dict(PREV_ITEMS)
+    for g in items:
+        if g.get("state") == "ok":
+            st = g.get("status") or {}
+            state[g["id"]] = {"list": g.get("list"),
+                              "status": {"last_change": st.get("last_change"), "key_dates_hash": st.get("key_dates_hash")}}
+    return state
 
 
 if __name__ == "__main__":

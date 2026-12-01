@@ -1,6 +1,7 @@
 """Build one Mirror World edition (contract C1): world.json, every mod's JSON, edition.json.
 
-    python -m world.build --db PATH --out DIR [--no-refresh] [--books DIR] [--only a,b] [--timeout S]
+    python -m world.build --db PATH --out DIR [--no-refresh] [--books DIR] [--prev DIR] [--only a,b]
+                          [--timeout S]
 
 Run from the repo root with the repo's venv. This is refresh.sh steps 5 to 8 in Python, for CI:
 
@@ -15,7 +16,13 @@ Run from the repo root with the repo's venv. This is refresh.sh steps 5 to 8 in 
                 AND that file parses (plus world.json's own content checks, and landed's freight
                 fields). Anything else is failed, with the reason.
 
-Output in DIR: data/<name>.json per ok exporter, and edition.json:
+--prev DIR is the previous edition bundle (as pulled from R2). Exporters that compare against the
+last edition (EU revisions, policy change flags) read ONLY DIR/state/<name>.json and write their
+updated state to OUT/state/<name>.json: history for comparison, never data shown again. An exporter
+that fails keeps its prior state (copied forward), so one outage does not reset that history.
+Without --prev they record "no prior edition".
+
+Output in DIR: data/<name>.json per ok exporter, state/<name>.json, and edition.json:
     {edition_date, generated_at, session, exporters: {name: {state, reason, seconds}}, skipped}
   edition_date  world.json's generated_at date (UTC), the date the page stamps; null if world failed
   generated_at  when edition.json was written (UTC)
@@ -26,8 +33,8 @@ Output in DIR: data/<name>.json per ok exporter, and edition.json:
 Exit 0 when world is ok (mods may have failed: the page shows them n/a with their reason).
 Exit 1 when world failed. Exit 2 on bad arguments or an output dir that is not a build's.
 
-Nothing is carried over: DIR/data and DIR/edition.json are removed before the run, and the
-exporters read only this run's files (DIR/data) and the DB at --db. The Mac build (refresh.sh)
+Nothing is carried over: DIR/data, DIR/state and DIR/edition.json are removed before the run, and
+the exporters read only this run's files (DIR/data), the DB at --db and --prev's state/. The Mac build (refresh.sh)
 runs the exporters directly with no MW_* environment and keeps its own paths (mods/_edition.py).
 """
 from __future__ import annotations
@@ -110,25 +117,27 @@ def _now() -> datetime:
 def prepare_out(out: Path) -> Path:
     """Empty DIR's previous edition (data/*.json, edition.json); refuse a dir that is not a build's.
 
-    A build dir holds only data/ (JSON files) and edition.json. Anything else means --out points
-    somewhere else (the repo root, world/), and removing data/ there would delete real files.
+    A build dir holds only data/ and state/ (JSON files) and edition.json. Anything else means --out
+    points somewhere else (the repo root, world/), and removing data/ there would delete real files.
     """
     out.mkdir(parents=True, exist_ok=True)
-    foreign = sorted(p.name for p in out.iterdir() if p.name not in ("data", "edition.json"))
+    foreign = sorted(p.name for p in out.iterdir() if p.name not in ("data", "state", "edition.json"))
     if foreign:
         raise BuildError(f"--out {out} is not a build output dir (it holds {foreign[:5]}); "
                          "pass an empty or build-only dir")
-    data = out / "data"
-    if data.exists():
-        if not data.is_dir():
-            raise BuildError(f"{data} is not a directory")
-        stray = sorted(p.name for p in data.iterdir() if p.suffix != ".json" or not p.is_file())
-        if stray:
-            raise BuildError(f"{data} holds non-JSON entries {stray[:5]}: not a build output dir")
-        shutil.rmtree(data)
+    for sub in (out / "data", out / "state"):
+        if sub.exists():
+            if not sub.is_dir():
+                raise BuildError(f"{sub} is not a directory")
+            stray = sorted(p.name for p in sub.iterdir() if p.suffix != ".json" or not p.is_file())
+            if stray:
+                raise BuildError(f"{sub} holds non-JSON entries {stray[:5]}: not a build output dir")
+    for sub in (out / "data", out / "state"):
+        if sub.exists():
+            shutil.rmtree(sub)
     (out / "edition.json").unlink(missing_ok=True)
-    data.mkdir()
-    return data
+    (out / "data").mkdir()
+    return out / "data"
 
 
 # ── one step ────────────────────────────────────────────────────────────────────────────────────
@@ -264,11 +273,17 @@ def command(name: str, root: Path, *, no_refresh: bool, books: Path | None, stor
 
 # ── the build ───────────────────────────────────────────────────────────────────────────────────
 def build(db: Path, out: Path, *, root: Path = HERE, repo: Path = REPO, no_refresh: bool = False,
-          books: Path | None = None, only: list[str] | None = None,
+          books: Path | None = None, prev: Path | None = None, only: list[str] | None = None,
           timeout: float = DEFAULT_TIMEOUT) -> int:
     db, out = Path(db).resolve(), Path(out).resolve()
     if not db.is_file():
         raise BuildError(f"--db {db} is not a file")
+    if prev is not None:
+        prev = Path(prev).resolve()
+        if not prev.is_dir():
+            raise BuildError(f"--prev {prev} is not a directory")
+        if prev == out or out in prev.parents:
+            raise BuildError("--prev is --out or inside it: the build empties --out before it reads --prev")
     if books is not None and not (Path(books) / "sessions").is_dir():
         raise BuildError(f"--books {books} has no sessions/ dir (layout: sessions/<date>/manifest.json)")
     steps = plan(root, only)
@@ -282,15 +297,21 @@ def build(db: Path, out: Path, *, root: Path = HERE, repo: Path = REPO, no_refre
         # PYTHONUNBUFFERED: stdout and stderr reach the log in the order printed (the last line is the reason).
         env = {**os.environ, "MW_DB": str(db), "MW_OUT": str(out), "MW_WORK": str(work_dir / "scratch"),
                "PYTHONUNBUFFERED": "1"}
+        env.pop("MW_PREV", None)  # never inherited: only --prev names the prior edition
+        if prev is not None:
+            env["MW_PREV"] = str(prev)
         for name in steps:
             failed_deps = [d for d in DEPS.get(name, ()) if d in results and results[d].state != "ok"]
             if failed_deps:
                 results[name] = Result("failed", f"not run: needs {', '.join(failed_deps)}, which failed", 0.0)
                 print(f"✗ {name}: {results[name].reason}", file=sys.stderr)
+                _keep_prior_state(name, prev, out / "state")
                 continue
             results[name] = _run_one(name, root=root, repo=repo, env=env, data=data, today=today,
                                      no_refresh=no_refresh, books=books, store=store,
                                      timeout=TIMEOUTS.get(name, timeout))
+            if results[name].state != "ok":
+                _keep_prior_state(name, prev, out / "state")
     world = results.get("world")
     edition = {"edition_date": None, "generated_at": None, "session": None,
                "exporters": {n: r.as_json() for n, r in results.items()},
@@ -336,6 +357,16 @@ def _run_one(name: str, *, root: Path, repo: Path, env: dict[str, str], data: Pa
     return res
 
 
+def _keep_prior_state(name: str, prev: Path | None, state: Path) -> None:
+    """A failed exporter's state is the prior edition's, unchanged: whatever it wrote is dropped."""
+    (state / f"{name}.json").unlink(missing_ok=True)
+    src = prev / "state" / f"{name}.json" if prev is not None else None
+    if src is not None and src.is_file():
+        state.mkdir(exist_ok=True)
+        shutil.copy2(src, state / f"{name}.json")
+        print(f"  {name}: prior state kept from --prev", file=sys.stderr)
+
+
 def _summary(results: dict[str, Result]) -> None:
     print("\n════ world build summary ════", file=sys.stderr)
     for n, r in results.items():
@@ -350,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", required=True, type=Path, help="output dir: data/*.json and edition.json")
     ap.add_argument("--no-refresh", action="store_true", help="no exporter re-fetches a layer into the DB")
     ap.add_argument("--books", type=Path, help="option books dir (sessions/<date>/) for export_options")
+    ap.add_argument("--prev", type=Path, help="previous edition bundle: exporters read only its state/")
     ap.add_argument("--only", help="comma list of steps (their dependencies run too)")
     ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="seconds per mod exporter")
     a = ap.parse_args(argv)
@@ -357,7 +389,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.only is not None and not only:
         ap.error("--only needs at least one name")
     try:
-        return build(a.db, a.out, no_refresh=a.no_refresh, books=a.books, only=only, timeout=a.timeout)
+        return build(a.db, a.out, no_refresh=a.no_refresh, books=a.books, prev=a.prev, only=only,
+                     timeout=a.timeout)
     except BuildError as e:
         print(f"world.build: {e}", file=sys.stderr)
         return 2

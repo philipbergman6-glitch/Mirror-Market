@@ -262,6 +262,8 @@ LOG_KEEP = 12  # pulls kept per product to measure revisions against an earlier 
 
 
 def imports(previous: dict | None) -> dict:
+    """Season-to-date imports, with revisions measured against the pull log in `previous`
+    (the prior edition's state, E.read_state("eu"); None on a first edition)."""
     my = my_label(TODAY)
     prev_my = f"{int(my[:4]) - 1}/{int(my[:4])}"
     fetched, out, logs = now(), [], {}
@@ -270,14 +272,9 @@ def imports(previous: dict | None) -> dict:
         if isinstance(cur, str) or isinstance(ly, str):
             logs[pid] = ((previous or {}).get("pull_log") or {}).get(pid, [])  # keep the log through an outage
             failure = f"EC TAXUD, {product}: {cur if isinstance(cur, str) else ly}"
-            # The last successful pull stays, with its own retrieval time and the failure that kept it.
-            old = next((x for x in (previous or {}).get("series", []) if x.get("id") == pid and x.get("state") == "ok"), None)
-            if old and old.get("marketing_year") == my:
-                out.append({**old, "why": old.get("why") or {}, "revision": None, "carried": True,
-                            "carried_reason": failure, "checked_at": fetched,
-                            "age_days": (TODAY - date.fromisoformat(old["week_end"])).days})
-            else:
-                out.append({"id": pid, "label": label, **na(failure), "checked_at": fetched})
+            # n/a with the failure. The prior edition's state is a pull log for revisions, never a
+            # series to show again.
+            out.append({"id": pid, "label": label, **na(failure), "checked_at": fetched})
             continue
         through = max(x["week"] for x in cur)
         top_row = max((x for x in cur if x["week"] == through), key=lambda x: float(x["kgEquivalent"] or 0))
@@ -365,11 +362,12 @@ def eudr() -> dict:
 
 
 def main() -> None:
-    prior_path = E.DATA / "eu.json"
-    previous = json.loads(prior_path.read_text()).get("imports") if prior_path.exists() else None
+    previous = E.read_state("eu")  # {"pull_log": ...} from the prior edition, or None
     fx, rates = ecb_rates()
-    payload = {"edition": TODAY, "fx": fx, "prices": ec_prices(rates), "imports": imports(previous), "eudr": eudr()}
+    payload = {"edition": TODAY, "fx": fx, "prices": ec_prices(rates), "imports": imports(previous), "eudr": eudr(),
+               "prior": E.prior_note("eu", previous)}
     E.write("eu", payload)
+    E.write_state("eu", {"pull_log": payload["imports"]["pull_log"]})
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ The exporters run **from a Mirror-Market clone's root**, with its venv, so they 
 repo's own `config.py` and builders. One edition, as CI builds it:
 
 ```bash
-python -m world.build --db <edition DB> --out world/out [--no-refresh] [--books <dir>] [--only a,b]
+python -m world.build --db <edition DB> --out world/out [--no-refresh] [--books <dir>] [--prev <dir>] [--only a,b]
 ```
 
 - `--db` is the build's working copy (the R2 seed plus the board), written in place: history
@@ -55,6 +55,10 @@ python -m world.build --db <edition DB> --out world/out [--no-refresh] [--books 
   holding anything else is refused.
 - `--no-refresh`: no exporter re-fetches a layer into the DB.
 - `--books`: the option books (`sessions/<date>/`) for `export_options`.
+- `--prev`: the previous edition bundle. Exporters that compare against the last edition (EU
+  import revisions, policy change flags) read only its `state/<mod>.json` and write their new
+  state to `<out>/state/`; a failed exporter keeps its prior state. State is history for
+  comparison, never data shown again. Without `--prev` they record "no prior edition".
 - Exit 0 when `world.json` is ok, even if some mods failed (each is recorded with its reason);
   exit 1 when it is not.
 
