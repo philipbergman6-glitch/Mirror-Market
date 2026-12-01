@@ -26,6 +26,10 @@ import config  # noqa: E402
 import pandas as pd  # noqa: E402
 from analysis import hazards  # noqa: E402
 from app import block_builders as BB  # noqa: E402
+from app.markets import load_markets  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from edition_views import room_ports  # noqa: E402
 
 LAYERS = ("cyclones_nhc", "cyclones_jtwc")
 SOURCE_OF = {"cyclones_nhc": "NHC", "cyclones_jtwc": "JTWC"}
@@ -161,6 +165,14 @@ def main() -> None:
 
     clear = [p["short"] for p in places if p["state"] == "clear"]
     threats = [p for p in places if p["state"] in ("flag", "watch")]
+    # A room speaks for its market's own ports only (QA M12): the global clear_line above is the
+    # globe's, never a room's. Keyed by market slug; world.json maps slug -> iso.
+    rooms = {}
+    for slug, market in load_markets(today=now.date()).items():
+        legs = [{"leg_id": leg.leg_id, "label": leg.label, "owner": leg.market.slug, "place_ids": leg.place_ids}
+                for leg in (market.ledger.legs if market.ledger else ())]
+        priced = {pid for leg in legs for pid in leg["place_ids"]}
+        rooms[slug] = room_ports(slug, legs, [p for p in places if p["place_id"] in priced])
     payload = {
         "kind": "forecast",
         "fixture": fixture,
@@ -171,6 +183,7 @@ def main() -> None:
         "legs": legs,
         # block_builders._storm_rows §8.3 line 4: only when nothing is flagged or watched and a port is clear.
         "clear_line": f"No active storm threatens {', '.join(clear)}" if clear and not threats else None,
+        "rooms": rooms,
         "lookahead_h": config.CYCLONE_LOOKAHEAD_HOURS,
         "check_max_age_h": config.CYCLONE_CHECK_MAX_AGE_HOURS,
         "method": BB.STORMS_METHOD_CAPTION,
