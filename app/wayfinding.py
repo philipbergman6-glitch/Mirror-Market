@@ -71,9 +71,9 @@ _LEDGER_STATE_LABELS: dict[str, str] = {
 _LEDGER_STATE_MEANINGS: dict[str, str] = {
     LEDGER_STATE_REPRICED: "This venue printed on the newest session the ledger has. The only "
                            "affirmative state; the only one in green.",
-    LEDGER_STATE_NO_PRINT: "This venue has not printed since the date shown. Quiet grey while the "
-                           "gap is normal for that leg's cadence; amber once it is overdue. A "
-                           "venue that has not printed did not 'hold steady'.",
+    LEDGER_STATE_NO_PRINT: "This venue has not printed since the date shown, and is now past the "
+                           "gap that is normal for that leg's cadence. Amber: overdue. A venue "
+                           "that has not printed did not 'hold steady'.",
     LEDGER_STATE_DARK: "No usable observation at all — the source is down, blocked or has no "
                        "such leg. Red because a missing venue is louder than a stale one.",
     LEDGER_STATE_OUT_OF_CADENCE: "This venue publishes on a different rhythm (e.g. weekly), so a "
@@ -173,6 +173,33 @@ _HAZARD_CHIP_ENTRIES = (
 )
 
 
+# The not-yet-overdue face of `no_print_since` (E2 audit M13, 2026-12-01). One
+# state, two pills: inside the leg's expected gap the venue is simply awaiting
+# its next session, which is most venues on most mornings. The ledger partial
+# (blocks/_ledger_table.html.j2) prints this label; the key must explain it.
+LEDGER_AWAITING_LABEL = "awaiting print"
+_LEDGER_AWAITING_MEANING = (
+    "This venue has not printed the newest session on the ledger yet, but it is still "
+    "inside the gap that is normal for that leg (its next session has not closed, or it "
+    "publishes later in the day). Quiet grey: a normal morning, not an outage. The caption "
+    "gives its last print and that gap."
+)
+
+
+def _ledger_key_entries() -> list[dict]:
+    entries = []
+    for state, label in _LEDGER_STATE_LABELS.items():
+        if state == LEDGER_STATE_NO_PRINT:
+            entries.append({"key": f"{state}:awaiting", "label": LEDGER_AWAITING_LABEL,
+                            "meaning": _LEDGER_AWAITING_MEANING, "css": f"pill pill-{state}"})
+            css = f"pill pill-{state} overdue"
+        else:
+            css = f"pill pill-{state}"
+        entries.append({"key": state, "label": label,
+                        "meaning": _LEDGER_STATE_MEANINGS[state], "css": css})
+    return entries
+
+
 def how_to_read_vocabulary() -> dict[str, dict]:
     """The key's content, grouped. Each entry: key, label, meaning (+ optional css)."""
     return {
@@ -189,11 +216,7 @@ def how_to_read_vocabulary() -> dict[str, dict]:
         "ledger": {
             "title": "Propagation ledger states",
             "lede": "The pill carries the colour; the number does not. Silence is a state.",
-            "entries": [
-                {"key": state, "label": _LEDGER_STATE_LABELS[state],
-                 "meaning": _LEDGER_STATE_MEANINGS[state], "css": f"pill pill-{state}"}
-                for state in _LEDGER_STATE_LABELS
-            ],
+            "entries": _ledger_key_entries(),
         },
         "blocks": {
             "title": "Empty states on a market page",
