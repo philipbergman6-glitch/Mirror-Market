@@ -15,7 +15,7 @@ Everything else is read-only: `app.js`, `world.css`, `index.html` outside your m
 
 ## The MW API (window.MW, passed to init)
 - `MW.D` is `data/world.json` (markets, ledger, crush_board, flows, hedge, freshness, players, countries).
-- `MW.json('<name>')` fetches `data/<name>.json`.
+- `MW.json('<name>')` fetches `data/<name>.json`. When the file is missing because the mod failed in the build, it throws with the reason the build recorded (`data/edition.json`), so the mod's n/a can show it.
 - `MW.G` is the globe.gl instance. Core uses polygons, htmlElements and arcs. **Only cyclones** may use `pathsData`, `ringsData` and `pointsData`, and must not touch core layers.
 - `MW.wp` (current waypoint id), `MW.room` (open country ISO2 or null), `MW.narrow` (phone layout), `MW.REAL` (real-Earth variant), `MW.RM` (reduced motion), `MW.hosted` (true on the site's front page, where no live feed such as `mods/intraday_feed.py` runs beside the page; false standalone).
 - `MW.on('wp', id => …)`, `MW.on('room', iso => …)`.

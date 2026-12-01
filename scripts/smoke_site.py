@@ -186,6 +186,9 @@ def _probe_failure(
         return f"viewport overflow {where} ({state})"
     if state != "ok":
         return f"viewport probe unreadable {where} — marker {state!r}; nothing measured"
+    globe = _globe_failure(width, path, soup)
+    if globe:
+        return globe
     if expected is not None:
         served = _generated_at(stdout)
         if served is None or served < expected:
@@ -197,17 +200,45 @@ def _probe_failure(
     return None
 
 
+# The front page's globe reports itself in its own marker (world/app.js qaGlobe, the template
+# app/templates/world.html.j2): a layout that fits proves nothing about a globe that never drew —
+# E1 (2026-12-01) passed this smoke with "Error creating WebGL context" on the page.
+GLOBE_PAGES = frozenset({"index.html"})
+
+
+def _globe_failure(width: int, path: str, soup: BeautifulSoup) -> str | None:
+    """None when the page has no globe or its globe drew a frame; else why not."""
+    meta = soup.select_one('meta[name="qa-globe"]')
+    if meta is None:
+        if path in GLOBE_PAGES:
+            return f"globe did not render at {width}px: {path} — the page carries no qa-globe marker"
+        return None
+    state = str(meta.get("content", ""))
+    if state == "drawn":
+        return None
+    if state.startswith("failed: "):
+        why = state[len("failed: "):]
+    elif state == "pending":
+        why = f"no frame drawn within the {VIRTUAL_TIME_BUDGET_MS} ms virtual-time budget"
+    else:
+        why = f"marker {state!r}"
+    return f"globe did not render at {width}px: {path} — {why}"
+
+
 def _viewport_failures(
     base_url: str,
     chrome: str,
     *,
     expected: datetime | None = None,
+    with_world: bool = True,
 ) -> list[str]:
     failures: list[str] = []
     for width, height in ((1440, 1000), (390, 844)):
-        for path in expected_site_paths():
+        for path in expected_site_paths(with_world=with_world):
             command = [
-                chrome, "--headless=new", "--disable-gpu", "--no-sandbox",
+                # Software WebGL for the globe on a GPU-less runner (tests/test_smoke_site_globe.py
+                # has the measurements); --disable-gpu would leave the page no WebGL context.
+                chrome, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox",
                 "--run-all-compositor-stages-before-draw",
                 f"--virtual-time-budget={VIRTUAL_TIME_BUDGET_MS}",
                 f"--window-size={width},{height}", "--dump-dom",
@@ -308,7 +339,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--propagation-timeout", type=float, default=240.0,
                         help="seconds to wait for the CDN to serve the candidate (default 240)")
     parser.add_argument("--propagation-interval", type=float, default=10.0)
+    parser.add_argument(
+        "--without-world", action="store_true",
+        help="the data pages alone (no world bundle): never a publishable candidate",
+    )
     args = parser.parse_args(argv)
+    with_world = not args.without_world
     if args.candidate and not args.url:
         parser.error("--candidate only makes sense with --url")
 
@@ -324,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
             propagation_failures.append("candidate propagation deadline exceeded; publication recovery unconfirmed")
     pages = _load_local(args.root) if args.root else _load_remote(args.url)
     assets = _available_assets(args.root, args.url)
-    verdict = verify_site_candidate(pages, assets=assets)
+    verdict = verify_site_candidate(pages, assets=assets, with_world=with_world)
     failures = list(verdict.failures) + propagation_failures
     if expected is not None:
         failures.extend(_candidate_failures(pages, expected))
@@ -341,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 base_url = args.url
             try:
-                failures.extend(_viewport_failures(base_url, chrome, expected=expected))
+                failures.extend(_viewport_failures(base_url, chrome, expected=expected, with_world=with_world))
             finally:
                 if server:
                     server.shutdown()

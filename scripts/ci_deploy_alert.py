@@ -16,7 +16,8 @@ created on the first failing run, commented on subsequent ones, closed by
 the first green run. Uses the gh CLI with the workflow-provided GH_TOKEN.
 
 Usage:
-    python scripts/ci_deploy_alert.py <build> <check> [<generation> <promotion> <deployment> <postdeploy>]
+    python scripts/ci_deploy_alert.py <build> <check> \
+        [<generation> <promotion> <deployment> <postdeploy> [<world_bundle>]]
 
 where each result is a GitHub Actions job result: success | failure |
 cancelled | skipped. Unknown values hard-fail.
@@ -62,6 +63,7 @@ def build_alert_body(
     promotion_result: str = "",
     deployment_result: str = "",
     postdeploy_result: str = "",
+    world_bundle_result: str = "",
 ) -> str:
     if generation_result == "failure":
         reason = (
@@ -72,6 +74,12 @@ def build_alert_body(
         reason = (
             "The **candidate promotion contract failed**. The private candidate was not deployed, "
             "so the last trustworthy public edition remains in place."
+        )
+    elif world_bundle_result == "failure":
+        reason = (
+            "The **world bundle was missing** (`world/edition.tar.gz` in R2), so the site was not "
+            "published without its front page. The data pages were still verified, and the seed and "
+            "history saved from them. Dispatch `world-edition.yml` to store an edition."
         )
     elif postdeploy_result == "failure":
         reason = "The **post-deployment public smoke test failed** after Pages reported a deployment."
@@ -136,11 +144,14 @@ def clear_alert() -> None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) not in (3, 7):
-        logger.error("Usage: ci_deploy_alert.py <build> <check> [<generation> <promotion> <deployment> <postdeploy>]")
+    if len(argv) not in (3, 7, 8):
+        logger.error(
+            "Usage: ci_deploy_alert.py <build> <check> "
+            "[<generation> <promotion> <deployment> <postdeploy> [<world_bundle>]]"
+        )
         return 2
     build_result, check_result = argv[1], argv[2]
-    detail_results = argv[3:7] if len(argv) == 7 else ["", "", "", ""]
+    detail_results = argv[3:] if len(argv) > 3 else ["", "", "", ""]
     for name, value in (("build_deploy", build_result), ("check", check_result)):
         if value not in VALID_RESULTS:
             logger.error("Invalid %s result %r — expected one of %s", name, value, sorted(VALID_RESULTS))

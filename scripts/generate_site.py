@@ -542,8 +542,14 @@ def generate_site(
     only: str | None = None,
     public_trust_state=None,
     world_bundle: str | Path | None = None,
+    without_world: bool = False,
 ) -> list[PageResult]:
     """Render every page, isolating failures. Returns one result per page.
+
+    ``without_world`` renders every page but the globe and needs no bundle:
+    the deploy workflows' data check when the bundle is missing, so the seed
+    and history are still saved from a verified run (E1, 2026-12-01). Such a
+    candidate is never published (``trust.site_promotion`` ``with_world``).
 
     ``world_bundle`` is the globe's data (contract C2): an explicit path, else
     ``$MIRROR_WORLD_BUNDLE``, else ``world/out``. It is checked before any
@@ -562,8 +568,10 @@ def generate_site(
     names = ["world", "scan", "players", "origins", "workstation", "opportunities", *markets]
     if only and only not in names:
         raise SystemExit(f"--only {only!r} matches no page; known: {', '.join(names)}")
+    if without_world and only:
+        raise SystemExit("--without-world renders every page but the globe; it does not combine with --only")
     bundle = world_page.resolve_bundle(world_bundle)
-    if only in (None, "world"):
+    if only in (None, "world") and not without_world:
         # Before anything is written: a run that cannot publish the front
         # page must not leave a half-built candidate behind it either.
         world_page.check_bundle(bundle)
@@ -595,6 +603,8 @@ def generate_site(
     if only:
         wanted = {only, f"market:{only}"}
         pages = [p for p in pages if p[0] in wanted]
+    if without_world:
+        pages = [p for p in pages if p[0] != "world"]
 
     results: list[PageResult] = []
     started = time.perf_counter()
@@ -668,10 +678,17 @@ def main(argv: list[str] | None = None) -> int:
         help="the globe's data: a world bundle with data/world.json "
         "(default $MIRROR_WORLD_BUNDLE, else world/out). Required for a full run.",
     )
+    parser.add_argument(
+        "--without-world",
+        action="store_true",
+        help="every page but the globe, no bundle needed: the data check a deploy runs when "
+        "the bundle is missing. Never a publishable candidate.",
+    )
     args = parser.parse_args(argv)
 
     results = generate_site(
-        output_dir=args.output_dir, only=args.only, world_bundle=args.world_bundle
+        output_dir=args.output_dir, only=args.only, world_bundle=args.world_bundle,
+        without_world=args.without_world,
     )
 
     # Tombstones diagnose page failures inside the private candidate; the

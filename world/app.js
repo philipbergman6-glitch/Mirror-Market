@@ -64,7 +64,18 @@
                fetch(BASE + 'data/contracts.json').then(r => { if (!r.ok) throw new Error('contracts.json ' + r.status); return r.json(); })
                  .catch(e => { ctErr = e.message; console.error('contract names unavailable:', e); return null; })])
     .then(([world, topo, ct]) => { D = world; CT = ct; patchDisplay(); boot(topo); })
-    .catch(err => { $('#stamp').textContent = 'Edition failed to load: ' + err.message; throw err; });
+    .catch(err => { $('#stamp').textContent = 'Edition failed to load: ' + err.message; qaGlobe('failed: ' + err.message); throw err; });
+
+  // The site's smoke reads <meta name="qa-globe"> (app/templates/world.html.j2; absent standalone): 'drawn' once
+  // three.js has rendered a frame on a live WebGL context, 'failed: <reason>' when the edition never booted.
+  // A layout that fits proves nothing about a globe that never drew (E1, 2026-12-01).
+  function qaGlobe(state) { const m = document.querySelector('meta[name="qa-globe"]'); if (m && m.content === 'pending') m.content = state; }
+  let globeDrawn = false;
+  function checkDrawn() {
+    if (globeDrawn) return;
+    const r = G.renderer(), gl = r.getContext();
+    if (gl && !gl.isContextLost() && r.info.render.frame > 0) { globeDrawn = true; qaGlobe('drawn'); }
+  }
 
   // Display-only corrections to repo wording, applied in memory before anything renders (data files untouched),
   // so core and every mod read the same words.
@@ -346,6 +357,7 @@
     if (!userOrbit) G.pointOfView({ lat: cur.lat, lng: cur.lng, altitude: cur.alt }, 0);
     $('#stage').style.transform = `translate3d(${(cur.sx * innerWidth).toFixed(1)}px, ${(cur.sy * innerHeight).toFixed(1)}px, 0)`;
     cueMore();
+    checkDrawn();
     requestAnimationFrame(frame);
   }
   addEventListener('scroll', () => { if (userOrbit) { const pov = G.pointOfView(); cur.lat = pov.lat; cur.lng = pov.lng; cur.alt = pov.altitude; userOrbit = false; } }, { passive: true });
@@ -758,6 +770,8 @@
   // ── mods: each owns mods/<name>.{js,css}, data/<name>.json and #mod-<name>. See mods/README.md ──
   const listeners = {};
   function emit(evt, arg) { for (const fn of listeners[evt] || []) { try { fn(arg); } catch (e) { console.error(`mod listener ${evt}:`, e); } } }
+  // Each exporter's state and reason for this edition; null where the page has none (the Mac build).
+  const STATES = fetch(BASE + 'data/edition.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
   function startMods() {
     window.MW = {
       G, D, WPS, REAL, RM, country, marketFor,
@@ -777,7 +791,15 @@
       go(id) { document.querySelector(`#route a[data-go="${id}"]`)?.click(); },
       // The overnight mod may retune its own two camera rows (K[2], K[3]) only.
       setCamRow(i, row) { if (i !== 2 && i !== 3) throw new Error('setCamRow: only the overnight rows (2, 3)'); if (!Array.isArray(row) || row.length !== 6 || !row.every(Number.isFinite)) throw new Error('setCamRow: row must be 6 finite numbers'); K[i] = row; },
-      async json(name) { const r = await fetch(`${BASE}data/${name}.json`); if (!r.ok) throw new Error(`data/${name}.json ${r.status}`); return r.json(); },
+      // A mod whose file is missing failed in this edition's build: say the reason the build recorded
+      // (data/edition.json, published beside the mods by app/world_page.py), not the file's 404.
+      async json(name) {
+        const r = await fetch(`${BASE}data/${name}.json`);
+        if (r.ok) return r.json();
+        const run = (await STATES)?.exporters?.[name];
+        if (run?.state === 'failed') throw new Error(run.reason || 'it failed in this edition\u2019s build, no reason recorded');
+        throw new Error(`data/${name}.json ${r.status}`);
+      },
     };
     for (const m of window.MW_MODS || []) {
       Promise.resolve().then(() => m.init(window.MW)).catch(err => {
