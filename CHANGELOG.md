@@ -4,6 +4,37 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — MATIF rapeseed (Layer 37) becomes a public layer (2026-12-01)
+
+Owner decision 2026-12-01: Layer 37 stops being a private desk layer, the
+same move PR #570 made for SEA (32) and SOPA (33).
+
+- **CI runs it.** The `MATIF_PRIVATE_FETCH` switch is gone: its catalog
+  entry, `fetchers.matif.is_configured` and the layer's `run_if` are
+  removed, so `python main.py` fetches it on every deploy and `--doctor` no
+  longer lists it. `main.SCRAPER_LAYER_RUN_IF` stays as an empty mechanism.
+- **Its history is exported.** `config.MATIF_PUBLISH = True` puts
+  `matif_futures` in `HISTORY_TABLES` keyed `(Date, contract_month)`; the
+  deploy workflow writes `data/history/matif_futures.csv` on its next run
+  (not this PR). Euronext keeps each delayed file a day, so that CSV is the
+  only copy of every past session — and of the FIRDS ISIN cache on a fresh
+  runner.
+- **`config.PRIVATE_LAYERS = ()`.** The public surfaces (manifest, Layer
+  Freshness, masthead, MCP freshness) show the layer like any public one,
+  and `mirror_mcp` serves `matif_futures` instead of refusing a database
+  that holds its rows. The private-layer mechanism stays, tested with a
+  synthetic member.
+- **`analysis.matif_curve`** answers while the flag is True and withholds if
+  it is flipped back (the old rule was the inverse).
+- **Units unchanged.** EUR/t only: no same-day EUR/USD is stored, so no page
+  converts it (invariant 7). The Europe basis block's absent reason now says
+  that, instead of a licence line.
+
+Tests: `tests/test_matif_private_gate.py` → `tests/test_matif_public_layer.py`
+(public contract: no switch, CI history export with a dated freshness row,
+MCP serves rows, curve flag). Live check 2026-12-01 from a desk Mac: five ECO
+months for session 2026-11-30.
+
 ## Unreleased — opportunity board: #675 review follow-ups (2026-11-29)
 
 **#682**, from the independent review of PR #675 (#672).
