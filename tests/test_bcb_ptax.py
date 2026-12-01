@@ -292,3 +292,11 @@ def test_a_leg_priced_before_the_days_bulletin_converts_at_d_minus_1_labelled(mo
     )
     res = align_fx("BRL/USD", rates, date(2026, 12, 1))
     assert res.ok and res.alignment.observed_on == date(2026, 11, 30) and res.alignment.gap_days == 1
+
+
+def test_an_unsupported_period_fails_before_any_request(monkeypatch) -> None:
+    seen: list[dict] = []
+    _serve(monkeypatch, LIVE_BODY, seen)
+    with pytest.raises(ValueError, match="unsupported history period 'ytd'"):
+        bcb_ptax.download_ptax(period="ytd", today=date(2026, 12, 1))
+    assert seen == []

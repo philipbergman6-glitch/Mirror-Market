@@ -46,7 +46,7 @@ def period_start(period: str, today: date) -> date | None:
         return None
     match = _PERIOD.match(period)
     if match is None:
-        raise ValueError(f"ECB cross: unsupported period {period!r} (expected Nd, Nmo, Ny or max)")
+        raise ValueError(f"unsupported history period {period!r} (expected Nd, Nmo, Ny or max)")
     count, unit = int(match.group(1)), match.group(2)
     offset = {
         "d": pd.DateOffset(days=count),

@@ -53,9 +53,10 @@ from trust.registry import PILOT_REGISTRY
 #: registry follows. The one list: the reconciliation alarm reads it too,
 #: reporting these datasets as "not compared: v1 source differs" instead of
 #: grading them (#239, G5).
-V1_SOURCE_DIFFERS = frozenset(
-    f"fx-{pair.lower().replace('/', '-')}" for pair in FX_REFERENCE_PAIRS
-)
+_V1_SOURCE_LABELS = {
+    f"fx-{pair.lower().replace('/', '-')}": f"{pair}: {label}" for pair, label in FX_REFERENCE_PAIRS.items()
+}
+V1_SOURCE_DIFFERS = frozenset(_V1_SOURCE_LABELS)
 
 #: The environment variable read by every consumer.
 TRUSTED_READ_ENV_VAR = "MIRROR_TRUSTED_READ_DATASETS"
@@ -130,10 +131,7 @@ def load_trusted_read_switch(env: Mapping[str, str] | None = None) -> TrustedRea
         raise TrustedReadSwitchError(
             f"{TRUSTED_READ_ENV_VAR} names {', '.join(diverged)}, whose trusted contract is still the "
             "Yahoo series while v1 reads an official reference rate ("
-            + "; ".join(
-                f"{pair}: {label}" for pair, label in sorted(FX_REFERENCE_PAIRS.items())
-                if f"fx-{pair.lower().replace('/', '-')}" in diverged
-            )
+            + "; ".join(_V1_SOURCE_LABELS[key] for key in diverged)
             + "; config.FX_REFERENCE_PAIRS); a cutover would restore the feed snapshot"
         )
     return TrustedReadSwitch(dataset_keys=frozenset(keys))
