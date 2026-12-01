@@ -1,0 +1,362 @@
+"""Build one Mirror World edition (contract C1): world.json, every mod's JSON, edition.json.
+
+    python -m world.build --db PATH --out DIR [--no-refresh] [--books DIR] [--only a,b] [--timeout S]
+
+Run from the repo root with the repo's venv. This is refresh.sh steps 5 to 8 in Python, for CI:
+
+  5. world      export_world.py: history CSVs into the DB at --db (in place: --db is the build's
+                working copy, never the repo DB), then data/world.json from the site's builders.
+  6. briefing   refresh/archive_briefing.py: this edition's briefing row into the DB, so overnight
+                can compare it with the prior edition's row (TZ=UTC, as refresh.sh runs it).
+  7. exporters  every mods/export_*.py: ORDER first, then any other exporter alphabetically.
+                One failure is recorded and the rest still run; an exporter whose dependency
+                failed is not run and is recorded failed with that reason.
+  8. checks     an exporter is ok only if it exited 0 AND wrote its data/<name>.json in this run
+                AND that file parses (plus world.json's own content checks, and landed's freight
+                fields). Anything else is failed, with the reason.
+
+Output in DIR: data/<name>.json per ok exporter, and edition.json:
+    {edition_date, generated_at, session, exporters: {name: {state, reason, seconds}}, skipped}
+  edition_date  world.json's generated_at date (UTC), the date the page stamps; null if world failed
+  generated_at  when edition.json was written (UTC)
+  session       the CBOT headline close's session date in world.json (the board the edition carries)
+  exporters     world, briefing and every mod run; state is "ok" or "failed"
+  skipped       exporters the build never runs, with the reason
+
+Exit 0 when world is ok (mods may have failed: the page shows them n/a with their reason).
+Exit 1 when world failed. Exit 2 on bad arguments or an output dir that is not a build's.
+
+Nothing is carried over: DIR/data and DIR/edition.json are removed before the run, and the
+exporters read only this run's files (DIR/data) and the DB at --db. The Mac build (refresh.sh)
+runs the exporters directly with no MW_* environment and keeps its own paths (mods/_edition.py).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+
+#: Exporters in dependency order (refresh.sh ORDER). Any other mods/export_*.py runs after these,
+#: alphabetically.
+ORDER = (
+    "contracts",    # names the listed contract behind every leg in data/world.json
+    "chinaimport",  # data/chinaimport.json, read by landed
+    "landed",       # newest World Perspectives freight + EC FOB; reads chinaimport.json
+    "calendar",     # reads world.json (edition date)
+    "cyclones",     # Layers 34/35
+    "overnight",    # world.json against the prior edition's archived briefing
+    "argentina", "brazil", "eu", "logistics", "news", "pace", "policy", "spreads",
+    "options",      # newest stored option book whose session the DB has
+)
+
+#: What each step reads from an earlier step. A step whose dependency failed is not run.
+DEPS: dict[str, tuple[str, ...]] = {
+    "briefing": ("world",),
+    "contracts": ("world",),
+    "landed": ("chinaimport",),
+    "calendar": ("world",),
+    "overnight": ("world", "briefing"),
+    "biofuel": ("world",),
+    "crush": ("world",),
+    "facilities": ("world",),
+}
+
+#: Exporters the build never runs, with the reason (recorded in edition.json).
+SKIP = {
+    "intraday": "writes the local feed's 'not running' file; the hosted page serves a static intraday file",
+}
+
+#: Seconds before a step is killed (refresh.sh's budgets).
+TIMEOUTS = {"world": 1800, "briefing": 900}
+DEFAULT_TIMEOUT = 900
+
+#: The CBOT headline in world.json: the session the edition carries.
+MIN_MARKETS = 8
+
+
+class BuildError(Exception):
+    """Bad arguments or an unsafe output dir: nothing was run."""
+
+
+@dataclass
+class Result:
+    state: str
+    reason: str | None
+    seconds: float
+
+    def as_json(self) -> dict:
+        return {"state": self.state, "reason": self.reason, "seconds": round(self.seconds, 1)}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# ── the output dir ──────────────────────────────────────────────────────────────────────────────
+def prepare_out(out: Path) -> Path:
+    """Empty DIR's previous edition (data/*.json, edition.json); refuse a dir that is not a build's.
+
+    A build dir holds only data/ (JSON files) and edition.json. Anything else means --out points
+    somewhere else (the repo root, world/), and removing data/ there would delete real files.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    foreign = sorted(p.name for p in out.iterdir() if p.name not in ("data", "edition.json"))
+    if foreign:
+        raise BuildError(f"--out {out} is not a build output dir (it holds {foreign[:5]}); "
+                         "pass an empty or build-only dir")
+    data = out / "data"
+    if data.exists():
+        if not data.is_dir():
+            raise BuildError(f"{data} is not a directory")
+        stray = sorted(p.name for p in data.iterdir() if p.suffix != ".json" or not p.is_file())
+        if stray:
+            raise BuildError(f"{data} holds non-JSON entries {stray[:5]}: not a build output dir")
+        shutil.rmtree(data)
+    (out / "edition.json").unlink(missing_ok=True)
+    data.mkdir()
+    return data
+
+
+# ── one step ────────────────────────────────────────────────────────────────────────────────────
+def run_step(name: str, argv: list[str], *, cwd: Path, env: dict[str, str], timeout: float) -> tuple[int | None, str]:
+    """Run one step as its own process group; echo its output prefixed. (exit code | None on timeout, last line)."""
+    proc = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, errors="replace", start_new_session=True)
+    tail: deque[str] = deque(maxlen=20)
+
+    def pump() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            tail.append(line)
+            print(f"[{name}] {line}", file=sys.stderr, flush=True)
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    try:
+        rc: int | None = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)  # the whole group: a hung socket in a child dies too
+        proc.wait()
+        rc = None
+    reader.join(timeout=5)
+    last = next((ln.strip() for ln in reversed(tail) if ln.strip()), "")
+    return rc, last
+
+
+# ── checks on what a step wrote ─────────────────────────────────────────────────────────────────
+def check_written(path: Path, started: float) -> str | None:
+    """None when `path` was written by this run and parses; else the reason."""
+    if not path.exists():
+        return f"exited 0 but wrote no {path.name}"
+    if path.stat().st_mtime < started:
+        return f"exited 0 but {path.name} was not written by this run"
+    try:
+        json.loads(path.read_text())
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        return f"{path.name} does not parse: {e}"
+    return None
+
+
+def check_world(path: Path, today: date) -> str | None:
+    """refresh.sh step 5's content checks on world.json."""
+    w = json.loads(path.read_text())
+    gen = str(w.get("generated_at") or "")
+    if gen[:10] != today.isoformat():
+        return f"world.json generated_at {gen or None} is not today {today}"
+    if len(w.get("markets") or {}) < MIN_MARKETS:
+        return f"world.json has fewer than {MIN_MARKETS} markets"
+    try:
+        h = w["markets"]["cbot"]["blocks"]["price"]["data"]["headline"]
+    except (KeyError, TypeError):
+        return "world.json has no CBOT headline block"
+    if h.get("home_value") is None or not h.get("as_of"):
+        return "world.json has no CBOT headline close"
+    return None
+
+
+def check_landed(path: Path, today: date) -> str | None:
+    """refresh.sh step 8's landed freight check. Warnings print; missing fields fail landed."""
+    fr = json.loads(path.read_text()).get("freight") or {}
+    if not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
+        return "landed.json freight lacks issue_date / expires_on / max_issue_age_days"
+    issue = date.fromisoformat(str(fr["issue_date"])[:10])
+    left = issue.toordinal() + int(fr["max_issue_age_days"]) - today.toordinal()
+    print(f"landed freight: World Perspectives issue {issue}, {left} days left in its "
+          f"{fr['max_issue_age_days']}-day budget", file=sys.stderr)
+    if left < 0:
+        print("WARNING: no World Perspectives issue inside the age budget: the landed board withholds freight",
+              file=sys.stderr)
+    elif left <= 2:
+        print(f"WARNING: the freight issue leaves its age budget in {left} days", file=sys.stderr)
+    return None
+
+
+# ── the plan ────────────────────────────────────────────────────────────────────────────────────
+def discover(root: Path) -> list[str]:
+    """Mods to run: ORDER first (those present), then any other exporter alphabetically."""
+    present = sorted(p.stem.removeprefix("export_") for p in (root / "mods").glob("export_*.py"))
+    ordered = [n for n in ORDER if n in present]
+    for n in ORDER:
+        if n not in present:
+            print(f"note: ordered exporter {n} not found", file=sys.stderr)
+    rest = [n for n in present if n not in ORDER and n not in SKIP]
+    for n in rest:
+        print(f"discovered exporter {n}: runs after the ordered list", file=sys.stderr)
+    return ordered + rest
+
+
+def plan(root: Path, only: list[str] | None) -> list[str]:
+    """Steps in run order: world, briefing, the mods. --only keeps the named ones and their dependencies."""
+    steps = ["world", "briefing", *discover(root)]
+    if only is None:
+        return steps
+    for n in only:
+        if n in SKIP:
+            raise BuildError(f"--only {n}: the build never runs it ({SKIP[n]})")
+        if n not in steps:
+            raise BuildError(f"--only {n}: no such exporter (known: {', '.join(steps)})")
+    want: set[str] = set()
+    todo = list(only)
+    while todo:
+        n = todo.pop()
+        if n not in want:
+            want.add(n)
+            todo.extend(DEPS.get(n, ()))
+    added = sorted(want - set(only))
+    if added:
+        print(f"--only: also running dependencies {', '.join(added)}", file=sys.stderr)
+    return [n for n in steps if n in want]
+
+
+def command(name: str, root: Path, *, no_refresh: bool, books: Path | None, store: Path) -> list[str]:
+    py = sys.executable
+    if name == "world":
+        return [py, str(root / "export_world.py"), *(["--no-refresh"] if no_refresh else [])]
+    if name == "briefing":
+        return [py, str(root / "refresh" / "archive_briefing.py"), str(store)]
+    argv = [py, str(root / "mods" / f"export_{name}.py")]
+    if no_refresh:
+        argv.append("--no-refresh")
+    if name == "options" and books is not None:
+        argv += ["--books", str(books)]
+    return argv
+
+
+# ── the build ───────────────────────────────────────────────────────────────────────────────────
+def build(db: Path, out: Path, *, root: Path = HERE, repo: Path = REPO, no_refresh: bool = False,
+          books: Path | None = None, only: list[str] | None = None,
+          timeout: float = DEFAULT_TIMEOUT) -> int:
+    db, out = Path(db).resolve(), Path(out).resolve()
+    if not db.is_file():
+        raise BuildError(f"--db {db} is not a file")
+    if books is not None and not (Path(books) / "sessions").is_dir():
+        raise BuildError(f"--books {books} has no sessions/ dir (layout: sessions/<date>/manifest.json)")
+    steps = plan(root, only)
+    data = prepare_out(out)
+    results: dict[str, Result] = {}
+    today = _now().date()
+    with tempfile.TemporaryDirectory(prefix="mw-build-") as work:
+        work_dir = Path(work)
+        store = work_dir / "briefings"  # this run's briefing archive: nothing carried from another run
+        store.mkdir()
+        # PYTHONUNBUFFERED: stdout and stderr reach the log in the order printed (the last line is the reason).
+        env = {**os.environ, "MW_DB": str(db), "MW_OUT": str(out), "MW_WORK": str(work_dir / "scratch"),
+               "PYTHONUNBUFFERED": "1"}
+        for name in steps:
+            failed_deps = [d for d in DEPS.get(name, ()) if d in results and results[d].state != "ok"]
+            if failed_deps:
+                results[name] = Result("failed", f"not run: needs {', '.join(failed_deps)}, which failed", 0.0)
+                print(f"✗ {name}: {results[name].reason}", file=sys.stderr)
+                continue
+            results[name] = _run_one(name, root=root, repo=repo, env=env, data=data, today=today,
+                                     no_refresh=no_refresh, books=books, store=store,
+                                     timeout=TIMEOUTS.get(name, timeout))
+    world = results.get("world")
+    edition = {"edition_date": None, "generated_at": None, "session": None,
+               "exporters": {n: r.as_json() for n, r in results.items()},
+               "skipped": dict(SKIP)}
+    if world is not None and world.state == "ok":
+        w = json.loads((data / "world.json").read_text())
+        edition["edition_date"] = w["generated_at"][:10]
+        edition["session"] = w["markets"]["cbot"]["blocks"]["price"]["data"]["headline"]["as_of"]
+    edition["generated_at"] = _now().isoformat(timespec="seconds")
+    (out / "edition.json").write_text(json.dumps(edition, indent=1))
+    _summary(results)
+    return 0 if world is not None and world.state == "ok" else 1
+
+
+def _run_one(name: str, *, root: Path, repo: Path, env: dict[str, str], data: Path, today: date,
+             no_refresh: bool, books: Path | None, store: Path, timeout: float) -> Result:
+    argv = command(name, root, no_refresh=no_refresh, books=books, store=store)
+    step_env = {**env, "TZ": "UTC"} if name == "briefing" else env
+    print(f"▶ {name}", file=sys.stderr, flush=True)
+    started = time.time()
+    t0 = time.monotonic()
+    rc, last = run_step(name, argv, cwd=repo, env=step_env, timeout=timeout)
+    secs = time.monotonic() - t0
+    if rc is None:
+        reason: str | None = f"timed out after {timeout:g}s"
+    elif rc != 0:
+        reason = f"exit {rc}: {last}" if last else f"exit {rc}"
+    elif name == "briefing":
+        reason = None  # writes into the DB, not data/
+    else:
+        path = data / f"{name}.json"
+        reason = check_written(path, started)
+        if reason is None and name == "world":
+            reason = check_world(path, today)
+        if reason is None and name == "landed":
+            reason = check_landed(path, today)
+    if reason is not None:
+        # A failed exporter's file is never published: the page shows it n/a with this reason.
+        (data / f"{name}.json").unlink(missing_ok=True)
+    res = Result("ok" if reason is None else "failed", reason, secs)
+    print(f"{'◀' if res.state == 'ok' else '✗'} {name}: {res.state} in {secs:.1f}s"
+          + (f" ({reason})" if reason else ""), file=sys.stderr, flush=True)
+    return res
+
+
+def _summary(results: dict[str, Result]) -> None:
+    print("\n════ world build summary ════", file=sys.stderr)
+    for n, r in results.items():
+        print(f"{n:<14} {r.state:<7} {r.seconds:7.1f}s  {r.reason or ''}", file=sys.stderr)
+    for n, why in SKIP.items():
+        print(f"skipped {n}: {why}", file=sys.stderr)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m world.build", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--db", required=True, type=Path, help="the edition DB (written in place: pass a working copy)")
+    ap.add_argument("--out", required=True, type=Path, help="output dir: data/*.json and edition.json")
+    ap.add_argument("--no-refresh", action="store_true", help="no exporter re-fetches a layer into the DB")
+    ap.add_argument("--books", type=Path, help="option books dir (sessions/<date>/) for export_options")
+    ap.add_argument("--only", help="comma list of steps (their dependencies run too)")
+    ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="seconds per mod exporter")
+    a = ap.parse_args(argv)
+    only = [s.strip() for s in a.only.split(",") if s.strip()] if a.only else None
+    if a.only is not None and not only:
+        ap.error("--only needs at least one name")
+    try:
+        return build(a.db, a.out, no_refresh=a.no_refresh, books=a.books, only=only, timeout=a.timeout)
+    except BuildError as e:
+        print(f"world.build: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
