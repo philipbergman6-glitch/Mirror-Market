@@ -36,7 +36,6 @@ from config import (
     LAYER_KEY_CATALOGS,
     LAYER_MAX_DATA_AGE_DAYS,
     LAYER_MIN_KEYS,
-    MATIF_FETCH_ENV,
     MAX_FAILED_LAYERS,
     PRODUCTION_LAYER_KEYS,
     USABLE_PARTIAL_ESCALATION_RUNS,
@@ -69,7 +68,6 @@ from fetchers.gulf_bids import fetch_gulf_bids
 from fetchers.india_prices import fetch_india_domestic
 from fetchers.magyp_fob import fetch_magyp_fob
 from fetchers.matif import fetch_matif_trades
-from fetchers.matif import is_configured as matif_configured
 from fetchers.processor_cash import fetch_processor_cash
 from fetchers.processor_cash import is_configured as processor_cash_configured
 from fetchers.psd import fetch_psd_all
@@ -1269,24 +1267,23 @@ def _run_custom_layers(results: dict[str, bool]) -> None:
         save=lambda n, d: save_nigeria_spot(n, d),
         clean=lambda d: clean_nigeria_spot(d),
     )
-    # Layer 37: Euronext MATIF rapeseed delayed trades — PRIVATE. Runs only
-    # where MATIF_PRIVATE_FETCH is set (the desk), never in CI, so no CI
-    # database ever holds a Euronext row (config.MATIF_PUBLISH). A 404 on
-    # both delayed files is a closed venue, not an outage (empty_fails off).
+    # Layer 37: Euronext MATIF rapeseed delayed trades. Public since
+    # 2026-12-01 (owner decision): runs everywhere, CI included, and its
+    # table rides the history export (config.MATIF_PUBLISH). A 404 on both
+    # delayed files is a closed venue, not an outage (empty_fails off).
     results["matif"] = _run_scraper_layer(
-        "matif", "Layer 37", "Euronext MATIF rapeseed (ECO) delayed trades (private)",
+        "matif", "Layer 37", "Euronext MATIF rapeseed (ECO) delayed trades",
         fetch=lambda: fetch_matif_trades(known=read_matif_instruments()),
         save=lambda n, d: save_matif_futures(n, d),
         clean=lambda d: clean_matif(d),
         empty_fails=False,
-        run_if=SCRAPER_LAYER_RUN_IF["matif"],
-        skip_msg=f"MATIF private layer skipped ({MATIF_FETCH_ENV} not set) — no freshness row",
     )
 
 
 # Scraper layers gated like the key-gated DictLayers: the doctor catalog's
 # `skips` must name a gate here or a DictLayer.run_if (tests/test_doctor.py).
-SCRAPER_LAYER_RUN_IF: dict[str, Callable[[], bool]] = {"matif": matif_configured}
+# Empty since Layer 37 went public (2026-12-01); the mechanism stays.
+SCRAPER_LAYER_RUN_IF: dict[str, Callable[[], bool]] = {}
 
 
 def run(

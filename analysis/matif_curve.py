@@ -1,4 +1,4 @@
-"""The latest MATIF rapeseed (ECO) curve off Layer 37 — PRIVATE desk read.
+"""The latest MATIF rapeseed (ECO) curve off Layer 37.
 
 What a buyer asks of the Euronext board, answered from the newest stored
 session per contract month:
@@ -19,9 +19,10 @@ What it does not do:
   says EUR/t and says why.
 * It never calls anything a settlement: ``last`` is the last on-book trade
   (``board_last_traded``). The DSP is not fetched.
-* It never writes under ``docs/``: ``--write`` goes to ``data/workspace/``
-  through ``assert_private_path``, the guard the private workstation and
-  opportunity editions use. ``config.MATIF_PUBLISH`` is False and enforced.
+* It answers only while ``config.MATIF_PUBLISH`` is True (public since the
+  owner decision of 2026-12-01) and withholds if the flag is flipped back.
+* ``--write`` is a local print: it goes to ``data/workspace/`` through
+  ``assert_private_path``, never under ``docs/`` (the site builders own that).
 
 Read it locally: ``python -m analysis.matif_curve`` (``--write`` for a
 Markdown copy in data/workspace/matif_curve.md).
@@ -43,7 +44,7 @@ STATE_EMPTY = "empty"
 STATE_WITHHELD = "withheld"
 
 _LAYER = "matif"
-_ATTRIBUTION = "Euronext delayed trade data (MiFIR Art. 13), internal use only; ESMA FIRDS for the instrument map"
+_ATTRIBUTION = "Euronext delayed trade data (MiFIR Art. 13); ESMA FIRDS for the instrument map"
 _UNIT_NOTE = "EUR/t as quoted on Euronext; no USD/EUR series is stored, so no USD/MT is printed (invariant 7)"
 
 
@@ -51,14 +52,10 @@ def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, A
     """``{state, reason, data}`` — the newest session per contract month."""
     if conn is None:
         return {"state": STATE_WITHHELD, "reason": "no database connection", "data": None}
-    if config.MATIF_PUBLISH:
-        # The read itself is fine; the *default* audience of every reader in
-        # this repo is public, and this one may only ever be private. A True
-        # flag is an owner decision that has to arrive with a licence, not
-        # by someone flipping a constant — refuse until the gate says so.
+    if not config.MATIF_PUBLISH:
         return {
             "state": STATE_WITHHELD,
-            "reason": "config.MATIF_PUBLISH is True: this reader is private-only",
+            "reason": "config.MATIF_PUBLISH is False: Layer 37 is withheld",
             "data": None,
         }
     try:
@@ -72,7 +69,7 @@ def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, A
     if not rows:
         return {
             "state": STATE_EMPTY,
-            "reason": "no ECO session stored — run the pipeline with MATIF_PRIVATE_FETCH set",
+            "reason": "no ECO session stored — Layer 37 has not run on this database",
             "data": None,
         }
 
@@ -129,7 +126,7 @@ def render_markdown(envelope: dict[str, Any]) -> str:
     lines = [
         f"# MATIF {d['contract']} rapeseed — last traded, session {d['curve_session']} ({d['age_days']} days ago)",
         "",
-        f"PRIVATE — {d['attribution']}. Not a settlement: every price is the last on-book trade.",
+        f"{d['attribution']}. Not a settlement: every price is the last on-book trade.",
         f"Unit: {d['unit_note']}.",
         "",
         "| Delivery | Session | Last | VWAP | Low–High | Lots | Trades | Last print (UTC) | Note |",
@@ -151,8 +148,8 @@ def render_markdown(envelope: dict[str, Any]) -> str:
 def private_curve_target(directory: str | Path | None = None) -> Path:
     """Where ``--write`` lands: data/workspace/matif_curve.md, proven outside docs/."""
     root = Path(directory) if directory is not None else private_output_dir()
-    assert_private_path(root, where="private MATIF curve")
-    return assert_private_path(root / "matif_curve.md", where="private MATIF curve")
+    assert_private_path(root, where="MATIF curve print")
+    return assert_private_path(root / "matif_curve.md", where="MATIF curve print")
 
 
 def main(argv: list[str] | None = None) -> int:

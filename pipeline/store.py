@@ -1668,12 +1668,12 @@ _MATIF_COLUMNS = [
 
 
 def save_matif_futures(contract: str, df: pd.DataFrame):
-    """Write Layer 37 ECO session rows (EUR/t, last traded) → 'matif_futures'. PRIVATE.
+    """Write Layer 37 ECO session rows (EUR/t, last traded) → 'matif_futures'.
 
     A plain upsert on (Date, contract_month): a session re-read from the
-    PREVIOUS_TRADING_DAY file next run carries the same prints. The table is
-    deliberately absent from pipeline.history.HISTORY_TABLES — exporting it
-    would publish Euronext data (config.MATIF_PUBLISH).
+    PREVIOUS_TRADING_DAY file next run carries the same prints. Exported to
+    data/history/ through pipeline.history.HISTORY_TABLES while
+    config.MATIF_PUBLISH is True.
     """
     if df.empty:
         return

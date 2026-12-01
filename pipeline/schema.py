@@ -739,8 +739,8 @@ CREATE TABLE IF NOT EXISTS nigeria_spot_prices (
 """
 
 # Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades, one row per
-# finished Paris session per delivery month. PRIVATE (config.MATIF_PUBLISH):
-# never in pipeline/history.py's export, never read by a site builder. Every
+# finished Paris session per delivery month. Exported to data/history/ while
+# config.MATIF_PUBLISH is True (owner decision 2026-12-01). Every
 # price is an on-book trade statistic in EUR/t — `last` is the last on-book
 # print, never the daily settlement (quote_kind = board_last_traded).
 _CREATE_MATIF_FUTURES = """

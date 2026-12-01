@@ -16,10 +16,23 @@ import pandas as pd
 import pytest
 
 import config
+from mirror_mcp import db
 from scripts import generate_html
 
-PRIVATE = "matif"
-assert PRIVATE in config.PRIVATE_LAYERS
+# config.PRIVATE_LAYERS is empty since 2026-12-01 (MATIF, the last member,
+# went public). The mechanism outlives its last member, so these tests declare
+# a synthetic private layer: a real roster key, patched private (and mapped
+# to its table for the MCP). Its name appears in no table name, so a log
+# line that names it names the layer.
+PRIVATE = "agrural"
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_private_layer(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert config.PRIVATE_LAYERS == ()
+    monkeypatch.setattr(config, "PRIVATE_LAYERS", (PRIVATE,))
+    monkeypatch.setattr("pipeline.layer_runs.PRIVATE_LAYERS", (PRIVATE,))
+    monkeypatch.setitem(db.PRIVATE_LAYER_TABLES, PRIVATE, "nigeria_spot_prices")
 
 
 def _freshness(**layers: str) -> pd.DataFrame:
@@ -77,7 +90,7 @@ def test_masthead_leaves_a_private_layer_out_of_both_counts(no_private_row):
 
 
 def test_a_desk_row_for_a_private_layer_shows_its_status_and_no_dates(monkeypatch):
-    """On the desk (MATIF_PRIVATE_FETCH set) the layer has a dated row; the
+    """On the desk (the layer's switch set) it has a dated row; the
     local preview of the public site still shows its status only."""
     frame = _freshness(prices="success", **{PRIVATE: "success"})
     import pipeline.query as query

@@ -312,13 +312,6 @@ def test_download_treats_404_as_no_file(monkeypatch):
     assert matif.download_trades("CURRENT_TRADING_DAY") is None
 
 
-def test_is_configured_reads_the_desk_flag(monkeypatch):
-    monkeypatch.delenv(matif.MATIF_FETCH_ENV, raising=False)
-    assert not matif.is_configured()
-    monkeypatch.setenv(matif.MATIF_FETCH_ENV, "1")
-    assert matif.is_configured()
-
-
 def test_instrument_from_doc_reads_the_firds_fields():
     inst = matif._instrument_from_doc(json.loads(json.dumps(FIRDS[FEB27])))
     assert inst == Instrument(isin=FEB27, name="Rapeseed / Colza FUTR PHYS JAN 2027", cfi="FCAPSX",
