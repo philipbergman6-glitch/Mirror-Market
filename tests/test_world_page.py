@@ -161,3 +161,9 @@ def test_a_failed_globe_fails_the_run_instead_of_tombstoning(tmp_path, world_bun
     with pytest.raises(RuntimeError, match="template exploded"):
         generate_site.generate_site(output_dir=tmp_path / "docs", only="world", world_bundle=world_bundle)
     assert not (tmp_path / "docs" / "index.html").exists()
+
+
+def test_a_bundle_with_a_folder_in_its_data_is_refused(tmp_path, world_bundle):
+    (world_bundle / "data" / "options_raw").mkdir()
+    with pytest.raises(world_page.WorldBundleError, match="non-file entry: options_raw"):
+        generate_site.generate_site(output_dir=tmp_path / "docs", only="world", world_bundle=world_bundle)

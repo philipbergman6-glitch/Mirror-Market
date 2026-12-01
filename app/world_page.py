@@ -193,9 +193,12 @@ def publish(
         written.append(WORLD_URL_PREFIX + rel)
     (target / "data").mkdir(parents=True, exist_ok=True)
     for src in sorted(data_dir.iterdir()):
-        if src.is_file():
-            shutil.copy2(src, target / "data" / src.name)
-            written.append(f"{WORLD_URL_PREFIX}data/{src.name}")
+        if not src.is_file():
+            # C1 writes flat files only; anything else is a bundle this code
+            # does not understand, and skipping it would publish a partial one.
+            raise WorldBundleError(f"world bundle {data_dir} holds a non-file entry: {src.name}")
+        shutil.copy2(src, target / "data" / src.name)
+        written.append(f"{WORLD_URL_PREFIX}data/{src.name}")
     return written
 
 
