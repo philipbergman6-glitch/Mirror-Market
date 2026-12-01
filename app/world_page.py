@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -58,6 +59,14 @@ WORLD_JSON = "data/world.json"
 # on purpose, with its own (older) date shown, never today's.
 EDITION_JSON = "edition.json"
 EXPORTER_STATES = frozenset({"ok", "failed"})
+
+# What the page gets of edition.json, beside the mods' data: each exporter's
+# state and reason, so a failed mod draws n/a with the reason world.build
+# recorded rather than its file's 404 (E1, 2026-12-01). Not the timings, and
+# no filesystem path of the machine that built it (_public_reason).
+PUBLISHED_STATES = "data/edition.json"
+_ABS_PATH = re.compile(r"(?<![\w:/.])/(?:[^\s/]+/)+([^\s/]+)")
+_EXIT_PREFIX = re.compile(r"^exit -?\d+: ")
 
 # Files app.js fetches by URL at view time. They are string literals inside
 # the script, not tags, so they are listed here rather than parsed; a test
@@ -147,7 +156,32 @@ def read_source(source_dir: Path = WORLD_SOURCE_DIR) -> WorldSource:
 def published_assets(source_dir: Path = WORLD_SOURCE_DIR) -> tuple[str, ...]:
     """The non-page files a published front page needs, as site-relative URLs."""
     files = read_source(source_dir).static_files()
-    return tuple(WORLD_URL_PREFIX + f for f in (*files, WORLD_JSON))
+    return tuple(WORLD_URL_PREFIX + f for f in (*files, WORLD_JSON, PUBLISHED_STATES))
+
+
+def _public_reason(reason: str | None) -> str | None:
+    """A recorded reason as the page may show it: no build-machine paths, no exit-code prefix."""
+    if reason is None:
+        return None
+    return _ABS_PATH.sub(r"…/\1", _EXIT_PREFIX.sub("", reason))
+
+
+def public_states(bundle: Path) -> dict:
+    """The subset of ``edition.json`` published with the page (``PUBLISHED_STATES``)."""
+    from analysis.futures.privacy import assert_no_client_records
+
+    raw = json.loads((Path(bundle) / EDITION_JSON).read_text(encoding="utf-8"))
+    read_edition(bundle)  # every field checked before any is published
+    states = {
+        "edition_date": raw["edition_date"],
+        "session": raw["session"],
+        "exporters": {
+            name: {"state": run["state"], "reason": _public_reason(run["reason"])}
+            for name, run in raw["exporters"].items()
+        },
+    }
+    assert_no_client_records(states, where="world page exporter states")
+    return states
 
 
 def resolve_bundle(explicit: str | Path | None = None) -> Path:
@@ -270,6 +304,11 @@ def publish(
         shutil.copy2(src, dst)
         written.append(WORLD_URL_PREFIX + rel)
     (target / "data").mkdir(parents=True, exist_ok=True)
+    if (data_dir / Path(PUBLISHED_STATES).name).exists():
+        raise WorldBundleError(
+            f"world bundle {data_dir} holds {Path(PUBLISHED_STATES).name}, the name the page's "
+            "exporter states are published under; refusing to let one hide the other"
+        )
     for src in sorted(data_dir.iterdir()):
         if not src.is_file():
             # C1 writes flat files only; anything else is a bundle this code
@@ -277,6 +316,10 @@ def publish(
             raise WorldBundleError(f"world bundle {data_dir} holds a non-file entry: {src.name}")
         shutil.copy2(src, target / "data" / src.name)
         written.append(f"{WORLD_URL_PREFIX}data/{src.name}")
+    (target / PUBLISHED_STATES).write_text(
+        json.dumps(public_states(bundle), ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    written.append(WORLD_URL_PREFIX + PUBLISHED_STATES)
     return written
 
 
@@ -285,6 +328,7 @@ __all__ = [
     "DEFAULT_BUNDLE_DIR",
     "EDITION_JSON",
     "LICENCE_FILES",
+    "PUBLISHED_STATES",
     "VENDOR_FILES",
     "WORLD_JSON",
     "WORLD_URL_PREFIX",
@@ -293,6 +337,7 @@ __all__ = [
     "WorldSource",
     "check_bundle",
     "published_assets",
+    "public_states",
     "publish",
     "read_edition",
     "read_source",

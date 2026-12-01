@@ -235,3 +235,40 @@ def test_the_hosted_page_tells_the_intraday_strip_no_feed_runs_here(tmp_path, wo
     assert "hosted: !!document.querySelector('[data-intraday-feed=\"none\"]')" in app
     js = (REPO / "world" / "mods" / "intraday.js").read_text(encoding="utf-8")
     assert "const HOSTED = MW.hosted;" in js and "if (!HOSTED) setInterval(poll" in js
+
+
+def test_the_exporter_states_are_published_so_a_failed_mod_shows_its_own_reason(tmp_path, world_bundle):
+    """E1: a failed mod drew "data/options.json 404", not the reason world.build recorded.
+
+    The page now gets the states as `world/data/edition.json`: per exporter its state and reason
+    only, the runner's filesystem paths cut to their last part and world.build's exit-code prefix
+    dropped (the state already says it failed).
+    """
+    path = world_bundle / "edition.json"
+    edition = json.loads(path.read_text(encoding="utf-8"))
+    edition["exporters"]["options"]["reason"] = (
+        "exit 1: no stored option book under /home/runner/work/_temp/world-books/sessions"
+    )
+    path.write_text(json.dumps(edition), encoding="utf-8")
+
+    out = tmp_path / "docs"
+    _render(out, world_bundle)
+    published = out / "world" / "data" / "edition.json"
+    text = published.read_text(encoding="utf-8")
+    assert json.loads(text) == {
+        "edition_date": "2026-12-01",
+        "session": "2026-11-30",
+        "exporters": {
+            "world": {"state": "ok", "reason": None},
+            "spreads": {"state": "ok", "reason": None},
+            "options": {"state": "failed", "reason": "no stored option book under …/sessions"},
+        },
+    }
+    assert "/home/runner" not in text and "seconds" not in text
+    assert "world/data/edition.json" in world_page.published_assets()
+
+
+def test_a_bundle_whose_data_already_holds_edition_json_is_refused(tmp_path, world_bundle):
+    (world_bundle / "data" / "edition.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(world_page.WorldBundleError, match="edition.json"):
+        world_page.publish(tmp_path / "docs", world_bundle, source=world_page.read_source())

@@ -758,6 +758,8 @@
   // ── mods: each owns mods/<name>.{js,css}, data/<name>.json and #mod-<name>. See mods/README.md ──
   const listeners = {};
   function emit(evt, arg) { for (const fn of listeners[evt] || []) { try { fn(arg); } catch (e) { console.error(`mod listener ${evt}:`, e); } } }
+  // Each exporter's state and reason for this edition; null where the page has none (the Mac build).
+  const STATES = fetch(BASE + 'data/edition.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
   function startMods() {
     window.MW = {
       G, D, WPS, REAL, RM, country, marketFor,
@@ -777,7 +779,15 @@
       go(id) { document.querySelector(`#route a[data-go="${id}"]`)?.click(); },
       // The overnight mod may retune its own two camera rows (K[2], K[3]) only.
       setCamRow(i, row) { if (i !== 2 && i !== 3) throw new Error('setCamRow: only the overnight rows (2, 3)'); if (!Array.isArray(row) || row.length !== 6 || !row.every(Number.isFinite)) throw new Error('setCamRow: row must be 6 finite numbers'); K[i] = row; },
-      async json(name) { const r = await fetch(`${BASE}data/${name}.json`); if (!r.ok) throw new Error(`data/${name}.json ${r.status}`); return r.json(); },
+      // A mod whose file is missing failed in this edition's build: say the reason the build recorded
+      // (data/edition.json, published beside the mods by app/world_page.py), not the file's 404.
+      async json(name) {
+        const r = await fetch(`${BASE}data/${name}.json`);
+        if (r.ok) return r.json();
+        const run = (await STATES)?.exporters?.[name];
+        if (run?.state === 'failed') throw new Error(run.reason || 'it failed in this edition\u2019s build, no reason recorded');
+        throw new Error(`data/${name}.json ${r.status}`);
+      },
     };
     for (const m of window.MW_MODS || []) {
       Promise.resolve().then(() => m.init(window.MW)).catch(err => {
