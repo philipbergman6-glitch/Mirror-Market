@@ -109,11 +109,12 @@ def baseline() -> dict:
             closes = stored_closes(c, inst)
             row = {**inst, "ticker": ticker, "unit": unit, "closes": closes}
             if is_fx:
-                ecb = inst["key"] in config.FX_ECB_CROSS_PAIRS
-                row["edition_source"] = config.FX_ECB_CROSS_LABEL if ecb else f"Yahoo {ticker} daily bar (London day)"
-                # B25 #495: the stored CNY/USD is the ECB cross, not Yahoo. A change between two
-                # different sources is not a move, so the feed withholds it.
-                row["same_source"] = not ecb
+                # config.FX_REFERENCE_PAIRS: the stored close is an official fix (CNY/EUR the ECB, B25
+                # #495; BRL the BCB PTAX, #701), not Yahoo. A change between the fix and a Yahoo
+                # intraday bar is two sources, not a move, so the feed withholds it.
+                reference = config.FX_REFERENCE_PAIRS.get(inst["key"])
+                row["edition_source"] = reference or f"Yahoo {ticker} daily bar (London day)"
+                row["same_source"] = reference is None
                 row["leg"] = None
             else:
                 row["edition_source"] = f"Yahoo {ticker} continuous front, Layer 1 prices"

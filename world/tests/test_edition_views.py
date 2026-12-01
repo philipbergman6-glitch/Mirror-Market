@@ -50,13 +50,14 @@ def test_layer_health_refuses_a_masthead_whose_late_list_disagrees_with_its_item
 # Stored BRL/USD rows (USD per BRL, Yahoo) as the scan read them on 30 Nov 2026:
 # 0.168124 on 23 Nov and 0.179934 on 30 Nov. In BRL per USD that is 5.9480 -> 5.5576, a FALL of
 # 6.56 % (the real got stronger). The block's own chg_5_pct is the USD-per-BRL move, +7.03 %.
+PTAX = "BCB PTAX closing rate (venda)"  # config.FX_REFERENCE_PAIRS["BRL/USD"], written out
 BRL_BLOCK = {"pair": "BRL/USD", "usd_per_home": 0.179934, "home_per_usd": 1 / 0.179934, "home_currency": "BRL",
              "as_of": "2026-11-30", "age_days": 1, "chg_1_pct": (0.179934 / 0.176982 - 1) * 100,
              "chg_5_pct": (0.179934 / 0.168124 - 1) * 100, "chg_20_pct": None}
 
 
 def test_brl_move_ships_in_brl_per_usd_signed_with_the_currency_direction_in_words():
-    q = currency_quote(BRL_BLOCK, snapshot_feed=False)
+    q = currency_quote(BRL_BLOCK, reference=PTAX)
     assert q["quote"] == "BRL per USD"
     assert q["home_per_usd_chg_5_pct"] == pytest.approx(-6.564, abs=1e-3)
     assert q["home_per_usd_chg_1_pct"] == pytest.approx(-1.641, abs=1e-3)
@@ -67,7 +68,7 @@ def test_brl_move_ships_in_brl_per_usd_signed_with_the_currency_direction_in_wor
 
 
 def test_a_weaker_home_currency_reads_weaker_and_an_unchanged_rate_reads_unchanged():
-    weaker = currency_quote({**BRL_BLOCK, "chg_1_pct": -2.0, "chg_5_pct": 0.0}, snapshot_feed=False)
+    weaker = currency_quote({**BRL_BLOCK, "chg_1_pct": -2.0, "chg_5_pct": 0.0}, reference=PTAX)
     assert weaker["home_per_usd_chg_1_pct"] == pytest.approx(100 / 98 * 100 - 100)
     assert weaker["home_move_1"] == "BRL weaker against USD"
     assert weaker["home_per_usd_chg_5_pct"] == 0.0
@@ -77,7 +78,7 @@ def test_a_weaker_home_currency_reads_weaker_and_an_unchanged_rate_reads_unchang
 def test_the_block_moves_keep_their_name_and_now_say_which_way_up_they_are():
     # overnight.js reads chg_1_pct as USD per home (up = home stronger), which is right; the fix is a
     # stated convention beside it, never a silent flip of a field another mod already reads.
-    q = currency_quote(BRL_BLOCK, snapshot_feed=False)
+    q = currency_quote(BRL_BLOCK, reference=PTAX)
     assert q["chg_5_pct"] == BRL_BLOCK["chg_5_pct"]
     assert q["chg_convention"] == "USD per BRL"
 
@@ -86,22 +87,30 @@ def test_a_snapshot_feeds_one_session_move_is_withheld_and_its_multi_session_mov
     # BCB PTAX, the official fix: 5.5430 on 27 Nov, 5.5501 on 30 Nov, so BRL was 0.13 % WEAKER
     # close to close. The Yahoo snapshots (5.6503 -> 5.5576) say 1.64 % stronger: the sign is
     # wrong. Over 5 sessions the two agree (PTAX -7.05 %, Yahoo -6.56 %).
-    q = currency_quote(BRL_BLOCK, snapshot_feed=True)
+    q = currency_quote(BRL_BLOCK, reference=None)
     assert q["chg_1_pct"] is None and q["home_per_usd_chg_1_pct"] is None and q["home_move_1"] is None
     assert "snapshot" in q["chg_1_withheld"]
     assert q["home_move_5"] == "BRL stronger against USD"
     assert q["rate_kind"] == "FX snapshot"
 
 
-def test_a_reference_fix_keeps_its_one_session_move():
-    q = currency_quote(BRL_BLOCK, snapshot_feed=False)
+def test_a_reference_fix_keeps_its_one_session_move_and_names_whose_fix_it_is():
+    # #701: BRL/USD is the BCB PTAX closing rate (config.FX_REFERENCE_PAIRS), not an ECB rate.
+    q = currency_quote(BRL_BLOCK, reference=PTAX)
     assert q["home_move_1"] == "BRL stronger against USD"
-    assert q["rate_kind"] == "ECB reference rate" and "chg_1_withheld" not in q
+    assert q["rate_kind"] == "BCB PTAX closing rate (venda)" and "chg_1_withheld" not in q
+    cny = currency_quote({**BRL_BLOCK, "pair": "CNY/USD", "home_currency": "CNY"}, reference="ECB reference cross (EUR legs)")
+    assert cny["rate_kind"] == "ECB reference cross (EUR legs)"
+
+
+def test_a_blank_reference_label_is_refused_not_read_as_a_snapshot():
+    with pytest.raises(ValueError, match="reference"):
+        currency_quote(BRL_BLOCK, reference="  ")
 
 
 def test_currency_quote_hard_fails_on_a_block_without_a_home_currency():
     with pytest.raises(ValueError, match="home_currency"):
-        currency_quote({**BRL_BLOCK, "home_currency": None}, snapshot_feed=False)
+        currency_quote({**BRL_BLOCK, "home_currency": None}, reference=PTAX)
 
 
 # ── M12: a room speaks for its own ports; a linked port is named as linked ──────────────────────

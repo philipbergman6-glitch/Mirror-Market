@@ -7,6 +7,7 @@ the product, so world/tests can pin them without the exporter's side effects (it
   convention: "5.5576 BRL per USD"), with every move signed in that convention and its direction in
   words. The block's own `chg_N_pct` are USD per home; they keep their name and gain a label.
 - `room_ports`: which graded ports a market's room may speak for, and the legs that put each port there.
+- `country_regions`: the registry's regions (config.MARKETS[slug]["region"], the EU) as the globe's region rooms.
 
 Hard-fails on a shape it does not understand; never pads a gap.
 """
@@ -78,19 +79,23 @@ SNAPSHOT_ONE_SESSION_WITHHELD = (
 )
 
 
-def currency_quote(block: Mapping[str, Any], *, snapshot_feed: bool) -> dict[str, Any]:
+def currency_quote(block: Mapping[str, Any], *, reference: str | None) -> dict[str, Any]:
     """`block` (an ok currency block's data) plus the home-per-USD quote and signed moves.
 
-    `snapshot_feed`: the pair's stored rate is a feed snapshot (Yahoo), not a reference fix (the ECB
-    rate, config.FX_ECB_CROSS_PAIRS). Its one-session move is withheld, under every name.
+    `reference`: whose official fix the stored rate is (config.FX_REFERENCE_PAIRS[pair]: the ECB rate or
+    the BCB PTAX closing rate), shipped as `rate_kind`; None when the rate is a feed snapshot (Yahoo),
+    whose one-session move is withheld under every name.
     """
+    if reference is not None and not reference.strip():
+        raise ValueError(f"currency block {block.get('pair')!r}: a blank reference label names no fix")
+    snapshot_feed = reference is None
     home = block.get("home_currency")
     if not home or not isinstance(home, str):
         raise ValueError(f"currency block {block.get('pair')!r} has no home_currency: no convention to state")
     out = dict(block)
     out["quote"] = f"{home} per USD"
     out["chg_convention"] = f"USD per {home}"
-    out["rate_kind"] = "FX snapshot" if snapshot_feed else "ECB reference rate"
+    out["rate_kind"] = "FX snapshot" if reference is None else reference
     for key, pct in block.items():
         if not (key.startswith("chg_") and key.endswith("_pct")):
             continue

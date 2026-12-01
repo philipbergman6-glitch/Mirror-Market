@@ -57,6 +57,9 @@
     const fxRows = Object.entries(D.markets).map(([slug, m]) => ({ slug, iso: m.iso, b: m.blocks.currency }))
       .filter(x => x.b?.state === 'ok' && x.b.data).map(x => ({ ...x, d: x.b.data }))
       .sort((a, b) => (ok(b.d.home_per_usd_chg_1_pct) - ok(a.d.home_per_usd_chg_1_pct)) || Math.abs(b.d.home_per_usd_chg_1_pct ?? 0) - Math.abs(a.d.home_per_usd_chg_1_pct ?? 0));
+    // The pairs whose stored close is an official fix (config.FX_REFERENCE_PAIRS via export_overnight): their
+    // one-session move ships; every other pair's is withheld at source (world/edition_views.currency_quote).
+    const refPairs = Object.entries(O.fx_sources?.reference_pairs || {}).map(([p, who]) => `${esc(p)} ${esc(who)}`).join('; ');
     const fxWithheld = [...new Set(fxRows.filter(x => !ok(x.d.home_per_usd_chg_1_pct)).map(x => x.d.chg_1_withheld).filter(Boolean))];
     // quote and rate_kind are always set by world/edition_views.currency_quote (it raises without them).
     const fxLine = x => {
@@ -209,7 +212,7 @@
         ${mt ? `<h4>Rapeseed, Euronext</h4><ul class="mod-overnight-list">${matifLine()}</ul>` : ''}
         <h4>Board crush</h4><ul class="mod-overnight-list">${(O.crush || []).map(crushLine).join('') || '<li class="reason">n/a: no crush margin in this edition</li>'}</ul>
         <h4>Currencies, latest vs prior ${chip('home currency per USD')}</h4><ul class="mod-overnight-list">${fxRows.map(fxLine).join('')}</ul>
-        <p class="fine">A rise means more home currency per dollar: the home currency weakened. FX snapshot: Yahoo rate, not the official fix; can differ from the close by 1–2%. Each row's chip names its rate.${fxWithheld.length === 1 ? ` Snapshot pairs: ${tidy(fxWithheld[0])}.` : ''}</p>
+        <p class="fine">A rise means more home currency per dollar: the home currency weakened. FX snapshot: Yahoo rate, not the official fix; can differ from the close by 1–2%.${refPairs ? ` Official fixes: ${refPairs}.` : ''} Each row's chip names its rate.${fxWithheld.length === 1 ? ` Snapshot pairs: ${tidy(fxWithheld[0])}.` : ''}</p>
       </details>
 
       <h3>Signals that fired ${chip('technical, not advice')}</h3>

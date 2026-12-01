@@ -113,7 +113,9 @@ def shape_block(block_id: str, state: str, data: Any, market) -> Any:
     if state != "ok" or not isinstance(data, dict):
         return data
     if block_id == "currency":
-        return currency_quote(data, snapshot_feed=data["pair"] not in config.FX_ECB_CROSS_PAIRS)
+        # config.FX_REFERENCE_PAIRS: the pairs whose stored close is an official fix (ECB, BCB PTAX), with
+        # whose; any other pair is a Yahoo snapshot.
+        return currency_quote(data, reference=config.FX_REFERENCE_PAIRS.get(data["pair"]))
     if block_id == "weather":
         for r in data.get("regions") or []:
             if r.get("precip_7d_mm") is not None:

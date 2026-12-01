@@ -496,8 +496,9 @@ def main() -> None:
         "flows": flows_news(snap, prior),
         "health": health(),
         "failed_snapshot_blocks": snap.get("failed_blocks") or {},
-        # Layer 7: most pairs are a Yahoo daily snapshot (not an official fix); these are the ECB cross.
-        "fx_sources": {"ecb_pairs": sorted(config.FX_ECB_CROSS_PAIRS), "ecb_label": config.FX_ECB_CROSS_LABEL},
+        # Layer 7: most pairs are a Yahoo daily snapshot (not an official fix); these are an official
+        # fix, each with whose (config.FX_REFERENCE_PAIRS: the ECB, the BCB PTAX).
+        "fx_sources": {"reference_pairs": dict(sorted(config.FX_REFERENCE_PAIRS.items()))},
         "notes": {
             "keyless": "Built locally without the repo .env: layers that need an API key run in their "
                        "degraded mode. Nothing here was fetched with a key.",
