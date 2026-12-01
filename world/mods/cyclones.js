@@ -92,14 +92,15 @@
     // leg (New Orleans for a Brazil room) sit behind one disclosure below, each under its own name.
     const PLACE = Object.fromEntries(C.places.map(p => [p.place_id, p]));
     const why = r => tidy(String(r || '').replace(/\s+\u2014\s+/g, ', '));
+    const threat = p => p.state === 'flag' || p.state === 'watch';
     const portWords = p => {
       const full = PLACE[p.place_id] || p;
       if (p.state === 'clear') return `<b>${esc(p.short)}</b>: no storm within ${C.lookahead_h} h`;
-      if (p.state === 'flag' || p.state === 'watch') return `<b>${esc(p.short)}</b>: ${tidy(full.chip || full.sentence || p.reason)}`;
+      if (threat(p)) return `<b>${esc(p.short)}</b>: ${tidy(full.chip || full.sentence || p.reason)}`;
       if (p.state === 'not_covered') return `<b>${esc(p.short)}</b>: not covered, ${why(p.reason)}`;
       return `<b>${esc(p.short)}</b>: not assessed, ${why(p.reason)}`;
     };
-    const mark = p => `<span class="mod-cyclones-mark mod-cyclones-mark--${p.state === 'clear' ? 'calm' : p.state === 'flag' || p.state === 'watch' ? 'hit' : 'gap'}" aria-hidden="true"></span>`;
+    const mark = p => `<span class="mod-cyclones-mark mod-cyclones-mark--${p.state === 'clear' ? 'calm' : threat(p) ? 'hit' : 'gap'}" aria-hidden="true"></span>`;
     // The legs a port carries, so a port outside the country (New Orleans under Dalian's crush bean) says why it is here.
     const via = p => (p.legs || []).length ? ` <span class="mod-cyclones-via">· ${esc(p.legs.join(', '))}</span>` : '';
     function roomSection(iso) {

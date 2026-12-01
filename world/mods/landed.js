@@ -112,12 +112,12 @@
     // file, so the order is one basis; it is the exporter's numbers in ascending order, nothing added.
     function fobOnly(B) {
       const dest = place(B.destination_name);
-      const why = [...new Set(B.rows.map(r => missWhy(r)))];
+      const why = B.rows.map(r => `${nm(r.origin)}: ${outWhy(r)}`);
       let fob = B.rows.filter(r => ok(r.fob_leg?.usd_mt)).sort((a, b) => a.fob_leg.usd_mt - b.fob_leg.usd_mt);
       if (new Set(fob.map(r => r.fob_leg.observed)).size > 1) fob = []; // not one week: no order is drawn
       const lead = `<p class="mod-landed-lead">Landed cost to ${esc(dest)} is withheld today: ${esc(why.join('; ') || 'no route can be costed')}.${fob.length > 1 ? ` On FOB alone, before freight, <b>${esc(nm(fob[0].origin))}</b> is cheapest at ${usdmt(fob[0].fob_leg.usd_mt, 2)}.` : ''}</p>`;
       if (fob.length < 2) return lead;
-      return `${lead}<p class="mod-landed-basis">FOB vessel, European Commission (EC) file ${chip(fob[0].fob_leg.kind_label)} of Wednesday ${dShort(EC.week)}. Freight decides the landed order, so this is not a landed ranking.</p>
+      return `${lead}<p class="mod-landed-basis">FOB vessel, European Commission (EC) file ${chip(fob[0].fob_leg.kind_label)} of ${dShort(fob[0].fob_leg.observed)}. Freight decides the landed order, so this is not a landed ranking.</p>
         <ol class="mod-landed-fob">${fob.map(r => `<li><span class="mod-landed-name">${esc(nm(r.origin))}</span><span class="num">${f2(r.fob_leg.usd_mt)}</span><span class="unit">USD/MT FOB</span></li>`).join('')}</ol>`;
     }
     function headline(B) {
@@ -255,7 +255,7 @@
       if (r.rank && ok(r.cfr_usd_mt)) return `${r.rank}. ${n} ${f1(r.cfr_usd_mt)} USD/MT CFR, ${plainDay(EC.week)}`;
       if (!r.fob_leg) return `${n}: not ranked, no FOB quote`;
       // Nothing ranked: the stop reads on FOB, so the pin carries the same FOB figure the panel orders.
-      if (!anyRanked && ok(r.fob_leg.usd_mt)) return `${n} ${f1(r.fob_leg.usd_mt)} USD/MT FOB, ${plainDay(r.fob_leg.observed)}`;
+      if (!anyRanked && ok(r.fob_leg.usd_mt)) return `${n} ${f2(r.fob_leg.usd_mt)} USD/MT FOB, ${plainDay(r.fob_leg.observed)}`;
       return `${n}: not ranked, ${outWhy(r)}`;
     };
     const labels = lead.rows.concat(lead.unavailable.map(u => ({ origin: u.origin, cfr_usd_mt: null, rank: null })))

@@ -58,16 +58,16 @@
       .filter(x => x.b?.state === 'ok' && x.b.data).map(x => ({ ...x, d: x.b.data }))
       .sort((a, b) => (ok(b.d.home_per_usd_chg_1_pct) - ok(a.d.home_per_usd_chg_1_pct)) || Math.abs(b.d.home_per_usd_chg_1_pct ?? 0) - Math.abs(a.d.home_per_usd_chg_1_pct ?? 0));
     const fxWithheld = [...new Set(fxRows.filter(x => !ok(x.d.home_per_usd_chg_1_pct)).map(x => x.d.chg_1_withheld).filter(Boolean))];
+    // quote and rate_kind are always set by world/edition_views.currency_quote (it raises without them).
     const fxLine = x => {
       const d = x.d, v = d.home_per_usd_chg_1_pct;
-      const quote = d.quote || `${d.home_currency} per USD`;
-      const ecb = (O.fx_sources?.ecb_pairs || []).includes(d.pair);
-      const kind = d.rate_kind || (ecb ? 'ECB reference rate' : 'FX snapshot');
-      const main = `<span class="mod-overnight-what"><b>${esc(quote)}</b></span><span class="mod-overnight-val">${ok(v) ? pct(v) : '<span class="withheld"><b>n/a</b></span>'}</span>`;
+      if (!d.quote || !d.rate_kind) throw new Error(`currency block ${d.pair}: no quote or rate_kind in world.json`);
+      const main = `<span class="mod-overnight-what"><b>${esc(d.quote)}</b></span><span class="mod-overnight-val">${ok(v) ? pct(v) : '<span class="withheld"><b>n/a</b></span>'}</span>`;
+      // No move and no withheld reason: the edition simply holds none, and says no more than that.
       const why = ok(v) ? (d.home_move_1 && sgn(v, 1) ? ` · ${esc(d.home_move_1)}` : '')
-        : d.chg_1_withheld ? `<span class="reason">n/a: one-session move withheld${fxWithheld.length === 1 ? ' (note below)' : `: ${tidy(d.chg_1_withheld)}`}</span>`
-        : `<span class="reason">n/a: no prior rate to compare</span>`;
-      const meta = `${chip(kind)} ${fx(d.home_per_usd, d.home_per_usd >= 100 ? 1 : 4)} ${esc(quote)} · ${dShort(d.as_of)} ${age(d.age_days)}${why}`;
+        : d.chg_1_withheld ? `<span class="reason">${fxWithheld.length === 1 ? 'n/a: one-session move withheld (note below)' : `n/a: ${tidy(d.chg_1_withheld)}`}</span>`
+        : '<span class="reason">n/a: the edition records no one-session move for this pair</span>';
+      const meta = `${chip(d.rate_kind)} ${fx(d.home_per_usd, d.home_per_usd >= 100 ? 1 : 4)} ${esc(d.quote)} · ${dShort(d.as_of)} ${age(d.age_days)}${why}`;
       return line(room(x.iso), main, meta);
     };
 
