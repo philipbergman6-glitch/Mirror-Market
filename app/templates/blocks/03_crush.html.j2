@@ -87,7 +87,7 @@
         <td class="num">{{ f.usd(r.cash_avg) }}</td>
         <td class="num">{{ f.usd(r.cash_low) }} – {{ f.usd(r.cash_high) }}</td>
         <td class="num">{% for b in r.board %}{% if not loop.first %} · {% endif %}{{ b.contract }} {{ f.usd(b.usd_mt) }}{% else %}<span class="muted">—</span>{% endfor %}</td>
-        <td class="num">{% if r.has_basis %}{{ f.signed(r.premium_low) }} to {{ f.signed(r.premium_high) }}{% else %}<span class="muted">—</span>{% endif %}{% if r.premium_note %}<div class="caption">{{ r.premium_note }}</div>{% endif %}</td>
+        <td class="num">{% if r.has_basis %}{{ f.signed(r.premium_low) }} to {{ f.signed(r.premium_high) }}{% else %}<span class="muted">—</span>{% endif %}{% if r.premium_note %}<div class="caption" style="max-width: 26ch; margin-left: auto; font-family: var(--font);">{{ r.premium_note }}</div>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>

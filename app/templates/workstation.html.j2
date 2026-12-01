@@ -29,6 +29,9 @@
 {% endblock %}
 
 {% block page_css %}
+/* m11: the first-notice flag sits under the date, never squeezing it. */
+.fnd-flag { margin-top: 3px; }
+.fnd-flag .badge { white-space: nowrap; min-width: 0; }
 {% include '_market_css.html.j2' %}
 
 /* ---- the standing banner ----
@@ -229,7 +232,7 @@ tr.tv-panel > td { padding: 0; }
               is in its delivery period, which a reader of the curve must see
               without doing date arithmetic against the masthead. ISO dates,
               so the string comparison is the date comparison. -#}
-          <td>{{ leg.first_notice or '—' }}{% if leg.first_notice and v.as_of %}{% if leg.first_notice < v.as_of %} <span class="badge badge-warning" title="first notice day {{ leg.first_notice }} has passed: the contract is in its delivery period">past first notice</span>{% elif leg.first_notice == v.as_of %} <span class="badge badge-warning" title="today is this contract's first notice day">first notice today</span>{% endif %}{% endif %}</td>
+          <td>{{ leg.first_notice or '—' }}{% if leg.first_notice and v.as_of %}{% if leg.first_notice < v.as_of %}<div class="fnd-flag"><span class="badge badge-warning" title="first notice day {{ leg.first_notice }} has passed: the contract is in its delivery period">past first notice</span></div>{% elif leg.first_notice == v.as_of %}<div class="fnd-flag"><span class="badge badge-warning" title="today is this contract's first notice day">first notice today</span></div>{% endif %}{% endif %}</td>
           <td class="num">{% if leg.volume is none %}<span class="muted">not published</span>{% else %}{{ f.num(leg.volume) }}{% endif %}</td>
           <td class="num"><span class="muted">not published</span></td>
           <td><span class="ptype">{{ leg.price_label }}</span></td>

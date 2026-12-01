@@ -994,7 +994,13 @@ _SIGNED_PCT_RE = re.compile(r"(?<![\w.])([+-])(\d[\d,]*(?:\.\d+)?%)")
 
 
 def _briefing_inline(text: str) -> str:
-    """Escape one line of report text; a signed percentage carries its direction."""
+    """Escape one line of report text; a signed percentage carries its direction.
+
+    The report aligns its columns with runs of spaces, which HTML collapses;
+    each run becomes a " · " so the columns stay apart in proportional type.
+    """
+    text = re.sub(r"\s{2,}\|\s{2,}", " | ", text.strip())
+    text = re.sub(r"\s{2,}", " · ", text)
     escaped = _esc(text)
     return _SIGNED_PCT_RE.sub(
         lambda m: f'<span class="num {"up" if m.group(1) == "+" else "down"}">{m.group(1)}{m.group(2)}</span>',

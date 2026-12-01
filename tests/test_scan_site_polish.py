@@ -220,7 +220,8 @@ def test_m11_each_report_section_is_a_headed_section():
 
 def test_m11_a_row_keeps_its_label_its_value_and_its_signed_move():
     row = next(r for r in _brief_soup().select(".bf-row") if r.select_one(".bf-k") and r.select_one(".bf-k").get_text(strip=True) == "Soybeans")
-    assert row.select_one(".bf-v").get_text(" ", strip=True).startswith("463.3 USD/MT")
+    # the report's space-aligned columns stay apart once HTML collapses spaces
+    assert row.select_one(".bf-v").get_text().startswith("463.3 USD/MT · (-0.4%) · Above 50-day MA · session")
     move = row.select_one(".down")
     assert move is not None and move.get_text() == "-0.4%"
 
