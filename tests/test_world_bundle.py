@@ -466,28 +466,48 @@ def test_a_world_change_rebuilds_the_site() -> None:
     assert "world/**" in _workflow("deploy-dashboard.yml")[True]["push"]["paths"]
 
 
-def test_the_edition_shares_the_pages_group_and_never_cancels_another_run() -> None:
+def test_only_the_short_deploy_job_holds_the_pages_group() -> None:
+    # A push-triggered deploy-dashboard run cancels whatever is in progress
+    # in `pages`; the ~40-min build must not be in that group, only the deploy.
     edition = _workflow("world-edition.yml")
-    assert edition["concurrency"] == {"group": "pages", "cancel-in-progress": False}
-    assert edition["jobs"]["edition"]["timeout-minutes"] == 60
+    jobs = edition["jobs"]
+
+    assert "concurrency" not in edition
+    assert jobs["build"]["concurrency"] == {"group": "world-edition", "cancel-in-progress": False}
+    assert jobs["deploy"]["concurrency"] == {"group": "pages", "cancel-in-progress": False}
+    assert jobs["deploy"]["needs"] == "build"
+    assert jobs["build"]["timeout-minutes"] == 60
     assert [c["cron"] for c in edition[True]["schedule"]] == ["30 6 * * 1-5"]
 
 
-def test_the_edition_saves_its_bundle_after_every_gate_and_before_the_deploy() -> None:
-    # Before the deploy: a run cancelled in between leaves R2 ahead of the
-    # live page, never behind it (the next deploy would roll the globe back).
-    steps = _steps(_workflow("world-edition.yml"), "edition")
-    push = _index(steps, "Save the world bundle to R2")
+def test_the_bundle_is_in_r2_before_the_deploy_job_can_start() -> None:
+    # A cancelled or failed deploy then leaves R2 ahead of the live page, never
+    # behind it (the next deploy would roll the globe back a day).
+    build = _steps(_workflow("world-edition.yml"), "build")
+    push = _index(build, "Save the world bundle to R2")
 
-    assert _index(steps, "Generate and gate the candidate") < push
-    assert _index(steps, "Verify candidate promotion contract") < push
-    assert push < _index(steps, "Upload Pages artifact") < _index(steps, "Deploy to GitHub Pages")
-    assert "if" not in steps[push]  # default success(): a refused edition never reaches R2
-    assert "scripts/world_bundle.py push --dir" in steps[push]["run"]
+    assert _index(build, "Generate and gate the candidate") < push
+    assert _index(build, "Verify candidate promotion contract") < push < _index(build, "Upload Pages artifact")
+    assert "if" not in build[push]  # default success(): a refused edition never reaches R2
+    assert "scripts/world_bundle.py push --dir" in build[push]["run"]
+    assert not any("deploy-pages" in str(step.get("uses", "")) for step in build)
+
+
+def test_the_deploy_job_deploys_and_smokes_the_artifact_the_build_uploaded() -> None:
+    edition = _workflow("world-edition.yml")
+    upload = edition["jobs"]["build"]["steps"][_index(_steps(edition, "build"), "Upload Pages artifact")]
+    deploy = _steps(edition, "deploy")
+    names = [s.get("name") for s in deploy]
+
+    artifact = upload["with"]["name"]
+    assert deploy[_index(deploy, "Deploy to GitHub Pages")]["with"]["artifact_name"] == artifact
+    assert deploy[_index(deploy, "Unpack the deployed candidate")]["with"]["name"] == artifact
+    assert names.index("Unpack the deployed candidate") < names.index("Smoke the deployed public artifact")
+    assert not any("world_bundle.py" in str(step.get("run", "")) for step in deploy)
 
 
 def test_the_build_gets_the_previous_edition_when_there_is_one() -> None:
-    steps = _steps(_workflow("world-edition.yml"), "edition")
+    steps = _steps(_workflow("world-edition.yml"), "build")
     prev = _index(steps, "Pull the previous edition")
     build = _index(steps, "Build the world edition")
 

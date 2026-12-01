@@ -15,7 +15,16 @@ name: Mirror World Edition
 #             and not a regression against the published edition
 #   publish   browser smoke, the bundle to R2 (world/edition.tar.gz,
 #             scripts/world_bundle.py, contract C3) so the nightly build and
-#             every price refresh carry this globe, then the Pages deploy
+#             every price refresh carry this globe, the Pages artifact
+#   deploy    a second job: the Pages deploy and the public smoke
+#
+# Two jobs, two concurrency groups (job-level; there is no workflow-level
+# group). `build` (~40 min) holds only `world-edition`, so it never sits in
+# the Pages queue and a push-triggered deploy-dashboard.yml run (which
+# cancels whatever is in progress in `pages`, its rule for superseded pushes)
+# cannot kill it. `deploy` holds `pages` for the few minutes it takes. If
+# that short job is cancelled or replaced in the queue, the bundle is
+# already in R2 and the next deploy carries it.
 #
 # The exporters take ~22 min, which is why this is its own workflow and not a
 # step of the daily build (30-min job budget).
@@ -31,26 +40,15 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-# The Pages group: never two deploy-pages at once. This run never cancels
-# another. It CAN be cancelled: a push-triggered deploy-dashboard.yml run
-# cancels whatever is in progress in the group (its own rule, for superseded
-# pushes), and GitHub keeps one pending run per group, so a queued edition
-# is replaced by a newer pages run. A cancelled edition leaves yesterday's
-# bundle in R2, still carried by every deploy; re-dispatch to rebuild.
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  edition:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}
+    # One edition build at a time; a second waits, never cancels this one.
+    concurrency:
+      group: world-edition
+      cancel-in-progress: false
     steps:
       # The runner context is not available in job-level env, so the paths
       # are set here once for every later step.
@@ -63,9 +61,9 @@ jobs:
             echo "CANDIDATE=$RUNNER_TEMP/mirror-market-candidate"
           } >> "$GITHUB_ENV"
 
-      # main's tip, not the dispatched SHA: the `pages` group queues this run
-      # behind a running deploy that commits new history (#686, the same rule
-      # as refresh-prices.yml). Any other ref builds its own SHA.
+      # main's tip, not the dispatched SHA: a run can queue (behind another
+      # edition) while a deploy commits new history to main (#686, the same
+      # rule as refresh-prices.yml). Any other ref builds its own SHA.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
@@ -236,12 +234,12 @@ jobs:
         timeout-minutes: 10
         run: python scripts/smoke_site.py --root "$CANDIDATE" --browser
 
-      # Before the deploy, not after: a run cancelled between the two then
-      # leaves R2 ahead of the live page (the next deploy carries the newer
-      # globe), never behind it (the next deploy would roll the globe back a
-      # day). Only a bundle whose site passed every gate gets here; a refused
-      # edition leaves yesterday's in R2 for the nightly build and the price
-      # refreshes. If the deploy then fails, the nightly build publishes it.
+      # In this job, before the deploy job: a deploy that is cancelled or
+      # fails leaves R2 ahead of the live page (the next deploy carries the
+      # newer globe), never behind it (the next deploy would roll the globe
+      # back a day). Only a bundle whose site passed every gate gets here; a
+      # refused edition leaves yesterday's in R2 for the nightly build and
+      # the price refreshes.
       - name: Save the world bundle to R2
         timeout-minutes: 5
         env:
@@ -258,6 +256,41 @@ jobs:
         with:
           name: github-pages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/mirror-market-candidate/
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
+    # The Pages group: never two deploy-pages at once, never cancels another.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        timeout-minutes: 6
+        run: pip install -r requirements.txt
+
+      - name: Install Chrome for viewport smoke checks
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
 
       # Bounded retry: the artifact listing lags the upload (#617).
       - name: Deploy to GitHub Pages
@@ -290,13 +323,24 @@ jobs:
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 
+      # The candidate the public smoke compares against is the very artifact
+      # just deployed (upload-pages-artifact wraps the site as artifact.tar).
+      - name: Unpack the deployed candidate
+        if: ${{ !cancelled() && (steps.deployment.outcome == 'success' || steps.deployment-retry1.outcome == 'success' || steps.deployment-retry2.outcome == 'success') }}
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pages-artifact
+
       # `--candidate` waits (bounded) until the public index carries this
       # upload's stamp: Pages reports done before its CDN serves it.
       - name: Smoke the deployed public artifact
         if: ${{ !cancelled() && (steps.deployment.outcome == 'success' || steps.deployment-retry1.outcome == 'success' || steps.deployment-retry2.outcome == 'success') }}
         timeout-minutes: 10
-        run: >-
-          python scripts/smoke_site.py
-          --url "${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}"
-          --candidate "$CANDIDATE"
-          --browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/mirror-market-candidate"
+          tar -xf "$RUNNER_TEMP/pages-artifact/artifact.tar" -C "$RUNNER_TEMP/mirror-market-candidate"
+          python scripts/smoke_site.py \
+            --url "${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}" \
+            --candidate "$RUNNER_TEMP/mirror-market-candidate" \
+            --browser
