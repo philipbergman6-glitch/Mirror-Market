@@ -38,7 +38,7 @@
        ton has no such number, and printing one would invent a unit. #}
     {% if row.margin_home is not none %}<div class="mc-delta muted">{{ row.home_currency }} {{ f.num(row.margin_home, 0) }}/MT</div>{% endif %}
     {% if row.range %}
-    <div class="mc-delta muted">{{ row.range.window }} mean {{ f.num(row.range.mean, 0) }} · {{ f.num(row.range.low, 0) }} to {{ f.num(row.range.high, 0) }} USD/MT</div>
+    <div class="mc-delta muted">{{ row.range.window }} mean {{ f.num(row.range.mean, 1) }} · {{ f.num(row.range.low, 1) }} to {{ f.num(row.range.high, 1) }} USD/MT</div>
     {% else %}
     <div class="mc-delta muted">{{ row.range_note }}</div>
     {% endif %}
