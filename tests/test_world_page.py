@@ -20,6 +20,9 @@ from tests.test_site_contract import site_db  # noqa: F401  (fixture)
 
 REPO = Path(__file__).resolve().parent.parent
 
+# Every render reads the registry's tier probe; an empty schema DB is enough.
+pytestmark = pytest.mark.usefixtures("site_db")
+
 
 def _render(out: Path, bundle: Path) -> BeautifulSoup:
     results = generate_site.generate_site(output_dir=out, only="world", world_bundle=bundle)
@@ -27,7 +30,7 @@ def _render(out: Path, bundle: Path) -> BeautifulSoup:
     return BeautifulSoup((out / "index.html").read_text(encoding="utf-8"), "html.parser")
 
 
-def test_the_front_page_is_the_globe_in_the_site_chrome(site_db, tmp_path, world_bundle):
+def test_the_front_page_is_the_globe_in_the_site_chrome(tmp_path, world_bundle):
     out = tmp_path / "docs"
     soup = _render(out, world_bundle)
 
@@ -48,7 +51,7 @@ def test_the_front_page_is_the_globe_in_the_site_chrome(site_db, tmp_path, world
     assert "world/world.css" in styles and "world/mods/spreads.css" in styles
 
 
-def test_the_page_files_and_the_bundle_data_land_under_world(site_db, tmp_path, world_bundle):
+def test_the_page_files_and_the_bundle_data_land_under_world(tmp_path, world_bundle):
     out = tmp_path / "docs"
     _render(out, world_bundle)
     for rel in ("app.js", "world.css", "mods/spreads.js", "vendor/globe.gl.min.js",
@@ -60,7 +63,7 @@ def test_the_page_files_and_the_bundle_data_land_under_world(site_db, tmp_path, 
     assert missing == []
 
 
-def test_nothing_from_an_earlier_bundle_survives(site_db, tmp_path, world_bundle):
+def test_nothing_from_an_earlier_bundle_survives(tmp_path, world_bundle):
     out = tmp_path / "docs"
     stale = out / "world" / "data" / "options.json"
     stale.parent.mkdir(parents=True)
@@ -70,7 +73,7 @@ def test_nothing_from_an_earlier_bundle_survives(site_db, tmp_path, world_bundle
 
 
 @pytest.mark.parametrize("only", [None, "world"])
-def test_a_missing_bundle_fails_the_run_before_any_page(site_db, tmp_path, only):
+def test_a_missing_bundle_fails_the_run_before_any_page(tmp_path, only):
     out = tmp_path / "docs"
     with pytest.raises(world_page.WorldBundleError, match="no data/world.json"):
         generate_site.generate_site(output_dir=out, only=only, world_bundle=tmp_path / "nowhere")
@@ -78,7 +81,7 @@ def test_a_missing_bundle_fails_the_run_before_any_page(site_db, tmp_path, only)
     assert not (out / "scan.html").exists()
 
 
-def test_an_unreadable_world_json_fails_the_run(site_db, tmp_path):
+def test_an_unreadable_world_json_fails_the_run(tmp_path):
     bundle = tmp_path / "b"
     (bundle / "data").mkdir(parents=True)
     (bundle / "data" / "world.json").write_text("{not json", encoding="utf-8")
@@ -86,7 +89,7 @@ def test_an_unreadable_world_json_fails_the_run(site_db, tmp_path):
         generate_site.generate_site(output_dir=tmp_path / "docs", only="world", world_bundle=bundle)
 
 
-def test_a_market_dev_build_needs_no_bundle(site_db, tmp_path):
+def test_a_market_dev_build_needs_no_bundle(tmp_path):
     results = generate_site.generate_site(output_dir=tmp_path / "docs", only="cbot",
                                           world_bundle=tmp_path / "nowhere")
     assert [r.name for r in results] == ["market:cbot"]
@@ -100,7 +103,7 @@ def test_the_bundle_comes_from_the_flag_then_the_env_then_world_out(tmp_path, mo
     assert world_page.resolve_bundle(None) == REPO / "world" / "out"
 
 
-def test_the_cli_passes_the_bundle_through(site_db, tmp_path, world_bundle):
+def test_the_cli_passes_the_bundle_through(tmp_path, world_bundle):
     out = tmp_path / "docs"
     code = generate_site.main(["--only", "world", "--output-dir", str(out),
                                "--world-bundle", str(world_bundle)])
@@ -148,7 +151,7 @@ def test_app_js_resolves_its_fetches_against_its_own_folder():
     assert "const BASE" in (REPO / "world" / "app.js").read_text(encoding="utf-8")
 
 
-def test_a_failed_globe_fails_the_run_instead_of_tombstoning(site_db, tmp_path, world_bundle, monkeypatch):
+def test_a_failed_globe_fails_the_run_instead_of_tombstoning(tmp_path, world_bundle, monkeypatch):
     """The front page is never a tombstone: a globe that cannot render fails
     the run, the same rule as the scan."""
     def _boom(*a, **k):
