@@ -153,8 +153,9 @@ def test_a_field_difference_is_reported_and_fails(monkeypatch) -> None:
 
     monkeypatch.setattr("scripts.reconcile_fx.legacy_currency_frame", shifted)
 
+    # ZAR, a graded pair: BRL is not graded since v1 reads the BCB PTAX (#701).
     run = reconcile_once(
-        pairs=("BRL/USD",),
+        pairs=("ZAR/USD",),
         download=sessions([date(2026, 8, 12)]),
         now=AFTER_FX_CLOSE,
     )
@@ -166,11 +167,12 @@ def test_a_field_difference_is_reported_and_fails(monkeypatch) -> None:
 
 
 def test_a_rate_the_ledger_quarantines_is_reported_as_missing_not_hidden() -> None:
-    # 5.43 is USD per BRL — the pair upside down, outside the plausibility
+    # 17.86 is ZAR per USD — the pair upside down, outside the plausibility
     # band. v1 stores it; the ledger holds it back, and the report says so.
-    inverted = downloader({ticker_for("BRL/USD"): frame([(date(2026, 8, 12), 5.43)])})
+    # (ZAR, a graded pair: BRL is not graded since v1 reads the BCB PTAX, #701.)
+    inverted = downloader({ticker_for("ZAR/USD"): frame([(date(2026, 8, 12), 17.86)])})
 
-    run = reconcile_once(pairs=("BRL/USD",), download=inverted, now=AFTER_FX_CLOSE)
+    run = reconcile_once(pairs=("ZAR/USD",), download=inverted, now=AFTER_FX_CLOSE)
 
     assert run.status == STATUS_DIVERGED
     assert run.quarantined_revision_ids
@@ -329,8 +331,10 @@ def test_the_report_says_cny_reconciles_a_series_v1_no_longer_reads() -> None:
         download=sessions([date(2026, 8, 11), date(2026, 8, 12)]),
         now=AFTER_FX_CLOSE,
     )
+    # Each pair names its own v1 publisher (#701 added BRL's), in FX_PAIRS order.
     assert run.to_dict()["v1_source_differs"] == [
-        {"pair": "CNY/USD", "v1_source": "ECB reference cross (EUR legs)"}
+        {"pair": "BRL/USD", "v1_source": "BCB PTAX closing rate (venda)"},
+        {"pair": "CNY/USD", "v1_source": "ECB reference cross (EUR legs)"},
     ]
 
 
@@ -359,7 +363,8 @@ def test_a_cny_divergence_is_not_graded_because_v1_reads_another_source(monkeypa
     assert run.exit_code == EXIT_OK
     payload = run.to_dict()
     assert payload["not_compared"] == [
-        {"pair": "CNY/USD", "dataset_key": "fx-cny-usd", "reason": "not compared: v1 source differs"}
+        {"pair": "BRL/USD", "dataset_key": "fx-brl-usd", "reason": "not compared: v1 source differs"},
+        {"pair": "CNY/USD", "dataset_key": "fx-cny-usd", "reason": "not compared: v1 source differs"},
     ]
     assert payload["diverged_pairs"] == []
 

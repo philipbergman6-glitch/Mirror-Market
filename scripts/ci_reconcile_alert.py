@@ -42,7 +42,7 @@ read fails, this run's own alarms are still raised: streaks count this run
 only, the issue body says the lookback failed, and the relay exits 1.
 
 It comments **only on a state change**, and closes the issue once nothing is
-diverged. FX pairs in ``trust.read_path.V1_SOURCE_DIFFERS`` (CNY) are never
+diverged. FX pairs in ``trust.read_path.V1_SOURCE_DIFFERS`` (CNY, BRL) are never
 graded by ``scripts/reconcile_fx.py``; they are listed here as "not compared:
 v1 source differs" and cannot open the issue.
 
