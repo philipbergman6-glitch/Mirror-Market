@@ -1,0 +1,278 @@
+name: Mirror World Edition
+
+# The morning globe edition (owner decision 2026-12-01: the globe is the
+# front page of the Pages site, built in CI, not on the Mac).
+#
+#   seed      the verified DB from R2 (--require-fresh; a miss is a red run,
+#             because an edition built on no seed would draw an empty world)
+#   board     main.run(): the fast-refresh layers + contract_bars into it
+#   books     the evening option books (world-options.yml) from R2
+#   build     world.build (contract C1): world.json + every mod + edition.json
+#   site      the whole Pages site around that bundle (contract C2), through
+#             refresh_prices.py --skip-pipeline so it carries the same three
+#             gates as a price refresh: no tombstone, promotion contract,
+#             and not a regression against the published edition
+#   publish   browser smoke, Pages deploy, then the bundle to R2
+#             (world/edition.tar.gz, scripts/world_bundle.py, contract C3) so
+#             the nightly build and every price refresh carry this globe
+#
+# The exporters take ~22 min, which is why this is its own workflow and not a
+# step of the daily build (30-min job budget).
+#
+# 06:30 UTC is nominal. GitHub starts scheduled runs late (the daily build's
+# 19:00 cron measured +130 to +549 min, deploy-dashboard.yml), so this lands
+# some time in the European morning; a dispatch runs it at once.
+
+on:
+  schedule:
+    - cron: '30 6 * * 1-5'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# The Pages group: never two deploy-pages at once. Never cancelled by a later
+# run, and never cancels one: the edition is the morning's only globe build.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  edition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}
+    steps:
+      # The runner context is not available in job-level env, so the paths
+      # are set here once for every later step.
+      - name: Set the build paths
+        run: |
+          {
+            echo "WORLD_OUT=$RUNNER_TEMP/world-bundle"
+            echo "WORLD_BOOKS=$RUNNER_TEMP/world-books"
+            echo "CANDIDATE=$RUNNER_TEMP/mirror-market-candidate"
+          } >> "$GITHUB_ENV"
+
+      # main's tip, not the dispatched SHA: the `pages` group queues this run
+      # behind a running deploy that commits new history (#686, the same rule
+      # as refresh-prices.yml). Any other ref builds its own SHA.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      # export_argentina reads the MAGyP PDF through poppler's pdftotext.
+      - name: Install poppler
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q poppler-utils
+
+      # requirements-mcp.txt: one exporter imports mirror_mcp.
+      - name: Install dependencies
+        timeout-minutes: 6
+        run: pip install -r requirements.txt -r requirements-mcp.txt
+
+      - name: Restore the verified seed
+        id: db_seed
+        timeout-minutes: 10
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python scripts/db_snapshot.py pull --require-fresh
+
+      # db_snapshot.py exits 0 on unconfigured / no_seed / stale_seed (right
+      # for the daily build, which rebuilds every layer). This run fetches
+      # four layers and reads everything else from the seed, so any of those
+      # states would draw a world from nothing: refuse.
+      - name: Require a restored seed
+        env:
+          SEED_STATE: ${{ steps.db_seed.outputs.state }}
+        run: |
+          if [[ "$SEED_STATE" != "restored" ]]; then
+            echo "::error title=No verified seed::seed state '${SEED_STATE:-unknown}': the world edition is built only on a restored seed"
+            exit 1
+          fi
+
+      - name: Stamp the edition start
+        run: echo "EDITION_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      # The board on top of the seed, as world/refresh.sh step 3b: the
+      # fast-refresh layers plus Layer 11b contract_bars (the named series
+      # the briefing, contracts and spreads read), over the short window.
+      - name: Refresh the board into the seed
+        timeout-minutes: 15
+        env:
+          OPENMETEO_PROXY_URL: ${{ secrets.OPENMETEO_PROXY_URL }}
+          OPENMETEO_PROXY_TOKEN: ${{ secrets.OPENMETEO_PROXY_TOKEN }}
+        run: >-
+          python -c 'import sys, config, main;
+          sys.exit(main.run(layer_keys=tuple(config.FAST_REFRESH_LAYERS) + ("contract_bars",),
+          history_period=config.FAST_REFRESH_HISTORY_PERIOD))'
+
+      # Into $WORLD_BOOKS/sessions/<session>/, the layout world.build's
+      # --books reads. No book in R2 is a warning, not a failure: the
+      # options panel then shows n/a with its reason. A failed pull is
+      # flagged below and the build still runs on whatever was placed.
+      - name: Pull the option books
+        id: books
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python scripts/world_bundle.py pull-books --dir "$WORLD_BOOKS/sessions"
+
+      - name: Flag a failed book pull
+        if: ${{ steps.books.outcome == 'failure' }}
+        run: |
+          mkdir -p "$WORLD_BOOKS/sessions"
+          echo "::error title=Option books not restored::the options panel builds from whatever was placed, or shows n/a. See the Pull the option books step."
+
+      # Contract C1. Exit 1 only when world.json failed; a failed mod is
+      # recorded in edition.json and drawn n/a with its reason. The keys are
+      # the ones the mods read through the repo's config (crush: USDA, pnw:
+      # MARS, biofuel: EIA); unset, each mod says so in its n/a.
+      #
+      # On a copy of the boarded DB: world.build writes into --db (history
+      # import, the briefing archive) and its --db is never the site's DB,
+      # which the next step renders from untouched.
+      - name: Build the world edition
+        timeout-minutes: 40
+        env:
+          USDA_API_KEY: ${{ secrets.USDA_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          FAS_API_KEY: ${{ secrets.FAS_API_KEY }}
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+          MARS_API_KEY: ${{ secrets.MARS_API_KEY }}
+        run: |
+          # sqlite3's backup, not cp: a copy that also carries any WAL pages.
+          python -c 'import sqlite3, sys
+          src, dst = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
+          src.backup(dst); dst.close(); src.close()' data/storage/mirror_market.db "$RUNNER_TEMP/world-build.db"
+          python -m world.build \
+            --db "$RUNNER_TEMP/world-build.db" \
+            --out "$WORLD_OUT" \
+            --no-refresh \
+            --books "$WORLD_BOOKS"
+
+      # Every failed mod as its own annotation, so the run page names them.
+      - name: Report exporter states
+        if: ${{ !cancelled() }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          path = pathlib.Path(os.environ["WORLD_OUT"]) / "edition.json"
+          if not path.is_file():
+              print(f"::error title=No edition.json::{path} was not written")
+              raise SystemExit(0)
+          edition = json.loads(path.read_text(encoding="utf-8"))
+          exporters = edition.get("exporters", {})
+          failed = {k: v for k, v in exporters.items() if v.get("state") != "ok"}
+          for name, v in sorted(failed.items()):
+              print(f"::warning title=World mod failed: {name}::{v.get('reason')}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write(f"edition {edition.get('edition_date')} · session {edition.get('session')} · "
+                       f"{len(exporters) - len(failed)}/{len(exporters)} exporters ok\n\n")
+              fh.write("| exporter | state | seconds | reason |\n|---|---|---|---|\n")
+              for name, v in sorted(exporters.items()):
+                  fh.write(f"| {name} | {v.get('state')} | {v.get('seconds')} | {v.get('reason') or ''} |\n")
+          PY
+
+      # Contract C2 reads the bundle from MIRROR_WORLD_BUNDLE. Generate +
+      # promotion contract + regression gate in one script (exit 2/3/4).
+      - name: Generate and gate the candidate
+        timeout-minutes: 10
+        env:
+          MIRROR_WORLD_BUNDLE: ${{ env.WORLD_OUT }}
+        run: >-
+          python scripts/refresh_prices.py --skip-pipeline
+          --output-dir "$CANDIDATE"
+          --public-manifest "${{ vars.PAGES_URL || 'https://philipbergman6-glitch.github.io/Mirror-Market' }}/manifest.json"
+
+      - name: Install Chrome for viewport smoke checks
+        uses: browser-actions/setup-chrome@v1
+        with:
+          # Stable, never `latest` (a Chromium snapshot hung a deploy on
+          # 2026-10-07; see deploy-dashboard.yml).
+          chrome-version: stable
+
+      - name: Verify candidate promotion contract
+        timeout-minutes: 10
+        run: python scripts/smoke_site.py --root "$CANDIDATE" --browser
+
+      # Named per attempt: a re-run's upload must not collide with the first
+      # attempt's artifact (refresh-prices.yml, run 44065512441).
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mirror-market-candidate/
+
+      # Bounded retry: the artifact listing lags the upload (#617).
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+      - name: Wait before deploy retry 1
+        if: ${{ steps.deployment.outcome == 'failure' }}
+        run: sleep 30
+
+      - name: Deploy to GitHub Pages (retry 1)
+        id: deployment-retry1
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+      - name: Wait before deploy retry 2
+        if: steps.deployment.outcome == 'failure' && steps.deployment-retry1.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to GitHub Pages (retry 2)
+        id: deployment-retry2
+        if: steps.deployment.outcome == 'failure' && steps.deployment-retry1.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+
+      # Only a bundle whose site passed every gate and went live replaces
+      # world/edition.tar.gz; a refused edition leaves yesterday's in R2 for
+      # the nightly build and the price refreshes to carry.
+      - name: Save the world bundle to R2
+        timeout-minutes: 5
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python scripts/world_bundle.py push --dir "$WORLD_OUT"
+
+      # `--candidate` waits (bounded) until the public index carries this
+      # upload's stamp: Pages reports done before its CDN serves it.
+      # !cancelled(): runs even when the bundle push above failed, since the
+      # edition is already live either way.
+      - name: Smoke the deployed public artifact
+        if: ${{ !cancelled() && (steps.deployment.outcome == 'success' || steps.deployment-retry1.outcome == 'success' || steps.deployment-retry2.outcome == 'success') }}
+        timeout-minutes: 10
+        run: >-
+          python scripts/smoke_site.py
+          --url "${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}"
+          --candidate "$CANDIDATE"
+          --browser
