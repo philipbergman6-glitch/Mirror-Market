@@ -107,6 +107,23 @@ def currency_quote(block: Mapping[str, Any], *, snapshot_feed: bool) -> dict[str
     return out
 
 
+def country_regions(markets: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every registry region (config.MARKETS[slug]["region"]) as world.json's `country_regions`.
+
+    `markets`: app.markets.load_markets(); only `.region` is read. The globe builds its region rooms
+    (#country=EU) from this, never from a member list of its own (invariant 5).
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for slug, market in markets.items():
+        r = market.region
+        if r is None:
+            continue
+        if r.code in out:
+            raise ValueError(f"region {r.code} is declared by two markets: {out[r.code]['market']} and {slug}")
+        out[r.code] = {"name": r.name, "home": r.home, "members": list(r.members), "market": slug}
+    return out
+
+
 def ledger_legs(market: Any) -> list[dict[str, Any]]:
     """A market's ledger legs as room_ports reads them, with the slug of the market each belongs to.
 

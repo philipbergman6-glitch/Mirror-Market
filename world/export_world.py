@@ -255,8 +255,6 @@ ALIASES = {
     "BURMA": "MM", "GUATMAL": "GT", "HONDURA": "HN", "N ZEAL": "NZ", "S LANKA": "LK", "SALVADR": "SV",
     "TRINID": "TT", "U AR EM": "AE", "ETHIOPIA": "ET", "UGANDA": "UG", "TURKIYE": "TR",
 }
-MARKET_COUNTRY = {"cbot": "US", "dalian": "CN", "brazil": "BR", "argentina": "AR", "india": "IN",
-                  "europe": "FR", "south_africa": "ZA", "nigeria": "NG"}
 # US inspection regions → a real port-area point (lat, lon, label). Interior = rail/truck border crossings.
 US_REGIONS = {
     "GULF": (29.94, -90.06, "Gulf (Mississippi R., Texas)"),
@@ -404,7 +402,7 @@ def layer_health_view(now: datetime) -> dict[str, Any]:
 
 
 # ── Stale-close guard: the rule and its reasons live in stale_close.py (tested in tests/) ──
-from edition_views import currency_quote, layer_health, ledger_legs, room_ports  # noqa: E402
+from edition_views import country_regions, currency_quote, layer_health, ledger_legs, room_ports  # noqa: E402
 from stale_close import stale_close_guard  # noqa: E402
 
 
@@ -415,8 +413,10 @@ def main() -> None:
     payload: dict[str, Any] = {"generated_at": now.isoformat(),
                                "edition_note": "Daily edition. Dates only: no time of day is stored."}
     payload["markets"] = market_blocks(markets, ctx)
-    for slug, iso in MARKET_COUNTRY.items():
-        payload["markets"][slug]["iso"] = iso
+    # Where the globe pins each market, and the rooms a region shares (EU): config.MARKETS, never a table here.
+    for slug, m in markets.items():
+        payload["markets"][slug]["iso"] = m.map_country
+    payload["country_regions"] = country_regions(markets)
     for name, fn in (("ledger", headline_ledger), ("crush_board", headline_crush_board)):
         state, reason, data = fn(markets, ctx)
         payload[name] = {"state": state, "reason": reason, "data": plain(data)}

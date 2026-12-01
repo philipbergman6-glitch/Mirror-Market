@@ -3595,6 +3595,18 @@ MARKETS: dict[str, dict[str, Any]] = {
         ],
         "psd_country": "European Union",
         "players_country": None,
+        # One room on the globe for the whole EU (world/app.js reads it from
+        # world.json, never a list of its own). `home` is where the globe pins
+        # the market; membership is geography, not a market of its own.
+        "region": {
+            "code": "EU",
+            "name": "European Union",
+            "home": "FR",
+            "members": (
+                "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+                "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+            ),
+        },
     },
     "south_africa": {
         "name": "South Africa",

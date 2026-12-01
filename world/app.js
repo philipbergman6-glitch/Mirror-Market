@@ -51,10 +51,10 @@
   const UNIT_LABEL = { '(1000 MT)': 'kt' };
   const unitLabel = u => UNIT_LABEL[u] || u;
 
-  // Regions a reader can enter as one room (#country=EU). Membership is geography, not a market: the market a
-  // region's room shows is whichever market in world.json is homed in one of its members (see marketFor).
-  const REGIONS = { EU: { name: 'European Union', members: new Set('FR DE NL BE ES IT PT PL RO AT CZ SK HU SI HR BG GR DK SE FI IE LT LV EE LU CY MT'.split(' ')) } };
-  const EU = REGIONS.EU.members;
+  // Regions a reader can enter as one room (#country=EU), from world.json's country_regions (config.MARKETS
+  // [slug].region; filled in shape()). Membership is geography, not a market: the market a region's room shows is
+  // whichever market in world.json is homed in one of its members (see marketFor).
+  let REGIONS = {};
   const regionOf = iso => Object.keys(REGIONS).find(r => REGIONS[r].members.has(iso)) || null;
   // Country to market slug, read from world.json (each market names its home country), never a per-market table.
   // A region's members share the market homed in any one of them.
@@ -132,6 +132,8 @@
   function shape() {
     for (const [iso, c] of Object.entries(D.countries)) isoByN3[c.n3] = iso;
     MARKET_OF = {}; REGION_ROOMS = {};
+    if (!D.country_regions) throw new Error('world.json carries no country_regions: rebuild the edition');
+    REGIONS = Object.fromEntries(Object.entries(D.country_regions).map(([code, r]) => [code, { name: r.name, members: new Set(r.members) }]));
     for (const [slug, m] of Object.entries(D.markets)) { if (!m.iso) throw new Error(`world.json market ${slug} names no home country`); MARKET_OF[m.iso] = slug; }
     // A region room sits at the centre of the members world.json places (no member placed: no room). It lives beside
     // D.countries, never in it: MW.D stays exactly world.json for the mods.
@@ -239,7 +241,7 @@
     if (REAL) return inRoom(iso) ? 'rgba(255,248,225,0.30)' : iso && iso === hoverIso ? 'rgba(255,248,225,0.18)' : 'rgba(0,0,0,0)';
     if (inRoom(iso)) return '#D5E6DA';
     if (iso && iso === hoverIso) return '#E5EFE8';
-    return marketFor(iso) && iso !== undefined && !EU.has(iso) ? '#F2ECDB' : EU.has(iso) ? '#F6F1E4' : '#FBFAF5';
+    return marketFor(iso) && iso !== undefined && !regionOf(iso) ? '#F2ECDB' : regionOf(iso) ? '#F6F1E4' : '#FBFAF5';
   };
   // Mod HTML markers ride core's htmlElements layer (core keeps the layer). A mod passes [{ lat, lng, el, alt? }];
   // its elements never carry the class "pin", so guardPins neither hides them nor clears room for them.

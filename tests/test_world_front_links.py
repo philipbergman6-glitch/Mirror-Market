@@ -74,3 +74,14 @@ def test_the_room_to_market_map_is_read_from_the_bundle_not_a_table():
     assert "MARKET_OF[m.iso] = slug" in app
     for slug in load_markets():
         assert not re.search(rf"\b[A-Z]{{2}}: '{slug}'", app), f"a hard-coded country -> {slug} entry"
+
+
+def test_the_eu_room_reads_its_members_from_world_json_not_a_list_in_app_js():
+    """Invariant 5: the EU member list lives in config.MARKETS["europe"]["region"] and reaches the
+    page as world.json's country_regions (world/edition_views.country_regions)."""
+    app = (REPO / "world" / "app.js").read_text(encoding="utf-8")
+    assert "D.country_regions" in app
+    assert not re.search(r"'(?:[A-Z]{2} ){5,}", app), "a hard-coded ISO member list"
+    exporter = (REPO / "world" / "export_world.py").read_text(encoding="utf-8")
+    assert 'payload["country_regions"] = country_regions(markets)' in exporter
+    assert "m.map_country" in exporter and "MARKET_COUNTRY" not in exporter

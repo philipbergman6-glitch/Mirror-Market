@@ -34,6 +34,7 @@ import os
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
+from typing import Any
 
 import config
 from analysis.futures.crush import MonthTable
@@ -471,6 +472,16 @@ class Ledger:
 
 
 @dataclass(frozen=True)
+class Region:
+    """Countries one market's room speaks for on the globe (``config.MARKETS[slug]["region"]``)."""
+
+    code: str
+    name: str
+    home: str
+    members: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Market:
     """One market. The parameter every block builder takes (M8 constraint 1)."""
 
@@ -514,6 +525,15 @@ class Market:
     # in the ledger pass; None means the headline row is a placeholder.
     headline_leg_id: str | None = None
     headline_leg: LedgerLeg | None = None
+    region: Region | None = None
+
+    @property
+    def map_country(self) -> str:
+        """ISO2 the globe pins this market to: the region's home, else its players' country."""
+        country = self.region.home if self.region else self.players_country
+        if not country:  # _market refuses this at load; a hand-built Market can still get here
+            raise ValueError(f"market {self.slug!r} names no country to pin on the map")
+        return country
 
     @property
     def url(self) -> str:
@@ -930,6 +950,12 @@ def _market(slug: str, raw: dict) -> Market:
             f"market {slug!r} psd_country {raw['psd_country']!r} is not in PSD_TARGET_COUNTRIES"
         )
 
+    region = _region(slug, raw.get("region"))
+    if region is None and not raw.get("players_country"):
+        raise ValueError(
+            f"market {slug!r} names no country: set players_country, or a region with a home"
+        )
+
     return Market(
         slug=slug,
         name=raw["name"],
@@ -948,7 +974,31 @@ def _market(slug: str, raw: dict) -> Market:
         psd_country=raw.get("psd_country"),
         players_country=raw.get("players_country"),
         absent_reasons=reasons,
+        region=region,
     )
+
+
+def _iso2(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 2 and value.isascii() and value.isalpha() and value.isupper()
+
+
+def _region(slug: str, raw: dict[str, Any] | None) -> Region | None:
+    """``config.MARKETS[slug]["region"]``, checked field by field, or None when absent."""
+    if raw is None:
+        return None
+    fields = {"code", "name", "home", "members"}
+    if set(raw) != fields:
+        raise ValueError(f"market {slug!r} region needs exactly {sorted(fields)}, got {sorted(raw)}")
+    members = tuple(raw["members"])
+    if not members or not all(_iso2(m) for m in members) or len(set(members)) != len(members):
+        raise ValueError(f"market {slug!r} region members must be distinct ISO2 codes, got {members!r}")
+    if not _iso2(raw["code"]) or raw["code"] in members:
+        raise ValueError(f"market {slug!r} region code {raw['code']!r} must be an ISO2-shaped code no member uses")
+    if raw["home"] not in members:
+        raise ValueError(f"market {slug!r} region home {raw['home']!r} is not one of its members")
+    if not isinstance(raw["name"], str) or not raw["name"].strip():
+        raise ValueError(f"market {slug!r} region has no name")
+    return Region(code=raw["code"], name=raw["name"], home=raw["home"], members=members)
 
 
 def _leg_place_ids(leg_id: str) -> tuple[str, ...]:

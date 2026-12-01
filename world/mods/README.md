@@ -14,7 +14,7 @@ Five tabs build five modules in parallel, each in its own git worktree of this f
 Everything else is read-only: `app.js`, `world.css`, `index.html` outside your markers, `export_world.py`, `data/world.json`, `vendor/`, `lab/walk.mjs`, other mods. If you need a core change, **do not make it**. Write it under "Core change requests" in your NOTES.md, with the exact diff you want.
 
 ## The MW API (window.MW, passed to init)
-- `MW.D` is `data/world.json` (markets, ledger, crush_board, flows, hedge, freshness, players, countries).
+- `MW.D` is `data/world.json` (markets, ledger, crush_board, flows, hedge, freshness, players, countries, country_regions). `country_regions` is `{EU: {name, home, members, market}}`, from `config.MARKETS[slug]["region"]`: a mod never keeps its own member list.
 - `MW.json('<name>')` fetches `data/<name>.json`. When the file is missing because the mod failed in the build, it throws with the reason the build recorded (`data/edition.json`), so the mod's n/a can show it.
 - `MW.G` is the globe.gl instance. Core uses polygons, htmlElements and arcs. **Only cyclones** may use `pathsData`, `ringsData` and `pointsData`, and must not touch core layers.
 - `MW.wp` (current waypoint id), `MW.room` (open country ISO2 or null), `MW.narrow` (phone layout), `MW.REAL` (real-Earth variant), `MW.RM` (reduced motion), `MW.hosted` (true on the site's front page, where no live feed such as `mods/intraday_feed.py` runs beside the page; false standalone).
@@ -26,7 +26,7 @@ Everything else is read-only: `app.js`, `world.css`, `index.html` outside your m
   - `unitLabel(u)`: plain unit for a repo table-header unit (`(1000 MT)` reads `kt`; a label change, never a conversion).
   - `contract(slug, legKey)`: the listed contract behind a price leg, from `data/contracts.json` (`{status: matched|unmatched|not_listed, contract: {code, label, month}, reason}`).
 - `MW.edition` (also `MW.h.edition()`) is the one edition stamp, the masthead's: `{ date, session, label }`, e.g. `{ date: '2026-11-29', session: '2026-11-27', label: 'Edition of Sun 29 Nov 2026' }`. A mod never prints its own export time as an edition or a "read" date; if it must date its own retrieval, call it "retrieved", not "edition".
-- URLs: every stop has a hash (`#flow`, `#hedge` …) and every room `#country=XX` (any case), on load and on hashchange. Opening a room pushes a history entry (Back closes it). Use `MW.openRoom` / `MW.closeRoom` / `MW.go`; never write `location.hash` or call `history.*` yourself.
+- URLs: every stop has a hash (`#flow`, `#hedge` …) and every room one, on load and on hashchange. `#country=` takes an ISO2 code (`#country=BR`, any case), a country name (`#country=brazil`) or a region code (`#country=EU`, from world.json's `country_regions`). A value that names no country, or several, is refused out loud and the open room is closed. Opening a room pushes a history entry (Back closes it). Use `MW.openRoom` / `MW.closeRoom` / `MW.go`; never write `location.hash` or call `history.*` yourself.
 - Hidden stops are `inert`. A mod never sets `tabindex` to make content in a hidden stop reachable.
 - The masthead's height is the CSS variable `--mast-h` (it changes when the intraday strip shows or hides). Position against it, never against a fixed pixel offset.
 - Origin and ring sub-panels: each `.sub` (us br ar in za ng eu) ends with an empty `#slot-<sub>`. A mod that owns a sub-panel addition APPENDS its own `<div class="mod-<name>-<sub>">` there in init. Never edit core sub content.

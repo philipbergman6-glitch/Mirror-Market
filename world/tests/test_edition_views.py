@@ -143,3 +143,15 @@ def test_a_markets_own_clear_port_gets_the_clear_line_and_a_linked_threat_cancel
 def test_room_ports_hard_fails_on_a_graded_port_no_leg_prices():
     with pytest.raises(ValueError, match="P-DUR"):
         room_ports("brazil", BR_LEGS, [{"place_id": "P-DUR", "short": "Durban", "state": "clear"}])
+
+
+# ── Regions: the EU room's member list comes from config.MARKETS through world.json ──────────
+def test_country_regions_lists_each_registry_region_with_its_members_and_market():
+    from app.markets import load_markets
+    from edition_views import country_regions
+
+    regions = country_regions(load_markets())
+    assert list(regions) == ["EU"]
+    eu = regions["EU"]
+    assert (eu["name"], eu["home"], eu["market"]) == ("European Union", "FR", "europe")
+    assert len(eu["members"]) == 27 and "DE" in eu["members"] and "GB" not in eu["members"]
