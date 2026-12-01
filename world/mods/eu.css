@@ -1,0 +1,31 @@
+/* Mirror World mod: eu. Scope every rule under #mod-eu (or .mod-eu-*). */
+.mod-eu-eu { border-top: 1px solid var(--rule); margin-top: 12px; padding-top: 10px; }
+.mod-eu-eu h3 { margin: 0 0 4px; }
+.mod-eu-lede { font-size: 13px; line-height: 1.5; margin: 0 0 4px; }
+.mod-eu-lede b { font-weight: 600; white-space: nowrap; }
+.mod-eu-eu .mod-eu-facts, .mod-eu-room .mod-eu-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); margin: 6px 0; }
+.mod-eu-facts dd { min-width: 0; overflow-wrap: anywhere; }
+.mod-eu-more { font-size: 12.5px; margin: 6px 0 2px; }
+.mod-eu-more > summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 12.5px; }
+.mod-eu-more[open] > summary { margin-bottom: 6px; }
+.mod-eu-eu h4, .mod-eu-room h4 { font: 700 11.5px var(--f-text); text-transform: uppercase; letter-spacing: .05em; color: var(--ink); margin: 12px 0 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-eu-eu h4 .chip, .mod-eu-room h4 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-eu-bars li { grid-template-columns: minmax(0, 8.5em) 1fr 4.2em; }
+.mod-eu-bars li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod-eu-src { padding-left: 16px; margin: 4px 0; }
+.mod-eu-src li { margin-bottom: 3px; }
+.mod-eu-url { font-family: var(--f-mono); font-size: 10.5px; overflow-wrap: anywhere; word-break: break-all; }
+.mod-eu-room > p { margin: 0 0 6px; }
+@media (max-width: 860px) {
+  .mod-eu-eu .mod-eu-facts { grid-template-columns: 1fr; gap: 1px 0; }
+  .mod-eu-eu .mod-eu-facts dd { margin-bottom: 5px; }
+}
+.mod-eu-room p, .mod-eu-eu details p { font-size: 13px; line-height: 1.5; }
+.mod-eu-room p.fine, .mod-eu-eu details p.fine { font-size: 12px; }
+.mod-eu-chip { margin: 0 0 2px; }
+.mod-eu-prices { list-style: none; margin: 4px 0 8px; padding: 0; }
+.mod-eu-prices li { padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.mod-eu-prices li:last-child { border-bottom: 0; }
+.mod-eu-prices .mod-eu-k, .mod-eu-prices .mod-eu-v { display: block; }
+.mod-eu-prices .mod-eu-k { margin-bottom: 2px; }
+.mod-eu-prices .reason { margin: 4px 0 0; }

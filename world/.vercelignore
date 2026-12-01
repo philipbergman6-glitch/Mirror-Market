@@ -1,0 +1,19 @@
+# Publish only what the page loads. Everything else (notes, exporters, DB copy, lab, sources) stays local.
+/*
+!index.html
+!app.js
+!world.css
+!vercel.json
+!vendor
+!data
+!mods
+mods/*.py
+mods/*.md
+mods/__pycache__
+data/intraday.json
+mods/landed_assumptions
+mods/*.yml
+mods/*.yaml
+mods/options_raw
+mods/*.txt
+mods/*.json

@@ -1,0 +1,47 @@
+/* Mirror World mod: brazil. Scope every rule under #mod-brazil (or .mod-brazil-*). */
+.mod-brazil-br { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 12px; }
+.mod-brazil-br h3, .mod-brazil-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-brazil-br h3 .chip, .mod-brazil-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-brazil-br h3:first-child { margin-top: 0; }
+.mod-brazil-lede { font-size: 13.5px; line-height: 1.5; margin: 0 0 6px; }
+.mod-brazil-lede b { font-weight: 600; white-space: nowrap; }
+.mod-brazil-prem { margin: 4px 0 2px; }
+.mod-brazil-prem svg { display: block; width: 100%; height: auto; max-width: 100%; overflow: visible; }
+.mod-brazil-prem rect.is-pos { fill: var(--green); }
+.mod-brazil-prem rect.is-neg { fill: var(--bean); opacity: .78; }
+.mod-brazil-zero { stroke: var(--ink); stroke-width: 1; opacity: .55; }
+.mod-brazil-ax { font: 500 10px var(--f-text); fill: var(--muted); }
+.mod-brazil-v { font: 600 10.5px var(--f-mono); fill: var(--ink); }
+.mod-brazil-out { margin-top: -4px; }
+.mod-brazil-out b { font-weight: 600; color: var(--ink); }
+.mod-brazil-more { font-size: 12.5px; margin: 4px 0 8px; }
+.mod-brazil-more > summary { cursor: pointer; color: var(--green); font: 600 12px var(--f-text); padding: 2px 0; }
+.mod-brazil-more[open] > summary { margin-bottom: 4px; }
+.mod-brazil-t { font-size: 12.5px; }
+.mod-brazil-t th, .mod-brazil-t td { padding: 5px 8px 5px 0; }
+.mod-brazil-t td:last-child, .mod-brazil-t th:last-child { padding-right: 0; }
+.mod-brazil-t tr.is-off td { color: var(--muted); }
+.mod-brazil-t .fine { font-size: 11px; }
+.mod-brazil-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); margin: 6px 0; }
+.mod-brazil-prog { margin: 0 0 6px; }
+.mod-brazil-prog .fine { display: inline-block; margin-left: 6px; }
+.mod-brazil-track { position: relative; height: 8px; background: var(--rule); border-radius: 4px; margin: 4px 0 6px; }
+.mod-brazil-track > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--green); border-radius: 4px; }
+.mod-brazil-track > i { position: absolute; top: -4px; width: 2px; height: 16px; margin-left: -1px; background: var(--ink); }
+.mod-brazil-track > i.is-avg { background: var(--bean); }
+.mod-brazil-key { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.mod-brazil-key .k-ly::before, .mod-brazil-key .k-avg::before { content: ""; display: inline-block; width: 2px; height: 11px; margin-right: 5px; vertical-align: -1px; background: var(--ink); }
+.mod-brazil-key .k-avg::before { background: var(--bean); }
+.mod-brazil-ag .chip { vertical-align: 0; }
+.mod-brazil-src ul { padding-left: 16px; margin: 6px 0 0; }
+.mod-brazil-src li { margin-bottom: 6px; overflow-wrap: anywhere; color: var(--muted); }
+.mod-brazil-src li b { color: var(--ink); font-weight: 600; }
+.mod-brazil-snip { font-family: var(--f-mono); font-size: 11px; }
+.mod-brazil-room .mod-brazil-rh { margin-top: 18px; }
+.mod-brazil-room .mod-brazil-prem { margin-bottom: 6px; }
+@media (max-width: 860px) {
+  .mod-brazil-facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .mod-brazil-facts dd { margin-bottom: 6px; }
+  .mod-brazil-prog .fine { display: block; margin: 4px 0 0; }
+}
+.mod-brazil-t th.mod-brazil-unit { text-transform: none; letter-spacing: 0; }

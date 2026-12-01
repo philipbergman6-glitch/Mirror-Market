@@ -1,0 +1,54 @@
+/* Mirror World mod: policy. Scope every rule under #mod-policy (or .mod-policy-*). */
+#mod-policy { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 14px; }
+#mod-policy .mod-policy-h { margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+#mod-policy .mod-policy-h .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+#mod-policy .mod-policy-lead { font-size: 13.5px; margin: 0 0 10px; }
+#mod-policy .mod-policy-list { list-style: none; margin: 0; padding: 0; }
+#mod-policy .mod-policy-item { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); gap: 2px 10px; padding: 7px 0 7px 8px; border-bottom: 1px solid var(--rule); }
+#mod-policy .mod-policy-item:last-child { border-bottom: 0; }
+#mod-policy .mod-policy-item.is-near { box-shadow: inset 3px 0 0 var(--bean); background: rgba(139,105,20,.07); border-radius: 0 4px 4px 0; }
+#mod-policy .mod-policy-when { margin: 0; font: 500 12px/1.5 var(--f-mono); color: var(--muted); }
+#mod-policy .mod-policy-date { display: block; color: var(--ink); white-space: nowrap; }
+#mod-policy .mod-policy-togo { display: block; font: 700 11px/1.4 var(--f-text); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+#mod-policy .is-near .mod-policy-togo { color: var(--bean); }
+#mod-policy .mod-policy-tn { display: block; font: 400 11px/1.4 var(--f-text); color: var(--muted); }
+#mod-policy .mod-policy-body { min-width: 0; }
+#mod-policy .mod-policy-body p { margin: 0; }
+#mod-policy .mod-policy-title { font-weight: 600; font-size: 13px; line-height: 1.45; }
+#mod-policy .mod-policy-title .chip { font-weight: 500; }
+#mod-policy .mod-policy-line { font-size: 12.5px; line-height: 1.5; margin-top: 1px !important; overflow-wrap: anywhere; }
+#mod-policy .mod-policy-status { font-size: 12px; line-height: 1.5; color: var(--ink); margin-top: 2px !important; }
+#mod-policy .mod-policy-at { color: var(--muted); white-space: nowrap; }
+#mod-policy .mod-policy-more { margin-top: 3px; }
+#mod-policy .mod-policy-more summary { font-size: 11.5px; color: var(--green); cursor: pointer; width: max-content; max-width: 100%; }
+#mod-policy .mod-policy-more[open] { padding-bottom: 4px; }
+#mod-policy .mod-policy-more > p, #mod-policy .mod-policy-more > dl, #mod-policy .mod-policy-more > ul { margin: 6px 0 0 !important; }
+#mod-policy .mod-policy-more p { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+#mod-policy .mod-policy-why b { font-weight: 600; }
+#mod-policy .mod-policy-ev { font-family: var(--f-mono); font-size: 11.5px; white-space: nowrap; }
+#mod-policy .mod-policy-facts { grid-template-columns: minmax(0, 1fr); gap: 0; font-size: 12px; }
+#mod-policy .mod-policy-facts dt { color: var(--muted); }
+#mod-policy .mod-policy-facts dd { margin: 0 0 6px; }
+#mod-policy .mod-policy-srcs { list-style: none; padding: 0; font-size: 12px; }
+#mod-policy .mod-policy-srcs li { padding: 3px 0; overflow-wrap: anywhere; }
+#mod-policy .mod-policy-sn { font-weight: 600; }
+#mod-policy .mod-policy-srcs a { color: var(--green); }
+#mod-policy .mod-policy-path { font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
+#mod-policy .mod-policy-srcs q { display: block; margin-top: 2px; padding-left: 8px; border-left: 2px solid var(--rule); color: var(--muted); font-size: 11.5px; quotes: none; }
+#mod-policy .mod-policy-go { border: 0; background: none; padding: 0 0 0 4px; font: 500 11.5px var(--f-text); color: var(--green); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+#mod-policy .mod-policy-go:hover { color: var(--ink); }
+#mod-policy .mod-policy-foot { margin: 8px 0 0; }
+.mod-policy-room .mod-policy-rlist { list-style: none; margin: 0; padding: 0; }
+.mod-policy-room .mod-policy-rlist li { padding: 5px 0 5px 8px; border-bottom: 1px solid var(--rule); font-size: 12.5px; line-height: 1.5; }
+.mod-policy-room .mod-policy-rlist li.is-near { box-shadow: inset 3px 0 0 var(--bean); }
+.mod-policy-room .mod-policy-rdate { display: block; font: 500 11.5px var(--f-mono); color: var(--muted); }
+.mod-policy-room .mod-policy-rtitle { font-weight: 600; }
+.mod-policy-room .mod-policy-rstatus { display: block; font-size: 12px; color: var(--muted); }
+.mod-policy-room .mod-policy-at { white-space: nowrap; }
+@media (max-width: 860px) {
+  #mod-policy .mod-policy-item { grid-template-columns: 1fr; }
+  #mod-policy .mod-policy-when { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+  #mod-policy .mod-policy-date, #mod-policy .mod-policy-togo, #mod-policy .mod-policy-tn { display: inline; }
+  #mod-policy .mod-policy-more summary { padding: 6px 0; }
+  #mod-policy .mod-policy-go { padding: 6px 0 6px 4px; }
+}

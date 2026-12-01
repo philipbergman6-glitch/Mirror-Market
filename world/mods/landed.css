@@ -1,0 +1,40 @@
+/* Mirror World mod: landed. Scope every rule under #mod-landed (or .mod-landed-*). */
+#mod-landed .mod-landed-lead { font: 500 16px/1.4 var(--f-text); margin: 2px 0 14px; max-width: 46ch; }
+#mod-landed .mod-landed-lead b { font-family: var(--f-display); font-weight: 700; color: var(--green); }
+#mod-landed .mod-landed-lead .num { font-weight: 600; }
+#mod-landed .mod-landed-rows { list-style: none; margin: 0 0 10px; padding: 0; border-top: 1px solid var(--rule-heavy); }
+#mod-landed .mod-landed-row { padding: 9px 0 8px; border-bottom: 1px solid var(--rule); }
+#mod-landed .mod-landed-row.is-best { box-shadow: inset 3px 0 0 var(--green); padding-left: 10px; }
+#mod-landed .mod-landed-head { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
+#mod-landed .mod-landed-rank { color: var(--muted); font-size: 12px; }
+#mod-landed .mod-landed-row.is-best .mod-landed-rank { color: var(--green); font-weight: 600; }
+#mod-landed .mod-landed-name { font: 600 14px var(--f-text); min-width: 0; }
+#mod-landed .mod-landed-name .fine { font-weight: 400; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mod-landed .mod-landed-cfr { text-align: right; white-space: nowrap; }
+#mod-landed .mod-landed-cfr .num { font-size: 17px; font-weight: 600; }
+#mod-landed .mod-landed-row.is-out .mod-landed-cfr .num { font-size: 14px; color: var(--muted); }
+#mod-landed .mod-landed-cfrk { display: block; font: 500 10px var(--f-text); color: var(--muted); letter-spacing: .04em; }
+#mod-landed .mod-landed-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 6px 0 2px 26px; font-size: 12.5px; }
+#mod-landed .mod-landed-grid dt { color: var(--muted); white-space: nowrap; }
+#mod-landed .mod-landed-grid dd { margin: 0; }
+#mod-landed .mod-landed-grid .num { color: var(--ink); }
+#mod-landed .mod-landed-more { margin: 4px 0 12px; }
+#mod-landed .mod-landed-more > summary { font: 600 12.5px var(--f-text); color: var(--green); }
+#mod-landed .mod-landed-more[open] > summary { margin-bottom: 8px; }
+#mod-landed .mod-landed-op { margin-right: 4px; color: var(--dim); }
+#mod-landed .mod-landed-row > .reason, #mod-landed .mod-landed-row > details { margin-left: 26px; }
+#mod-landed details summary { font-size: 12px; color: var(--green); cursor: pointer; margin-top: 2px; }
+#mod-landed .mod-landed-legs { list-style: none; margin: 6px 0 2px; padding: 0; font-size: 12.5px; }
+#mod-landed .mod-landed-legs li { margin: 0 0 7px; }
+#mod-landed .mod-landed-dest + .mod-landed-dest { margin-top: 8px; }
+@media (max-width: 860px) {
+  #mod-landed .mod-landed-lead { font-size: 15px; }
+  #mod-landed .mod-landed-name .fine { white-space: normal; }
+}
+#mod-landed .mod-landed-idle, #mod-landed .mod-landed-idle .num { color: var(--muted); font-style: normal; }
+#mod-landed .mod-landed-row.is-out > details { margin-left: 26px; }
+#mod-landed .mod-landed-basis { font-size: 12.5px; color: var(--muted); margin: -8px 0 12px; max-width: 58ch; }
+#mod-landed .mod-landed-duty { font-size: 12.5px; margin: 0 0 12px; }
+#mod-landed .mod-landed-duty b { font-weight: 600; }
+#mod-landed .mod-landed-more > .fine { margin: 2px 0 8px; }
+#mod-landed .mod-landed-legs .chip { margin-left: 2px; }

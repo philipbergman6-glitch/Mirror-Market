@@ -1,0 +1,20 @@
+/* Mirror World mod: barge. Every rule scoped under .mod-barge-*. */
+.mod-barge-room { border-top: 1px solid var(--rule); }
+.mod-barge-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-barge-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-barge-room p { margin: 6px 0; overflow-wrap: anywhere; }
+.mod-barge-lede { font-size: 13.5px; line-height: 1.5; }
+.mod-barge-tw { max-width: 100%; margin: 8px 0 4px; }
+.mod-barge-t { font-size: 12px; }
+.mod-barge-t th, .mod-barge-t td { padding: 4px 6px; vertical-align: top; }
+.mod-barge-t td.r, .mod-barge-t th.r { text-align: right; white-space: nowrap; }
+.mod-barge-sub { display: block; font-size: 10.5px; color: var(--muted); }
+.mod-barge-more { margin-top: 8px; font-size: 12.5px; }
+.mod-barge-more summary { cursor: pointer; color: var(--green); font-size: 12px; font-weight: 600; }
+.mod-barge-more[open] summary { margin-bottom: 6px; }
+.mod-barge-more a { color: var(--green); }
+.mod-barge-snip { font-family: var(--f-mono); font-size: 10.5px; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .mod-barge-t th, .mod-barge-t td { padding: 4px 3px; }
+  .mod-barge-t .unit { margin-left: 1px; }
+}

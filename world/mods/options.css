@@ -1,0 +1,27 @@
+/* Mirror World mod: options. Scope every rule under #mod-options (or .mod-options-*). */
+#mod-options { margin: 4px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+#mod-options h3 { margin-top: 4px; }
+#mod-options h3 .chip { text-transform: none; letter-spacing: 0; }
+#mod-options .mod-options-lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 6px; }
+#mod-options .mod-options-lead > span:last-child { flex: 1 1 14em; font-size: 13px; color: var(--muted); }
+#mod-options .mod-options-smile { margin: 2px 0 0; }
+#mod-options .mod-options-smile svg { width: 100%; height: auto; display: block; }
+#mod-options .mod-options-smile figcaption { margin-top: 2px; }
+#mod-options .mod-options-tw { margin: 8px 0 6px; }
+#mod-options .mod-options-t td, #mod-options .mod-options-t th { padding-top: 5px; padding-bottom: 5px; }
+#mod-options .mod-options-t td:first-child { line-height: 1.25; }
+#mod-options .mod-options-t td:last-child, #mod-options .mod-options-t th:last-child { padding-right: 0; }
+#mod-options .mod-options-t .reason { margin: 0; text-align: left; }
+#mod-options .fine { margin-bottom: 6px; }
+#mod-options code { font: 500 11px var(--f-mono); }
+#mod-options .mod-options-more { font-size: 12px; color: var(--muted); }
+#mod-options .mod-options-more summary { cursor: pointer; color: var(--green); font-size: 12px; }
+#mod-options .mod-options-more p { font-size: 12px; color: var(--muted); margin: 6px 0; }
+#mod-options .mod-options-more ul { padding-left: 16px; margin: 4px 0 0; }
+#mod-options .mod-options-more li { margin-bottom: 4px; }
+#mod-options .mod-options-more b { color: var(--ink); font-weight: 600; }
+@media (max-width: 860px) {
+  #mod-options .mod-options-t { font-size: 12px; }
+  #mod-options .mod-options-t td, #mod-options .mod-options-t th { padding-right: 6px; }
+}
+#mod-options .mod-options-lc { text-transform: none; }

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  TEMPLATE, not installed. Mirror World daily refresh on the owner's Mac.
+  Install (one command, from the main build folder):
+    mkdir -p .cache/refresh-logs && cp refresh/com.mirrorworld.refresh.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
+  Run once now:  launchctl kickstart gui/$(id -u)/com.mirrorworld.refresh
+  Remove:        launchctl bootout gui/$(id -u)/com.mirrorworld.refresh && rm ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
+
+  It fires at :05 every hour. refresh.sh in scheduled mode decides in Europe/London: nothing before 07:00,
+  nothing once today's deploy succeeded, at most 3 attempts a day. 07:00 London is after the repo's
+  CI CBOT board run (cron-job.org, 01:00 New York = 06:00 UTC, done by ~06:05) and after the nightly
+  "Update Dashboard" landing window (~21:10 to ~04:10 UTC), in winter and in summer. Hourly firing
+  keeps that true whatever zone the Mac is set to, and a run missed while asleep happens on wake.
+  The build path below assumes the main build; edit it if the folder moves.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.mirrorworld.refresh</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/refresh.sh</string>
+    <string>--scheduled</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Minute</key>
+    <integer>5</integer>
+  </dict>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/Users/philipbergman/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/launchd.log</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

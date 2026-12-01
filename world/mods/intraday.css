@@ -1,0 +1,78 @@
+/* Mirror World mod: intraday. Scope every rule under #mod-intraday (or .mod-intraday-*). */
+#mod-intraday { position: relative; flex: 1 1 0; min-width: 0; margin-left: 12px; align-self: flex-start; padding-top: 3px; display: flex; justify-content: center; }
+#mod-intraday[hidden], #mod-intraday [hidden] { display: none !important; }
+#mod-intraday .mod-intraday-strip { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; font: 400 12px/1.45 var(--f-text); color: var(--muted); }
+#mod-intraday .mod-intraday-tag { white-space: nowrap; font: 600 10.5px/1 var(--f-text); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 3px 5px 2px; }
+#mod-intraday .mod-intraday-line { min-width: 0; }
+#mod-intraday .mod-intraday-line > * { white-space: nowrap; }
+#mod-intraday .mod-intraday-name { color: var(--ink); font-weight: 500; }
+#mod-intraday .mod-intraday-con { font: 500 11px var(--f-text); color: var(--muted); white-space: nowrap; }
+#mod-intraday .mod-intraday-short, #mod-intraday .mod-intraday-caret { display: none; }
+#mod-intraday .num { font: 500 12.5px var(--f-mono); color: var(--ink); }
+#mod-intraday .num.up { color: var(--up); }
+#mod-intraday .num.down { color: var(--down); }
+#mod-intraday .mod-intraday-strip .fine { font-size: 11.5px; }
+#mod-intraday .mod-intraday-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--dim); margin-right: 6px; vertical-align: 1px; }
+#mod-intraday .mod-intraday-dot.is-live { background: var(--green); }
+#mod-intraday .mod-intraday-more { border: 0; background: none; padding: 0; font: 600 12px var(--f-text); color: var(--green); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+#mod-intraday .mod-intraday-more[aria-expanded="true"] { color: var(--ink); }
+
+#mod-intraday .mod-intraday-panel { border-bottom: 1px solid var(--rule); position: absolute; z-index: 30; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 2 * var(--gutter))); max-height: min(70vh, 560px); overflow: auto; padding: 14px 16px 12px; background: var(--paper); border-top: 3px solid var(--rule-heavy); border-radius: 0 0 8px 8px; box-shadow: 0 2px 4px rgba(25,28,26,.04), 0 18px 40px -24px rgba(25,28,26,.35); color: var(--ink); white-space: normal; }
+#mod-intraday .mod-intraday-head { font: 600 13px var(--f-display); margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+#mod-intraday .mod-intraday-scroll { overflow-x: auto; }
+#mod-intraday .mod-intraday-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+#mod-intraday .mod-intraday-table th { font: 500 12.5px/1.3 var(--f-text); text-transform: none; letter-spacing: 0; color: var(--ink); border-bottom: 1px solid var(--rule); padding: 8px 8px 8px 0; vertical-align: top; white-space: normal; }
+#mod-intraday .mod-intraday-table th small { display: block; font: 400 11px var(--f-mono); color: var(--dim); margin-top: 2px; }
+#mod-intraday .mod-intraday-table td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+#mod-intraday .mod-intraday-px { white-space: nowrap; text-align: right; }
+#mod-intraday .mod-intraday-st { color: var(--muted); font-size: 12px; }
+#mod-intraday .mod-intraday-note { display: block; margin-top: 3px; font-size: 11.5px; }
+#mod-intraday .mod-intraday-table .reason { margin: 0; }
+#mod-intraday .mod-intraday-panel > .fine { margin: 10px 0 0; line-height: 1.45; }
+#mod-intraday code { font: 400 11.5px var(--f-mono); }
+
+#mod-intraday .mod-intraday-table th { width: 30%; }
+#mod-intraday .mod-intraday-px { width: 1%; }
+#mod-intraday .mod-intraday-not { text-transform: none; letter-spacing: 0; font-weight: 400; }
+/* Mid widths: the label shortens to "Overnight trade" rather than dropping */
+@media (max-width: 1180px) {
+  #mod-intraday .mod-intraday-not { display: none; }
+}
+/* Phones: one instrument, one short line */
+@media (max-width: 860px) {
+  #mod-intraday { order: 2; flex: 1 1 100%; margin: 2px 0 0; padding-top: 0; justify-content: flex-start; }
+  #mod-intraday .mod-intraday-tag { font-size: 9.5px; padding: 2px 4px 1px; align-self: center; }
+  #mod-intraday .mod-intraday-tr { display: none; }
+  #mod-intraday .mod-intraday-strip { font-size: 11px; gap: 6px; }
+  #mod-intraday .mod-intraday-strip .mod-intraday-con, #mod-intraday .mod-intraday-strip .fine { display: none; }
+  #mod-intraday .mod-intraday-strip { display: inline-flex; padding: 3px 8px; background: rgba(250,250,247,.94); border: 1px solid var(--rule); border-radius: 6px; }
+  #mod-intraday .mod-intraday-line > * { white-space: nowrap; }
+  #mod-intraday .mod-intraday-venue, #mod-intraday .mod-intraday-count, #mod-intraday .mod-intraday-long { display: none; }
+  #mod-intraday .mod-intraday-short, #mod-intraday .mod-intraday-caret { display: inline; }
+  #mod-intraday .mod-intraday-strip .mod-intraday-dot { display: none; }
+  #mod-intraday .mod-intraday-more { text-decoration: none; font-size: 13px; padding: 0 2px; }
+  #mod-intraday .mod-intraday-name { text-transform: capitalize; }
+  #mod-intraday .mod-intraday-strip .num { font-size: 11px; }
+  #mod-intraday .mod-intraday-strip .unit { font-size: 10px; margin-left: 2px; }
+  /* The Week tide sits at this height on phones during The Flow; step aside while it shows. */
+  body[data-wp="flow"] #mod-intraday { visibility: hidden; }
+  #mod-intraday .mod-intraday-panel { left: 0; right: 0; width: auto; transform: none; top: calc(100% + 6px); max-height: calc(100vh - 260px); padding: 12px 12px 10px; }
+  #mod-intraday .mod-intraday-table tr { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; border-bottom: 1px solid var(--rule); padding: 8px 0; }
+  #mod-intraday .mod-intraday-table th, #mod-intraday .mod-intraday-table td { border: 0; padding: 0; width: auto; }
+  #mod-intraday .mod-intraday-table td.mod-intraday-st { grid-column: 1 / -1; margin-top: 4px; }
+}
+
+/* Real Earth variant */
+html.earth-real #mod-intraday .mod-intraday-strip, html.earth-real #mod-intraday .mod-intraday-tag { color: #A9B4B0; border-color: rgba(255,255,255,.2); }
+html.earth-real #mod-intraday .mod-intraday-name, html.earth-real #mod-intraday .mod-intraday-strip .num { color: #F2F1EA; }
+html.earth-real #mod-intraday .mod-intraday-strip .num.up { color: #8FD9AE; }
+html.earth-real #mod-intraday .mod-intraday-strip .num.down { color: #F2A196; }
+html.earth-real #mod-intraday .mod-intraday-more { color: #8FD9AE; }
+html.earth-real #mod-intraday .mod-intraday-con { color: #A9B4B0; }
+@media (max-width: 860px) {
+  html.earth-real #mod-intraday .mod-intraday-strip { background: rgba(14,22,27,.9); border-color: rgba(255,255,255,.14); }
+}
+
+/* Integrator: on the real-Earth ground the globe can pass under the strip (Arrival); give it its own ground. */
+html.earth-real #mod-intraday .mod-intraday-strip { background: rgba(10,15,18,.85); box-shadow: 0 0 0 6px rgba(10,15,18,.85); border-radius: 2px; }
+html.earth-real #mod-intraday .mod-intraday-strip .fine { color: #A9B4B0; }

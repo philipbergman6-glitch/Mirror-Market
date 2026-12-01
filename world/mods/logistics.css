@@ -1,0 +1,25 @@
+/* Mirror World mod: logistics. Scope every rule under #mod-logistics (or .mod-logistics-*). */
+.mod-logistics-blk { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 12px; }
+.mod-logistics-blk h3, .mod-logistics-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-logistics-blk h3 .chip, .mod-logistics-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-logistics-blk p, .mod-logistics-room p { margin: 6px 0; overflow-wrap: anywhere; }
+.mod-logistics-lede { font-size: 13.5px; line-height: 1.5; }
+.mod-logistics-lede b { font-weight: 600; }
+.mod-logistics-blk .unit, .mod-logistics-room .unit { margin-left: 2px; }
+.mod-logistics-blk .alert, .mod-logistics-room .alert { overflow-wrap: anywhere; }
+.mod-logistics-more { margin-top: 8px; font-size: 12.5px; }
+.mod-logistics-more summary { cursor: pointer; color: var(--green); font-size: 12px; font-weight: 600; }
+.mod-logistics-more[open] summary { margin-bottom: 6px; }
+.mod-logistics-tw { max-width: 100%; margin: 8px 0 4px; }
+.mod-logistics-t { font-size: 12px; }
+.mod-logistics-t th, .mod-logistics-t td { padding: 4px 6px; vertical-align: top; }
+.mod-logistics-t td.r, .mod-logistics-t th.r { text-align: right; white-space: nowrap; }
+.mod-logistics-raw { display: block; font-family: var(--f-mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.mod-logistics-src { margin-top: 6px; }
+.mod-logistics-src a { color: var(--green); }
+.mod-logistics-snip { font-family: var(--f-mono); font-size: 10.5px; overflow-wrap: anywhere; }
+.mod-logistics-notes { list-style: none; padding: 0; margin: 6px 0; font-size: 12.5px; }
+.mod-logistics-notes li { margin-bottom: 4px; overflow-wrap: anywhere; }
+.mod-logistics-notes a { color: var(--ink); }
+.mod-logistics-room { border-top: 1px solid var(--rule); }
+.mod-logistics-sub { display: block; font-size: 11px; line-height: 1.35; }

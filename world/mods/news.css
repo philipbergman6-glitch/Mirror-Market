@@ -1,0 +1,17 @@
+/* Mirror World mod: news. Scope every rule under #mod-news (or .mod-news-*). */
+.mod-news-room .mod-news-lead { font-size: 13px; color: var(--ink); margin: 0 0 6px; }
+.mod-news-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.mod-news-list li { padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.mod-news-list li:last-child { border-bottom: 0; }
+.mod-news-list a { display: block; font: 500 13.5px/1.38 var(--f-text); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.mod-news-list a:hover { color: var(--green); text-decoration: underline; text-underline-offset: 2px; }
+.mod-news-meta { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+.mod-news-meta time { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+#mod-news .mod-news-watch { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+#mod-news h3 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin: 0 0 4px; display: flex; gap: 8px; align-items: baseline; }
+#mod-news h3 .chip { text-transform: none; letter-spacing: 0; }
+#mod-news .mod-news-list { margin-bottom: 6px; }
+#mod-news .mod-news-list li { padding: 7px 0; }
+#mod-news .mod-news-list a { font-size: 13px; }
+#mod-news .mod-news-iso { font: 500 11.5px var(--f-mono); padding: 0; }
+#mod-news .fine { margin: 0; }

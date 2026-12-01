@@ -1,0 +1,43 @@
+/* Mirror World mod: argentina. Scope every rule under #mod-argentina (or .mod-argentina-*). */
+.mod-argentina-ar .mod-argentina-sec { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 12px; }
+.mod-argentina-ar .mod-argentina-h, .mod-argentina-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-argentina-ar .mod-argentina-h .chip, .mod-argentina-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-argentina-ar .mod-argentina-lede { font-size: 13.5px; line-height: 1.5; margin: 6px 0 8px; }
+.mod-argentina-ar .mod-argentina-lede b { font-weight: 600; white-space: nowrap; }
+.mod-argentina-ar .mod-argentina-pair { display: grid; gap: 4px; margin: 0 0 6px; font-size: 12px; }
+.mod-argentina-ar .mod-argentina-pair > div { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.mod-argentina-ar .mod-argentina-pair .k { color: var(--muted); }
+.mod-argentina-ar .mod-argentina-pair .bar { height: 6px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+.mod-argentina-ar .mod-argentina-pair .bar i { display: block; height: 100%; background: var(--green); border-radius: 3px; }
+.mod-argentina-ar .mod-argentina-pair .is-ya .bar i { background: var(--dim); }
+.mod-argentina-ar .mod-argentina-pair .v { min-width: 58px; text-align: right; }
+.mod-argentina-ar .mod-argentina-list { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 7px 12px; margin: 10px 0 6px; }
+.mod-argentina-ar .mod-argentina-list > dt { padding-top: 1px; }
+.mod-argentina-ar .mod-argentina-list > dt .chip { display: block; width: max-content; margin-top: 2px; }
+.mod-argentina-more { font-size: 12.5px; margin-top: 2px; }
+.mod-argentina-more > summary { cursor: pointer; color: var(--green); font-size: 12px; list-style-position: inside; }
+.mod-argentina-more > summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 2px; }
+.mod-argentina-more[open] > summary { margin-bottom: 4px; }
+.mod-argentina-more.is-first { margin-bottom: 2px; }
+.mod-argentina-more .fine, .mod-argentina-room .fine { color: var(--muted); }
+.mod-argentina-ar .mod-argentina-facts, .mod-argentina-room .mod-argentina-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 6px 0; font-size: 12.5px; }
+.mod-argentina-tw { overflow-x: auto; max-width: 100%; }
+.mod-argentina-t { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
+.mod-argentina-t td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.mod-argentina-t th, .mod-argentina-t td.r, .mod-argentina-t th.r { text-align: right; }
+.mod-argentina-t th:first-child { text-align: left; }
+.mod-argentina-t tr.is-total td { font-weight: 600; }
+.mod-argentina-t .unit { margin-left: 2px; }
+.mod-argentina-ar .mod-argentina-foot { margin-top: 10px; }
+.mod-argentina-open { font: 600 12px var(--f-text); color: var(--green); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.mod-argentina-open:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.mod-argentina-room { margin-top: 8px; }
+.mod-argentina-room .mod-argentina-bars { margin: 6px 0; }
+.mod-argentina-src { padding-left: 16px; margin: 6px 0; font-size: 12px; }
+.mod-argentina-src li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.mod-argentina-src q { color: var(--muted); font-style: italic; }
+@media (max-width: 860px) {
+  .mod-argentina-ar .mod-argentina-list, .mod-argentina-ar .mod-argentina-facts, .mod-argentina-room .mod-argentina-facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .mod-argentina-ar .mod-argentina-list > dd, .mod-argentina-facts > dd { margin-bottom: 6px; }
+  .mod-argentina-ar .mod-argentina-list > dt .chip { display: inline-block; margin: 0 0 0 4px; }
+}

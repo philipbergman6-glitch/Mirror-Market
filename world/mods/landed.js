@@ -1,0 +1,246 @@
+/* Mirror World mod: landed. Owned by the "landed" tab. Contract: mods/README.md.
+   "Where it lands cheapest", from data/landed.json (mods/export_landed.py).
+   Every CFR total and verdict is the repo engine's (compute_landed_cost / build_ranking); the order and
+   the winner come from the exporter. Nothing here adds, converts or ranks. A blocked row renders n/a
+   with its reason. */
+(window.MW_MODS = window.MW_MODS || []).push({
+  name: 'landed',
+  async init(MW) {
+    const el = document.getElementById('mod-landed');
+    if (!el) return;
+    const { esc, tidy, dShort, dLong, monthName, f0, f1, ok, chip, age } = MW.h;
+    let L;
+    try { L = await MW.json('landed'); } catch (e) { el.innerHTML = `<p class="reason">n/a: the landed-cost edition did not load (${esc(e.message)}).</p>`; return; }
+
+    // Where each origin sits on the globe (core map places only; no invented coordinates).
+    const P = MW.D.places || {};
+    const SPOT = {
+      us_gulf: P['P-NOLA'] && { lat: P['P-NOLA'].lat, lng: P['P-NOLA'].lon },
+      us_pnw: MW.D.us_regions?.PACIFIC && { lat: MW.D.us_regions.PACIFIC.lat, lng: MW.D.us_regions.PACIFIC.lon },
+      br_paranagua: P['P-PNG'] && { lat: P['P-PNG'].lat, lng: P['P-PNG'].lon },
+      ar_up_river: P['P-UPR'] && { lat: P['P-UPR'].lat, lng: P['P-UPR'].lon },
+    };
+    const SHORT = { us_gulf: 'US Gulf', us_pnw: 'US PNW', br_paranagua: 'Paranaguá', ar_up_river: 'Up-River', ua: 'Ukraine' };
+    const nm = k => SHORT[k] || k;
+    // The globe's label typeface has ASCII glyphs only, so globe labels use plain place names.
+    const GLOBE_NAME = { us_gulf: 'US Gulf', us_pnw: 'US PNW', br_paranagua: 'Brazil', ar_up_river: 'Argentina' };
+    const f2 = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fp = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 }); // as published
+    const NA = '<span class="withheld"><b>n/a</b></span>';
+    // Every stored number goes through ok(): a null never prints as 0.00 and a missing route never as NaN.
+    const naWhy = why => `<span class="withheld"><b>n/a</b> <span class="fine">(${tidy(why)})</span></span>`;
+    const n2 = (v, why) => ok(v) ? f2(v) : naWhy(why);
+    const np = (v, why) => ok(v) ? fp(v) : naWhy(why);
+    const n1 = (v, why) => ok(v) ? f1(v) : naWhy(why);
+    const val = (v, d = 1) => ok(v) ? `<span class="num">${d === 2 ? f2(v) : f1(v)}</span>` : NA;
+    const usdmt = (v, d = 1) => ok(v) ? `${val(v, d)}<span class="unit">USD/MT</span>` : NA;
+    const place = s => String(s || '').replace(/\s*\(.*\)/, '');
+    const span = s => esc(place(s)).replace(/(\d)-(\d)/g, '$1\u2011$2'); // keep "4-19 Dec" on one line
+    const pct = v => `${(v * 100).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`;
+    const link = (u, t = 'source') => u ? ` <a class="fine" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : '';
+    const ordinal = n => ['first', 'second', 'third', 'fourth', 'fifth'][n - 1] || `#${n}`;
+    const EC = L.ec, FR = L.freight;
+    // The masthead's edition date (core MW.edition when present, else world.json generated_at). A mod's own
+    // run time is a fetch time and is labelled "fetched", never "edition".
+    const ED = String(MW.edition?.date || (typeof MW.edition === 'string' ? MW.edition : '') || MW.D.generated_at || '').slice(0, 10);
+    const daysOld = iso => (ED && iso ? Math.round((Date.parse(ED) - Date.parse(String(iso).slice(0, 10))) / 864e5) : null);
+    const frFine = `World Perspectives, ${dShort(FR.issue_date)}`;
+
+    // ---- one ranked or unranked row -------------------------------------------------------------
+    const freightLeg = row => row.legs.find(g => g.component === 'ocean_freight');
+    function legGrid(row) {
+      const f = row.fob_leg, g = freightLeg(row);
+      const fob = `<dt>FOB vessel</dt><dd>${usdmt(f.usd_mt, 2)} ${chip(f.kind_label)} <span class="fine">${dShort(f.observed)}</span> ${age(f.age_days, f.max_age_days)}</dd>`;
+      let fr;
+      if (g?.step) fr = `${usdmt(g.step.amount_usd_mt, 2)} ${chip('freight assessment')} <span class="fine">${dShort(g.source.as_of)} · loading ${span(g.source.window)}</span>`;
+      else fr = `${NA} <span class="fine">${esc(missWhy(row))}</span>`;
+      return `<dl class="mod-landed-grid">${fob}<dt><span class="mod-landed-op">+</span>Freight</dt><dd>${fr}</dd></dl>`;
+    }
+    function missWhy(row) {
+      const g = freightLeg(row);
+      if (row.origin === 'br_paranagua') return 'no Paranaguá rate published';
+      if (row.origin === 'ua' && row.destination !== 'eu_rotterdam') return 'no Ukraine to China rate published';
+      return g?.miss?.code ? 'no rate published for this route' : 'not sourced';
+    }
+    function sourcesHtml(row) {
+      const f = row.fob_leg, g = freightLeg(row), out = [];
+      out.push(`<li><b>FOB vessel: ${esc(f.label)}</b> ${chip(f.kind_label)} ${chip(dShort(f.observed))}<br><span class="fine">${esc(EC.publisher)}. File updated ${dShort(EC.update)}; no shipment month is named. Fetched ${dShort(EC.retrieved_at)}.</span>${link(EC.url, 'xlsx')}</li>`);
+      if (g?.source) {
+        const s = g.source;
+        out.push(`<li><b>Freight: ${esc(s.route)}</b> ${chip(dShort(s.as_of))} ${chip('entered assumption')}<br><span class="fine">Published line: "${esc(s.published)}". ${esc(FR.window_sentence)} Fetched ${dShort(s.entered_at)}, usable to ${dShort(s.expires_on)}.</span>${link(s.citation, 'PDF')}${s.caveat ? `<span class="reason">${tidy(s.caveat)}</span>` : ''}</li>`);
+      } else if (g?.miss) {
+        out.push(`<li><b>Freight</b> ${NA}<span class="reason">${tidy(g.miss.why || g.miss.engine_reason)}</span></li>`);
+      }
+      if (row.cross_checks?.length) out.push(crossHtml(row.cross_checks));
+      return `<ul class="mod-landed-legs">${out.join('')}</ul>`;
+    }
+    function crossHtml(xs) {
+      return `<li><b>Other published freight, not applied</b><br>${xs.map(x => `<span class="fine">${esc(x.route)}: <span class="num">${np(x.value, 'no value stored for this route')}</span> ${esc(x.unit)}, ${dShort(x.as_of)}, ${esc(x.publisher)}${x.not_applied_why ? ` (${esc(x.not_applied_why)})` : ''}.</span>`).join('<br>')}</li>`;
+    }
+    function reasonLine(row, B) {
+      if (row.rank) return '';
+      if (row.origin === 'br_paranagua' && B.what_if) {
+        const w = B.what_if;
+        return `<span class="reason">Not ranked: no Paranaguá freight is published. At the Santos rate (${f2(w.freight_usd_mt)} USD/MT, a different port) it would land at ${f1(w.cfr_usd_mt)} USD/MT CFR, ${ordinal(w.would_place)} of ${w.of}.</span>`;
+      }
+      if (row.same_basis_block === 'missing_input') return `<span class="reason">Not ranked: ${esc(missWhy(row))}.</span>`;
+      if (row.same_basis_block === 'stale') return `<span class="reason">Not ranked: the EC quote is past its age budget.</span>`;
+      return `<span class="reason">Not ranked: ${esc(row.comparability_words)}.</span>`;
+    }
+    function rowHtml(row, B) {
+      row.destination = B.destination;
+      const best = B.winner === row.origin;
+      return `<li class="mod-landed-row${best ? ' is-best' : ''}${row.rank ? '' : ' is-out'}">
+        <div class="mod-landed-head">
+          <span class="mod-landed-rank num">${row.rank || '·'}</span>
+          <span class="mod-landed-name">${esc(nm(row.origin))}</span>
+          <span class="mod-landed-cfr">${usdmt(row.cfr_usd_mt)}<span class="mod-landed-cfrk">CFR</span></span>
+        </div>
+        ${legGrid(row)}
+        ${reasonLine(row, B)}
+        <details><summary>Sources</summary>${sourcesHtml(row)}</details>
+      </li>`;
+    }
+    function unavailableHtml(u) {
+      const fr = (u.freight || []).filter(x => ok(x.value));
+      return `<li class="mod-landed-row is-out"><div class="mod-landed-head"><span class="mod-landed-rank num">·</span><span class="mod-landed-name">${esc(nm(u.origin))}</span><span class="mod-landed-cfr">${NA}</span></div><span class="reason">Not ranked: no FOB quote on this basis (${tidy(u.reason)}).</span>${fr.length ? `<details><summary>Freight on this route</summary><ul class="mod-landed-legs">${crossHtml(fr)}</ul></details>` : ''}</li>`;
+    }
+
+    // ---- the headline ----------------------------------------------------------------------------
+    function headline(B) {
+      const dest = place(B.destination_name);
+      const w = B.rows.find(r => r.origin === B.winner), r2 = B.rows.find(r => r.origin === B.runner_up);
+      if (!(B.decisive && w && r2)) {
+        const one = B.rows.find(r => r.rank === 1);
+        return `<p class="mod-landed-lead">No winner named today. ${one ? `Only <b>${esc(nm(one.origin))}</b> can be costed to ${esc(dest)} on one basis (${usdmt(one.cfr_usd_mt)} CFR), and a ranking of one is not a ranking.` : `No origin can be costed to ${esc(dest)} on one basis.`}</p>`;
+      }
+      const holds = B.robust && B.robust.origin === w.origin && B.robust.order_holds
+        ? ` It still leads at the top of the up-river freight range (${n1(B.robust.cfr_high, 'no high-range CFR')} USD/MT CFR).` : '';
+      return `<p class="mod-landed-lead"><b>${esc(nm(w.origin))}</b> lands cheapest in ${esc(dest)}: ${usdmt(w.cfr_usd_mt)} CFR, ${val(B.advantage_usd_mt)}<span class="unit">USD/MT</span> under ${esc(nm(r2.origin))}.</p>
+        <p class="mod-landed-basis">Same basis for every origin: ${B === L.boards[0] ? 'European Commission (EC)' : 'EC'} weekly FOB, Wednesday ${dShort(EC.week)}, plus ${esc(frFine)} freight for ${esc(place(freightLeg(w).source.window))} loading.${holds}</p>`;
+    }
+    function boardHtml(B) {
+      return `<section class="mod-landed-dest">
+        ${headline(B)}
+        <ol class="mod-landed-rows">${B.rows.map(r => rowHtml(r, B)).join('')}${B.unavailable.map(unavailableHtml).join('')}</ol>
+        <p class="fine">${tidy(B.rule)}</p>
+      </section>`;
+    }
+
+    // ---- checks -----------------------------------------------------------------------------------
+    const verdict = a => a ? chip('agrees') : chip('disagrees', 'chip--warn');
+    function fobChecksHtml() {
+      const items = (L.fob_checks || []).map(c => {
+        if (c.state === 'n/a' || !c.reading) return `<li><b>${esc(nm(c.origin))}</b> ${NA}<span class="reason">${tidy(c.reason || 'no check available')}</span></li>`;
+        if (c.origin === 'br_paranagua') {
+          return `<li><b>${esc(nm(c.origin))}</b> ${verdict(c.agree)}<br><span class="fine">EC ${n2(c.ec_usd_t, 'no EC value stored')} USD/MT less CBOT ${esc(monthName(c.cbot_contract + '-01'))} ${n2(c.cbot_usd_mt, 'no CBOT close stored')} USD/MT (${dShort(c.cbot_date)}) is ${n2(c.implied_premium_usd_mt, 'not derived without both legs')} USD/MT, the premium the EC level implies. CMA premiums of ${dShort(c.requested_month?.prev_date)}: ${c.months.filter(m => m.month >= L.requested_window.start.slice(0, 7)).slice(0, 3).map(m => `${esc(monthName(m.month + '-01'))} ${ok(m.prev_cents_bu) ? `${m.prev_cents_bu > 0 ? '+' : ''}${m.prev_cents_bu}` : naWhy('no prior premium stored')} US cents/bu (${n2(m.prev_usd_mt, 'no prior value stored')} USD/MT)`).join(', ')}. The EC level sits closest to the ${esc(monthName(c.closest_month + '-01'))} premium.</span><span class="reason">${tidy(c.caveat)}</span>${link(c.faep?.url, 'CMA via FAEP')}</li>`;
+        }
+        return `<li><b>${esc(nm(c.origin))}</b> ${verdict(c.agree)}<br><span class="fine">EC ${n2(c.ec_usd_t, 'no EC value stored')} USD/MT (${dShort(c.ec_week)}) against ${esc(c.check)}: ${n2(c.check_usd_mt, 'no check value stored')} USD/MT (${dShort(c.check_date)}, ${esc(winText(c.check_window))}). ${tidy(c.reading)}</span></li>`;
+      });
+      return `<details class="mod-landed-more"><summary>Checks on the FOB legs</summary><ul class="mod-landed-legs">${items.join('')}</ul><p class="fine">Not applied. They test whether the EC figures sit where dated quotes put them.</p></details>`;
+    }
+    const winText = w => {
+      if (!w) return 'no window';
+      const m = /^(\d{4})-(\d{2})\.\.(\d{4})-(\d{2})$/.exec(w);
+      return m ? `${monthName(`${m[1]}-${m[2]}-01`)} to ${monthName(`${m[3]}-${m[4]}-01`)}` : w;
+    };
+    function freightChecksHtml() {
+      const X = L.freight_checks || {}, out = [];
+      const U = X.usgc;
+      if (U?.state === 'ok') {
+        // The exporter sets state ok only when every expected route line was found on both sides.
+        const off = U.routes.filter(r => !r.agree);
+        out.push(`<li><b>US Grains Council reprint, ${dShort(U.table_date)}</b> ${verdict(U.all_agree)}<br><span class="fine">${U.routes.map(r => `${esc(r.label)} ${n2(r.usgc, 'not in the USGC PDF')}${r.agree ? '' : ` (table ${n2(r.wp, 'not in the table')})`}`).join(', ')} USD/MT: ${off.length ? `${off.length} of ${U.routes.length} rates differ from the World Perspectives table` : 'the same rates as the World Perspectives table'}.</span>${link(U.url, 'PDF')}</li>`);
+        if (ok(U.baltic?.P7) || ok(U.baltic?.P8)) out.push(`<li><b>Baltic P7 and P8 trial routes, ${dShort(U.table_date)}</b><br><span class="fine">Mississippi to Qingdao ${n2(U.baltic.P7, 'P7 not in the USGC PDF')}, Santos to Qingdao ${n2(U.baltic.P8, 'P8 not in the USGC PDF')} USD/MT, against the table's Gulf ${n2(gulfRate(), 'no Gulf route in the table')} and Santos ${n2(santosRate(), 'no Santos route in the table')} USD/MT (reprinted by USGC).</span></li>`);
+      } else if (U) out.push(`<li><b>US Grains Council reprint</b> ${NA}<span class="reason">${tidy(U.reason)}</span></li>`);
+      const G = X.gtr;
+      if (G?.state === 'ok') {
+        const fx = ['us_gulf', 'br_paranagua'].map(k => G.newest_china_fixture[k]).filter(Boolean);
+        out.push(`<li><b>USDA AMS GTR, Table 20 fixtures</b><br><span class="fine">${fx.map(f => `${esc(f.export)} to ${esc(f.import)} ${n2(f.usd_mt, 'no rate on this fixture')} USD/MT, loading ${esc(f.loading)}, entered ${dShort(f.entry)}`).join('; ')}. ${tidy(G.note)}</span>${link(G.url, 'PDF')}</li>`);
+      } else if (G) out.push(`<li><b>USDA AMS GTR</b> ${NA}<span class="reason">${tidy(G.reason)}</span></li>`);
+      for (const m of X.manual || []) out.push(`<li><b>${esc(m.publisher)}</b> ${chip(dShort(m.as_of))}<br><span class="fine">${esc(m.route)}: ${np(m.value, 'no value entered')} ${esc(m.unit)}.</span>${link(m.url)}</li>`);
+      const S = X.bpi_since_table;
+      if (S) out.push(`<li><b>Baltic Panamax index since the table</b> ${S.pct > 3 ? chip('freight firmer', 'chip--warn') : ''}<br><span class="fine">${ok(S.from) ? Math.round(S.from).toLocaleString('en-US') : naWhy('no USGC index level')} points on ${dShort(S.from_date)} (USGC), ${ok(S.to) ? Math.round(S.to).toLocaleString('en-US') : naWhy('no reprinted index level')} on ${dShort(S.to_date)} (${(X.bpi.reprints || []).filter(r => r.bpi).map(r => esc(r.publisher)).join(' and ')}): ${ok(S.pct) ? `${S.pct > 0 ? 'up' : 'down'} ${f1(Math.abs(S.pct))}%` : naWhy('change not derived')}. An index level in points, not USD/MT; the table's rates may now understate freight.</span></li>`);
+      return `<details class="mod-landed-more"><summary>Checks on freight</summary><ul class="mod-landed-legs">${out.join('')}</ul><p class="fine">Not applied. One freight method is used for every ranked route.</p></details>`;
+    }
+    const routeVal = (o, d) => (FR.routes || []).find(r => r.origin === o && r.destination === d)?.value;
+    const gulfRate = () => routeVal('us_gulf', 'cn_north');
+    const santosRate = () => routeVal('br_paranagua', 'cn_north');
+
+    function datedHtml() {
+      const R = L.dated;
+      if (!R) return '';
+      const items = R.rows.map(r => {
+        const why = r.rank ? '' : r.comparability === 'missing_input'
+          ? `no sourced ${r.legs.filter(g => g.miss).map(g => g.label.replace(/\s*\(.*\)/, '').toLowerCase()).join(' or ')} leg`
+          : r.comparability_words;
+        return `<li><b>${r.rank ? `${r.rank}. ` : ''}${esc(nm(r.origin))}</b> ${usdmt(r.cfr_usd_mt)} CFR<br><span class="fine">${esc(r.fob_leg.label)}, ${n1(r.fob_leg.usd_mt, 'no FOB value stored')} USD/MT ${chip(r.fob_leg.kind_label)} ${dShort(r.fob_leg.observed)}, ${esc(winText(r.fob_leg.window))}.</span>${why ? `<span class="reason">Not ranked: ${esc(why)}.</span>` : ''}</li>`;
+      });
+      const one = R.rows.filter(r => r.rank).length === 1;
+      return `<details class="mod-landed-more"><summary>On dated quotes for ${esc(R.window)} loading</summary>
+        <p class="fine">The repo's own ranking, on the quotes it ingests with a named shipment month.${one ? ' Only one origin can be costed, so it names no winner.' : ''}</p>
+        <ul class="mod-landed-legs">${items.join('')}${R.unavailable.map(u => `<li><b>${esc(nm(u.origin))}</b> ${NA}<span class="reason">${tidy(String(u.reason).split(/\s+—\s+/)[0])}.</span></li>`).join('')}</ul></details>`;
+    }
+    function comexHtml() {
+      const c = L.comex_china;
+      if (!c || c.state !== 'ok') return `<h3>Reality check</h3><span class="reason">n/a: ${tidy(c?.reason || 'no customs data')}</span>`;
+      const png = L.boards[0]?.rows.find(r => r.origin === 'br_paranagua');
+      return `<h3>Reality check: Brazil to China <span class="chip">customs unit value</span> <span class="chip">${esc(monthName(c.month_end))}</span> ${age(c.age_days, c.budget_days)}</h3>
+        <p>${usdmt(c.unit_value_usd_mt)} <span class="fine">FOB, realised on soybeans that cleared customs for China in ${esc(monthName(c.month_end))}${png ? `. Against this week's EC Paranaguá FOB, ${n2(png.fob_leg.usd_mt, 'no FOB value stored')} USD/MT (${dShort(png.fob_leg.observed)})` : ''}.</span></p>
+        <p class="fine">${tidy(c.caveat)} ${esc(c.publisher)}.</p>`;
+    }
+    function dutyHtml() {
+      const d = L.duty_cn || [], us = d.find(x => x.origin === 'us_gulf'), rest = d.filter(x => x.origin !== 'us_gulf');
+      if (!d.length) return '';
+      const usTxt = us && ok(us.rate) ? `US Gulf ${pct(us.rate)} assuming China's tariff exclusion for US soybeans applies${ok(us.rate_without_exclusion) ? `, ${pct(us.rate_without_exclusion)} without it` : ''}` : 'US Gulf n/a';
+      const same = rest.filter(x => ok(x.rate));
+      const rates = [...new Set(same.map(x => x.rate))];
+      const restTxt = rates.length === 1 ? `${same.map(x => esc(nm(x.origin))).join(', ')} ${pct(rates[0])}` : same.map(x => `${esc(nm(x.origin))} ${pct(x.rate)}`).join(', ');
+      return `<p class="mod-landed-duty"><b>Not in CFR: China import duty</b>, on CIF value. ${usTxt}; ${restTxt}. <span class="fine">The repo's published policy rates (US rate usable to ${dShort(us?.expires_on)}).</span></p>${dutyPaidHtml()}`;
+    }
+    // CFR plus duty, from the repo engine (exporter duty_paid). Context only: the ranking stays CFR.
+    function dutyPaidHtml() {
+      const P = L.duty_paid;
+      if (!P) return '';
+      if (P.state !== 'ok') return `<p class="mod-landed-duty"><b>With China import duty</b> ${naWhy(P.reason)}</p>`;
+      const us = P.rows.find(r => r.origin === 'us_gulf' && ok(r.usd_mt_without_exclusion));
+      return `<p class="mod-landed-duty"><b>With China import duty:</b> ${P.rows.map(r => `${esc(nm(r.origin))} ${ok(r.usd_mt) ? `<span class="num">${f1(r.usd_mt)}</span>` : naWhy(r.reason)}`).join(', ')} <span class="unit">USD/MT</span>${us ? ` <span class="fine">(US Gulf ${f1(us.usd_mt_without_exclusion)} without the exclusion)</span>` : ''}. <span class="fine">Charged on CFR, as no insurance is sourced. The ranking stays CFR.</span></p>`;
+    }
+    // Brazil CNF implied by the China premium (exporter china_cnf_check): a different basis, shown so the gap reads.
+    function cnfHtml() {
+      const X = L.china_cnf_check;
+      if (!X) return '';
+      if (X.state !== 'ok') return `<p class="mod-landed-duty"><b>Brazil, from the China premium</b> ${naWhy(X.reason)}</p>`;
+      return `<p class="mod-landed-duty"><b>Brazil, from the China premium:</b> ${usdmt(X.cnf_usd_mt)} CFR China, ${esc(monthName(X.ship_month + '-01'))} loading ${chip('different basis')}<br><span class="fine">${dShort(X.date)}: +${f0(X.premium_cents_bu)} over CBOT ${esc(monthName(X.cbot_contract + '-01'))} at ${f2(X.cbot_cents_bu)}, US cents/bu, same day (board month not named; first contract at or after loading). A quoted premium for a named month, not EC FOB plus freight.</span></p>`;
+    }
+
+    // ---- render ----------------------------------------------------------------------------------
+    const lead = L.boards?.[0];
+    if (!lead) { el.innerHTML = '<p class="reason">n/a: the landed-cost edition holds no destination.</p>'; return; }
+    const more = (L.boards || []).slice(1);
+    el.innerHTML = `
+      <p class="sub__place">${esc(lead.destination_name)} · CFR</p>
+      ${boardHtml(lead)}
+      ${dutyHtml()}
+      ${cnfHtml()}
+      ${more.map(B => `<details class="mod-landed-more"><summary>Also costed: ${esc(place(B.destination_name))}${B.decisive ? `, ${esc(nm(B.winner))} cheapest` : ''}</summary>${boardHtml(B)}</details>`).join('')}
+      ${fobChecksHtml()}
+      ${freightChecksHtml()}
+      ${datedHtml()}
+      ${comexHtml()}
+      <p class="fine">${tidy(L.cfr_note)} Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}. Edition of ${dLong(ED)}.</p>`;
+    MW.remeasure();
+
+    // ---- globe labels: one CFR figure at each American origin, only on this stop ---------------
+    const labels = lead.rows.concat(lead.unavailable.map(u => ({ origin: u.origin, cfr_usd_mt: null, rank: null })))
+      .filter(r => SPOT[r.origin])
+      .map(r => ({ ...SPOT[r.origin], text: `${GLOBE_NAME[r.origin] || r.origin} ${ok(r.cfr_usd_mt) ? `${f1(r.cfr_usd_mt)} USD/MT CFR` : 'n/a'}`, best: lead.winner === r.origin, ranked: !!r.rank }));
+    const G = MW.G;
+    const ink = d => MW.REAL ? (d.best ? 'rgba(170,255,205,1)' : d.ranked ? 'rgba(255,248,225,0.95)' : 'rgba(255,248,225,0.6)') : (d.best ? '#2D6A4F' : d.ranked ? '#191C1A' : '#5D6660');
+    G.labelLat('lat').labelLng('lng').labelText('text').labelColor(ink)
+      .labelSize(() => (MW.narrow ? 2.6 : 1.9)).labelDotRadius(() => (MW.narrow ? 0.8 : 0.6)).labelAltitude(0.013)
+      .labelResolution(2).labelsTransitionDuration(MW.RM ? 0 : 400);
+    const sync = () => G.labelsData(MW.wp === 'landed' && !MW.room ? labels : []);
+    MW.on('wp', sync); MW.on('room', sync); sync();
+  },
+});

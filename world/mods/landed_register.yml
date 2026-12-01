@@ -1,0 +1,194 @@
+# Mirror World landed mod: freight register. `destinations`, `manual_checks` and `unsourced` are
+# maintained by hand; `fetched` is REWRITTEN by mods/export_landed.py on every run (every route in
+# the newest World Perspectives table, applied or not, with URL, retrieval time and verbatim line).
+# `assumption_id` links a fetched row to its entry in landed_assumptions/private/ocean_freight.yml.
+destinations:
+- cn_north
+- eu_rotterdam
+manual_checks:
+- origin: us_gulf
+  destination: cn_north
+  route: Mississippi (US Gulf) to North China, 66,000/10% soybean
+  value: 71.185
+  unit: USD/MT
+  as_of: 2026-11-27
+  publisher: Shanghai Shipping Exchange, China Dry Bulk Freight Index (CDFI)
+  url: https://en.sse.net.cn/currentIndex?indexName=cdfi
+  quote: Mississippi(US Gulf)—North China 66000/10% Soybean $/ton 71.185
+- origin: br_paranagua
+  destination: cn_north
+  route: Santos to North China, 66,000/10% soybean
+  value: 51.8
+  unit: USD/MT
+  as_of: 2026-11-27
+  publisher: Shanghai Shipping Exchange, CDFI
+  url: https://en.sse.net.cn/currentIndex?indexName=cdfi
+  quote: Santos(Brazil)— North China 66000/10% Soybean $/ton 51.8
+- origin: us_pnw
+  destination: cn_north
+  route: Tacoma (US PNW) to North China, 63,000/10% soybean
+  value: 34.908
+  unit: USD/MT
+  as_of: 2026-11-27
+  publisher: Shanghai Shipping Exchange, CDFI
+  url: https://en.sse.net.cn/currentIndex?indexName=cdfi
+  quote: Tacoma(West America)—North China 63000/10% Soybean $/ton 34.908
+- origin: br_paranagua
+  destination: cn_north
+  route: Paranaguá to Shanghai, quarterly average, Q2 2026
+  value: 57.5
+  unit: USD/MT
+  as_of: 2026-06-30
+  publisher: USDA AMS, Brazil Soybean Transportation, 1st-2nd Quarter 2026, Table 9
+  url: https://www.ams.usda.gov/sites/default/files/media/1st-2nd_Quarter_2026.pdf
+  quote: Santos to Shanghai 56.00; Paranaguá to Shanghai 57.50 (Q2 2026)
+unsourced:
+- key: ocean_freight:br_paranagua:cn_north
+  why: No weekly Paranaguá to China rate is published free. The freight table prices Santos to China, and Santos
+    is not Paranaguá, so it is not applied. The only Paranaguá-specific rate is the USDA AMS quarterly (Q2 2026),
+    a different method and five months old.
+- key: ocean_freight:br_paranagua:eu_rotterdam
+  why: No Paranaguá to Rotterdam rate. The freight table prices North Brazil to Rotterdam, a different coast, so
+    it is not applied.
+- key: ocean_freight:ua:cn_north
+  why: No Ukraine (Black Sea) to China rate in the freight table, or in any other free weekly source found. Ukraine
+    is costed to Rotterdam only.
+- key: elevation:us_gulf:*
+  why: 'No free source prices the NOLA barge-to-vessel step for a named month. On the same-basis board this leg
+    is not needed: the EC quote is already FOB vessel.'
+- key: origin_port_costs:br_paranagua:*
+  why: 'No dated, public Paranaguá terminal cost was found (Cargill''s page lists R$ 45.00 with no date and no unit).
+    The on-truck bid also names no shipment window. On the same-basis board this leg is not needed: the EC quote
+    is already FOB vessel.'
+fetched:
+- assumption_id: ocean_freight.us_gulf.cn_north.wp-2026-11-19
+  origin: us_gulf
+  destination: cn_north
+  route: US Gulf to China (North or South), 65,000 t
+  value: 71.5
+  published: 65,000 US Gulf – China | $71.50 | Unchanged | North or South China
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: 65,000 US Gulf – China | $71.50 | Unchanged | North or South China
+  range: null
+  caveat: null
+  not_applied_why: null
+- assumption_id: null
+  origin: us_pnw
+  destination: cn_north
+  route: US PNW to China
+  value: 38.5
+  published: PNW - China | $38.50 | Up $0.50
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: PNW - China | $38.50 | Up $0.50
+  range: null
+  caveat: null
+  not_applied_why: no FOB quote on the same basis for this port
+- assumption_id: null
+  origin: br_paranagua
+  destination: cn_north
+  route: Brazil, Santos to China, 54-59,000 t
+  value: 54.5
+  published: Brazil, Santos – China | $54.50 | Up $0.50 | 54-59,000 Supra/Panamax
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: Brazil, Santos – China | $54.50 | Up $0.50 | 54-59,000 Supra/Panamax
+  range: null
+  caveat: null
+  not_applied_why: a Santos rate, not a Paranaguá rate
+- assumption_id: ocean_freight.ar_up_river.cn_north.wp-2026-11-19
+  origin: ar_up_river
+  destination: cn_north
+  route: Argentina / Rosario to China, up-river with top-off, 56-60,000 t
+  value: 58.75
+  published: 56-60,000 Argentina/Rosario-China, | $55.00 | Up $0.50 | Upriver with Top-off, | Deep Draft | +$3.75-4.75
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: 56-60,000 Argentina/Rosario-China, | $55.00 | Up $0.50 | Upriver with Top-off, | Deep Draft | +$3.75-4.75
+  range:
+  - 58.75
+  - 59.75
+  caveat: Up-river with top-off is published as deep draft 55.00 plus 3.75 to 4.75 top-off, so 58.75 to 59.75 USD/MT.
+    The low end, 58.75, is used; the high end adds 1.00.
+  not_applied_why: null
+- assumption_id: ocean_freight.us_gulf.eu_rotterdam.wp-2026-11-19
+  origin: us_gulf
+  destination: eu_rotterdam
+  route: US Gulf to Rotterdam, 60-70,000 t
+  value: 21.5
+  published: 60-70,000 US Gulf – Rotterdam | $21.50 | Unchanged | Handymax at +$2.50 more
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: 60-70,000 US Gulf – Rotterdam | $21.50 | Unchanged | Handymax at +$2.50 more
+  range: null
+  caveat: null
+  not_applied_why: null
+- assumption_id: ocean_freight.ua.eu_rotterdam.wp-2026-11-19
+  origin: ua
+  destination: eu_rotterdam
+  route: Ukraine to Rotterdam, 50,000 t
+  value: 23.5
+  published: 50,000 Ukraine - Rotterdam | $23.50 | Down $0.25
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: 50,000 Ukraine - Rotterdam | $23.50 | Down $0.25
+  range: null
+  caveat: The source row says "Ukraine" and names no port; the EC quote names none either.
+  not_applied_why: null
+- assumption_id: ocean_freight.ar_up_river.eu_rotterdam.wp-2026-11-19
+  origin: ar_up_river
+  destination: eu_rotterdam
+  route: Argentina to Rotterdam, 60,000 t
+  value: 41.25
+  published: 60,000 Argentina - Rotterdam | $41.25 | Down $3.00
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: 60,000 Argentina - Rotterdam | $41.25 | Down $3.00
+  range: null
+  caveat: The source row says "Argentina", not Rosario; read as the up-river range.
+  not_applied_why: null
+- assumption_id: null
+  origin: br_paranagua
+  destination: eu_rotterdam
+  route: North Brazil to Rotterdam, 60,000 t
+  value: 29.75
+  published: 60,000 N. Brazil - Rotterdam | $29.75 | Down $2.25
+  unit: USD/MT
+  as_of: 2026-11-19
+  window: 15 to 30 days forward of 19 Nov
+  publisher: World Perspectives, Inc.
+  url: https://worldperspectives.com/storage/media/transportation-perspectives-19nov2026.pdf
+  retrieved_at: '2026-12-01T08:53:23+00:00'
+  quote: 60,000 N. Brazil - Rotterdam | $29.75 | Down $2.25
+  range: null
+  caveat: null
+  not_applied_why: a North Brazil rate, not a Paranaguá rate

@@ -1,0 +1,23 @@
+/* Mirror World mod: biofuel. Every rule scoped under #mod-biofuel or .mod-biofuel-*. */
+#mod-biofuel { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 12px; }
+#mod-biofuel h3, .mod-biofuel-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+#mod-biofuel h3 .chip, .mod-biofuel-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-biofuel-list { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 7px 12px; }
+.mod-biofuel-list > dt .chip { display: block; width: max-content; margin-top: 2px; }
+.mod-biofuel-list dd, .mod-biofuel-facts dd { overflow-wrap: anywhere; }
+.mod-biofuel-why { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.mod-biofuel-why b { font-weight: 600; color: var(--ink); }
+.mod-biofuel-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 12px; font-size: 12.5px; margin: 6px 0; }
+.mod-biofuel-more { font-size: 12.5px; margin-top: 4px; }
+.mod-biofuel-more > summary { cursor: pointer; color: var(--green); font-size: 12px; list-style-position: inside; }
+.mod-biofuel-more > summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 2px; }
+.mod-biofuel-more[open] > summary { margin-bottom: 4px; }
+.mod-biofuel-bars li { grid-template-columns: 6.5em minmax(0, 1fr) 5.5em; }
+.mod-biofuel-src { padding-left: 16px; margin: 6px 0; font-size: 12px; }
+.mod-biofuel-src li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.mod-biofuel-src q { color: var(--muted); font-style: italic; }
+.mod-biofuel-room { margin-top: 8px; }
+@media (max-width: 860px) {
+  .mod-biofuel-list, .mod-biofuel-facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .mod-biofuel-list > dd, .mod-biofuel-facts > dd { margin-bottom: 6px; }
+}
