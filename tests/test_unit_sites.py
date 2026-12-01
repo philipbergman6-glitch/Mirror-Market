@@ -266,3 +266,12 @@ def test_the_inline_scan_catches_decimal_strings_and_bare_factors(tmp_path: Path
     )
     hits = [h.split(" ", 1)[1] for h in _inline_unit_literals(sample, root=tmp_path)]
     assert hits == ["'36.7437'", "2204.62"]
+
+
+def test_a_home_currency_price_converts_at_one_rate_in_one_place() -> None:
+    """The FX leg of invariant 7: MATIF's EUR/t and every home_per_mt Source multiply here.
+
+    473.00 EUR/t at 1.1102 USD per EUR is 525.1246 USD/MT (worked by hand)."""
+    assert units.home_per_mt_to_usd_mt(473.0, 1.1102) == pytest.approx(525.1246)
+    with pytest.raises(ValueError, match="rate"):
+        units.home_per_mt_to_usd_mt(473.0, 0.0)

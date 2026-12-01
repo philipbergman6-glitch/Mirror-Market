@@ -181,6 +181,21 @@ def nav_items_at(nav: list[dict], root: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Page renderers
 # ---------------------------------------------------------------------------
+def _scan_layer_health(now: datetime) -> dict:
+    """The scan masthead's layer grading of this run's rows, shaped for the globe (QA S5).
+
+    The same three calls `generate_html.generate` makes for the scan's masthead: the freshness
+    items, the health check, and `_build_masthead` over both. A failure fails the front page.
+    """
+    from analysis.health import run_health_check
+    from scripts.generate_html import _build_freshness_items, _build_masthead
+    from world.edition_views import layer_health
+
+    items = _build_freshness_items()
+    masthead = _build_masthead(items, now, run_health_check())
+    return layer_health(items, masthead, read_at=now.isoformat(timespec="seconds"))
+
+
 def _render_world(
     output_dir: Path, nav: list[dict], *, now: datetime, bundle: Path, **_
 ) -> Path:
@@ -194,6 +209,7 @@ def _render_world(
     source = world_page.read_source()
     edition = world_page.read_edition(bundle)
     world_page.publish(output_dir, bundle, source=source)
+    world_page.stamp_layer_health(output_dir, _scan_layer_health(now))
     relpath = "index.html"
     root = relative_root(relpath)
     html = _env().get_template("world.html.j2").render(

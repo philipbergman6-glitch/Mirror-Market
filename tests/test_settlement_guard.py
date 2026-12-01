@@ -19,6 +19,7 @@ import pandas as pd
 import pandas.testing as pdt
 import pytest
 
+import config
 from fetchers._settlement import (
     EXCHANGE_SESSION,
     FX_SESSION,
@@ -305,7 +306,7 @@ def test_currencies_fetch_uses_the_fx_rule(monkeypatch):
     monkeypatch.setattr(yf_module, "download_ecb_cross", lambda *a, **k: _frame(["2026-08-18"]))
     monkeypatch.setattr(yf_module, "drop_unsettled_session", fake_ecb_guard)
     yf_module.fetch_currencies(period="5d")
-    assert len(seen) == 10 and all(rule is FX_SESSION for rule in seen)
+    assert len(seen) == len(config.CURRENCY_TICKERS) == 11 and all(rule is FX_SESSION for rule in seen)
 
 
 def test_prices_fetch_uses_the_exchange_rule(monkeypatch):

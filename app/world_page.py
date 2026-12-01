@@ -323,6 +323,25 @@ def publish(
     return written
 
 
+def stamp_layer_health(output_dir: Path, view: dict) -> Path:
+    """Replace the *published* ``world.json``'s ``layer_health`` with ``view`` (QA S5, 1 Dec 2026).
+
+    The bundle is built hours before the site, from its own DB; its layer health is that run's.
+    The scan grades the site run's rows. ``view`` is the scan's grading of those rows
+    (``generate_site._scan_layer_health``), so the globe's line and the scan's masthead are one
+    count. Only the copy under ``<output>/world/`` changes; the bundle is never written.
+    """
+    path = Path(output_dir) / WORLD_URL_PREFIX.rstrip("/") / WORLD_JSON
+    if not path.is_file():
+        raise WorldBundleError(f"{path} is not published: publish() the bundle before stamping it")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise WorldBundleError(f"{path} is not a JSON object")
+    payload["layer_health"] = view
+    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return path
+
+
 __all__ = [
     "BUNDLE_ENV",
     "DEFAULT_BUNDLE_DIR",
@@ -342,4 +361,5 @@ __all__ = [
     "read_edition",
     "read_source",
     "resolve_bundle",
+    "stamp_layer_health",
 ]

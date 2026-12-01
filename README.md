@@ -116,7 +116,7 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 4 | CFTC | What big speculators are betting (published weekly) |
 | 5 | Open-Meteo | Weather in 19 growing regions across 6 continents |
 | 6 | USDA PSD | Global supply and demand, 10 commodities × 28 countries |
-| 7 | Yahoo Finance; ECB (CNY) | 10 currency pairs (a weak Brazilian real makes Brazilian beans cheaper) |
+| 7 | Yahoo Finance; ECB (CNY, EUR) | 11 currency pairs (a weak Brazilian real makes Brazilian beans cheaper) |
 | 8 | World Bank | Monthly benchmark prices (palm oil, rapeseed oil) |
 | 9 | AKShare | Chinese futures prices — what the biggest soy buyer is paying |
 | 10 | USDA FAS* | Weekly US export sales and who bought |
@@ -154,7 +154,7 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 \* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **35 of 41 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
 † stored and analysed, but the raw table is never published: the publisher's terms allow use, not redistribution. Only derived readings (a year-on-year change, a state share) render.
 ‡ published by owner decision (2026-11-05) although the exchange's terms reserve redistribution; `config.AFEX_PUBLISH_RAW` withdraws it in one flip.
-§ public by owner decision (2026-12-01; a private desk layer from 2026-11-05): runs in CI like every layer and its table is in the history export (`config.MATIF_PUBLISH`). EUR/t only — no same-day EUR/USD is stored, so nothing converts it to USD/MT. Not a settlement: the rows are last on-book trades.
+§ public by owner decision (2026-12-01; a private desk layer from 2026-11-05): runs in CI like every layer and its table is in the history export (`config.MATIF_PUBLISH`). Stored in EUR/t; USD/MT is printed only at the ECB EUR/USD rate of the same session (Layer 7 stores it since 2026-12-01), never another day's. Not a settlement: the rows are last on-book trades.
 
 `config.PRODUCTION_LAYERS` is the one roster; this table is checked against it in CI.
 

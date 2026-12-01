@@ -45,7 +45,7 @@ from analysis.spreads import CRUSH_MEAL_YIELD_MT, CRUSH_OIL_YIELD_MT
 from analysis.thin_day import ThinDayRule, rule_from_spec
 from pipeline import reliability
 from pipeline.connection import get_connection, managed_connection
-from pipeline.units import native_label, to_metric_tons
+from pipeline.units import home_per_mt_to_usd_mt, native_label, to_metric_tons
 from pricing.semantics import (  # noqa: F401 — re-exported for the site layer
     QUOTE_KIND_PRICE_TYPE,
     PriceType,
@@ -352,7 +352,7 @@ class Source:
         if self.unit == "home_per_mt":
             if not fx:
                 return None
-            return float(value) * float(fx)
+            return home_per_mt_to_usd_mt(value, fx)
         return None  # tonnes / observation — no USD/MT rendering exists
 
 

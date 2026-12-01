@@ -974,7 +974,12 @@ def main() -> None:
 
     reg_rows = fetched + [{**m, "assumption_id": None} for m in reg["manual_checks"]]
     conn = sqlite3.connect(E.DB)
-    boards = [same_basis_board(d, window, ec, assumptions, proxy_set, reg_by_id, unsourced, reg_rows)
+    # The same-basis board prices loading in the freight table's own window (QA M2, 1 Dec 2026). Its EC
+    # FOB names no month, so the only dated leg is the freight; asking it for the first whole forward
+    # month instead (`window`) missed every route whenever the newest issue's 15-30-day window still sat
+    # in the current month (19 Nov issue -> 4-19 Dec loading, asked for Jan 2027: no CFR at all).
+    board_window = parsed["window"]
+    boards = [same_basis_board(d, board_window, ec, assumptions, proxy_set, reg_by_id, unsourced, reg_rows)
               for d in reg["destinations"]]
     C.compute_landed_cost = partial(compute_landed_cost, stack=CFR_STACK)  # in-process: CFR for build_ranking
     dated = dated_board(conn, "cn_north", window, assumptions, reg_by_id, unsourced)
@@ -986,6 +991,10 @@ def main() -> None:
                      "financing are in it."),
         "requested_window": {"label": window.describe(), "start": window.start, "end": window.end,
                              "why": "the first whole forward month (analysis.origins.comparison.default_window)"},
+        "board_window": {"label": board_window.describe(), "start": board_window.start, "end": board_window.end,
+                         "why": ("the same-basis board's loading window: the freight table's own forward period. "
+                                 "The EC FOB names no month; the dated board below keeps the first whole "
+                                 "forward month.")},
         "ec": {k: v for k, v in ec.items()},
         "freight": {"publisher": "World Perspectives, Inc.", "title": "Transportation Perspectives, Grain Vessel Market Indications",
                     "issue_date": issue["date"], "url": issue["url"], "retrieved_at": issue["retrieved_at"],
@@ -1002,7 +1011,7 @@ def main() -> None:
         "unsourced": reg["unsourced"],
         "comex_china": comex_china(conn),
         "duty_cn": duty_context(),
-        "duty_paid": duty_paid(ec, assumptions, window, boards[0]),
+        "duty_paid": duty_paid(ec, assumptions, board_window, boards[0]),
         "china_cnf_check": china_cnf_check(conn),
     }
     E.write("landed", payload)
@@ -1028,7 +1037,9 @@ def derive() -> None:
         raise SystemExit(f"--derive: published window {L['requested_window']} is not default_window({TODAY})")
     assumptions = load_assumptions(ASSUMPTIONS, audience="private")
     board = next(b for b in L["boards"] if b["destination"] == "cn_north")
-    L["duty_paid"] = duty_paid(ec, assumptions, window, board)
+    bw = L["board_window"]
+    board_window = ShipmentWindow(date.fromisoformat(bw["start"]), date.fromisoformat(bw["end"]), label=bw["label"])
+    L["duty_paid"] = duty_paid(ec, assumptions, board_window, board)
     L["china_cnf_check"] = china_cnf_check(sqlite3.connect(E.DB))
     L["derived_at"] = NOW
     E.write("landed", L)

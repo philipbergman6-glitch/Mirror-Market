@@ -1568,18 +1568,23 @@ def test_every_standing_gate_names_a_production_layer_and_an_issue():
 
 
 def test_europe_currency_reason_does_not_call_eur_the_numeraire(seeded, registry):
-    """QA: 'Europe quotes in EUR, the site numeraire' — the site displays USD/MT."""
+    """QA: 'Europe quotes in EUR, the site numeraire' — the site displays USD/MT.
+
+    Since QA M10 (2026-12-01) Europe's block 05 is the ECB EUR/USD; with no row stored it is
+    empty and names the pair, never a numeraire."""
+    assert registry["europe"].currency_pair == "EUR/USD"
     fx = _block(_build("europe", seeded, registry), "currency")
-    assert fx.state == "absent"
+    assert fx.state == "empty"
     assert "numeraire" not in fx.reason
-    assert "USD/MT" in fx.reason
+    assert "EUR/USD" in fx.reason
     # CBOT really is in the numeraire, and still says so.
     cbot = _block(_build("cbot", seeded, registry), "currency")
     assert "quotes in USD, the site numeraire" in cbot.reason
 
 
 def test_a_pairless_non_usd_market_without_a_reason_fails_at_load():
-    raw = {k: v for k, v in config.MARKETS["europe"].items() if k != "currency_absent_reason"}
+    raw = {**{k: v for k, v in config.MARKETS["europe"].items() if k != "currency_absent_reason"},
+           "currency_pair": None}
     with pytest.raises(ValueError, match="currency_absent_reason"):
         markets_mod._market("europe", raw)
 

@@ -453,6 +453,8 @@ def matif_move() -> dict:
            "firds_name": front["firds_name"], "as_of": front["session"], "age_days": d["age_days"],
            "value": front["last"], "unit": d["unit"], "lots": front["lots"], "vwap": front["vwap"],
            "quote_kind": d["quote_kind"], "unit_note": d["unit_note"],
+           # USD/MT at the ECB EUR/USD of the same session only (analysis.matif_curve; QA M10).
+           "usd_mt": front["usd_mt"], "eur_usd": front["eur_usd"], "usd_reason": front["usd_reason"],
            "prior_as_of": None, "prior_value": None, "chg": None, "chg_pct": None, "reason": None}
     if prev is None:
         out["reason"] = ("only one ECO session stored in this copy: Euronext keeps its delayed trades "

@@ -103,6 +103,30 @@ def plain(o: Any) -> Any:
     return str(o)
 
 
+def shape_block(block_id: str, state: str, data: Any, market) -> Any:
+    """World-only additions to a block's data, from the block's own fields (no second computation).
+
+    - currency: restated home-per-USD with signed moves (edition_views.currency_quote).
+    - weather: each region's 7-day rain says it is observed and trailing; the storm rows say which
+      ports are this market's own and which a linked leg brings in (edition_views.room_ports).
+    """
+    if state != "ok" or not isinstance(data, dict):
+        return data
+    if block_id == "currency":
+        return currency_quote(data, snapshot_feed=data["pair"] not in config.FX_ECB_CROSS_PAIRS)
+    if block_id == "weather":
+        for r in data.get("regions") or []:
+            if r.get("precip_7d_mm") is not None:
+                # block_builders.weather_block sums `assessed.observed` (observed-only by contract), tail 7.
+                # A day in those 7 with no rain reading adds nothing, so the label says "stored", not "7 days".
+                r["precip_7d_basis"] = (f"observed rain to {r['as_of']}: the sum of the latest 7 stored "
+                                        "observed days, no forecast day")
+        storms = data.get("storms")
+        if storms:
+            storms["room"] = room_ports(market.slug, ledger_legs(market), storms["ports"])
+    return data
+
+
 def market_blocks(markets, ctx) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for slug, market in markets.items():
@@ -117,7 +141,7 @@ def market_blocks(markets, ctx) -> dict[str, Any]:
                     "kind": getattr(b, "kind", None),
                     "kind_label": getattr(b, "kind_label", None),
                     "meta": meta_for(getattr(b, "kind", None)),
-                    "data": plain(b.data),
+                    "data": shape_block(b.id, b.state, plain(b.data), market),
                 }
                 for b in blocks
             },
@@ -332,25 +356,55 @@ def players() -> dict[str, list[dict[str, Any]]]:
     return out
 
 
-def freshness(conn) -> list[dict[str, Any]]:
+# Why a layer row has no observed_at: only layers with the latency instrumentation record the date of
+# the data they received (LATENCY.md); the rest record when they ran, not what date they hold.
+OBSERVED_AT_NULL = "no data date is recorded for this layer, only when it ran"
+
+
+def freshness() -> list[dict[str, Any]]:
+    """Every public layer's data_freshness row, as stored in the edition DB.
+
+    The same table the scan grades (scripts/generate_html._build_freshness_items reads it through
+    `pipeline.query.read_freshness`), opened through the same connection seam. Reading the committed
+    CSV here instead let the two pages grade different rows (QA S5, 1 Dec 2026). Read raw, not
+    through read_freshness: that parser coerces a malformed stamp to NaT, which would ship as
+    "never learned". A missing table raises.
+    """
+    from pipeline.connection import get_connection, managed_connection
     from pipeline.public_view import public_freshness
+
+    with managed_connection(get_connection()) as fconn:
+        fconn.row_factory = sqlite3.Row
+        rows = [dict(r) for r in fconn.execute("SELECT * FROM data_freshness ORDER BY layer_name")]
+    if not rows:
+        raise RuntimeError("edition DB has no data_freshness rows: layer health would be invented")
     out = []
-    import csv
-    # The committed CSV is CI's own record of the public run — the authority, not the local copy.
-    with open(REPO / "data" / "history" / "data_freshness.csv", newline="") as fh:
-        rows = sorted(csv.DictReader(fh), key=lambda r: r["layer_name"])
     for r in rows:
         r = {k: (v if v != "" else None) for k, v in r.items()}
         if r["layer_name"] in getattr(config, "PRIVATE_LAYERS", ()):
             continue
         pub = public_freshness(r["layer_name"], r)
-        if pub is not None:
-            out.append(plain(pub))
+        if pub is None:
+            continue
+        pub = plain(pub)
+        if pub.get("observed_at") is None:
+            pub["observed_note"] = OBSERVED_AT_NULL
+        out.append(pub)
     return out
 
 
+def layer_health_view(now: datetime) -> dict[str, Any]:
+    """The scan masthead's count and late list on the same rows (edition_views.layer_health)."""
+    from analysis.health import run_health_check
+    from scripts.generate_html import _build_freshness_items, _build_masthead
+
+    items = _build_freshness_items()
+    masthead = _build_masthead(items, now, run_health_check())
+    return layer_health(items, masthead, read_at=now.isoformat(timespec="seconds"))
+
 
 # ── Stale-close guard: the rule and its reasons live in stale_close.py (tested in tests/) ──
+from edition_views import currency_quote, layer_health, ledger_legs, room_ports  # noqa: E402
 from stale_close import stale_close_guard  # noqa: E402
 
 
@@ -359,7 +413,7 @@ def main() -> None:
     markets = load_markets(today=now.date())
     ctx = SiteContext.open(today=now.date(), now=now)
     payload: dict[str, Any] = {"generated_at": now.isoformat(),
-                               "edition_note": "Local review edition. Daily data; dates only — no time of day is stored."}
+                               "edition_note": "Daily edition. Dates only: no time of day is stored."}
     payload["markets"] = market_blocks(markets, ctx)
     for slug, iso in MARKET_COUNTRY.items():
         payload["markets"][slug]["iso"] = iso
@@ -369,7 +423,8 @@ def main() -> None:
     conn = sqlite3.connect(f"file:{DB_COPY}?mode=ro", uri=True)
     payload["flows"] = flows(conn)
     payload["hedge"] = hedge(conn)
-    payload["freshness"] = freshness(conn)
+    payload["freshness"] = freshness()
+    payload["layer_health"] = layer_health_view(now)
     for h in stale_close_guard(payload, conn):
         print(f"stale-close guard withheld {h}", file=sys.stderr)
     conn.close()

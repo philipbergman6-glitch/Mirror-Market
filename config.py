@@ -86,7 +86,7 @@ DCE_FETCH_BUDGET_S = 180                 # seconds per fetch_dce_* call
 # floor here fits inside its catalog.
 LAYER_MIN_KEYS = {
     "prices": 8,       # of 10 tickers
-    "currencies": 8,   # of 10 pairs
+    "currencies": 8,   # of 11 pairs
     "fred": 8,         # of 9 series
     "weather": 18,     # of 24 regions (M14 #207 remapped the set)
     "cot": 7,          # of 10 commodities
@@ -139,7 +139,7 @@ PRODUCTION_LAYERS = (
     ("cot", "4", "CFTC", "Weekly", "10 commodities positioning"),
     ("weather", "5", "Open-Meteo", "Daily + forecast", "19 growing regions"),
     ("psd", "6", "USDA FAS (PSD)", "Monthly", "10 commodities × 28 countries + World"),
-    ("currencies", "7", "Yahoo Finance (FX); ECB reference rates (CNY)", "Daily", "10 currency pairs"),
+    ("currencies", "7", "Yahoo Finance (FX); ECB reference rates (CNY, EUR)", "Daily", "11 currency pairs"),
     ("worldbank", "8", "World Bank Pink Sheet", "Monthly", "Palm and rapeseed oil benchmarks"),
     ("dce", "9", "AKShare (DCE/CZCE)", "Daily", "Chinese oilseed futures"),
     ("export_sales", "10", "USDA FAS (Export Sales)", "Weekly", "6 commodities and buyers"),
@@ -875,6 +875,10 @@ CURRENCY_TICKERS = {
     # ── Africa ──
     "ZAR/USD": "ZARUSD=X",   # South African Rand — emerging soy producer
     "NGN/USD": "NGNUSD=X",   # Nigerian Naira — emerging soy market (may have limited data)
+
+    # ── Europe ──
+    # Read from the ECB, never Yahoo (FX_ECB_CROSS_PAIRS); the ticker stays for the trusted pilot.
+    "EUR/USD": "EURUSD=X",   # Euro — MATIF rapeseed (Layer 37) quotes EUR/t
 }
 
 # B25 (#495): pairs Layer 7 reads from the ECB euro reference rates instead of
@@ -889,7 +893,9 @@ CURRENCY_TICKERS = {
 # unrefreshed and pricing.fx_alignment withholds past its gap cap. Value is
 # the ECB currency code. The ticker in CURRENCY_TICKERS stays for the trusted
 # pilot, which still ingests the Yahoo series (see trust.read_path).
-FX_ECB_CROSS_PAIRS = {"CNY/USD": "CNY"}
+# EUR/USD (QA M10, 2026-12-01) is the ECB's own USD-per-euro series (no cross): the rate MATIF's
+# EUR/t converts at, same day only (analysis/matif_curve.py), and Europe's block 05.
+FX_ECB_CROSS_PAIRS = {"CNY/USD": "CNY", "EUR/USD": "EUR"}
 FX_ECB_CROSS_LABEL = "ECB reference cross (EUR legs)"
 ECB_EXR_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{series}.EUR.SP00.A"
 
@@ -1003,8 +1009,8 @@ GTR_VESSEL_MAX_COUNT = 200
 # Layer 22 — European Commission Oilseeds Market Observatory (no API key)
 #
 # The EU rapeseed leg of the Europe market page. The MATIF (ECO) board is
-# Layer 37 below (last trades in EUR/t, never settlements); no same-day
-# EUR/USD is stored to set it against this USD leg. `Rapeseed - EU Moselle` is the Commission's weekly
+# Layer 37 below (last trades in EUR/t, never settlements); no basis sets it
+# against this USD leg yet (see MARKETS["europe"]). `Rapeseed - EU Moselle` is the Commission's weekly
 # physical FOB assessment for the same commodity in the same region,
 # CC BY 4.0, sourced by the EC from the International Grains Council.
 #
@@ -1063,8 +1069,9 @@ EC_OILSEEDS_QUOTE_KIND = "physical FOB assessment"
 # delay, kept ~24 h) plus ESMA FIRDS to resolve each ISIN to a contract.
 # What arrives is trades, so every row is `board_last_traded` and never a
 # settlement — the DSP sits on a page this layer does not call
-# (research/2026-11-05-matif-rapeseed-source.md). EUR/t only: no same-day
-# EUR/USD is stored, so nothing converts it to USD/MT (invariant 7).
+# (research/2026-11-05-matif-rapeseed-source.md). Stored in EUR/t; USD/MT is
+# printed only at the ECB EUR/USD rate of the same session (Layer 7, QA M10
+# 2026-12-01; analysis/matif_curve.py), never another day's (invariant 7).
 # ---------------------------------------------------------------------------
 MATIF_PUBLISH = True
 MATIF_CONTRACT = "ECO"
@@ -3528,19 +3535,12 @@ MARKETS: dict[str, dict[str, Any]] = {
         "name": "Europe",
         "venue": "EC Oilseeds Observatory (EU Moselle rapeseed)",
         "home_currency": "EUR",
-        # EUR is absent from CURRENCY_TICKERS; the EC workbook publishes USD
-        # itself (and derives its own EUR column from it), so the page quotes
-        # the authoritative USD leg rather than a rate we do not hold.
-        "currency_pair": None,
-        # Required by the loader: a non-USD market with no pair must say why
-        # it renders no rate, or block 05 would claim EUR is the numeraire.
-        "currency_absent_reason": (
-            "no EUR/USD rate is ingested, and none is needed: the EC workbook publishes "
-            "USD/MT itself, so every Europe figure here is the venue's own USD number — "
-            "no conversion is applied"
-        ),
+        # QA M10 (2026-12-01): the ECB EUR/USD reference rate (Layer 7, FX_ECB_CROSS_PAIRS).
+        # The EC workbook still publishes USD/MT itself, so the price leg below converts
+        # nothing; block 05 shows the euro, and MATIF's USD/MT uses the same series.
+        "currency_pair": "EUR/USD",
         # Weekly physical assessment, not the MATIF futures curve (Layer 37,
-        # EUR/t last trades; no same-day EUR/USD is stored to convert them).
+        # EUR/t last trades, daily; analysis/matif_curve.py prints them).
         "price": {
             "layer": "ec_oilseeds",
             "table": "ec_oilseed_prices",
@@ -3561,8 +3561,8 @@ MARKETS: dict[str, dict[str, Any]] = {
         "crush_absent_reason": "no EU rapeseed oil or meal assessment is ingested",
         "basis": None,
         "basis_absent_reason": (
-            "no EU board basis: MATIF (Layer 37) quotes EUR/t and no same-day EUR/USD is stored "
-            "to set it against the USD Moselle FOB (invariant 7)"
+            "no EU board basis is built yet: it would set the Moselle FOB against MATIF's print "
+            "of the FOB's own Wednesday, at that day's ECB EUR/USD"
         ),
         # M14 #207 filled the empty block on the page whose leg is the most
         # locally weather-driven one on the map. These pins are RAPESEED, not

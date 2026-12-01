@@ -135,6 +135,18 @@ def points_to_cents_per_lb(value: float) -> float:
 KG_PER_METRIC_TON = 1000.0
 
 
+def home_per_mt_to_usd_mt(value: float, usd_per_home: float) -> float:
+    """A price in home currency per metric ton, in USD/MT at one FX rate.
+
+    ``usd_per_home`` is the stored ``<CCY>/USD`` close (USD per unit of home currency), so the
+    conversion multiplies. Which day's rate is the caller's rule (``pricing.fx_alignment`` for a
+    market leg, the session's own date for MATIF); this is only the arithmetic, in one place.
+    """
+    if not usd_per_home or usd_per_home <= 0:
+        raise ValueError(f"FX rate {usd_per_home!r} is not a positive USD-per-unit rate")
+    return float(value) * float(usd_per_home)
+
+
 def kg_to_metric_tons(kg: float) -> float:
     """Net kilograms → metric tons."""
     return kg / KG_PER_METRIC_TON
