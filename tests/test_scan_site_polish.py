@@ -276,3 +276,30 @@ def test_m11_rows_beyond_the_soy_complex_fold_away_but_stay():
 def test_m11_report_text_is_escaped():
     html = str(_brief_soup())
     assert "<b>" not in html and "&lt;b&gt;" in html
+
+
+# ---------------------------------------------------------------------------
+# m5 (block 01): a leg's price states its unit, "570.0 USD/MT", not "$570.0 /MT";
+# the venue's own print beside it stays the one home print (verify/page.py).
+# ---------------------------------------------------------------------------
+def _leg_card(**over):
+    from bs4 import BeautifulSoup
+
+    leg = {"key": "DCE Soybean No.2", "usd_mt": 570.0, "has_home_quote": True,
+           "home_value": 3800.0, "home_unit": "CNY/MT", "quotes": 1, "chg_1_pct": 0.4,
+           "chg_21_pct": None, "home_chg_1_pct": None, "home_chg_21_pct": None,
+           "as_of": "2026-11-24", "age_days": 1, "move_notes": [], **over}
+    env = Environment(loader=FileSystemLoader(str(_TEMPLATES)), autoescape=True)
+    html = env.get_template("blocks/01_price.html.j2").render(block={"data": {"legs": [leg]}})
+    return BeautifulSoup(html, "html.parser").select_one(".mc")
+
+
+def test_m5_a_leg_price_says_usd_mt():
+    card = _leg_card()
+    assert card.select_one(".mc-val").get_text(" ", strip=True) == "570.0 USD/MT"
+    assert "$" not in card.get_text()
+
+
+def test_m5_a_withheld_leg_price_prints_no_unit_on_an_absent_number():
+    card = _leg_card(usd_mt=None, fx_reason="no CNY rate inside 3 days")
+    assert card.select_one(".mc-val").get_text(" ", strip=True) == "n/a"
