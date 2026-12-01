@@ -4,7 +4,9 @@ Run from the Mirror-Market repo root with its venv:
     .venv/bin/python ~/Documents/Coding_Projects/scrollcraft/builds/mirror-world/export_world.py
 
 What it does, in order:
-1. Copies the local SQLite DB into this build's .cache/ (the repo DB is never written).
+1. Picks the edition DB. Under `python -m world.build` (MW_DB set) that is the DB at --db, used in
+   place: it is already the build's working copy. On the Mac (no MW_DB) it copies the repo's
+   local DB into this build's .cache/ first. The repo DB is never written either way.
 2. Re-imports the committed history CSVs into that copy, so CSV-backed tables reach the
    newest committed run (the local DB alone stops at its last local pipeline run).
 3. Calls the site's own builders (build_blocks, headline_ledger, headline_crush_board) —
@@ -35,21 +37,19 @@ sys.path.insert(0, str(REPO))
 
 import config  # noqa: E402
 
-CACHE = BUILD / ".cache"
-CACHE.mkdir(exist_ok=True)
-SRC_DB = Path(config.DB_PATH)
-if not SRC_DB.exists():
-    sys.exit(f"no local DB at {SRC_DB}")
-DB_COPY = CACHE / "mirror_market.db"
-shutil.copy2(SRC_DB, DB_COPY)
+if not os.environ.get("MW_DB"):  # the Mac build: copy the repo's local DB into .cache/ first
+    CACHE = BUILD / ".cache"
+    CACHE.mkdir(exist_ok=True)
+    SRC_DB = Path(config.DB_PATH)
+    if not SRC_DB.exists():
+        sys.exit(f"no local DB at {SRC_DB}")
+    shutil.copy2(SRC_DB, CACHE / "mirror_market.db")
 
-# Point every connection seam at the copy BEFORE importing modules that bind DB_PATH.
-config.DB_PATH = str(DB_COPY)
-config.STORAGE_DIR = str(CACHE)
-import pipeline.connection as _pc  # noqa: E402
+# _edition points every connection seam at the edition DB BEFORE any module binds DB_PATH.
+sys.path.insert(0, str(BUILD / "mods"))
+import _edition as E  # noqa: E402
 
-_pc.DB_PATH = str(DB_COPY)
-_pc.STORAGE_DIR = str(CACHE)
+DB_COPY = E.DB
 
 from pipeline.history import import_history  # noqa: E402
 from pipeline.store import init_database  # noqa: E402
@@ -63,7 +63,7 @@ print(f"history import into copy: {rows} rows", file=sys.stderr)
 # (settlement guard, cleaners and min-key floors unchanged). Never exports history.
 REFRESH = ("prices", "currencies", "dce", "cot", "weather", "gtr_vessels", "comexstat",
            "us_processor_cash", "river_us", "river_ar", "ec_oilseeds")
-if "--no-refresh" not in sys.argv:  # default ON: the copy is re-made from the stale local DB every run
+if not E.NO_REFRESH:  # default ON: the copy is re-made from the stale local DB every run
     import main as _main  # noqa: E402
 
     for layer in _main._build_dict_layers(history_period="3mo"):
@@ -382,8 +382,8 @@ def main() -> None:
     assert_no_client_records(payload, where="mirror-world export")
     if "--private" in json.dumps(payload):  # belt and braces: no workspace path may leak
         raise RuntimeError("export references a private path")
-    (BUILD / "data").mkdir(exist_ok=True)
-    out = BUILD / "data" / "world.json"
+    E.DATA.mkdir(parents=True, exist_ok=True)
+    out = E.DATA / "world.json"
     out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     print(f"wrote {out} ({out.stat().st_size // 1024} KB); unmapped destinations: "
           f"{payload['flows']['unmapped']}", file=sys.stderr)

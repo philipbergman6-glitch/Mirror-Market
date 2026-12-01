@@ -24,8 +24,11 @@ and for FOB: AMS Gulf CIF barge, MAGyP official FOB, FAEP/CMA Paranaguá premium
 
 Units: EC and freight publish USD/t (= USD/MT). The only conversion is cents/bu to USD/MT for the
 cross-checks, done by the repo's `pipeline.units.to_metric_tons`. No factor is written here.
-Freight entries are written in the repo's assumption shape to `mods/landed_assumptions/private/`
-(the loader only reads desk components from a `private/` folder; nothing there is a client record).
+Freight entries are written in the repo's assumption shape to `<E.WORK>/landed_assumptions/private/`
+(the loader only reads desk components from a `private/` folder; nothing there is a client record),
+and the register with this run's fetched rows to `<E.WORK>/landed_register.yml`. E.WORK is
+`mods/` on the Mac build and the build's scratch dir under `world.build`, so a CI run never
+rewrites the tracked `mods/landed_register.yml`.
 """
 from __future__ import annotations
 
@@ -65,14 +68,17 @@ from pricing.semantics import quote_kind_label  # noqa: E402
 
 logging.disable(logging.WARNING)  # pypdf "rotated text" noise; failures below raise instead
 
-ASSUMPTIONS = E.BUILD / "mods" / "landed_assumptions"
+# Generated each run, so they live in the build's scratch (E.WORK): the freight entries this run
+# fetched, and the register rewritten with them. The hand-kept register is only read (REGISTER).
+ASSUMPTIONS = E.WORK / "landed_assumptions"
 FREIGHT_YML = ASSUMPTIONS / "private" / "ocean_freight.yml"
 REGISTER = E.BUILD / "mods" / "landed_register.yml"
+REGISTER_OUT = E.WORK / "landed_register.yml"
 CFR_STACK = ("ocean_freight",)
 # Context line only (never the ranking basis): the repo's own stack order up to duty, minus marine insurance,
 # which no source covers. The engine applies the duty rung to the running total, so the base is CFR, not CIF.
 DUTY_STACK = ("ocean_freight", "import_duty")
-CHINAIMPORT_JSON = E.BUILD / "data" / "chinaimport.json"
+CHINAIMPORT_JSON = E.DATA / "chinaimport.json"
 TODAY = date.today()
 NOW = datetime.now(timezone.utc).isoformat(timespec="seconds")
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -928,7 +934,8 @@ def write_register(doc: dict, fetched: list[dict]) -> None:
         "# `assumption_id` links a fetched row to its entry in landed_assumptions/private/ocean_freight.yml.\n"
     )
     keep = {k: doc[k] for k in ("destinations", "manual_checks", "unsourced")}
-    REGISTER.write_text(head + yaml.dump({**keep, "fetched": fetched}, Dumper=_NoAlias, sort_keys=False, allow_unicode=True, width=110),
+    REGISTER_OUT.parent.mkdir(parents=True, exist_ok=True)
+    REGISTER_OUT.write_text(head + yaml.dump({**keep, "fetched": fetched}, Dumper=_NoAlias, sort_keys=False, allow_unicode=True, width=110),
                         encoding="utf-8")
 
 
@@ -1008,7 +1015,7 @@ def derive() -> None:
     the published run date so every lookup sees what the full run saw. generated_at (the fetch time) is kept,
     derived_at records this pass."""
     global TODAY
-    out = E.BUILD / "data" / "landed.json"
+    out = E.DATA / "landed.json"
     L = json.loads(out.read_text(encoding="utf-8"))
     TODAY = date.fromisoformat(L["edition_date"])
     for key, d in EXTRA_ORIGINS.items():

@@ -44,7 +44,7 @@ if hasattr(_am, "DB_PATH"):
 from app.block_builders import SiteContext, price_block  # noqa: E402
 from app.markets import load_markets  # noqa: E402
 
-WORLD = json.loads((E.BUILD / "data" / "world.json").read_text())
+WORLD = json.loads((E.DATA / "world.json").read_text())
 EDITION = datetime.fromisoformat(WORLD["generated_at"])
 TODAY = EDITION.date()
 SOY = {"Soybeans", "Soybean Oil", "Soybean Meal"}
@@ -482,6 +482,8 @@ def main() -> None:
     from analysis.briefing.snapshot import build_snapshot
 
     if "--matif" in sys.argv:
+        if E.NO_REFRESH:
+            raise SystemExit("--matif re-fetches Layer 37 and --no-refresh forbids it: say which")
         print(f"refresh matif: {'ok' if refresh_matif() else 'NOT ok (see log)'}", file=sys.stderr)
     markets = load_markets(today=TODAY)
     ctx = SiteContext.open(today=TODAY, now=EDITION)

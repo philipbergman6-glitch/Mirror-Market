@@ -110,6 +110,8 @@ docs/assets/
 world/node_modules/
 world/.cache/
 world/data/*.json
+world/out/
+world/state/
 world/mods/options_raw/
 world/mods/landed_assumptions/private/
 world/lab/

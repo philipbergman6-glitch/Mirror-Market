@@ -32,7 +32,7 @@ import _edition as E  # noqa: E402
 import yaml  # noqa: E402
 
 REGISTER = E.BUILD / "mods" / "facilities_register.yaml"
-WORLD = E.BUILD / "data" / "world.json"
+WORLD = E.DATA / "world.json"
 TYPES = {"terminal": "Export terminal", "crush": "Crush plant", "refinery": "Refinery"}
 PRECISION = {"site", "port-level", "city-level"}
 REQUIRED = ("player", "type", "name", "city", "country", "lat", "lon", "precision",

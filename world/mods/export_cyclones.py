@@ -57,7 +57,7 @@ def _legs_for(place_id: str) -> list[dict]:
 def main() -> None:
     fixture = _arg("--fixture")
     refreshed: dict[str, dict] = {}
-    if not fixture and "--no-refresh" not in sys.argv:
+    if not fixture and not E.NO_REFRESH:
         for key in LAYERS:
             try:
                 refreshed[key] = {"ok": E.refresh(key)[key], "error": None}
