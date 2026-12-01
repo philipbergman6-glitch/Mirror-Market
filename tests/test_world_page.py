@@ -146,3 +146,15 @@ def test_app_js_resolves_its_fetches_against_its_own_folder():
         assert not bare, f"{path.name} fetches a document-relative URL"
         assert not re.findall(r"ImageUrl\(\s*['\"]", code), f"{path.name} loads a document-relative image"
     assert "const BASE" in (REPO / "world" / "app.js").read_text(encoding="utf-8")
+
+
+def test_a_failed_globe_fails_the_run_instead_of_tombstoning(site_db, tmp_path, world_bundle, monkeypatch):
+    """The front page is never a tombstone: a globe that cannot render fails
+    the run, the same rule as the scan."""
+    def _boom(*a, **k):
+        raise RuntimeError("template exploded")
+
+    monkeypatch.setattr(generate_site, "_render_world", _boom)
+    with pytest.raises(RuntimeError, match="template exploded"):
+        generate_site.generate_site(output_dir=tmp_path / "docs", only="world", world_bundle=world_bundle)
+    assert not (tmp_path / "docs" / "index.html").exists()

@@ -32,7 +32,7 @@ def _render(**context) -> BeautifulSoup:
         "freshness_items": [],
         "market_nav": NAV,
         "root": "",
-        "current_page": "headline",
+        "current_page": "scan",
         "deeper": {s["id"]: deeper_links(s["id"], NAV) for s in generate_html.SECTIONS},
     }
     html = site_environment().get_template("dashboard.html.j2").render(**{**base, **context})
@@ -45,7 +45,7 @@ def test_nav_is_two_labelled_groups_plus_utilities():
     labels = [el.get_text(strip=True) for el in nav.select(".mn-label")]
     assert labels == ["Markets", "Desk"]
     groups = nav.select(".mn-group")
-    assert [a.get_text(strip=True) for a in groups[0].select("a")][:2] == ["Headline", "CBOT"]
+    assert [a.get_text(strip=True) for a in groups[0].select("a")][:3] == ["Globe", "Scan", "CBOT"]
     assert [a.get_text(strip=True) for a in groups[1].select("a")] == [
         "Origins", "Workstation", "Opportunities", "Players",
     ]
