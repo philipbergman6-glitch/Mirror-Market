@@ -9,7 +9,7 @@
 <div class="grid grid-3">
   <div class="mc"{{ loc }}>
     <div class="mc-label">{{ d.pair }}</div>
-    <div class="mc-val">{{ '%.4f'|format(d.usd_per_home) }}</div>
+    <div class="mc-val">{{ f.sig(d.usd_per_home) }}</div>
     <div class="mc-delta muted">USD per {{ d.home_currency }}</div>
     {{ f.asof(d.as_of, d.age_days) }}
   </div>

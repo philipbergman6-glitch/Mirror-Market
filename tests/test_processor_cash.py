@@ -467,3 +467,33 @@ def test_crush_template_renders_the_panel(cash_db) -> None:  # noqa: ANN001
     assert "CA-South" in html and "delivered · rail" in html
     assert "published 2026-10-02 19:47 UTC" in html
     assert "2026-10-01" in html
+
+
+def test_an_end_with_no_named_month_says_why_it_has_no_premium(cash_db) -> None:  # noqa: ANN001
+    """E2 audit m13 (2026-12-01): KC Region printed "n/a to +55.1" with no reason.
+
+    AMS named a futures month for the high end's basis and none for the low
+    end's, so the low end has no board to strike against — said, not blank.
+    """
+    cash_db.execute(
+        "UPDATE us_processor_cash SET futures_month_low = NULL "
+        "WHERE location = 'Illinois' AND commodity = 'Soybean Oil'"
+    )
+    _bars(cash_db)
+    data = cash_leg_panel(cash_db, "cbot", today=date(2026, 10, 5))["data"]
+    row = next(r for r in data["rows"] if r["product"].startswith("Crude") and r["location"] == "Illinois")
+    assert row["premium_low"] is None and row["premium_high"] is not None
+    assert row["premium_note"] == "low end: AMS named no futures month for its basis, so no board to strike it over"
+
+
+def test_an_unnamed_end_and_an_unreconciled_end_both_give_their_reason(cash_db) -> None:  # noqa: ANN001
+    cash_db.execute(
+        "UPDATE us_processor_cash SET futures_month_low = NULL, price_high = price_high + 5 "
+        "WHERE location = 'Illinois' AND commodity = 'Soybean Oil'"
+    )
+    _bars(cash_db)
+    data = cash_leg_panel(cash_db, "cbot", today=date(2026, 10, 5))["data"]
+    row = next(r for r in data["rows"] if r["product"].startswith("Crude") and r["location"] == "Illinois")
+    assert row["premium_low"] is None and row["premium_high"] is None
+    assert "low end: AMS named no futures month" in row["premium_note"]
+    assert "does not reproduce the CBOT close" in row["premium_note"]

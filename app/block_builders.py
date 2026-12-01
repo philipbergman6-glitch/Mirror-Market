@@ -93,6 +93,19 @@ LEDGER_STATE_NO_PRINT = "no_print_since"
 LEDGER_STATE_DARK = "dark"
 LEDGER_STATE_OUT_OF_CADENCE = "out_of_cadence"
 
+# The not-yet-overdue face of `no_print_since` (E2 audit M13, 2026-12-01): inside
+# the leg's own expected gap a venue is awaiting its next print — most venues on
+# most mornings — and six grey "no print since" pills read as an outage. One
+# state, two pill labels; the key (app.wayfinding) imports this one.
+LEDGER_AWAITING_LABEL = "awaiting print"
+
+
+def ledger_pill(state: str, overdue: bool) -> dict[str, object]:
+    """The state pill's label, and whether it is the awaiting face of no-print."""
+    awaiting = state == LEDGER_STATE_NO_PRINT and not overdue
+    return {"awaiting": awaiting,
+            "pill_label": LEDGER_AWAITING_LABEL if awaiting else state.replace("_", " ")}
+
 # Sessions a leg needs before the headline crush board puts a mean and a range
 # around its margin. Twenty is the floor the headline basis panel already uses:
 # below it an "average" is a fortnight of weather wearing a year's label.
@@ -1345,6 +1358,7 @@ def ledger_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]
         row["state"], row["state_detail"], row["overdue"] = _ledger_state(
             row, leading_edge=leading_edge, today=ctx.today
         )
+        row.update(ledger_pill(row["state"], row["overdue"]))
 
     # M21 #250: the dashed overlay is drawn only where the ledger names a leg
     # from another market. That is a structural read of the registry, not a
@@ -1461,6 +1475,7 @@ def headline_ledger(markets: dict[str, Market], ctx: SiteContext) -> tuple[str, 
             row["state"], row["state_detail"], row["overdue"] = _ledger_state(
                 row, leading_edge=leading_edge, today=ctx.today
             )
+        row.update(ledger_pill(row["state"], row["overdue"]))
 
     if not dated:
         return STATE_EMPTY, "no market on the ledger has a print in its window", {}

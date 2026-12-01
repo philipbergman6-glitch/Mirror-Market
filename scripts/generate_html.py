@@ -12,6 +12,7 @@ until the globe became the front page, W2 2026-12-01.)
 import base64
 import html as html_lib
 import logging
+import re
 import shutil
 import sys
 from datetime import datetime, timedelta, timezone
@@ -557,7 +558,7 @@ def _build_command_center(data: dict) -> dict | None:
             "name": name,
             "color": LEG_COLORS.get(name, COLORS["text"]),
             "as_of": leg_info.get("as_of") or "",
-            "price": f"{price:,.2f}" if price else "N/A",
+            "price": f"{price:,.1f}" if price else "N/A",
             "daily_chg": delta_str(daily),
             "chg_class": "up" if daily and daily >= 0 else "down" if daily else "muted",
             "rsi": f"{rsi:.1f}" if rsi else "N/A",
@@ -596,7 +597,8 @@ def _build_command_center(data: dict) -> dict | None:
         crush_class = "up" if profitable else "down"
     key_metrics.append({
         "label": "CBOT Front-Month Crush",
-        "value": f"${crush_val:,.1f}" if crush_val is not None else "N/A",
+        "value": f"{crush_val:,.1f}" if crush_val is not None else "N/A",
+        "unit": "USD/MT",
         "val_class": "" if crush_class == "muted" else crush_class,
         "delta": crush_delta,
         "delta_class": crush_class,
@@ -606,14 +608,37 @@ def _build_command_center(data: dict) -> dict | None:
     })
 
     # key_metrics is a flat dict: brl_usd, brl_weekly_chg, dollar_index, cny_usd
-    brl_val = km.get("brl_usd")
-    brl_chg = km.get("brl_weekly_chg")
+    #
+    # The `currencies` table stores USD per BRL. The tile quotes BRL per USD,
+    # the market convention and the globe's (E2 audit S1/S2, 2026-12-01), so
+    # one "BRL" reads the same on both pages: the level inverted and the move
+    # re-signed in that convention — a USD-per-BRL change c is a BRL-per-USD
+    # change of 100/(100+c) - 1, never just -c. The move is soy_analytics'
+    # 5-session change, window printed (the cards beside it say "today").
+    # Never a 1-session BRL move: the Yahoo snapshot's has the wrong sign
+    # against BCB PTAX on 27 -> 30 Nov 2026; over 5 sessions they agree.
+    # The window is the producer's constant, never a second copy of it.
+    from analysis.soy_analytics import _WEEKLY_SESSIONS
+
+    brl_usd = km.get("brl_usd")
+    usd_move = km.get("brl_weekly_chg")
+    brl_per_usd = 1 / brl_usd if brl_usd else None
+    brl_move = (100 / (100 + usd_move) - 1) * 100 if usd_move is not None else None
+    if brl_move is None:
+        brl_delta = ""
+    else:
+        shown = round(brl_move, 1)
+        direction = ("unchanged" if shown == 0
+                     else "BRL weaker" if shown > 0 else "BRL stronger")
+        brl_delta = f"{delta_str(brl_move)} over {_WEEKLY_SESSIONS} sessions · {direction} against USD"
     key_metrics.append({
-        "label": "BRL/USD",
-        "value": f"{brl_val:.4f}" if brl_val else "N/A",
+        "label": "Brazilian real",
+        "value": f"{brl_per_usd:.4f}" if brl_per_usd else "N/A",
+        "unit": "BRL per USD",
         "val_class": "",
-        "delta": delta_str(brl_chg) if brl_chg is not None else "",
-        "delta_class": "up" if brl_chg and brl_chg >= 0 else "down" if brl_chg else "muted",
+        "delta": brl_delta,
+        "delta_class": ("muted" if brl_move is None or round(brl_move, 1) == 0
+                        else "up" if brl_move > 0 else "down"),
         "as_of": km.get("brl_usd_date") or "",
     })
 
@@ -621,6 +646,7 @@ def _build_command_center(data: dict) -> dict | None:
     key_metrics.append({
         "label": "Dollar Index",
         "value": f"{dollar_val:.2f}" if dollar_val else "N/A",
+        "unit": "index",
         "val_class": "",
         "delta": "",
         "delta_class": "muted",
@@ -631,6 +657,7 @@ def _build_command_center(data: dict) -> dict | None:
     key_metrics.append({
         "label": "CNY/USD",
         "value": f"{cny_val:.4f}" if cny_val else "N/A",
+        "unit": "USD per CNY",
         "val_class": "",
         "delta": "",
         "delta_class": "muted",
@@ -948,16 +975,131 @@ def _build_demand(data: dict) -> dict | None:
 # ---------------------------------------------------------------------------
 # Briefing + Health
 # ---------------------------------------------------------------------------
-def _build_briefing_text(text: str) -> str:
-    """HTML-escape and add color hints to the briefing text."""
-    escaped = _esc(text)
-    # Colorize directional numbers
-    import re
-    escaped = re.sub(r'(\+\d+\.\d+%)', r'<span style="color:var(--bullish)">\1</span>', escaped)
-    escaped = re.sub(r'(-\d+\.\d+%)', r'<span style="color:var(--bearish)">\1</span>', escaped)
-    # Section headers (lines starting with ---)
-    escaped = re.sub(r'^(--- .+ ---)$', r'<span style="color:var(--green-light);font-weight:600">\1</span>', escaped, flags=re.MULTILINE)
-    return escaped
+# The briefing's own commodities that sit outside the soy complex and its
+# competing crops (palm, rapeseed, sunflower, corn — CLAUDE.md "Mission"). The
+# pipeline still carries them as rotation and feed-demand context, so the
+# page keeps them, folded at the foot of each section rather than read inline
+# by a soy buyer (E2 audit M11, 2026-12-01).
+_BRIEFING_FOLDED = ("Wheat", "Sugar", "Cotton", "Live Cattle", "Lean Hogs")
+_BRIEFING_FOLDED_RE = re.compile(
+    r"^(?:\d+\.\s+|\[[A-Z]+\]\s+)?(" + "|".join(_BRIEFING_FOLDED) + r")\b", re.IGNORECASE
+)
+_BRIEFING_TITLE_RE = re.compile(r"^=== (.+) ===$")
+# A section head is a column-0 line whose words before any parenthesis are
+# capitals: "PRICES:", "WASDE ESTIMATES (USDA Monthly Forecasts):",
+# "CRUSH SPREAD: $65.9/MT on …" (the rest of that line is the section's lede).
+_BRIEFING_HEAD_RE = re.compile(
+    r"^(?P<head>[A-Z][A-Z0-9 &/\-—'’.,]*[A-Z0-9)](?:\s*\([^)]*\))?):(?:\s+(?P<lede>.*))?$"
+)
+_BRIEFING_SUBHEAD_RE = re.compile(r"^(?:--- (?P<dash>.+) ---|(?P<caps>[A-Z][A-Z0-9 &/\-()]*[A-Z)]):)$")
+_BRIEFING_ROW_RE = re.compile(r"^(?P<k>[^:\[]{1,48}?):(?:\s+(?P<v>.+))?$")
+_SIGNED_PCT_RE = re.compile(r"(?<![\w.])([+-])(\d[\d,]*(?:\.\d+)?%)")
+
+
+def _briefing_segments(text: str) -> list[dict]:
+    """One line of report text as display segments; a signed percentage carries its direction.
+
+    The report aligns its columns with runs of spaces, which HTML collapses;
+    each run becomes " · " so the columns stay apart in proportional type —
+    the one change to the report's wording.
+    """
+    text = re.sub(r"\s{2,}\|\s{2,}", " | ", text.strip())
+    text = re.sub(r"\s{2,}", " · ", text)
+    segments: list[dict] = []
+    last = 0
+    for m in _SIGNED_PCT_RE.finditer(text):
+        if m.start() > last:
+            segments.append({"text": text[last:m.start()], "dir": None})
+        segments.append({"text": m.group(0), "dir": "up" if m.group(1) == "+" else "down"})
+        last = m.end()
+    if last < len(text):
+        segments.append({"text": text[last:], "dir": None})
+    return segments
+
+
+def _build_briefing_view(text: str) -> dict:
+    """The plain-text briefing as a tree briefing.html.j2 renders (E2 audit M11).
+
+    ``analysis.briefing`` writes a text report — CAPS section heads at column
+    0, rows indented two spaces a level. That shape is read here into data;
+    the markup is the template's. Every line of the report is kept, in order,
+    except that a row about a commodity in ``_BRIEFING_FOLDED`` (at any depth,
+    with everything indented under it) moves to its section's ``folded`` list,
+    which the page shows in a closed disclosure. The TXT download beside it
+    stays the report verbatim.
+    """
+    title = ""
+    sections: list[dict] = []
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not line.strip():
+            continue
+        match = _BRIEFING_TITLE_RE.match(line)
+        if match and not sections and not title:
+            title = match.group(1)
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        content = line.strip()
+        head = _BRIEFING_HEAD_RE.match(content) if indent == 0 else None
+        if head:
+            sections.append({"head": head.group("head"),
+                             "lede": [head.group("lede")] if head.group("lede") else [], "rows": []})
+            continue
+        if not sections:
+            sections.append({"head": "", "lede": [], "rows": []})
+        if indent == 0:
+            sections[-1]["lede"].append(content)
+            continue
+        sections[-1]["rows"].append((indent, content))
+
+    def node(content: str) -> dict:
+        sub = _BRIEFING_SUBHEAD_RE.match(content)
+        if sub:
+            return {"kind": "sub", "label": sub.group("dash") or sub.group("caps"), "segments": [], "kids": []}
+        row = _BRIEFING_ROW_RE.match(content)
+        if row and not (row.group("v") or "").startswith("//"):
+            return {"kind": "row", "label": row.group("k"),
+                    "segments": _briefing_segments(row.group("v") or ""), "kids": []}
+        return {"kind": "text", "label": "", "segments": _briefing_segments(content), "kids": []}
+
+    def tree(rows: list[tuple[int, str]]) -> list[dict]:
+        root: list[dict] = []
+        stack: list[tuple[int, list[dict]]] = [(-1, root)]
+        for indent, content in rows:
+            while stack[-1][0] >= indent:
+                stack.pop()
+            item = dict(node(content), source=content)
+            stack[-1][1].append(item)
+            stack.append((indent, item["kids"]))
+        return root
+
+    def split(nodes: list[dict], folded: list[dict]) -> list[dict]:
+        kept = []
+        for item in nodes:
+            if _BRIEFING_FOLDED_RE.match(item["source"]):
+                folded.append(item)
+            else:
+                item["kids"] = split(item["kids"], folded)
+                kept.append(item)
+        return kept
+
+    out = []
+    for sec in sections:
+        folded: list[dict] = []
+        nodes = split(tree(sec["rows"]), folded)
+        names: list[str] = []
+        for item in folded:
+            name = _BRIEFING_FOLDED_RE.match(item["source"]).group(1).lower()  # type: ignore[union-attr]
+            if name not in names:
+                names.append(name)
+        out.append({
+            "head": sec["head"],
+            "lede": [_briefing_segments(lede) for lede in sec["lede"]],
+            "nodes": nodes,
+            "folded": folded,
+            "folded_names": names,
+        })
+    return {"title": title, "sections": out}
 
 
 def _build_health_html(health: dict) -> str:
@@ -1101,7 +1243,9 @@ def generate(
         # the same `crush_block` its market page's block 03 does — so the
         # headline and the page cannot print two different margins.
         "crush_board": crush_board,
-        "briefing_text": _build_briefing_text(briefing_text) if briefing_text else "",
+        # The raw text: a presence flag for the scan's section 11 pointer.
+        "briefing_text": briefing_text,
+        "briefing_view": _build_briefing_view(briefing_text) if briefing_text else None,
         "briefing_uri": _to_data_uri(briefing_text) if briefing_text else "",
         "briefing_lines": briefing_text.count("\n") + 1 if briefing_text else 0,
         "health_html": _build_health_html(health) if health else "",

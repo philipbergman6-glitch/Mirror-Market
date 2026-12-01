@@ -160,6 +160,23 @@ def test_hidden_and_script_text_is_never_read_as_the_displayed_number(tmp_path):
     assert {row["observation_date"] for row in rows} == {"2026-11-24"}
 
 
+def test_a_leg_whose_usd_price_says_usd_mt_still_reads_one_home_print(tmp_path):
+    # E2 m5: the leg card prints "570.0 USD/MT" beside "3,800.00 CNY/MT". USD
+    # is the struck price, never the venue's home print, so the grade is the
+    # same as the "$570.0 /MT" page's: No.2 binds at -0.18 USD/MT.
+    edition = _edition(tmp_path, "0.1500", "6.66", "2026-11-24")
+    page_path = edition / "markets" / "dalian.html"
+    html = page_path.read_text(encoding="utf-8")
+    html = re.sub(r'\$([\d,]+\.\d)<small class="muted"> /MT</small>', r'\1<small class="mc-unit"> USD/MT</small>', html)
+    assert html.count(" USD/MT</small>") == 3
+    page_path.write_text(html, encoding="utf-8")
+    code, rows = _run(tmp_path, edition)
+    assert code == 0
+    usd = _by_unit(rows)["USD per CNY"]
+    assert usd["result"] == "pass"
+    assert usd["delta_usd_mt"] == pytest.approx(-0.1846, abs=1e-3)
+
+
 def test_a_located_leg_whose_label_names_no_product_is_not_checked(tmp_path):
     # Owner 2026-11-26 (#663): a threshold is per product, so a leg the verifier
     # cannot classify is refused, never graded on the default.

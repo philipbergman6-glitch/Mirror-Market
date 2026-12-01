@@ -27,12 +27,12 @@ COLORS = {
     "border": "#D8DCD8",
     "text": "#191C1A",
     "text_muted": "#5D6660",
-    "text_dim": "#9BA39E",
+    "text_dim": "#69716C",
     "soybean": "#8B6914",
     "soy_oil": "#B05E10",
     "soy_meal": "#8A5A2B",
     "info": "#2F5D8F",
-    "warning": "#A8730A",
+    "warning": "#8A5E08",
 }
 
 MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -153,7 +153,7 @@ def build_technical_chart(df: pd.DataFrame, leg_name: str) -> go.Figure:
         fig.add_trace(
             go.Scatter(x=x_dates, y=df["BB_Lower"], name="BB Lower",
                        line=dict(width=1, dash="dot", color=COLORS["text_dim"]),
-                       fill="tonexty", fillcolor="rgba(155,163,158,0.12)"),
+                       fill="tonexty", fillcolor="rgba(105,113,108,0.12)"),
             row=1, col=1,
         )
 
