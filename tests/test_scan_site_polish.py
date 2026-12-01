@@ -54,6 +54,8 @@ _TEMPLATES = Path(__file__).resolve().parents[1] / "app" / "templates"
 
 
 def _ledger_row(**over) -> dict:
+    from app.block_builders import ledger_pill
+
     row = {
         "label": "CBOT soybeans", "market_name": "CBOT", "market_label": "CBOT", "href": "markets/cbot.html",
         "kind": "board", "kind_label": "board · delayed", "usd_mt": 463.3, "has_home_quote": False,
@@ -61,6 +63,7 @@ def _ledger_row(**over) -> dict:
         "overdue": False, "as_of": "2026-11-30", "age_days": 1, "expected_gap_days": 3,
     }
     row.update(over)
+    row.update(ledger_pill(row["state"], row["overdue"]))
     return row
 
 

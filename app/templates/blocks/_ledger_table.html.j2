@@ -123,11 +123,11 @@
         {#- E2 audit M13 (2026-12-01): a leg inside its own expected gap is
             awaiting its next print, which is a normal morning — six grey
             "no print since" pills read as an outage. Past the gap it says
-            "no print since", in amber. Both labels are in the key
-            (app.wayfinding), which a test pins. -#}
-        {%- set awaiting = row.state == 'no_print_since' and not row.overdue %}
-        <span class="pill pill-{{ row.state }}{% if row.overdue and row.state == 'no_print_since' %} overdue{% endif %}">{{ 'awaiting print' if awaiting else row.state|replace('_', ' ') }}</span>
-        <div class="caption">{{ row.state_detail }}{% if awaiting and row.expected_gap_days %} · inside its normal {{ row.expected_gap_days }}d gap{% endif %}</div>
+            "no print since", in amber. The label and the flag come from the
+            builder (block_builders.ledger_pill), the key imports the same
+            constant. -#}
+        <span class="pill pill-{{ row.state }}{% if row.overdue and row.state == 'no_print_since' %} overdue{% endif %}">{{ row.pill_label }}</span>
+        <div class="caption">{{ row.state_detail }}{% if row.awaiting and row.expected_gap_days %} · inside its normal {{ row.expected_gap_days }}d gap{% endif %}</div>
         {#- S2 #374 §8.2: the cyclone hazard chip, gated on `d.has_hazard` the
             way the drill-down is gated — an explicit flag from the builder. The
             headline passes False. Silent only when the leg is fully clear:

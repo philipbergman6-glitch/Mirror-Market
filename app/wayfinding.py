@@ -25,6 +25,7 @@ from dataclasses import dataclass
 
 import config
 from app.block_builders import (
+    LEDGER_AWAITING_LABEL,
     LEDGER_STATE_DARK,
     LEDGER_STATE_NO_PRINT,
     LEDGER_STATE_OUT_OF_CADENCE,
@@ -173,11 +174,8 @@ _HAZARD_CHIP_ENTRIES = (
 )
 
 
-# The not-yet-overdue face of `no_print_since` (E2 audit M13, 2026-12-01). One
-# state, two pills: inside the leg's expected gap the venue is simply awaiting
-# its next session, which is most venues on most mornings. The ledger partial
-# (blocks/_ledger_table.html.j2) prints this label; the key must explain it.
-LEDGER_AWAITING_LABEL = "awaiting print"
+# The not-yet-overdue face of `no_print_since` (E2 audit M13, 2026-12-01):
+# block_builders.ledger_pill emits LEDGER_AWAITING_LABEL; the key explains it.
 _LEDGER_AWAITING_MEANING = (
     "This venue has not printed the newest session on the ledger yet, but it is still "
     "inside the gap that is normal for that leg (its next session has not closed, or it "
