@@ -58,9 +58,20 @@ jobs:
         run: echo "WORLD_BOOKS=$RUNNER_TEMP/world-books" >> "$GITHUB_ENV"
 
       # Same layout as world-edition.yml: $WORLD_BOOKS/sessions/<session>/.
+      # Only so a session already stored is not read again, so a failed pull
+      # (one corrupt object in R2) must not stop tonight's read: flagged, and
+      # the read below then stores and pushes the session afresh.
       - name: Pull the stored books
+        id: books
+        continue-on-error: true
         timeout-minutes: 5
         run: python scripts/world_bundle.py pull-books --dir "$WORLD_BOOKS/sessions"
+
+      - name: Flag a failed book pull
+        if: ${{ steps.books.outcome == 'failure' }}
+        run: |
+          mkdir -p "$WORLD_BOOKS/sessions"
+          echo "::error title=Stored option books not restored::see the Pull the stored books step; a corrupt object under world/options/ needs deleting in R2. Tonight's read still runs."
 
       - name: Read tonight's book and push it
         timeout-minutes: 10

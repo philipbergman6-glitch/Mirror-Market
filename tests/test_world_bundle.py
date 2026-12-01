@@ -105,6 +105,41 @@ def test_pulling_an_edition_that_was_never_pushed_fails_loudly(
     assert not dest.exists()
 
 
+def test_missing_ok_lets_a_first_run_go_without_a_previous_edition(
+    cli: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # world-edition.yml pulls the previous bundle for world.build --prev; on the
+    # very first run there is none, which is a notice, not a failure.
+    dest = tmp_path / "prev"
+
+    assert cli.main(["pull", "--dir", str(dest), "--missing-ok"]) == 0
+    out = capsys.readouterr().out
+    assert "::notice title=No previous world edition::" in out
+    assert "::error" not in out
+    assert not dest.exists()
+
+
+def test_missing_ok_still_refuses_a_corrupt_edition(
+    cli: ModuleType, store: MemoryStore, tmp_path: Path
+) -> None:
+    body = b"not a gzip at all"
+    store.objects["world/edition.tar.gz"] = (body, {"sha256": _sha(body)})
+
+    assert cli.main(["pull", "--dir", str(tmp_path / "prev"), "--missing-ok"]) == 1
+
+
+def test_the_build_state_travels_with_the_edition(cli: ModuleType, tmp_path: Path) -> None:
+    # C1 (amended): world.build's --prev reads the previous bundle's state/.
+    src = _edition(tmp_path / "out")
+    (src / "state").mkdir()
+    (src / "state" / "overnight.json").write_text('{"briefing": "2026-11-30"}')
+
+    assert cli.main(["push", "--dir", str(src)]) == 0
+    dest = tmp_path / "prev"
+    assert cli.main(["pull", "--dir", str(dest)]) == 0
+    assert (dest / "state" / "overnight.json").read_text() == '{"briefing": "2026-11-30"}'
+
+
 @pytest.mark.parametrize("command", ["push", "pull", "push-book", "pull-books"])
 def test_missing_credentials_are_a_hard_fail(
     command: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
@@ -141,6 +176,11 @@ def _tar(path: Path, members: dict[str, bytes]) -> bytes:
     return buf.getvalue()
 
 
+_EDITION_JSON = json.dumps(
+    {"edition_date": "2026-12-01", "generated_at": "2026-12-01T07:00:00Z", "session": "2026-11-30", "exporters": {}}
+).encode()
+
+
 def _sha(body: bytes) -> str:
     import hashlib
 
@@ -151,9 +191,9 @@ def _sha(body: bytes) -> str:
     ("body", "metadata", "reason"),
     [
         (b"not a gzip at all", None, "corrupt"),
-        (_tar(Path(), {"edition.json": b"{}", "data/world.json": b"{}"}), {"sha256": "0" * 64}, "checksum"),
-        (_tar(Path(), {"edition.json": b"{}", "data/world.json": b"{}"}), {}, "no sha256"),
-        (_tar(Path(), {"edition.json": b"{}"}), None, "data/world.json"),
+        (_tar(Path(), {"edition.json": _EDITION_JSON, "data/world.json": b"{}"}), {"sha256": "0" * 64}, "checksum"),
+        (_tar(Path(), {"edition.json": _EDITION_JSON, "data/world.json": b"{}"}), {}, "no sha256"),
+        (_tar(Path(), {"edition.json": _EDITION_JSON}), None, "data/world.json"),
         (_tar(Path(), {"edition.json": b"{", "data/world.json": b"{}"}), None, "edition.json"),
         (_tar(Path(), {"../escape.json": b"{}"}), None, "corrupt"),
     ],
@@ -183,6 +223,33 @@ def test_push_refuses_a_directory_that_is_not_an_edition(
     assert cli.main(["push", "--dir", str(src)]) == 1
     assert missing in capsys.readouterr().out
     assert store.objects == {}
+
+
+@pytest.mark.parametrize("key", ["edition_date", "generated_at", "session", "exporters"])
+def test_an_edition_json_without_a_c1_field_is_not_an_edition(
+    cli: ModuleType, store: MemoryStore, tmp_path: Path, capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    src = _edition(tmp_path / "out")
+    edition = json.loads((src / "edition.json").read_text())
+    del edition[key]
+    (src / "edition.json").write_text(json.dumps(edition))
+
+    assert cli.main(["push", "--dir", str(src)]) == 1
+    assert key in capsys.readouterr().out
+    assert store.objects == {}
+
+
+def test_every_stored_book_is_pulled_even_past_the_keep_count(
+    cli: ModuleType, store: MemoryStore, tmp_path: Path
+) -> None:
+    # Eviction runs only on push; if one failed, the extra book is still a book, not a secret.
+    for day in range(10, 21):  # 11 sessions placed directly, no eviction
+        body = _tar(Path(), {"manifest.json": b"{}"})
+        store.objects[f"world/options/2026-11-{day:02d}.tar.gz"] = (body, {"sha256": _sha(body)})
+
+    books = tmp_path / "books"
+    assert cli.main(["pull-books", "--dir", str(books)]) == 0
+    assert len(list(books.iterdir())) == 11
 
 
 def test_pull_refuses_to_merge_into_an_existing_directory(
@@ -399,21 +466,35 @@ def test_a_world_change_rebuilds_the_site() -> None:
     assert "world/**" in _workflow("deploy-dashboard.yml")[True]["push"]["paths"]
 
 
-def test_the_edition_shares_the_pages_group_and_is_never_cancelled() -> None:
+def test_the_edition_shares_the_pages_group_and_never_cancels_another_run() -> None:
     edition = _workflow("world-edition.yml")
     assert edition["concurrency"] == {"group": "pages", "cancel-in-progress": False}
     assert edition["jobs"]["edition"]["timeout-minutes"] == 60
     assert [c["cron"] for c in edition[True]["schedule"]] == ["30 6 * * 1-5"]
 
 
-def test_the_edition_pushes_its_bundle_only_after_the_deploy() -> None:
+def test_the_edition_saves_its_bundle_after_every_gate_and_before_the_deploy() -> None:
+    # Before the deploy: a run cancelled in between leaves R2 ahead of the
+    # live page, never behind it (the next deploy would roll the globe back).
     steps = _steps(_workflow("world-edition.yml"), "edition")
     push = _index(steps, "Save the world bundle to R2")
 
+    assert _index(steps, "Generate and gate the candidate") < push
     assert _index(steps, "Verify candidate promotion contract") < push
-    assert _index(steps, "Deploy to GitHub Pages (retry 2)") < push
+    assert push < _index(steps, "Upload Pages artifact") < _index(steps, "Deploy to GitHub Pages")
     assert "if" not in steps[push]  # default success(): a refused edition never reaches R2
     assert "scripts/world_bundle.py push --dir" in steps[push]["run"]
+
+
+def test_the_build_gets_the_previous_edition_when_there_is_one() -> None:
+    steps = _steps(_workflow("world-edition.yml"), "edition")
+    prev = _index(steps, "Pull the previous edition")
+    build = _index(steps, "Build the world edition")
+
+    assert prev < build
+    assert "pull --dir \"$WORLD_PREV\" --missing-ok" in steps[prev]["run"]
+    assert "continue-on-error" not in steps[prev]  # a corrupt previous edition is a red run
+    assert '--prev "$WORLD_PREV"' in steps[build]["run"]
 
 
 def test_the_option_book_runs_each_evening_outside_the_pages_group() -> None:

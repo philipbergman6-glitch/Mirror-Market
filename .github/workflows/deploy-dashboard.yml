@@ -361,7 +361,9 @@ jobs:
       # MIRROR_WORLD_BUNDLE and hard-fails without it, since the front page
       # is never a tombstone, so a failed pull is a refused edition: the
       # live site stays up. continue-on-error so the history commit and the
-      # run record below still happen.
+      # run record below still happen. Not the day's briefing, though: it is
+      # written during generation, so a run with no bundle has no briefing
+      # row to export.
       - name: Pull Mirror World bundle
         id: world_bundle
         continue-on-error: true

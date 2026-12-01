@@ -15,7 +15,10 @@ seed, an unconfigured store is a hard fail here: a front page without its
 globe is never published, so there is no degraded path to fall back to.
 
 Exit codes: 0 done; 1 any failure (missing credentials, a missing edition, a
-corrupt or incomplete archive), one ``::error`` line naming it.
+corrupt or incomplete archive), one ``::error`` line naming it. ``pull
+--missing-ok`` (world-edition.yml's previous edition for ``world.build
+--prev``) turns only the missing edition into a notice and exit 0, placing
+nothing; a corrupt one still fails.
 """
 
 from __future__ import annotations
@@ -51,10 +54,17 @@ META_SHA256 = db_snapshot.META_SHA256
 # What makes a directory an edition (contract C1): world.json is the one
 # exporter whose failure fails the build, and edition.json carries the states.
 EDITION_REQUIRED = ("edition.json", "data/world.json")
+# edition.json's fields (C1). Present is required; a value may be null.
+EDITION_FIELDS = ("edition_date", "generated_at", "session", "exporters")
 
 
 class BundleError(RuntimeError):
     """The bundle could not be pushed or pulled; nothing was placed."""
+
+
+class BundleMissing(BundleError):
+    """Nothing is stored at the key (a first run, not a broken store)."""
+
 
 
 class BundleStore(Protocol):
@@ -129,7 +139,7 @@ def _download(store: BundleStore, key: str, dest: Path, check: Callable[[Path], 
         archive = Path(tmp) / "bundle.tar.gz"
         metadata = store.get(key, archive)
         if metadata is None:
-            raise BundleError(f"nothing at {key} in R2")
+            raise BundleMissing(f"nothing at {key} in R2")
         expected = metadata.get(META_SHA256)
         if not expected:
             raise BundleError(f"{key} carries no sha256 metadata; refusing an unverifiable bundle")
@@ -157,9 +167,13 @@ def _check_edition(root: Path) -> None:
             raise BundleError(f"not a world edition: {name} is not JSON ({exc})") from exc
         if not isinstance(parsed, dict):
             raise BundleError(f"not a world edition: {name} is not a JSON object")
+        if name == "edition.json":
+            missing = [field for field in EDITION_FIELDS if field not in parsed]
+            if missing:
+                raise BundleError(f"not a world edition: edition.json lacks {', '.join(missing)}")
 
 
-def _session(name: str) -> str:
+def _require_session_date(name: str) -> str:
     """``name`` if it is an ISO session date (a book's directory name), else hard-fail."""
     try:
         valid = date.fromisoformat(name).isoformat() == name
@@ -187,7 +201,7 @@ def _stored_sessions(store: BundleStore) -> list[str]:
         if not name.endswith(BOOK_SUFFIX):
             raise BundleError(f"unexpected object under {BOOKS_PREFIX}: {key}")
         try:
-            sessions.append(_session(name[: -len(BOOK_SUFFIX)]))
+            sessions.append(_require_session_date(name[: -len(BOOK_SUFFIX)]))
         except BundleError as exc:
             raise BundleError(f"unexpected object under {BOOKS_PREFIX}: {key} ({exc})") from exc
     return sorted(sessions, reverse=True)
@@ -202,18 +216,24 @@ def push_edition(store: BundleStore, src: Path) -> None:
     print(f"::notice title=World bundle saved::{EDITION_KEY} from {src}", flush=True)
 
 
-def pull_edition(store: BundleStore, dest: Path) -> None:
-    _download(store, EDITION_KEY, dest, _check_edition)
+def pull_edition(store: BundleStore, dest: Path, *, missing_ok: bool = False) -> None:
+    try:
+        _download(store, EDITION_KEY, dest, _check_edition)
+    except BundleMissing:
+        if not missing_ok:
+            raise
+        print(f"::notice title=No previous world edition::nothing at {EDITION_KEY}; nothing placed", flush=True)
+        return
     edition = json.loads((dest / "edition.json").read_text(encoding="utf-8"))
     print(
-        f"::notice title=World bundle restored::edition {edition.get('edition_date')} "
-        f"generated {edition.get('generated_at')}",
+        f"::notice title=World bundle restored::edition {edition['edition_date']} "
+        f"generated {edition['generated_at']}",
         flush=True,
     )
 
 
 def push_book(store: BundleStore, book: Path) -> None:
-    session = _session(book.name)
+    session = _require_session_date(book.name)
     _check_book(book)
     key = _book_key(session)
     _upload(store, key, book)
@@ -225,7 +245,7 @@ def push_book(store: BundleStore, book: Path) -> None:
 
 
 def pull_books(store: BundleStore, dest: Path) -> None:
-    sessions = _stored_sessions(store)[:KEEP_BOOKS]
+    sessions = _stored_sessions(store)
     dest.mkdir(parents=True, exist_ok=True)
     if not sessions:
         print(
@@ -250,18 +270,21 @@ def main(argv: list[str] | None = None) -> int:
     ):
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("--dir", type=Path, required=True)
+        if name == "pull":
+            cmd.add_argument(
+                "--missing-ok", action="store_true",
+                help="no edition stored yet is a notice and exit 0 (a corrupt one still fails)",
+            )
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
         store = open_store()
-        commands = {
-            "push": push_edition,
-            "pull": pull_edition,
-            "push-book": push_book,
-            "pull-books": pull_books,
-        }
-        commands[args.command](store, args.dir)
+        if args.command == "pull":
+            pull_edition(store, args.dir, missing_ok=args.missing_ok)
+        else:
+            commands = {"push": push_edition, "push-book": push_book, "pull-books": pull_books}
+            commands[args.command](store, args.dir)
         return 0
     except Exception as exc:  # every failure is one loud line, then exit 1
         print(f"::error title=World bundle {args.command} failed::{type(exc).__name__}: {exc}", flush=True)

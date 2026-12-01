@@ -7,14 +7,15 @@ name: Mirror World Edition
 #             because an edition built on no seed would draw an empty world)
 #   board     main.run(): the fast-refresh layers + contract_bars into it
 #   books     the evening option books (world-options.yml) from R2
+#   prev      the previous edition bundle from R2, for world.build --prev
 #   build     world.build (contract C1): world.json + every mod + edition.json
 #   site      the whole Pages site around that bundle (contract C2), through
 #             refresh_prices.py --skip-pipeline so it carries the same three
 #             gates as a price refresh: no tombstone, promotion contract,
 #             and not a regression against the published edition
-#   publish   browser smoke, Pages deploy, then the bundle to R2
-#             (world/edition.tar.gz, scripts/world_bundle.py, contract C3) so
-#             the nightly build and every price refresh carry this globe
+#   publish   browser smoke, the bundle to R2 (world/edition.tar.gz,
+#             scripts/world_bundle.py, contract C3) so the nightly build and
+#             every price refresh carry this globe, then the Pages deploy
 #
 # The exporters take ~22 min, which is why this is its own workflow and not a
 # step of the daily build (30-min job budget).
@@ -33,8 +34,12 @@ permissions:
   pages: write
   id-token: write
 
-# The Pages group: never two deploy-pages at once. Never cancelled by a later
-# run, and never cancels one: the edition is the morning's only globe build.
+# The Pages group: never two deploy-pages at once. This run never cancels
+# another. It CAN be cancelled: a push-triggered deploy-dashboard.yml run
+# cancels whatever is in progress in the group (its own rule, for superseded
+# pushes), and GitHub keeps one pending run per group, so a queued edition
+# is replaced by a newer pages run. A cancelled edition leaves yesterday's
+# bundle in R2, still carried by every deploy; re-dispatch to rebuild.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -54,6 +59,7 @@ jobs:
           {
             echo "WORLD_OUT=$RUNNER_TEMP/world-bundle"
             echo "WORLD_BOOKS=$RUNNER_TEMP/world-books"
+            echo "WORLD_PREV=$RUNNER_TEMP/world-prev"
             echo "CANDIDATE=$RUNNER_TEMP/mirror-market-candidate"
           } >> "$GITHUB_ENV"
 
@@ -104,9 +110,6 @@ jobs:
             exit 1
           fi
 
-      - name: Stamp the edition start
-        run: echo "EDITION_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
-
       # The board on top of the seed, as world/refresh.sh step 3b: the
       # fast-refresh layers plus Layer 11b contract_bars (the named series
       # the briefing, contracts and spreads read), over the short window.
@@ -141,6 +144,19 @@ jobs:
           mkdir -p "$WORLD_BOOKS/sessions"
           echo "::error title=Option books not restored::the options panel builds from whatever was placed, or shows n/a. See the Pull the option books step."
 
+      # The edition this run replaces, for world.build --prev (its state/
+      # carries what one edition hands the next). --missing-ok: the very
+      # first run has none, a notice, and the build runs without --prev. A
+      # corrupt or unreadable one is a red run, not a silent fresh start.
+      - name: Pull the previous edition
+        timeout-minutes: 5
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python scripts/world_bundle.py pull --dir "$WORLD_PREV" --missing-ok
+
       # Contract C1. Exit 1 only when world.json failed; a failed mod is
       # recorded in edition.json and drawn n/a with its reason. The keys are
       # the ones the mods read through the repo's config (crush: USDA, pnw:
@@ -162,11 +178,18 @@ jobs:
           python -c 'import sqlite3, sys
           src, dst = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
           src.backup(dst); dst.close(); src.close()' data/storage/mirror_market.db "$RUNNER_TEMP/world-build.db"
+          PREV=()
+          if [[ -d "$WORLD_PREV" ]]; then
+            PREV=(--prev "$WORLD_PREV")
+          else
+            echo "no previous edition: building without --prev"
+          fi
           python -m world.build \
             --db "$RUNNER_TEMP/world-build.db" \
             --out "$WORLD_OUT" \
             --no-refresh \
-            --books "$WORLD_BOOKS"
+            --books "$WORLD_BOOKS" \
+            "${PREV[@]}"
 
       # Every failed mod as its own annotation, so the run page names them.
       - name: Report exporter states
@@ -179,16 +202,16 @@ jobs:
               print(f"::error title=No edition.json::{path} was not written")
               raise SystemExit(0)
           edition = json.loads(path.read_text(encoding="utf-8"))
-          exporters = edition.get("exporters", {})
-          failed = {k: v for k, v in exporters.items() if v.get("state") != "ok"}
+          exporters = edition["exporters"]
+          failed = {k: v for k, v in exporters.items() if v["state"] != "ok"}
           for name, v in sorted(failed.items()):
-              print(f"::warning title=World mod failed: {name}::{v.get('reason')}")
+              print(f"::warning title=World mod failed: {name}::{v['reason']}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
-              fh.write(f"edition {edition.get('edition_date')} · session {edition.get('session')} · "
+              fh.write(f"edition {edition['edition_date']} · session {edition['session']} · "
                        f"{len(exporters) - len(failed)}/{len(exporters)} exporters ok\n\n")
               fh.write("| exporter | state | seconds | reason |\n|---|---|---|---|\n")
               for name, v in sorted(exporters.items()):
-                  fh.write(f"| {name} | {v.get('state')} | {v.get('seconds')} | {v.get('reason') or ''} |\n")
+                  fh.write(f"| {name} | {v['state']} | {v['seconds']} | {v['reason'] or ''} |\n")
           PY
 
       # Contract C2 reads the bundle from MIRROR_WORLD_BUNDLE. Generate +
@@ -212,6 +235,21 @@ jobs:
       - name: Verify candidate promotion contract
         timeout-minutes: 10
         run: python scripts/smoke_site.py --root "$CANDIDATE" --browser
+
+      # Before the deploy, not after: a run cancelled between the two then
+      # leaves R2 ahead of the live page (the next deploy carries the newer
+      # globe), never behind it (the next deploy would roll the globe back a
+      # day). Only a bundle whose site passed every gate gets here; a refused
+      # edition leaves yesterday's in R2 for the nightly build and the price
+      # refreshes. If the deploy then fails, the nightly build publishes it.
+      - name: Save the world bundle to R2
+        timeout-minutes: 5
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python scripts/world_bundle.py push --dir "$WORLD_OUT"
 
       # Named per attempt: a re-run's upload must not collide with the first
       # attempt's artifact (refresh-prices.yml, run 44065512441).
@@ -252,22 +290,8 @@ jobs:
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 
-      # Only a bundle whose site passed every gate and went live replaces
-      # world/edition.tar.gz; a refused edition leaves yesterday's in R2 for
-      # the nightly build and the price refreshes to carry.
-      - name: Save the world bundle to R2
-        timeout-minutes: 5
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-        run: python scripts/world_bundle.py push --dir "$WORLD_OUT"
-
       # `--candidate` waits (bounded) until the public index carries this
       # upload's stamp: Pages reports done before its CDN serves it.
-      # !cancelled(): runs even when the bundle push above failed, since the
-      # edition is already live either way.
       - name: Smoke the deployed public artifact
         if: ${{ !cancelled() && (steps.deployment.outcome == 'success' || steps.deployment-retry1.outcome == 'success' || steps.deployment-retry2.outcome == 'success') }}
         timeout-minutes: 10
