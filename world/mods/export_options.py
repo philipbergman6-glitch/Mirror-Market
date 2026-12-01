@@ -63,6 +63,8 @@ from pricing.semantics import PriceType  # noqa: E402
 def _books_dir() -> Path:
     """--books DIR, else the Mac build's mods/options_raw. A named dir that is missing hard-fails."""
     if "--books" not in sys.argv:
+        if E.OUT != E.BUILD:  # under world.build: the Mac's local books would be another run's state
+            sys.exit("no --books: world.build passes the option books it pulled (--books DIR)")
         return E.BUILD / "mods" / "options_raw"
     i = sys.argv.index("--books")
     if i + 1 >= len(sys.argv) or sys.argv[i + 1].startswith("--"):
