@@ -766,6 +766,9 @@
       G, D, WPS, REAL, RM, country, marketFor,
       // The folder the page's files are served from; a mod that fetches a URL itself prefixes it with this.
       base: BASE,
+      // True on the site's front page (#world-front data-intraday-feed="none", app/templates/world.html.j2):
+      // no live feed runs beside the page there. False standalone.
+      hosted: !!document.querySelector('[data-intraday-feed="none"]'),
       h: { esc, tidy, dShort, dLong, monthName, f0, f1, fx, ok, usd, kt, chip, age, signed, withheldLine, DOW, home, homeNum, layerName, unitLabel, edition: () => EDITION, contract: contractOf },
       // The one edition stamp (the masthead's): { date, session, label }. Mods print this, never their own export time.
       edition: EDITION,

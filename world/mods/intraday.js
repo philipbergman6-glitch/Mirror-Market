@@ -5,8 +5,8 @@
    The page re-reads it every 60 s. A missing, failed or stale (> 30 min) file hides the whole strip:
    the edition is daily, not live. When fresh it is labelled as trade after this edition, not part of it.
    Hosted (the site's front page marks #world-front data-intraday-feed="none"): no feed runs beside the
-   page, so a file there is one frozen read. It is read once, never polled; absent or "off" hides the
-   strip; otherwise it shows the file's own read time and says the feed is not running on this site —
+   page (MW.hosted), so a file there is one frozen read. It is read once, never polled; absent or "off"
+   hides the strip; otherwise it shows the time the feed retrieved it (with the day when not today) and says the feed is not running on this site —
    no "delayed ~N min" counter, which would only grow. Standalone (no marker) is unchanged. */
 (window.MW_MODS = window.MW_MODS || []).push({
   name: 'intraday',
@@ -15,7 +15,7 @@
     if (!el) return;
     const { esc, tidy, fx, ok, chip, dShort } = MW.h;
     const POLL_MS = 60e3, STALE_MS = 30 * 60e3;
-    const HOSTED = !!document.querySelector('[data-intraday-feed="none"]');
+    const HOSTED = MW.hosted;
     const DP = { beans: 2, meal: 1, oil: 2, corn: 2, palm: 2, BRL: 4, CNY: 4 };
     const TZ = { CBOT: ['America/Chicago', 'CT'], CME: ['America/Chicago', 'CT'], FX: ['UTC', 'UTC'] };
     const parts = (iso, tz) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map(p => [p.type, p.value]));
@@ -83,9 +83,9 @@
       el.hidden = false;
       const rows = J.instruments || [], lead = rows.find(r => r.short === 'beans') || rows[0];
       const x = read(lead);
-      const readAt = esc(when(J.generated_at, 'CBOT'));
+      const gotAt = esc(when(J.generated_at, 'CBOT'));  // the feed's own retrieval time (mods/README: "retrieved")
       // Phones keep two lines: the bar time moves to the panel and the note shortens.
-      const hostedNote = HOSTED ? ` <span class="mod-intraday-st mod-intraday-long">· read ${readAt} · feed not running on this site</span><span class="mod-intraday-st mod-intraday-short">· read ${readAt} · feed not running here</span>` : '';
+      const hostedNote = HOSTED ? ` <span class="mod-intraday-st mod-intraday-long">· retrieved ${gotAt} · feed not running on this site</span><span class="mod-intraday-st mod-intraday-short">· retrieved ${gotAt} · feed not running here</span>` : '';
       line.innerHTML = x.head ? x.head
         : `<span><span class="mod-intraday-dot${x.live ? ' is-live' : ''}" aria-hidden="true"></span><span class="mod-intraday-name"><span class="mod-intraday-venue">${esc(lead.venue)} </span>${esc(lead.short)}</span>${conOf(lead)}</span> <span>${x.price}</span> ${ok(lead.change) ? `<span title="vs ${esc(dShort(lead.base.date))} stored close">${sgn(lead.change, DP[lead.short] ?? 2)}</span>` : ''} <span class="mod-intraday-st mod-intraday-long">· ${x.status}</span>${HOSTED ? '' : `<span class="mod-intraday-st mod-intraday-short">· ${x.short}</span>`}`;
       line.innerHTML += hostedNote;
@@ -96,8 +96,8 @@
       panel.innerHTML = `<div class="mod-intraday-head"><b>Overnight trade, delayed</b> ${chip('not part of this edition')} ${chip(J.kind_label)} ${chip(J.feed.interval + ' bars')}</div>
         <div class="mod-intraday-scroll"><table class="mod-intraday-table"><tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
         <p class="fine">${tidy(J.caveat)} Prices in each venue's own unit. Change is against the same contract's stored daily close (FX: the same source). ${HOSTED
-          ? `Read by the feed once, at ${readAt}. The feed does not run on this site, so this is that one read and it is never refreshed.`
-          : `Refreshed by the feed every ${Math.round(J.feed.every_s / 60)} min, last at ${readAt}; this page checks every minute.`} Source: ${esc(J.feed.source)}.</p>`;
+          ? `Retrieved by the feed once, at ${gotAt}. The feed does not run on this site, so this is that one retrieval and it is never refreshed.`
+          : `Refreshed by the feed every ${Math.round(J.feed.every_s / 60)} min, last at ${gotAt}; this page checks every minute.`} Source: ${esc(J.feed.source)}.</p>`;
     }
 
     let last = null, lastErr = null;

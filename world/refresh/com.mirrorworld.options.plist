@@ -3,7 +3,7 @@
 <!--
   Mirror World evening option-book read (refresh/options_fetch.sh) on the owner's Mac.
   Install (from the build folder; the sed fills in the placeholders below):
-            sed -e "s#__MIRROR_WORLD_DIR__#$PWD#g" -e "s#__HOME__#$HOME#g" refresh/com.mirrorworld.options.plist > ~/Library/LaunchAgents/com.mirrorworld.options.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.options.plist
+            sed -e "s#__MIRROR_WORLD_DIR__#$PWD#g" -e "s#__HOME__#$HOME#g" refresh/com.mirrorworld.options.plist > ~/Library/LaunchAgents/com.mirrorworld.options.plist && ! grep -qE "__(MIRROR_WORLD_DIR|HOME)__" ~/Library/LaunchAgents/com.mirrorworld.options.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.options.plist
   Run now:  launchctl kickstart gui/$(id -u)/com.mirrorworld.options
   Remove:   launchctl bootout gui/$(id -u)/com.mirrorworld.options && rm ~/Library/LaunchAgents/com.mirrorworld.options.plist
 
@@ -13,7 +13,7 @@
   session: the morning edition then keeps the previous book, with its date and age on the page.
 
   Placeholders: __MIRROR_WORLD_DIR__ (the build folder) and __HOME__ (your home folder). Never copy
-  this file as is: substitute both, as the install line does.
+  this file as is: substitute both, as the install line does (it refuses to load a file with one left).
 -->
 <plist version="1.0">
 <dict>

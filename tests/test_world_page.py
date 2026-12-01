@@ -231,5 +231,7 @@ def test_the_hosted_page_tells_the_intraday_strip_no_feed_runs_here(tmp_path, wo
     soup = _render(tmp_path / "docs", world_bundle)
     assert soup.select_one('#world-front[data-intraday-feed="none"]') is not None
     assert "data-intraday-feed" not in (REPO / "world" / "index.html").read_text(encoding="utf-8")
+    app = (REPO / "world" / "app.js").read_text(encoding="utf-8")
+    assert "hosted: !!document.querySelector('[data-intraday-feed=\"none\"]')" in app
     js = (REPO / "world" / "mods" / "intraday.js").read_text(encoding="utf-8")
-    assert "[data-intraday-feed=\"none\"]" in js and "if (!HOSTED) setInterval(poll" in js
+    assert "const HOSTED = MW.hosted;" in js and "if (!HOSTED) setInterval(poll" in js

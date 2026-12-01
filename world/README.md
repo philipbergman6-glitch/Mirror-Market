@@ -5,8 +5,10 @@ CBOT board to the origins, freight, crush, policy and players, country by countr
 **daily edition**, built from this repo's own public layers and builders. It is not a live feed.
 
 It is the GitHub Pages site's front page (`index.html`; the old headline is `scan.html`),
-built each weekday morning by CI (`.github/workflows/world-edition.yml`). Until CI has built
-three clean days, the owner's Mac build and its Vercel copy keep running alongside.
+to be built each weekday morning by CI (`.github/workflows/world-edition.yml`). Until CI has
+built three clean days, the owner's Mac build and its Vercel copy keep running alongside.
+What is deployed and verified is tracked only in `ARCHITECTURE.md`'s capability-status table;
+the table below is this folder's migration plan.
 
 ## Status
 
@@ -14,7 +16,7 @@ three clean days, the owner's Mac build and its Vercel copy keep running alongsi
 |---|---|---|
 | 1 | Code lives in the repo (`world/`) | done (PR #702) |
 | 2 | Wired into the GitHub Pages site | done: `generate_site --world-bundle DIR` renders this page as `index.html` (`app/world_page.py`, `app/templates/world.html.j2`), files under `<site>/world/` |
-| 3 | Built by CI instead of the Mac (issue #701) | done in code: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. Not yet operationally verified; the Mac and Vercel retire after three clean CI days, with the owner's OK |
+| 3 | Built by CI instead of the Mac (issue #701) | written: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. Never run yet; the Mac and Vercel retire after three clean CI days, with the owner's OK |
 
 `ruff` still skips `world/` (`pyproject.toml`): the Mac code carries ~370 findings, mostly
 line length. `world/tests` runs in CI's check job under `world/pytest.ini`.
@@ -22,7 +24,8 @@ line length. `world/tests` runs in CI's check job under `world/pytest.ini`.
 On the hosted site no intraday feed runs, so `world.build` skips the intraday step and a CI
 bundle has no `data/intraday.json`: the masthead strip does not render. The front page marks
 itself `data-intraday-feed="none"`, so a bundle that does carry a copied file shows it as one
-read, with its read time and "feed not running on this site", never a growing delay. Run
+retrieval, with its time and "feed not running on this site", never a growing delay. A file
+whose feed is off carries no prices, so it hides the strip, the same as no file. Run
 standalone beside `mods/intraday_feed.py`, the strip polls the feed as before.
 
 ## What is here

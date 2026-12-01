@@ -17,7 +17,7 @@ Everything else is read-only: `app.js`, `world.css`, `index.html` outside your m
 - `MW.D` is `data/world.json` (markets, ledger, crush_board, flows, hedge, freshness, players, countries).
 - `MW.json('<name>')` fetches `data/<name>.json`.
 - `MW.G` is the globe.gl instance. Core uses polygons, htmlElements and arcs. **Only cyclones** may use `pathsData`, `ringsData` and `pointsData`, and must not touch core layers.
-- `MW.wp` (current waypoint id), `MW.room` (open country ISO2 or null), `MW.narrow` (phone layout), `MW.REAL` (real-Earth variant), `MW.RM` (reduced motion).
+- `MW.wp` (current waypoint id), `MW.room` (open country ISO2 or null), `MW.narrow` (phone layout), `MW.REAL` (real-Earth variant), `MW.RM` (reduced motion), `MW.hosted` (true on the site's front page, where no live feed such as `mods/intraday_feed.py` runs beside the page; false standalone).
 - `MW.on('wp', id => …)`, `MW.on('room', iso => …)`.
 - `MW.h.*` holds the core formatters: `esc tidy dShort dLong monthName f0 f1 fx ok usd kt chip age signed withheldLine home homeNum layerName unitLabel edition contract`. Use them so numbers look identical everywhere.
   - `home(value, unit)` / `homeNum(value, unit)`: the one home-quote formatter (decimals by unit: cents/bu and cents/lb 2, $/short ton 1, BRL/MT 2, CNY INR ZAR NGN /MT 0).

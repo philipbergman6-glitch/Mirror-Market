@@ -3,7 +3,7 @@
 <!--
   TEMPLATE, not installed. Mirror World daily refresh on the owner's Mac.
   Install (from the build folder; the sed fills in the placeholders below):
-    mkdir -p .cache/refresh-logs && sed -e "s#__MIRROR_WORLD_DIR__#$PWD#g" -e "s#__HOME__#$HOME#g" refresh/com.mirrorworld.refresh.plist > ~/Library/LaunchAgents/com.mirrorworld.refresh.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
+    mkdir -p .cache/refresh-logs && sed -e "s#__MIRROR_WORLD_DIR__#$PWD#g" -e "s#__HOME__#$HOME#g" refresh/com.mirrorworld.refresh.plist > ~/Library/LaunchAgents/com.mirrorworld.refresh.plist && ! grep -qE "__(MIRROR_WORLD_DIR|HOME)__" ~/Library/LaunchAgents/com.mirrorworld.refresh.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
   Run once now:  launchctl kickstart gui/$(id -u)/com.mirrorworld.refresh
   Remove:        launchctl bootout gui/$(id -u)/com.mirrorworld.refresh && rm ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
 
@@ -14,7 +14,7 @@
   keeps that true whatever zone the Mac is set to, and a run missed while asleep happens on wake.
 
   Placeholders: __MIRROR_WORLD_DIR__ (the build folder) and __HOME__ (your home folder). Never copy
-  this file as is: substitute both, as the install line does.
+  this file as is: substitute both, as the install line does (it refuses to load a file with one left).
 -->
 <plist version="1.0">
 <dict>
