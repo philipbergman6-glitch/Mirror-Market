@@ -230,10 +230,11 @@ def _viewport_failures(
     chrome: str,
     *,
     expected: datetime | None = None,
+    with_world: bool = True,
 ) -> list[str]:
     failures: list[str] = []
     for width, height in ((1440, 1000), (390, 844)):
-        for path in expected_site_paths():
+        for path in expected_site_paths(with_world=with_world):
             command = [
                 # Software WebGL for the globe on a GPU-less runner (tests/test_smoke_site_globe.py
                 # has the measurements); --disable-gpu would leave the page no WebGL context.
@@ -338,7 +339,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--propagation-timeout", type=float, default=240.0,
                         help="seconds to wait for the CDN to serve the candidate (default 240)")
     parser.add_argument("--propagation-interval", type=float, default=10.0)
+    parser.add_argument(
+        "--without-world", action="store_true",
+        help="the data pages alone (no world bundle): never a publishable candidate",
+    )
     args = parser.parse_args(argv)
+    with_world = not args.without_world
     if args.candidate and not args.url:
         parser.error("--candidate only makes sense with --url")
 
@@ -354,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
             propagation_failures.append("candidate propagation deadline exceeded; publication recovery unconfirmed")
     pages = _load_local(args.root) if args.root else _load_remote(args.url)
     assets = _available_assets(args.root, args.url)
-    verdict = verify_site_candidate(pages, assets=assets)
+    verdict = verify_site_candidate(pages, assets=assets, with_world=with_world)
     failures = list(verdict.failures) + propagation_failures
     if expected is not None:
         failures.extend(_candidate_failures(pages, expected))
@@ -371,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 base_url = args.url
             try:
-                failures.extend(_viewport_failures(base_url, chrome, expected=expected))
+                failures.extend(_viewport_failures(base_url, chrome, expected=expected, with_world=with_world))
             finally:
                 if server:
                     server.shutdown()

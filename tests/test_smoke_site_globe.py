@@ -34,12 +34,12 @@ def _browser(monkeypatch, stdout: str) -> list[list[str]]:
 
 @pytest.fixture
 def front(monkeypatch):
-    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda: ["index.html"])
+    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda **_: ["index.html"])
 
 
 @pytest.fixture
 def market(monkeypatch):
-    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda: ["markets/cbot.html"])
+    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda **_: ["markets/cbot.html"])
 
 
 def test_a_drawn_globe_passes(monkeypatch, front):

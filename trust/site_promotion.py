@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from bs4 import BeautifulSoup
 
 from app.markets import load_markets
+from app.world_page import WORLD_URL_PREFIX
 from app.world_page import published_assets as world_published_assets
 from config import LAYER_MAX_DATA_AGE_DAYS, PRODUCTION_LAYERS
 from pricing.policy import scan
@@ -49,12 +50,19 @@ PUBLISHED_ASSETS = (
 )
 
 
-def expected_site_paths() -> tuple[str, ...]:
+def expected_site_paths(*, with_world: bool = True) -> tuple[str, ...]:
+    """Every page a promotable candidate carries.
+
+    ``with_world=False`` drops the globe (index.html): the deploy workflows
+    gate the *data pages* that way when the world bundle is missing, so the
+    DB seed and history are still saved from a verified run while the site
+    itself is not published (E1, 2026-12-01). Never a publishable candidate.
+    """
     return (
         # The globe (W2, 2026-12-01): the front page since the owner's
         # decision of 2026-12-01. Its numbers load from world/data/ at view
         # time, so it carries none of the headline rules below.
-        "index.html",
+        *(("index.html",) if with_world else ()),
         # The headline, moved off index.html by the globe. It keeps every
         # rule the front page used to carry (layer table, benchmarks, crush).
         "scan.html",
@@ -116,6 +124,7 @@ def verify_site_candidate(
     today: date | None = None,
     now: datetime | None = None,
     assets: set[str] | None = None,
+    with_world: bool = True,
 ) -> SitePromotionVerdict:
     """Verify a complete generated-site mapping keyed by relative URL.
 
@@ -125,17 +134,24 @@ def verify_site_candidate(
     their exact behaviour. Passing a set turns the link allow-list into a
     real check: an asset that is linked but absent is a 404 on a live page,
     which the allow-list would otherwise hide.
+
+    ``with_world=False`` verifies the data pages alone (``expected_site_paths``):
+    the globe page and its ``world/`` files are not required, and links to
+    them are not counted broken. Only the seed/history path uses it; nothing
+    verified that way is ever published.
     """
     now = now or datetime.now(timezone.utc)
     today = today or now.date()
     failures: list[str] = []
-    expected = expected_site_paths()
+    expected = expected_site_paths(with_world=with_world)
+    globe = () if with_world else ("index.html", WORLD_URL_PREFIX)
+    required_assets = tuple(a for a in PUBLISHED_ASSETS if not a.startswith(globe))
     missing = [path for path in expected if path not in pages]
     failures.extend(f"missing expected URL: {path}" for path in missing)
     if assets is not None:
         failures.extend(
             f"missing published asset: {asset}"
-            for asset in PUBLISHED_ASSETS
+            for asset in required_assets
             if asset not in assets
         )
 
@@ -181,7 +197,8 @@ def verify_site_candidate(
         for link in soup.select("a[href]"):
             href = str(link.get("href", ""))
             target = _local_target(path, href)
-            if target is not None and target not in pages and target not in PUBLISHED_ASSETS:
+            if (target is not None and target not in pages and target not in PUBLISHED_ASSETS
+                    and not target.startswith(globe)):
                 failures.append(f"broken internal link: {path} -> {target}")
             elif target in pages:
                 # A cross-page anchor (the headline's "Deeper" lines point at
@@ -307,6 +324,8 @@ _UNUSABLE_STATUSES = frozenset({"not-run", "failed"})
 def verify_refresh_is_not_a_regression(
     candidate: dict | None,
     public: dict | None,
+    *,
+    with_world: bool = True,
 ) -> RefreshVerdict:
     """Compare two edition manifests (``app.manifest``); refuse a regression.
 
@@ -325,6 +344,10 @@ def verify_refresh_is_not_a_regression(
        loudest form of it.
 
     3. **No page may go missing or tombstone** that the public edition had.
+
+    ``with_world=False`` (a data check run without the world bundle, never
+    published) does not count the globe page (index.html) as lost; every
+    layer and every other page is held to the same rules.
 
     Note what is *not* checked: that the candidate is newer. A rebuild of the
     same data is a legitimate promotion (a template fix, a rendering change),
@@ -390,7 +413,7 @@ def verify_refresh_is_not_a_regression(
 
     cand_pages, pub_pages = _pages(candidate), _pages(public)
     for url, was_ok in pub_pages.items():
-        if not was_ok:
+        if not was_ok or (not with_world and url == "index.html"):
             continue
         if url not in cand_pages:
             regressions.append(f"{url}: published edition has this page, this candidate does not")
