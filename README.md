@@ -149,12 +149,12 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 34 | NOAA NHC | Tropical-cyclone forecast tracks — Atlantic and East Pacific ports |
 | 35 | JTWC | Tropical-cyclone forecast tracks — West Pacific, Indian Ocean, Southern Hemisphere ports |
 | 36 | AFEX (Africa Exchange)‡ | Nigeria's daily soybean reference price — not a settlement |
-| 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month — private desk layer, never published |
+| 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month, EUR/t |
 
-\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **34 of 41 operational layers need no key at all** (Layer 37 needs a desk flag, not a key); `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
+\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **35 of 41 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
 † stored and analysed, but the raw table is never published: the publisher's terms allow use, not redistribution. Only derived readings (a year-on-year change, a state share) render.
 ‡ published by owner decision (2026-11-05) although the exchange's terms reserve redistribution; `config.AFEX_PUBLISH_RAW` withdraws it in one flip.
-§ private by owner decision (2026-11-05): Euronext delayed data is free for internal use and licensed for redistribution, so `config.MATIF_PUBLISH` is False and enforced — the table never leaves the desk's database, and the layer runs only where `MATIF_PRIVATE_FETCH` is set (never in CI). Not a settlement: the rows are last on-book trades.
+§ public by owner decision (2026-12-01; a private desk layer from 2026-11-05): runs in CI like every layer and its table is in the history export (`config.MATIF_PUBLISH`). EUR/t only — no same-day EUR/USD is stored, so nothing converts it to USD/MT. Not a settlement: the rows are last on-book trades.
 
 `config.PRODUCTION_LAYERS` is the one roster; this table is checked against it in CI.
 

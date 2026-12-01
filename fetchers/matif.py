@@ -1,17 +1,15 @@
 """
 Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades, per contract month.
-PRIVATE DESK LAYER: nothing here is published (config.MATIF_PUBLISH is False
-and enforced by tests/test_matif_private_gate.py).
+Public layer since 2026-12-01 (owner decision): runs in CI like every other
+layer and its table rides the history export (config.MATIF_PUBLISH;
+tests/test_matif_public_layer.py).
 
 Source: Euronext's MiFIR Article 13 delayed post-trade file for Paris
 commodity derivatives —
     https://marketdata.euronext.com/data-reporting-service/trades-file/
         download/COMMODITY_DERIVATIVES/{PREVIOUS_TRADING_DAY|CURRENT_TRADING_DAY}/PAR
 a zip holding one CSV of every XMAT trade of that day, ~15 minutes behind the
-clock, kept "at least 24 hours". No key, no login. Euronext's own "Terms and
-Conditions for Delayed Trade Data" (clause 1): the right to Use the Data is
-free of charge and unrestricted except in the event of distribution — which
-is exactly why the rows never reach docs/, data/history/ or the MCP image.
+clock, kept "at least 24 hours". No key, no login.
 Research: research/2026-11-05-matif-rapeseed-source.md.
 
 What this is NOT — and the number must never be called it:
@@ -52,7 +50,6 @@ from __future__ import annotations
 
 import io
 import logging
-import os
 import re
 import zipfile
 from collections.abc import Iterable, Mapping
@@ -65,7 +62,6 @@ import requests
 from config import (
     MATIF_CONTRACT,
     MATIF_DELIVERY_MONTHS,
-    MATIF_FETCH_ENV,
     MATIF_FIRDS_BATCH,
     MATIF_FIRDS_URL,
     MATIF_PRODUCT,
@@ -102,7 +98,7 @@ _ON_BOOK = "1"          # MMT market mechanism: central limit order book
 _UNMODIFIED = "-"       # MMT modification indicator: neither CANC nor AMND
 _ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _TAS_RE = re.compile(r"\bTAS\b")
-_HEADERS = {"User-Agent": "Mozilla/5.0 (Mirror-Market desk; private delayed-data use)"}
+_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; daily delayed-data pipeline)"}
 
 OUTPUT_COLUMNS: tuple[str, ...] = (
     "Date", "contract_month", "isin", "firds_name", "expiry_date",
@@ -138,11 +134,6 @@ class Instrument:
         if self.expiry_date is None:
             raise ScraperShapeError(f"{self.isin} ({self.name}): FIRDS record carries no expiry date")
         return delivery_month(self.expiry_date, isin=self.isin)
-
-
-def is_configured() -> bool:
-    """The desk opts in by setting MATIF_FETCH_ENV; unset = never ran, no freshness row."""
-    return bool(os.getenv(MATIF_FETCH_ENV))
 
 
 def delivery_month(expiry: date, *, isin: str = "") -> str:

@@ -65,8 +65,7 @@ ALLOWED: dict[str, TableSpec] = {
     "india_domestic_prices": TableSpec("commodity", "Date"),
     "brazil_spot_prices": TableSpec("commodity", "Date"),
     "safex_prices": TableSpec("commodity", "Date"),
-    # Layer 37, private: listed for parity with pipeline.query and subtracted
-    # from servable_tables() by PRIVATE_LAYER_TABLES below.
+    # Layer 37, public since 2026-12-01 (EUR/t last trades, never a settlement).
     "matif_futures": TableSpec("contract_month", "Date"),
     "nigeria_spot_prices": TableSpec("commodity", "Date"),
     "sagis_deliveries": TableSpec("commodity", "week_end"),
@@ -85,8 +84,8 @@ EXCLUDED: frozenset[str] = frozenset({
 })
 
 # Tables whose rows belong to a layer that can be declared private
-# (config.PRIVATE_LAYERS). Every private layer must appear here: an unmapped
-# one is a startup error, never a served table.
+# (config.PRIVATE_LAYERS, empty since 2026-12-01). Every private layer must
+# appear here: an unmapped one is a startup error, never a served table.
 PRIVATE_LAYER_TABLES: dict[str, str] = {
     "sea_india": "sea_india_rates",
     "sopa_crop": "sopa_crop_estimates",

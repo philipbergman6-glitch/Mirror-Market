@@ -1,4 +1,4 @@
-"""Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades, private.
+"""Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades.
 
 The trade CSV and FIRDS documents below are synthetic in Euronext's and
 ESMA's own shapes (preamble line, header, MMT codes, FIRDS field names) with
@@ -310,13 +310,6 @@ def test_download_treats_404_as_no_file(monkeypatch):
             raise AssertionError("must not be called on 404")
     monkeypatch.setattr(matif.requests, "get", lambda *a, **k: _R())
     assert matif.download_trades("CURRENT_TRADING_DAY") is None
-
-
-def test_is_configured_reads_the_desk_flag(monkeypatch):
-    monkeypatch.delenv(matif.MATIF_FETCH_ENV, raising=False)
-    assert not matif.is_configured()
-    monkeypatch.setenv(matif.MATIF_FETCH_ENV, "1")
-    assert matif.is_configured()
 
 
 def test_instrument_from_doc_reads_the_firds_fields():
