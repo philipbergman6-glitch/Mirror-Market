@@ -1,0 +1,118 @@
+"""Views the world exporter adds to data/world.json. Pure shaping: no DB, no network, no imports from
+the product, so world/tests can pin them without the exporter's side effects (it seeds a DB on import).
+
+- `layer_health`: the scan masthead's layer count and late list, carried to the globe unchanged, so the
+  two pages state one grading from one rule (`scripts/generate_html._build_masthead`).
+- `currency_quote`: a currency block restated in one convention, home currency per USD (the market
+  convention: "5.5576 BRL per USD"), with every move signed in that convention and its direction in
+  words. The block's own `chg_N_pct` are USD per home; they keep their name and gain a label.
+- `room_ports`: which graded ports a market's room may speak for, and the legs that put each port there.
+
+Hard-fails on a shape it does not understand; never pads a gap.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+# What a globe item may carry: the scan's Layer Freshness columns, nothing else (latency internals,
+# key coverage and raw timestamps stay on the scan).
+_ITEM_FIELDS = ("name", "number", "source", "cadence", "status", "age")
+_LATE_FIELDS = ("name", "number", "source", "status", "age")
+
+
+def layer_health(items: list[Mapping[str, Any]], masthead: Mapping[str, Any], *, read_at: str) -> dict[str, Any]:
+    """The scan's own masthead grading of `items`, shaped for the globe.
+
+    `items` and `masthead` must be one call of `_build_freshness_items` + `_build_masthead` (which
+    demotes health-critical layers in place). A late layer the items do not list means they are not.
+    """
+    names = {i["name"] for i in items}
+    for key in ("late_layers", "partial_layers"):
+        stray = [i["name"] for i in masthead[key] if i["name"] not in names]
+        if stray:
+            raise ValueError(f"masthead {key} names {stray}, which the freshness items do not list")
+    out_items = []
+    for i in items:
+        row = {k: i[k] for k in _ITEM_FIELDS}
+        if i.get("private"):
+            row["private"] = True
+        out_items.append(row)
+    return {
+        "summary": f"{masthead['on_schedule_count']}/{masthead['total_layers']} layers on schedule",
+        "on_schedule_count": masthead["on_schedule_count"],
+        "total_layers": masthead["total_layers"],
+        "partial_count": masthead["partial_count"],
+        "critical_count": masthead["critical_count"],
+        "late": [{k: i[k] for k in _LATE_FIELDS} for i in masthead["late_layers"]],
+        "partial": [{k: i[k] for k in _LATE_FIELDS} for i in masthead["partial_layers"]],
+        "items": out_items,
+        "read_at": read_at,
+        "rule": ("The scan masthead's own count (scripts/generate_html._build_masthead) on the same "
+                 "data_freshness rows: on schedule = fresh, inside its cadence, or no publication due."),
+    }
+
+
+def _invert_move(pct: float | None) -> float | None:
+    """A % move of USD-per-home restated as the % move of home-per-USD (the same two rates, inverted)."""
+    if pct is None:
+        return None
+    return (1.0 / (1.0 + pct / 100.0) - 1.0) * 100.0
+
+
+def _direction(home: str, home_per_usd_pct: float | None) -> str | None:
+    if home_per_usd_pct is None:
+        return None
+    if home_per_usd_pct == 0:
+        return "unchanged against USD"
+    return f"{home} {'weaker' if home_per_usd_pct > 0 else 'stronger'} against USD"
+
+
+def currency_quote(block: Mapping[str, Any]) -> dict[str, Any]:
+    """`block` (an ok currency block's data) plus the home-per-USD quote and signed moves."""
+    home = block.get("home_currency")
+    if not home or not isinstance(home, str):
+        raise ValueError(f"currency block {block.get('pair')!r} has no home_currency: no convention to state")
+    out = dict(block)
+    out["quote"] = f"{home} per USD"
+    out["chg_convention"] = f"USD per {home}"
+    for key, pct in block.items():
+        if not (key.startswith("chg_") and key.endswith("_pct")):
+            continue
+        n = key[len("chg_"):-len("_pct")]
+        moved = _invert_move(pct)
+        out[f"home_per_usd_chg_{n}_pct"] = moved
+        out[f"home_move_{n}"] = _direction(home, moved)
+    return out
+
+
+def room_ports(
+    market_slug: str, legs: Iterable[Mapping[str, Any]], ports: Iterable[Mapping[str, Any]]
+) -> dict[str, Any]:
+    """Split a market's graded ports into the ones its own legs price and the ones linked legs bring in.
+
+    `legs`: the market ledger's legs as {"leg_id", "label", "owner", "place_ids"} (owner = the slug of
+    the market the leg belongs to). `ports`: the storm block's graded rows ({"place_id", "short",
+    "state", "reason"}, plus "not_covered" rows). A port appears once, under "home" when any leg of
+    this market's own prices it, else under "linked", with every leg that put it there.
+    """
+    legs = list(legs)
+    out: dict[str, list[dict[str, Any]]] = {"home": [], "linked": []}
+    for p in ports:
+        serving = [leg for leg in legs if p["place_id"] in leg["place_ids"]]
+        if not serving:
+            raise ValueError(f"{market_slug}: port {p['place_id']} is graded but no ledger leg prices it")
+        own = any(leg["owner"] == market_slug for leg in serving)
+        out["home" if own else "linked"].append({
+            "place_id": p["place_id"], "short": p["short"], "state": p["state"], "reason": p.get("reason"),
+            "legs": [leg["label"] for leg in serving],
+        })
+    clear = [p["short"] for p in out["home"] if p["state"] == "clear"]
+    threatened = [p for p in out["home"] + out["linked"] if p["state"] in ("flag", "watch")]
+    uncovered = [p for p in out["home"] if p["state"] == "not_covered"]
+    return {
+        **out,
+        # Only this market's own ports may be called clear for the room; a linked port is a linked port.
+        "home_clear_line": f"No active storm threatens {', '.join(clear)}" if clear and not threatened else None,
+        "home_not_covered": [{"short": p["short"], "reason": p["reason"]} for p in uncovered],
+    }

@@ -103,6 +103,36 @@ def plain(o: Any) -> Any:
     return str(o)
 
 
+def _ledger_legs(market) -> list[dict[str, Any]]:
+    """The market ledger's legs, with the slug of the market each belongs to (room_ports' input)."""
+    if market.ledger is None:
+        return []
+    return [{"leg_id": leg.leg_id, "label": leg.label, "owner": leg.market.slug, "place_ids": leg.place_ids}
+            for leg in market.ledger.legs]
+
+
+def shape_block(block_id: str, state: str, data: Any, market) -> Any:
+    """World-only additions to a block's data, from the block's own fields (no second computation).
+
+    - currency: restated home-per-USD with signed moves (edition_views.currency_quote).
+    - weather: each region's 7-day rain says it is observed and trailing; the storm rows say which
+      ports are this market's own and which a linked leg brings in (edition_views.room_ports).
+    """
+    if state != "ok" or not isinstance(data, dict):
+        return data
+    if block_id == "currency":
+        return currency_quote(data)
+    if block_id == "weather":
+        for r in data.get("regions") or []:
+            if r.get("precip_7d_mm") is not None:
+                # block_builders.weather_block sums `assessed.observed` (observed-only by contract), tail 7.
+                r["precip_7d_basis"] = f"observed, the latest 7 observed days to {r['as_of']} (no forecast day)"
+        storms = data.get("storms")
+        if storms:
+            storms["room"] = room_ports(market.slug, _ledger_legs(market), storms.get("ports") or [])
+    return data
+
+
 def market_blocks(markets, ctx) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for slug, market in markets.items():
@@ -117,7 +147,7 @@ def market_blocks(markets, ctx) -> dict[str, Any]:
                     "kind": getattr(b, "kind", None),
                     "kind_label": getattr(b, "kind_label", None),
                     "meta": meta_for(getattr(b, "kind", None)),
-                    "data": plain(b.data),
+                    "data": shape_block(b.id, b.state, plain(b.data), market),
                 }
                 for b in blocks
             },
@@ -332,25 +362,61 @@ def players() -> dict[str, list[dict[str, Any]]]:
     return out
 
 
-def freshness(conn) -> list[dict[str, Any]]:
+# Why a layer row has no observed_at: only layers with the latency instrumentation record the date of
+# the data they received (LATENCY.md); the rest record when they ran, not what date they hold.
+OBSERVED_AT_NULL = "no data date is recorded for this layer, only when it ran"
+
+
+def freshness() -> list[dict[str, Any]]:
+    """Every public layer's data_freshness row, read from the edition DB by the scan's own reader.
+
+    The scan (scripts/generate_html._build_freshness_items) reads `pipeline.query.read_freshness`;
+    reading the committed CSV here instead let the two pages grade different rows (QA S5, 1 Dec 2026).
+    """
     from pipeline.public_view import public_freshness
+    from pipeline.query import read_freshness
+
+    df = read_freshness()
+    if df.empty:
+        raise RuntimeError("edition DB has no data_freshness rows: layer health would be invented")
+    import pandas as pd
+
+    def cell(col: str, v: Any) -> Any:
+        # read_freshness parses the stamps to Timestamps (NaT for NULL); restate them as stored:
+        # observed_at is a data date, the rest are run times to the second.
+        if v is None or v == "" or (not isinstance(v, str) and pd.isna(v)):
+            return None
+        if isinstance(v, pd.Timestamp):
+            return v.strftime("%Y-%m-%d" if col == "observed_at" else "%Y-%m-%d %H:%M:%S")
+        return v
+
     out = []
-    import csv
-    # The committed CSV is CI's own record of the public run — the authority, not the local copy.
-    with open(REPO / "data" / "history" / "data_freshness.csv", newline="") as fh:
-        rows = sorted(csv.DictReader(fh), key=lambda r: r["layer_name"])
-    for r in rows:
-        r = {k: (v if v != "" else None) for k, v in r.items()}
+    for r in sorted(df.to_dict("records"), key=lambda r: r["layer_name"]):
+        r = {k: cell(k, v) for k, v in r.items()}
         if r["layer_name"] in getattr(config, "PRIVATE_LAYERS", ()):
             continue
         pub = public_freshness(r["layer_name"], r)
-        if pub is not None:
-            out.append(plain(pub))
+        if pub is None:
+            continue
+        pub = plain(pub)
+        if pub.get("observed_at") is None:
+            pub["observed_note"] = OBSERVED_AT_NULL
+        out.append(pub)
     return out
 
 
+def layer_health_view(now: datetime) -> dict[str, Any]:
+    """The scan masthead's count and late list on the same rows (edition_views.layer_health)."""
+    from analysis.health import run_health_check
+    from scripts.generate_html import _build_freshness_items, _build_masthead
+
+    items = _build_freshness_items()
+    masthead = _build_masthead(items, now, run_health_check())
+    return layer_health(items, masthead, read_at=now.isoformat(timespec="seconds"))
+
 
 # ── Stale-close guard: the rule and its reasons live in stale_close.py (tested in tests/) ──
+from edition_views import currency_quote, layer_health, room_ports  # noqa: E402
 from stale_close import stale_close_guard  # noqa: E402
 
 
@@ -359,7 +425,7 @@ def main() -> None:
     markets = load_markets(today=now.date())
     ctx = SiteContext.open(today=now.date(), now=now)
     payload: dict[str, Any] = {"generated_at": now.isoformat(),
-                               "edition_note": "Local review edition. Daily data; dates only — no time of day is stored."}
+                               "edition_note": "Daily edition. Dates only: no time of day is stored."}
     payload["markets"] = market_blocks(markets, ctx)
     for slug, iso in MARKET_COUNTRY.items():
         payload["markets"][slug]["iso"] = iso
@@ -369,7 +435,8 @@ def main() -> None:
     conn = sqlite3.connect(f"file:{DB_COPY}?mode=ro", uri=True)
     payload["flows"] = flows(conn)
     payload["hedge"] = hedge(conn)
-    payload["freshness"] = freshness(conn)
+    payload["freshness"] = freshness()
+    payload["layer_health"] = layer_health_view(now)
     for h in stale_close_guard(payload, conn):
         print(f"stale-close guard withheld {h}", file=sys.stderr)
     conn.close()
