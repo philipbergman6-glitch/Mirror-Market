@@ -82,7 +82,7 @@
     // does not record the refresh at all, is an n/a line with its reason, never silence.
     const refreshNa = !Array.isArray(C.refresh)
       ? [withheldLine({ reason: 'this calendar file does not record whether its observation layers were refreshed' })]
-      : C.refresh.filter(r => !r.ok).map(r => withheldLine({ reason: `the refresh of ${r.layer} failed on this export (${r.reason || 'no reason recorded'}), so its observation dates and stale flags are from the older snapshot` }));
+      : C.refresh.filter(r => r.ok === false).map(r => withheldLine({ reason: `the refresh of ${r.layer} failed on this export (${r.reason || 'no reason recorded'}), so its observation dates and stale flags are from the older snapshot` }));
     const legend = present.filter(c => C.legend?.[c]).map(c => `${chip(conf(c))} ${tidy(C.legend[c])}`).join(' ');
 
     el.innerHTML = `

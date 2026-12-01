@@ -7,6 +7,8 @@ Run from the Mirror-Market repo root with the repo venv:
               time kept beside every file), then builds. Only between the CBOT close and the next
               reopen (14:00 to 19:00 CT on Mon-Thu, Fri 14:00 to Sun 19:00); outside it, exit 3.
 --fetch-only  the same read, no build (the evening launchd job, refresh/options_fetch.sh).
+--books DIR   the option books live in DIR/sessions/<session>/ (default: mods/options_raw). The
+              read stores there, the build reads from there; CI passes the books it pulled.
 Without either, data/options.json is rebuilt from the stored books only (the morning refresh):
 the newest stored session whose named contracts have a bar on that session in the edition DB.
 A newer stored book that cannot be used (no bar yet, read outside its window, closes disagree)
@@ -58,7 +60,20 @@ from analysis.futures.options import (  # noqa: E402
 )
 from pricing.semantics import PriceType  # noqa: E402
 
-RAW = E.BUILD / "mods" / "options_raw"
+def _books_dir() -> Path:
+    """--books DIR, else the Mac build's mods/options_raw. A named dir that is missing hard-fails."""
+    if "--books" not in sys.argv:
+        return E.BUILD / "mods" / "options_raw"
+    i = sys.argv.index("--books")
+    if i + 1 >= len(sys.argv) or sys.argv[i + 1].startswith("--"):
+        sys.exit("--books needs a directory")
+    d = Path(sys.argv[i + 1]).resolve()
+    if not d.is_dir():
+        sys.exit(f"--books {d} is not a directory")
+    return d
+
+
+RAW = _books_dir()
 SESSIONS = RAW / "sessions"
 CT = ZoneInfo("America/Chicago")
 

@@ -3,14 +3,21 @@
 Run from the Mirror-Market repo root with the repo's venv:
     cd ~/Documents/Coding_Projects/Mirror-Market && .venv/bin/python <worktree>/mods/export_<name>.py
 
-It points every DB seam at THIS worktree's frozen edition DB (.cache/mirror_market.db, the
-2026-11-29 refreshed copy). The repo DB and data/history are never opened for writing.
-`refresh(...)` re-runs named public layers INTO THAT COPY only (pipeline code unchanged).
-`write(name, payload)` runs the privacy check and writes data/<name>.json.
+Where it reads and writes (`python -m world.build` sets all three; the Mac's refresh.sh sets none):
+  MW_DB    the edition DB every DB seam points at. Default: <build>/.cache/mirror_market.db.
+  MW_OUT   the edition dir: `write()` puts data/<name>.json in it, and an exporter reads an
+           earlier exporter's file from DATA. Default: <build> (so <build>/data/).
+  MW_WORK  scratch for files an exporter generates for its own use (landed's freight YAML and
+           register). Default: <build>/mods, where the Mac build keeps them.
+The repo DB and data/history are never opened for writing.
+`refresh(...)` re-runs named public layers INTO THE EDITION DB only (pipeline code unchanged);
+under `--no-refresh` (NO_REFRESH) it raises: nothing may re-fetch into a frozen edition.
+`write(name, payload)` runs the privacy check and writes DATA/<name>.json.
 """
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime, timezone
@@ -25,9 +32,16 @@ sys.path.insert(0, str(REPO))
 
 import config  # noqa: E402
 
-DB = BUILD / ".cache" / "mirror_market.db"
-if not DB.exists():
-    sys.exit(f"no edition DB at {DB}: copy it from the main build's .cache/ first")
+DB = Path(os.environ["MW_DB"]).resolve() if os.environ.get("MW_DB") else BUILD / ".cache" / "mirror_market.db"
+OUT = Path(os.environ["MW_OUT"]).resolve() if os.environ.get("MW_OUT") else BUILD
+DATA = OUT / "data"
+WORK = Path(os.environ["MW_WORK"]).resolve() if os.environ.get("MW_WORK") else BUILD / "mods"
+NO_REFRESH = "--no-refresh" in sys.argv
+# --fetch-only (export_options' evening read) never opens the DB, so it may run where none exists.
+# Anything else hard-fails here: sqlite would otherwise create an empty DB at the path and every
+# exporter would read "never learned" as the edition.
+if not DB.is_file() and "--fetch-only" not in sys.argv:
+    sys.exit(f"no edition DB at {DB}: pass MW_DB (world.build --db) or copy it into the build's .cache/ first")
 config.DB_PATH = str(DB)
 config.STORAGE_DIR = str(DB.parent)
 import pipeline.connection as _pc  # noqa: E402
@@ -60,6 +74,8 @@ def _scraper_layers(_main) -> dict[str, Any]:
 
 def refresh(*keys: str) -> dict[str, bool]:
     """Re-run layers into the edition copy (dict layers, plus the scraper layers in _scraper_layers)."""
+    if NO_REFRESH:
+        raise RuntimeError(f"refresh{keys} under --no-refresh: the edition DB is frozen for this run")
     import main as _main
 
     out = {}
@@ -101,8 +117,8 @@ def write(name: str, payload: dict) -> Path:
     assert_no_client_records(payload, where=f"mirror-world mod {name}")
     if "--private" in json.dumps(payload) or "data/workspace" in json.dumps(payload):
         raise RuntimeError("mod export references a private path")
-    out = BUILD / "data" / f"{name}.json"
-    out.parent.mkdir(exist_ok=True)
+    out = DATA / f"{name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     print(f"wrote {out} ({out.stat().st_size // 1024} KB)", file=sys.stderr)
     return out

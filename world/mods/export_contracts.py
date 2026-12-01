@@ -65,7 +65,7 @@ TABLE = {"cbot": ("contract_bars", cbot), "dce": ("dce_contract_bars", dce), "sa
 
 
 def main() -> None:
-    world = json.loads((E.BUILD / "data" / "world.json").read_text())
+    world = json.loads((E.DATA / "world.json").read_text())
     con = sqlite3.connect(f"file:{E.DB}?mode=ro", uri=True)
     have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     legs_out: dict[str, dict] = {}

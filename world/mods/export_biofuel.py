@@ -38,7 +38,7 @@ from pipeline.units import POUNDS_PER_MT  # noqa: E402
 
 TODAY = datetime.now(timezone.utc).date()
 NOW = datetime.now(timezone.utc).isoformat(timespec="seconds")
-EDITION = date.fromisoformat(json.loads((E.BUILD / "data" / "world.json").read_text())["generated_at"][:10])
+EDITION = date.fromisoformat(json.loads((E.DATA / "world.json").read_text())["generated_at"][:10])
 
 # Age budgets (days).
 FEED_BUDGET_DAYS = 100   # EIA posts month M near the end of M+2: ~60 days on arrival, ~90 before the next
@@ -201,6 +201,8 @@ def rvo(rows: list[dict], pace: dict) -> dict:
 def main() -> None:
     refreshed = None
     if "--refresh" in sys.argv:
+        if E.NO_REFRESH:
+            raise SystemExit("--refresh and --no-refresh together: say which")
         refreshed = E.refresh("epa_rfs")
     price, rv = rin_and_pace()
     payload = {

@@ -52,7 +52,7 @@ from pipeline.query import read_export_sales  # noqa: E402
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/130 Safari/537.36"}
 TODAY = datetime.now(timezone.utc).date()  # UTC, the same clock as every checked_at
-PREV_PATH = E.BUILD / "data" / "policy.json"
+PREV_PATH = E.DATA / "policy.json"
 PREV = json.loads(PREV_PATH.read_text()) if PREV_PATH.exists() else {}
 PREV_ITEMS = {i["id"]: i for i in PREV.get("items", []) if i.get("state") == "ok"}
 # Baselines from the 2026-11-29 hunt (sources/parts/policy.md), used when no earlier export exists.

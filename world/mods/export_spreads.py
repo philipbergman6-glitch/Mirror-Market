@@ -342,7 +342,7 @@ def dollar(refresh: dict) -> dict:
         parts.append(f"the FRED layer last succeeded {str(fr['last_success'])[:10]} (status {fr['status']})"
                      if fr["last_success"] else f"the FRED layer has no recorded success (status {fr['status']})")
     parts.append(f"its newest {series_id} observation is {last_d}")
-    if not refresh.get("ok"):
+    if refresh.get("ok") is False:
         parts.append(refresh.get("reason") or "the refresh for this export did not succeed")
     out["stale_reason"] = "; ".join(parts)
     out["freshness"] = fr
@@ -398,26 +398,15 @@ def matif(refresh: dict) -> dict:
     }
 
 
-def _recorded_refreshes() -> tuple[dict, dict]:
-    """--no-refresh: keep the edition DB frozen and carry the refresh outcomes recorded when this
-    edition's spreads were built (the committed data/spreads.json), rather than fetch again."""
-    import json
-
-    old = json.loads((E.BUILD / "data" / "spreads.json").read_text())
-    if old.get("edition") != EDITION.isoformat():
-        raise SystemExit(f"--no-refresh: data/spreads.json is edition {old.get('edition')}, not {EDITION}")
-    m = (old.get("matif") or {}).get("refresh")
-    f = old.get("fred_refresh")
-    if m is None:
-        raise SystemExit("--no-refresh: no recorded MATIF refresh in data/spreads.json")
-    if f is None:  # older payloads: the FRED outcome is carried inside the dollar block's reason
-        f = {"ok": "refresh" not in (old.get("dollar") or {}).get("stale_reason", ""), "reason": ""}
-    return m, f
+def _not_refreshed() -> dict:
+    """--no-refresh: the edition DB stays frozen. Recorded as not asked (ok null, never false:
+    nothing failed); nothing is carried from an earlier run's file."""
+    return {"ok": None, "reason": "not re-fetched for this edition: the edition DB's own rows"}
 
 
 def main() -> None:
-    if "--no-refresh" in sys.argv:
-        matif_refresh, fred_refresh = _recorded_refreshes()
+    if E.NO_REFRESH:
+        matif_refresh, fred_refresh = _not_refreshed(), _not_refreshed()
     else:
         matif_refresh = refresh_matif()
         fred_refresh = refresh_layer("fred", "FRED")

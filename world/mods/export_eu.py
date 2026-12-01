@@ -365,7 +365,7 @@ def eudr() -> dict:
 
 
 def main() -> None:
-    prior_path = E.BUILD / "data" / "eu.json"
+    prior_path = E.DATA / "eu.json"
     previous = json.loads(prior_path.read_text()).get("imports") if prior_path.exists() else None
     fx, rates = ecb_rates()
     payload = {"edition": TODAY, "fx": fx, "prices": ec_prices(rates), "imports": imports(previous), "eudr": eudr()}

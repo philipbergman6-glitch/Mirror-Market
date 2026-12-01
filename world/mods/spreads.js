@@ -81,7 +81,7 @@
     const mt = S.matif;
     sub.push(`<dt>MATIF rapeseed <span class="mod-spreads-k">${esc(mt?.contract || 'ECO')}</span></dt><dd>${mt?.state === 'ok'
       ? `<span class="mod-spreads-strip">${mt.months.map(m => `<span><span class="mod-spreads-mo">${esc(monthName(m.contract_month))}</span> <span class="num">${fx(m.last, 2)}</span>${m.stale ? ` ${chip(dShort(m.session), 'chip--warn')}` : ''}</span>`).join('')}</span><span class="unit">${esc(mt.unit)}</span> ${chip(mt.kind_label)} ${chip(dShort(mt.curve_session))} ${age(mt.age_days)}
-        <span class="mod-spreads-why">${mt.spreads.map(sp => `${esc(monthName(sp.far).split(' ')[0])} ${sp.far_minus_near >= 0 ? 'over' : 'under'} ${esc(monthName(sp.near).split(' ')[0])} ${sgn(sp.far_minus_near, 2)}`).join(', ')}${mt.spreads.length ? ' EUR/t, same session. ' : ''}Last on-book trade, not a settlement. USD/MT <b>n/a</b>: ${tidy(mt.usd_reason)}.${mt.refresh && !mt.refresh.ok ? ` ${tidy(mt.refresh.reason)}.` : ''}</span>`
+        <span class="mod-spreads-why">${mt.spreads.map(sp => `${esc(monthName(sp.far).split(' ')[0])} ${sp.far_minus_near >= 0 ? 'over' : 'under'} ${esc(monthName(sp.near).split(' ')[0])} ${sgn(sp.far_minus_near, 2)}`).join(', ')}${mt.spreads.length ? ' EUR/t, same session. ' : ''}Last on-book trade, not a settlement. USD/MT <b>n/a</b>: ${tidy(mt.usd_reason)}.${mt.refresh && mt.refresh.ok === false ? ` ${tidy(mt.refresh.reason)}.` : ''}</span>`
       : na(mt?.reason || 'not exported')}</dd>`);
 
     el.innerHTML = `<h3>Spreads and substitutes</h3>${headline}${table}

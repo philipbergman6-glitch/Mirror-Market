@@ -30,15 +30,12 @@ LOOKAHEAD_DAYS = 45   # the workstation's own horizon, for "next after the windo
 REFRESH = ("ec_oilseeds", "eia")
 # A failed refresh is carried into the JSON with its reason and rendered as an n/a
 # line on the page: the calendar itself needs no network, so it is not withheld.
+# Under --no-refresh the edition DB stays frozen: each layer is recorded as not asked (ok null,
+# never false: nothing failed), and its observation dates are the DB's own.
 refresh_status = []
-if "--no-refresh" in sys.argv:
-    # Keep the edition DB frozen: carry the refresh outcomes recorded when this edition's
-    # calendar was built (the committed data/calendar.json) instead of fetching again.
-    _old = json.loads((E.BUILD / "data" / "calendar.json").read_text())
-    if not isinstance(_old.get("refresh"), list):
-        sys.exit("--no-refresh: data/calendar.json records no refresh outcome")
-    refresh_status = _old["refresh"]
-for key in (() if "--no-refresh" in sys.argv else REFRESH):
+if E.NO_REFRESH:
+    refresh_status = [{"layer": key, "ok": None, "reason": "not re-fetched for this edition: the edition DB's own rows"} for key in REFRESH]
+for key in (() if E.NO_REFRESH else REFRESH):
     try:
         ok = E.refresh(key)[key]
         reason = None if ok else "the layer run did not record a success"
@@ -50,7 +47,7 @@ for key in (() if "--no-refresh" in sys.argv else REFRESH):
 
 # The edition date is the one the globe stamps (world.json generated_at), so the
 # page's "today" and the calendar's as-of are the same fact.
-world = json.loads((E.BUILD / "data" / "world.json").read_text())
+world = json.loads((E.DATA / "world.json").read_text())
 generated = world.get("generated_at")
 if not generated:
     sys.exit("world.json has no generated_at: cannot fix the edition date")
