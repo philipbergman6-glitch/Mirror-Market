@@ -85,7 +85,10 @@ html { scroll-behavior: auto; }
 {% endblock %}
 
 {% block content %}
-<div id="world-front">
+{# data-intraday-feed="none": no intraday feed runs beside this site, so
+   world/mods/intraday.js reads any data/intraday.json once, as a frozen read
+   shown with its own read time, never with a growing "delayed ~N min". #}
+<div id="world-front" data-intraday-feed="none">
 {{ world.body_html | safe }}
 </div>
 {% endblock %}

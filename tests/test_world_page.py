@@ -221,3 +221,15 @@ def test_an_edition_json_missing_a_field_names_it(world_bundle):
     path.write_text(json.dumps(edition), encoding="utf-8")
     with pytest.raises(world_page.WorldBundleError, match="missing session"):
         world_page.check_bundle(world_bundle)
+
+
+def test_the_hosted_page_tells_the_intraday_strip_no_feed_runs_here(tmp_path, world_bundle):
+    """Nothing refreshes data/intraday.json on Pages (world.build skips the
+    intraday step). The front page says so to world/mods/intraday.js, which
+    then shows a copied file as one frozen read, never a growing delay; the
+    standalone page (world/index.html, the Mac feed beside it) has no marker."""
+    soup = _render(tmp_path / "docs", world_bundle)
+    assert soup.select_one('#world-front[data-intraday-feed="none"]') is not None
+    assert "data-intraday-feed" not in (REPO / "world" / "index.html").read_text(encoding="utf-8")
+    js = (REPO / "world" / "mods" / "intraday.js").read_text(encoding="utf-8")
+    assert "[data-intraday-feed=\"none\"]" in js and "if (!HOSTED) setInterval(poll" in js
