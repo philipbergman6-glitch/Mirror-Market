@@ -23,6 +23,8 @@ from config import (
     COMMODITY_TICKERS,
     CURRENCY_TICKERS,
     DEFAULT_HISTORY_PERIOD,
+    FX_BCB_PTAX_LABEL,
+    FX_BCB_PTAX_PAIRS,
     FX_ECB_CROSS_LABEL,
     FX_ECB_CROSS_PAIRS,
     MAX_RETRIES,
@@ -35,6 +37,7 @@ from fetchers._settlement import (
     drop_unsettled_session,
     exchange_rule_for,
 )
+from fetchers.bcb_ptax import BRAZIL_TZ, PtaxShapeError, download_ptax, ptax_absence
 from fetchers.ecb_fx import EcbShapeError, download_ecb_cross
 
 logger = logging.getLogger(__name__)
@@ -192,7 +195,9 @@ def fetch_currencies(period: str = DEFAULT_HISTORY_PERIOD) -> dict[str, pd.DataF
     soybeans cheaper in dollar terms).
 
     Pairs in ``config.FX_ECB_CROSS_PAIRS`` (CNY, B25 #495) are read from the
-    ECB reference rates instead, under the same FX guard.
+    ECB reference rates instead, under the same FX guard. Pairs in
+    ``config.FX_BCB_PTAX_PAIRS`` (BRL, #701) are the BCB closing PTAX, which
+    is final when published and so takes no London-day guard.
 
     The one thing it does NOT share with commodity prices is the session
     rule. Spot FX has no settlement; Yahoo's bar is a London calendar day
@@ -214,6 +219,9 @@ def fetch_currencies(period: str = DEFAULT_HISTORY_PERIOD) -> dict[str, pd.DataF
         if name in FX_ECB_CROSS_PAIRS:
             df = _fetch_ecb_cross(name, period)
             results[name] = df
+            continue
+        if name in FX_BCB_PTAX_PAIRS:
+            results[name] = _fetch_bcb_ptax(name, period)
             continue
         logger.info("Fetching %s (%s) ...", name, ticker)
         df = fetch_one(ticker, period=period, rule=FX_SESSION)
@@ -250,6 +258,35 @@ def _fetch_ecb_cross(name: str, period: str) -> pd.DataFrame:
         logger.error("%s withheld: the ECB returned no reference rates (no Yahoo fallback)", name)
         return raw
     df = drop_unsettled_session(raw, label=f"{name} ECB", now=now, rule=FX_SESSION)
+    logger.info(
+        "  Got %d rows, date range: %s → %s",
+        len(df), df.index.min().date(), df.index.max().date(),
+    )
+    return df
+
+
+def _fetch_bcb_ptax(name: str, period: str) -> pd.DataFrame:
+    """One ``FX_BCB_PTAX_PAIRS`` pair: the closing PTAX, as published.
+
+    No ``FX_SESSION`` guard: ``CotacaoDolarPeriodo`` serves only the closing
+    bulletin, final at publication (~13:00 BRT); before that the day is
+    absent, not partial, and the frame ends at D-1. No Yahoo fallback (#701):
+    a miss is logged and left empty, so the layer reports the key missing and
+    ``pricing.fx_alignment`` withholds past its gap cap.
+    """
+    logger.info("Fetching %s (%s) ...", name, FX_BCB_PTAX_LABEL)
+    now_brazil = _utc_now().astimezone(BRAZIL_TZ)
+    today = now_brazil.date()
+    try:
+        df = download_ptax(period=period, today=today)
+    except PtaxShapeError as exc:
+        logger.error("%s withheld: %s", name, exc)
+        return pd.DataFrame()
+    if df.empty:
+        logger.error("%s withheld: BCB returned no PTAX (no Yahoo fallback)", name)
+        return df
+    if df.index.max().date() < today and today.weekday() < 5:
+        logger.info("  %s: %s", name, ptax_absence(now_brazil))
     logger.info(
         "  Got %d rows, date range: %s → %s",
         len(df), df.index.min().date(), df.index.max().date(),

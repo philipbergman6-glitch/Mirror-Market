@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 import requests
 
+import fetchers.bcb_ptax as bcb_ptax
 import fetchers.ecb_fx as ecb_fx
 import fetchers.yfinance as yf_module
 from fetchers._settlement import FX_SESSION
@@ -177,6 +178,8 @@ def test_an_ecb_outage_leaves_cny_empty_with_no_yahoo_fallback(monkeypatch, capl
     monkeypatch.setattr(yf_module, "fetch_one", fake_fetch_one)
     monkeypatch.setattr(ecb_fx.requests, "get", dead)
     monkeypatch.setattr(ecb_fx, "retry_sleep", lambda attempt: None)
+    # requests.get is one object: the BRL/USD PTAX call (#701) meets the same outage.
+    monkeypatch.setattr(bcb_ptax, "retry_sleep", lambda attempt: None)
     frames = yf_module.fetch_currencies(period="5d")
 
     assert frames["CNY/USD"].empty

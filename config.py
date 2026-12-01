@@ -899,6 +899,27 @@ FX_ECB_CROSS_PAIRS = {"CNY/USD": "CNY", "EUR/USD": "EUR"}
 FX_ECB_CROSS_LABEL = "ECB reference cross (EUR legs)"
 ECB_EXR_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{series}.EUR.SP00.A"
 
+# #701: BRL/USD is the BCB PTAX closing rate (venda), the official daily
+# reference the Brazilian physical market contracts at — not Yahoo BRLUSD=X,
+# whose daily "close" sits near the London-day open (27 Nov 2026: Yahoo 5.650
+# vs PTAX 5.543 BRL per USD; 27->30 Nov Yahoo +1.64 % BRL stronger, PTAX
+# 0.13 % weaker). Keyless Olinda OData; traps in LAYERS.md -> Layer 7. No
+# Yahoo fallback, as for the ECB pairs. The ticker in CURRENCY_TICKERS stays
+# for the trusted pilot (trust.read_path refuses its cutover).
+FX_BCB_PTAX_PAIRS = frozenset({"BRL/USD"})
+FX_BCB_PTAX_LABEL = "BCB PTAX closing rate (venda)"
+BCB_PTAX_URL = (
+    "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/"
+    "CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)"
+)
+# Every Layer 7 pair whose stored close is an official daily reference rate,
+# with the label that says whose. A pair outside it is a Yahoo once-a-day
+# feed snapshot, whose one-session move can disagree in sign with the fix.
+FX_REFERENCE_PAIRS: dict[str, str] = {
+    **{pair: FX_ECB_CROSS_LABEL for pair in FX_ECB_CROSS_PAIRS},
+    **{pair: FX_BCB_PTAX_LABEL for pair in FX_BCB_PTAX_PAIRS},
+}
+
 # ---------------------------------------------------------------------------
 # Layer 8 — World Bank Pink Sheet (monthly Palm Oil, Rapeseed Oil, etc.)
 # The xlsx deep link contains a GUID that rotates yearly, and stale links

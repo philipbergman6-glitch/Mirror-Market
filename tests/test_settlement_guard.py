@@ -305,8 +305,13 @@ def test_currencies_fetch_uses_the_fx_rule(monkeypatch):
     # The ECB-cross pair (B25 #495) passes the same rule through its own call.
     monkeypatch.setattr(yf_module, "download_ecb_cross", lambda *a, **k: _frame(["2026-08-18"]))
     monkeypatch.setattr(yf_module, "drop_unsettled_session", fake_ecb_guard)
-    yf_module.fetch_currencies(period="5d")
-    assert len(seen) == len(config.CURRENCY_TICKERS) == 11 and all(rule is FX_SESSION for rule in seen)
+    # The PTAX pair (#701) is the one exception: its closing bulletin is final
+    # when published, so it reaches no guard at all.
+    monkeypatch.setattr(yf_module, "download_ptax", lambda *a, **k: _frame(["2026-08-18"]))
+    frames = yf_module.fetch_currencies(period="5d")
+    guarded = len(config.CURRENCY_TICKERS) - len(config.FX_BCB_PTAX_PAIRS)
+    assert len(seen) == guarded == 10 and all(rule is FX_SESSION for rule in seen)
+    assert not frames["BRL/USD"].empty
 
 
 def test_prices_fetch_uses_the_exchange_rule(monkeypatch):

@@ -65,6 +65,51 @@ Tests: `tests/test_matif_private_gate.py` → `tests/test_matif_public_layer.py`
 MCP serves rows, curve flag). Live check 2026-12-01 from a desk Mac: five ECO
 months for session 2026-11-30.
 
+## Unreleased — BRL converts at the BCB PTAX closing rate, not a Yahoo snapshot (2026-12-01)
+
+**#701** ("Yahoo daily FX close"). Yahoo's `BRLUSD=X` daily "close" sits near
+the London-day open: on 27 Nov 2026 it read 5.650 BRL per USD against the BCB
+PTAX 5.5430 (1.9 % off), and over 27→30 Nov it moved +1.64 % BRL stronger
+while PTAX moved 0.13 % weaker. Every Brazil leg on the site converts at this
+rate, so the error was a landed-cost error, not just a wrong FX cell.
+
+- **Layer 7 reads BRL/USD from BCB PTAX** (`fetchers/bcb_ptax.py`, the keyless
+  Olinda `CotacaoDolarPeriodo` service): Close = 1 / PTAX venda, one closing
+  bulletin per Brazilian business day, no Yahoo fallback. The bulletin is final
+  when published (~13:00 BRT), so it takes no London-day guard; before it, the
+  pair ends at D−1. A holiday has no row and nothing is carried forward.
+- **Chosen in config, not in code**: `config.FX_BCB_PTAX_PAIRS`, and
+  `config.FX_REFERENCE_PAIRS` (ECB + PTAX pairs → label) is the one list of
+  pairs whose stored close is an official reference rather than a feed
+  snapshot. The store's holiday eviction, `trust.read_path.V1_SOURCE_DIFFERS`
+  and `scripts/reconcile_fx.py` read it.
+- **Hard-fails on a malformed answer** (`PtaxShapeError`: not JSON, missing
+  field, non-positive rate, compra above venda, weekend or future date, two
+  different rates for one day, an empty answer over the window — the API answers
+  an ISO-formatted date with HTTP 200 and `[]`). BRL is then withheld and the
+  layer names the missing key.
+- **No mixed series**: the PTAX window always reaches back to 2003-12-01
+  (Yahoo's first BRL bar), so a seeded `1mo` run still replaces every
+  Yahoo-era BRL row, and the first save evicts the Yahoo rows on Brazilian
+  holidays.
+- **Trusted path**: `fx-brl-usd` still ingests Yahoo, so its cutover is now
+  refused and its reconciliation is reported "not compared: v1 source differs".
+  Two reconcile tests that used BRL as their graded pair now use ZAR.
+- **Run states**: a weekday with no bulletin logs "not yet published" before
+  18:00 BRT and "no_publication" (a holiday) after; neither fails the layer,
+  and the pair keeps its last bulletin for `align_fx` to label or withhold.
+- **Not in this PR** (`world/` is PR #704's): the globe's
+  `currency_quote(snapshot_feed=…)` still withholds BRL's one-session move.
+  The follow-up is to test `pair not in config.FX_REFERENCE_PAIRS` and take
+  `rate_kind` from `FX_REFERENCE_PAIRS[pair]` (today it hard-codes "ECB
+  reference rate" for every non-snapshot pair); `world/mods/export_intraday.py`
+  likewise labels BRL "Yahoo BRLUSD=X daily bar".
+
+Tests: `tests/test_bcb_ptax.py` (27, network-free: live 23 Nov–1 Dec values,
+traps, wiring, the A1 rule over PTAX dates), `tests/test_store.py`,
+`tests/test_trust_read_path.py`, `tests/test_reconcile_fx.py`,
+`tests/test_settlement_guard.py`.
+
 ## Unreleased — opportunity board: #675 review follow-ups (2026-11-29)
 
 **#682**, from the independent review of PR #675 (#672).
