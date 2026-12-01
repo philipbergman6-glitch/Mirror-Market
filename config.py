@@ -2269,13 +2269,11 @@ SAFEX_COMMODITIES = (
 # publisher of record exists for a Paranaguá FOB premium (B21 #483). The
 # commodity key below keeps its historical "FOB" so stored history continues.
 #
-# Publication disposition (CONTEXT.md): ``open``. AgRural's footer forbids
-# table reproduction, and the owner decided (A18 #468, 2026-10-13) to keep
-# every series open pre-sale and carry that exposure until the A5 trigger
-# (a signed paying client) buys the licences. Raw BRL/MT rows therefore sit
-# in the ``brazil_spot_prices`` history export, i.e. in the public repo —
-# the earlier "stored locally only" promise was false (B19 #469). The
-# public page still renders the derived USD/MT basis, as a display choice.
+# Publication disposition (CONTEXT.md): ``open`` — licensing never gates
+# data (owner rule 2026-12-01). Raw BRL/MT rows sit in the
+# ``brazil_spot_prices`` history export, i.e. in the public repo (the
+# earlier "stored locally only" promise was false, B19 #469), and the public
+# page renders the raw BRL/MT quote beside the derived USD/MT basis.
 # ``tests/test_agrural_disposition.py`` fails if this flag and the export
 # roster ever disagree again.
 # ---------------------------------------------------------------------------
