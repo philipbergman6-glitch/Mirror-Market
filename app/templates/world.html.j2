@@ -30,7 +30,6 @@
    globe. Set before first paint so the page never flashes the other ground;
    world/app.js reads the same query and keeps the class. #}
 <script>document.documentElement.classList.add(/[?&]earth=(drawn|flat)\b/.test(location.search) ? 'earth-drawn' : 'earth-real');</script>
-<meta name="description" content="The soy complex on one globe: every venue's price in USD/MT, real trade flows week by week, and a room for every country. Daily edition.">
 {% for href in world.styles %}<link rel="stylesheet" href="{{ asset_root }}{{ href }}">
 {% endfor %}
 {% endblock %}
@@ -105,7 +104,7 @@ html.earth-real .world-front .how-to-read {
 }
 html.earth-real .world-front .how-to-read .htr-body {
   --paper: #FAFAF7; --card: #FFFFFF; --ink: #191C1A; --text: #191C1A;
-  --text-muted: #5D6660; --text-dim: #9BA39E; --rule: #D8DCD8;
+  --text-muted: #5D6660; --text-dim: #69716C; --rule: #D8DCD8;
   --rule-heavy: #191C1A; --green: #2D6A4F; --green-light: #2D6A4F;
   color: var(--ink); background: var(--paper);
   margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter);

@@ -1,9 +1,9 @@
 /* Mirror World. Morning Scan palette (DESIGN.md): paper and ink, one soy-green accent. No dark mode. */
 :root {
   --paper: #FAFAF7; --card: #FFFFFF; --rule: #D8DCD8; --rule-heavy: #191C1A;
-  --ink: #191C1A; --muted: #5D6660; --dim: #9BA39E;
+  --ink: #191C1A; --muted: #5D6660; --dim: #69716C;
   --green: #2D6A4F; --green-soft: rgba(45,106,79,.10);
-  --up: #1F7A3D; --down: #C23B2E; --warn: #A8730A; --warn-fill: #E8C983; --warn-ink: #4A3608;
+  --up: #1F7A3D; --down: #C23B2E; --warn: #8A5E08; --warn-fill: #E8C983; --warn-ink: #4A3608;
   --bean: #8B6914;
   --ocean: #E3E8E3; --land: #FBFAF5; --land-market: #F2ECDB;
   --f-display: "Archivo", system-ui, sans-serif;
@@ -121,7 +121,7 @@ a { color: var(--green); }
 .withheld { color: var(--muted); }
 .withheld b { font-family: var(--f-mono); font-weight: 500; color: var(--ink); }
 .reason { display: block; font-size: 12px; color: var(--muted); border-left: 3px solid var(--rule); padding-left: 8px; margin: 6px 0; }
-.alert { display: block; font-size: 12.5px; background: rgba(168,115,10,.08); border-left: 3px solid var(--warn); padding: 5px 8px; margin: 6px 0; }
+.alert { display: block; font-size: 12.5px; background: rgba(138,94,8,.08); border-left: 3px solid var(--warn); padding: 5px 8px; margin: 6px 0; }
 
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0; font-size: 13px; }
 .facts dt { color: var(--muted); }
@@ -129,6 +129,8 @@ a { color: var(--green); }
 
 .tablewrap { overflow-x: auto; margin: 12px 0 4px; }
 .nw, td.l-d { white-space: nowrap; }
+/* m6: a stale venue's age reads as words ("6 days old") on its own line under the date, never a clipped amber sliver */
+.ladder td.l-d .chip--warn { display: table; margin-top: 3px; }
 .ctr { display: inline-block; font: 500 10.5px/1.45 var(--f-mono); color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 0 4px; margin-left: 2px; white-space: nowrap; vertical-align: 1px; }
 .ctr--na { border-style: dashed; color: var(--dim); font-family: var(--f-text); }
 .ladder tr.l-first td { border-top: 1px solid var(--rule-heavy); }
@@ -168,9 +170,9 @@ tr.is-best td:first-child { box-shadow: inset 3px 0 0 var(--green); padding-left
 .tide__bars button.is-on .tb-other { background: #9FB2A5; }
 .tide__bars button.is-on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 2px; background: var(--ink); }
 .tide__bars button.is-gap { cursor: default; }
-.tide__bars .tb-gap { height: 100%; border: 1px dashed #9BA39E; border-radius: 2px; }
+.tide__bars .tb-gap { height: 100%; border: 1px dashed var(--dim); border-radius: 2px; }
 .tide__note { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); }
-.tide__note .tb-key { display: inline-block; width: 9px; height: 11px; border: 1px dashed #9BA39E; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+.tide__note .tb-key { display: inline-block; width: 9px; height: 11px; border: 1px dashed var(--dim); border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
 .tide input[type=range] { width: 100%; margin: 10px 0 0; accent-color: var(--green); }
 
 /* Price pins on the globe */
@@ -230,7 +232,7 @@ body.room-open .pin { opacity: 0; pointer-events: none; }
 .trust .s-failed { color: var(--down); font-weight: 600; }
 .trust .s-success { color: var(--muted); }
 .trust .s-warn { color: var(--warn-ink); font-weight: 600; }
-.trust li.is-late { grid-column: 1 / -1; }
+.trust li.is-off { grid-column: 1 / -1; }
 .trust li span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 details#world-key { font-size: 12.5px; }
 details#world-key summary { cursor: pointer; font-weight: 600; }
@@ -333,6 +335,9 @@ html.earth-real .route a.is-past::before { background: #6E7A76; }
   html.earth-real .route { background: rgba(10,15,18,.62); border-color: rgba(255,255,255,.08); }
 }
 html.earth-real .mast__site { background: rgba(10,15,18,.62); }
+/* Over the dark ground a translucent paper panel darkens; at .95 the dim token falls to 4.35:1. Real Earth's reading
+   panels are paper through (dim 4.81:1, warn 5.46:1, the DESIGN.md values). */
+html.earth-real .wp, html.earth-real .tide { background: var(--paper); }
 html.earth-real .mast__link, html.earth-real .mast__markets summary { color: #C9D2CE; }
 html.earth-real .mast__link:hover, html.earth-real .mast__markets summary:hover { color: #FFFFFF; }
 html.earth-real .tide__note .tb-key, html.earth-real .tide__bars .tb-gap { border-color: #6E7A76; }

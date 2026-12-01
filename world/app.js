@@ -58,7 +58,7 @@
   const regionOf = iso => Object.keys(REGIONS).find(r => REGIONS[r].members.has(iso)) || null;
   // Country to market slug, read from world.json (each market names its home country), never a per-market table.
   // A region's members share the market homed in any one of them.
-  let MARKET_OF = {};
+  let MARKET_OF = {}, REGION_ROOMS = {};
   const marketFor = iso => {
     if (!iso) return null;
     if (MARKET_OF[iso]) return MARKET_OF[iso];
@@ -120,12 +120,13 @@
   // ── data shaping ───────────────────────────────────────────────────────────
   function shape() {
     for (const [iso, c] of Object.entries(D.countries)) isoByN3[c.n3] = iso;
-    MARKET_OF = {};
+    MARKET_OF = {}; REGION_ROOMS = {};
     for (const [slug, m] of Object.entries(D.markets)) { if (!m.iso) throw new Error(`world.json market ${slug} names no home country`); MARKET_OF[m.iso] = slug; }
-    // A region room sits at the centre of the members world.json places (no member placed: no room).
+    // A region room sits at the centre of the members world.json places (no member placed: no room). It lives beside
+    // D.countries, never in it: MW.D stays exactly world.json for the mods.
     for (const [code, r] of Object.entries(REGIONS)) {
       const ms = [...r.members].map(i => D.countries[i]).filter(Boolean);
-      if (ms.length && !D.countries[code]) D.countries[code] = { name: r.name, lat: ms.reduce((a, c) => a + c.lat, 0) / ms.length, lon: ms.reduce((a, c) => a + c.lon, 0) / ms.length, region: true };
+      if (ms.length && !D.countries[code]) REGION_ROOMS[code] = { name: r.name, lat: ms.reduce((a, c) => a + c.lat, 0) / ms.length, lon: ms.reduce((a, c) => a + c.lon, 0) / ms.length, region: true };
     }
     for (const r of D.flows.us_weekly) (weekRows[r.w] ||= []).push(r);
     const ws = Object.keys(weekRows).sort();
@@ -147,7 +148,8 @@
   }
   const lastRealWeek = () => { for (let i = weeks.length - 1; i >= 0; i--) if (!weeks[i].gap) return i; return 0; };
   const brMonthFor = w => { const ym = w.slice(0, 7); const same = brMonths.find(m => m.startsWith(ym)); if (same) return { m: same, exact: true }; const prior = brMonths.filter(m => m <= w).pop(); return prior ? { m: prior, exact: false } : null; };
-  const country = iso => D.countries[iso];
+  const country = iso => D.countries[iso] || REGION_ROOMS[iso];
+  const placesAll = () => [...Object.entries(D.countries), ...Object.entries(REGION_ROOMS)];
   const isRegion = iso => !!REGIONS[iso];
   const inRoom = iso => !!iso && !!roomIso && (iso === roomIso || (isRegion(roomIso) && REGIONS[roomIso].members.has(iso)));
   const block = (slug, id) => D.markets[slug]?.blocks?.[id];
@@ -333,8 +335,9 @@
     for (const w of WPS) {
       if (w.silent) continue;
       const el = document.getElementById(w.id); if (!el) continue;
-      if (w.subs) w.subs.forEach(([k, at], i) => out.push({ id: w.id, sub: k, el, a: at, b: i + 1 < w.subs.length ? w.subs[i + 1][1] : w.b, over: 0 }));
-      else out.push({ id: w.id, el, a: w.a, b: w.b, over: 0 });
+      // The arrival window runs past 1 so it stays on at the very end; the map itself ends at 1.
+      if (w.subs) w.subs.forEach(([k, at], i) => out.push({ id: w.id, sub: k, el, a: at, b: Math.min(1, i + 1 < w.subs.length ? w.subs[i + 1][1] : w.b), over: 0 }));
+      else out.push({ id: w.id, el, a: w.a, b: Math.min(1, w.b), over: 0 });
     }
     return out;
   }
@@ -374,22 +377,23 @@
   const yForRead = (s, off) => { const own = (s.b - s.a) * BASE_LEN, h1 = HOLD_IN * own, h2 = HOLD_OUT * own; return s.y0 + h1 + (Math.min(s.over, Math.max(0, off)) / (s.over || 1)) * (s.y1 - s.y0 - h1 - h2); };
   const segAt = y => SEGS.find(s => y >= s.y0 && y <= s.y1) || null;
   // Re-measure every card and rebuild the map, keeping the reader where they are on the timeline.
-  let mapped = false;
+  let mapped = false, mapSized = '';
   function measure() {
     narrow = innerWidth <= 860;
     const vNow = mapped ? vOf(Math.min(maxScroll, Math.max(0, scrollY))) : null;
     if (!SEGS.length) SEGS = segments();
-    // A collapsed phone sheet keeps the last map: its tiny box is not a reading height. A change of a few px (the
-    // tide's readout redrawing as the weeks move) keeps the old map, so the page never shifts under the reader.
+    // A collapsed phone sheet keeps the last map: its tiny box is not a reading height. A card that grew remaps at
+    // once (its last line must stay reachable); one that shrank by a few px (the tide's readout redrawing as the
+    // weeks move) keeps the old map, so the page never shifts under the reader.
     const spacer = $('#spacer'), lead = Math.round(spacer.getBoundingClientRect().top + scrollY);
     const sized = `${innerWidth}x${innerHeight}+${lead}`;
     if (!document.body.classList.contains('sheet-min')) {
       const next = SEGS.map(s => Math.round(overflowOf(s)));
-      const moved = next.some((o, i) => Math.abs(o - SEGS[i].over) > 12);
-      if (moved || measure.sized !== sized || !mapped) SEGS.forEach((s, i) => { s.over = next[i]; });
+      const moved = next.some((o, i) => o > SEGS[i].over || SEGS[i].over - o > 12);
+      if (moved || mapSized !== sized || !mapped) SEGS.forEach((s, i) => { s.over = next[i]; });
       else if (mapped) return;
     }
-    measure.sized = sized;
+    mapSized = sized;
     const reading = SEGS.reduce((a, s) => a + s.over, 0);
     // The authored travel is eleven screens (the old 1200vh spacer less one); reading is added on top.
     spacer.style.height = `${Math.ceil(11 * innerHeight + reading + innerHeight - lead)}px`;
@@ -473,14 +477,14 @@
   // The camera rows (K) are composed for a full viewport. Where less is free (the site chrome above the world at
   // load, a phone's sheet below), the globe keeps the same composition, scaled to the free band and centred in it.
   const worldFront = document.getElementById('world-front');
-  let sheetTop = null;
+  let sheetTop = null, routeH = '';
   function band() {
     const H = innerHeight, W = innerWidth;
     const top = worldFront ? Math.max(0, worldFront.getBoundingClientRect().top) : 0;
     if (!narrow) return { f: Math.max(0.35, (H - top) / H), cy: top / 2 };
     const mast = $('.mast').getBoundingClientRect(), route = $('.route').getBoundingClientRect();
     const rh = `${Math.round(route.height)}px`;
-    if (band.rh !== rh) { band.rh = rh; document.documentElement.style.setProperty('--route-h', rh); }
+    if (routeH !== rh) { routeH = rh; document.documentElement.style.setProperty('--route-h', rh); }
     let bottom = route.top;
     if (roomIso) bottom = $('#room').getBoundingClientRect().top;
     else {
@@ -732,17 +736,18 @@
       <table><tbody>${cot.map(({ c, rows }) => { const last = rows.at(-1), prev = rows.at(-2); return last ? `<tr><td>${esc(c)}</td><td class="r"><span class="num">${f0(last.noncommercial_net)}</span><span class="unit">net</span></td><td>${prev ? signed(last.noncommercial_net - prev.noncommercial_net, 'w/w') : ''}</td><td>${spark(rows.map(r => r.noncommercial_net))}</td></tr>` : ''; }).join('')}</tbody></table>
       <p class="fine">Non-commercial net futures positions, contracts, last 26 weeks. ${esc(D.hedge.notes.cot)}.</p>`;
   }
-  // Layer health. With the exporter's layer_health (world/edition_views.py), the globe states the Morning Scan
+  // Layer health. With the bundle's layer_health (cluster D's exporter field), the globe states the Morning Scan
   // masthead's own grading of the same rows, so the two pages cannot disagree. Without it, the raw run record,
-  // and a layer with no stored date says so rather than a bare n/a.
-  const HEALTH_CLASS = { old: 's-failed', partial: 's-warn', 'not-run': 's-failed', disabled: 's-warn' };
+  // and a layer with no stored date says so rather than a bare n/a. A layer that is not plainly on schedule gets a
+  // tone (failed red, warn amber) and a full-width row, so its age is read, not truncated.
+  const OFF_SCHEDULE_TONE = { old: 's-failed', partial: 's-warn', 'not-run': 's-failed', disabled: 's-warn' };
   function fillTrust() {
     const lh = D.layer_health;
     if (lh) {
       if (!Array.isArray(lh.items) || !lh.summary) throw new Error('world.json layer_health lacks items or summary');
       const named = list => list.map(i => `${esc(layerName(i.name))} <span class="fine">(${esc(i.age)})</span>`).join(', ');
       $('#trust-line').innerHTML = `${esc(lh.summary)}${lh.late?.length ? `. <b class="down">Late:</b> ${named(lh.late)}` : ', none late'}${lh.partial?.length ? `. <b>Partial:</b> ${named(lh.partial)}` : ''}. The Morning Scan's own grading, read ${dShort(lh.read_at)}.`;
-      $('#trust').innerHTML = lh.items.map(i => `<li${HEALTH_CLASS[i.status] ? ' class="is-late"' : ''} title="${esc(layerName(i.name))} · ${esc(i.source || '')}${i.cadence ? ' · ' + esc(i.cadence) : ''}: ${esc(i.age)}"><span>${esc(layerName(i.name))}</span><span class="${HEALTH_CLASS[i.status] || 's-success'}">${esc(i.age)}</span></li>`).join('');
+      $('#trust').innerHTML = lh.items.map(i => `<li${OFF_SCHEDULE_TONE[i.status] ? ' class="is-off"' : ''} title="${esc(layerName(i.name))} · ${esc(i.source || '')}${i.cadence ? ' · ' + esc(i.cadence) : ''}: ${esc(i.age)}"><span>${esc(layerName(i.name))}</span><span class="${OFF_SCHEDULE_TONE[i.status] || 's-success'}">${esc(i.age)}</span></li>`).join('');
       return;
     }
     const fr = D.freshness, bad = fr.filter(r => r.status === 'failed');
@@ -757,7 +762,7 @@
     // Every market's room first (a region's market opens the region), then the large buyers no market covers.
     const quick = [...new Set([...Object.values(D.markets).map(m => (regionOf(m.iso) && country(regionOf(m.iso)) ? regionOf(m.iso) : m.iso)), 'PY', 'EG', 'MX', 'ID'])].filter(i => country(i));
     $('#quick-countries').innerHTML = quick.map(i => `<button type="button" data-room="${i}">${esc(country(i).name)}</button>`).join('');
-    const names = Object.entries(D.countries).map(([iso, c]) => [iso, c.name]).sort((a, b) => a[1].localeCompare(b[1]));
+    const names = placesAll().map(([iso, c]) => [iso, c.name]).sort((a, b) => a[1].localeCompare(b[1]));
     $('#country-list').innerHTML = names.map(([, n]) => `<option value="${esc(n)}"></option>`).join('');
     $$('[data-finder]').forEach(f => {
       const input = f.querySelector('input');
@@ -798,7 +803,7 @@
     const up = v.toUpperCase().replace(/ /g, '');
     if (up.length === 2 && country(up)) return { iso: up };
     if (up.length === 3 && ISO3[up] && country(ISO3[up])) return { iso: ISO3[up] };
-    const terms = [...Object.entries(D.countries).map(([iso, c]) => [norm(c.name), iso]), ...Object.entries(ALIAS).filter(([, iso]) => country(iso))];
+    const terms = [...placesAll().map(([iso, c]) => [norm(c.name), iso]), ...Object.entries(ALIAS).filter(([, iso]) => country(iso))];
     const exact = terms.find(([t]) => t === v || t === v.replace(/^the /, ''));
     if (exact) return { iso: exact[1] };
     const uniq = hits => [...new Set(hits.map(([, iso]) => iso))];
@@ -823,23 +828,25 @@
     return `<h2 id="room-title">${esc(c.name)}</h2><p class="room__venue">${venue}</p>${link ? `<p class="room__go">${link}</p>` : ''}`;
   }
   // 05 Currency. The level reads as the market quotes it, home currency per USD. The move is signed in a stated
-  // convention, never bare: the exporter's home-per-USD move when it ships one (world/edition_views.py
-  // currency_quote: home_per_usd_chg_N_pct, home_move_N, chg_N_withheld), else the block's own chg_N_pct, which
-  // app/block_builders.py currency_block computes on usd_per_home (USD per one unit of home currency).
+  // convention, never bare: the exporter's home-per-USD move when the bundle carries one (cluster D's currency
+  // fields: home_per_usd_chg_N_pct, home_move_N, chg_N_withheld), else the block's own chg_N_pct, which
+  // app/block_builders.py currency_block computes on usd_per_home (USD per one unit of home currency). The sign is
+  // never coloured: + means weaker in one convention and stronger in the other, and neither is good news by itself.
   function fxMove(d, n = 5) {
     const cur = esc(d.home_currency || '');
     const withheld = d[`chg_${n}_withheld`];
+    const pct = v => `<span class="num">${v > 0 ? '+' : ''}${fx(v, 1)}</span><span class="unit">%</span>`;
     if (`home_per_usd_chg_${n}_pct` in d) {
       const v = d[`home_per_usd_chg_${n}_pct`];
-      if (!ok(v)) return withheld ? `<span class="reason">${n}-session move n/a: ${tidy(withheld)}</span>` : '';
+      if (!ok(v)) return withheld ? `<br><span class="reason">${n}-session move n/a: ${tidy(withheld)}</span>` : '';
       const word = d[`home_move_${n}`] || (v === 0 ? 'unchanged' : `${cur} ${v > 0 ? 'weaker' : 'stronger'} against USD`);
-      return `<br>${signed(v, '%')} <span class="fine">${cur} per USD over ${n} sessions · ${esc(word)}</span>`;
+      return `<br>${pct(v)} <span class="fine">${cur} per USD over ${n} sessions · ${esc(word)}</span>`;
     }
     const v = d[`chg_${n}_pct`];
-    if (!ok(v)) return withheld ? `<span class="reason">${n}-session move n/a: ${tidy(withheld)}</span>` : '';
+    if (!ok(v)) return withheld ? `<br><span class="reason">${n}-session move n/a: ${tidy(withheld)}</span>` : '';
     // USD per home up = one unit of home currency buys more dollars = the home currency is stronger.
     const word = v === 0 ? 'unchanged' : `${cur} ${v > 0 ? 'stronger' : 'weaker'} against USD`;
-    return `<br>${signed(v, '%')} <span class="fine">USD per ${cur} over ${n} sessions · ${word}</span>`;
+    return `<br>${pct(v)} <span class="fine">USD per ${cur} over ${n} sessions · ${word}</span>`;
   }
   function currencyLine(cur) {
     const d = cur.data, c = esc(d.home_currency || '');
@@ -910,16 +917,17 @@
     if (c) {
       const raw = c[1].trim(), up = raw.toUpperCase();
       if (/^[A-Z]{2}$/.test(up) && country(up)) return { room: up };
-      const r = raw ? findCountry(raw) : {};
+      const r = findCountry(raw);
       return r.iso ? { room: r.iso } : { bad: raw, many: r.many };
     }
     return STOP_IDS.has(h.toLowerCase()) ? { stop: h.toLowerCase() } : {};
   };
   // One status line under the masthead finder, for answers that have no input to hang on (a bad #country=).
+  let finderMsgT = 0;
   function finderSay(text) {
     const el = $('#finder-msg'); if (!el) return;
     el.textContent = text; el.hidden = !text;
-    clearTimeout(finderSay.t); if (text) finderSay.t = setTimeout(() => { el.hidden = true; el.textContent = ''; }, 8000);
+    clearTimeout(finderMsgT); if (text) finderMsgT = setTimeout(() => { el.hidden = true; el.textContent = ''; }, 8000);
   }
   const stopUrl = () => location.pathname + location.search + (urlStop && urlStop !== 'orbit' ? '#' + urlStop : '');
   // The URL follows the reader's stop (replaced, never pushed: scrolling adds no history).
@@ -981,10 +989,9 @@
   }
   function goStop(id, smooth = !RM) {
     const wp = WPS.find(w => w.id === id); if (!wp) return;
-    const at = wp.id === 'flow' ? 0.455 : wp.id === 'arrival' ? 1 : wp.a + 0.004;
     // A stop jump lands where the card rests at its top (the flow stop, on its latest week).
-    const seg = SEGS.find(x => x.id === id && !x.sub || x.id === id && x.sub === wp.subs?.[0]?.[0]);
-    const y = wp.id === 'flow' || !seg ? yOf(at) : seg.y0 + 2;
+    const seg = SEGS.find(x => x.id === id && (!x.sub || x.sub === wp.subs?.[0]?.[0]));
+    const y = wp.id === 'flow' || !seg ? yOf(wp.id === 'flow' ? 0.455 : wp.a + 0.004) : seg.y0 + 2;
     scrollTo({ top: Math.min(maxScroll, y), behavior: smooth ? 'smooth' : 'auto' });
   }
   // Bring the page to whatever the URL names. Idempotent: popstate and hashchange may both fire for one step.
@@ -1000,7 +1007,7 @@
     if ('bad' in t) {
       if (roomIso) { roomDepth = 0; closeRoom({ fromUrl: true }); }
       history.replaceState(history.state, '', stopUrl());
-      finderSay(t.many ? `"${t.bad}" could be ${t.many.map(i => country(i).name).join(', ')}. Enter one.` : `No country called "${t.bad}". Enter a country.`);
+      finderSay(t.many ? `"${t.bad}" could be ${t.many.map(i => country(i).name).join(', ')}. Enter one.` : t.bad ? `No country called "${t.bad}". Enter a country.` : 'No country named in the link. Enter a country.');
       return;
     }
     const hadRoom = !!roomIso;
