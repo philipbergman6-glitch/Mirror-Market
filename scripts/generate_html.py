@@ -557,7 +557,7 @@ def _build_command_center(data: dict) -> dict | None:
             "name": name,
             "color": LEG_COLORS.get(name, COLORS["text"]),
             "as_of": leg_info.get("as_of") or "",
-            "price": f"{price:,.2f}" if price else "N/A",
+            "price": f"{price:,.1f}" if price else "N/A",
             "daily_chg": delta_str(daily),
             "chg_class": "up" if daily and daily >= 0 else "down" if daily else "muted",
             "rsi": f"{rsi:.1f}" if rsi else "N/A",
@@ -596,7 +596,8 @@ def _build_command_center(data: dict) -> dict | None:
         crush_class = "up" if profitable else "down"
     key_metrics.append({
         "label": "CBOT Front-Month Crush",
-        "value": f"${crush_val:,.1f}" if crush_val is not None else "N/A",
+        "value": f"{crush_val:,.1f}" if crush_val is not None else "N/A",
+        "unit": "USD/MT",
         "val_class": "" if crush_class == "muted" else crush_class,
         "delta": crush_delta,
         "delta_class": crush_class,
@@ -606,14 +607,34 @@ def _build_command_center(data: dict) -> dict | None:
     })
 
     # key_metrics is a flat dict: brl_usd, brl_weekly_chg, dollar_index, cny_usd
+    #
+    # The FX tiles store USD per unit of home currency (the `currencies`
+    # table's convention), so "BRL/USD" alone could be read either way: the
+    # unit says which. The BRL move is soy_analytics' 5-session change; the
+    # bean/oil/meal cards beside it say "today", so the window is printed, or
+    # a weekly +7% reads as a one-day one (E2 audit S1, 2026-12-01). A rise
+    # in USD per BRL is the real strengthening, said in words.
+    # The window is the producer's constant, never a second copy of it.
+    from analysis.soy_analytics import _WEEKLY_SESSIONS
+
     brl_val = km.get("brl_usd")
     brl_chg = km.get("brl_weekly_chg")
+    if brl_chg is None:
+        brl_delta = ""
+    elif brl_chg == 0:
+        brl_delta = f"{delta_str(brl_chg)} over {_WEEKLY_SESSIONS} sessions · BRL unchanged"
+    else:
+        brl_delta = (
+            f"{delta_str(brl_chg)} over {_WEEKLY_SESSIONS} sessions · "
+            f"BRL {'stronger' if brl_chg > 0 else 'weaker'}"
+        )
     key_metrics.append({
         "label": "BRL/USD",
         "value": f"{brl_val:.4f}" if brl_val else "N/A",
+        "unit": "USD per BRL",
         "val_class": "",
-        "delta": delta_str(brl_chg) if brl_chg is not None else "",
-        "delta_class": "up" if brl_chg and brl_chg >= 0 else "down" if brl_chg else "muted",
+        "delta": brl_delta,
+        "delta_class": "up" if brl_chg and brl_chg > 0 else "down" if brl_chg else "muted",
         "as_of": km.get("brl_usd_date") or "",
     })
 
@@ -621,6 +642,7 @@ def _build_command_center(data: dict) -> dict | None:
     key_metrics.append({
         "label": "Dollar Index",
         "value": f"{dollar_val:.2f}" if dollar_val else "N/A",
+        "unit": "index",
         "val_class": "",
         "delta": "",
         "delta_class": "muted",
@@ -631,6 +653,7 @@ def _build_command_center(data: dict) -> dict | None:
     key_metrics.append({
         "label": "CNY/USD",
         "value": f"{cny_val:.4f}" if cny_val else "N/A",
+        "unit": "USD per CNY",
         "val_class": "",
         "delta": "",
         "delta_class": "muted",

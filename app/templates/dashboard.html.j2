@@ -139,7 +139,7 @@ details .det-content { padding: 0 16px 16px; max-width: 100%; overflow-x: auto; 
     {% for leg in command_center.legs %}
     <div class="leg" data-benchmark="{{ leg.name }}" data-as-of="{{ leg.as_of }}">
       <div class="name" style="color: {{ leg.color }}">{{ leg.name }}</div>
-      <div class="px num">{{ leg.price }}<small> $/MT</small></div>
+      <div class="px num">{{ leg.price }}<small> USD/MT</small></div>
       <div class="chg num {{ leg.chg_class }}">{{ leg.daily_chg }} today</div>
       <div class="sub">
         <span>RSI <span class="num{% if leg.rsi_class %} {{ leg.rsi_class }}{% endif %}">{{ leg.rsi }}</span></span>
@@ -157,7 +157,7 @@ details .det-content { padding: 0 16px 16px; max-width: 100%; overflow-x: auto; 
        silently (M16 #208). #}
     <div class="mc"{% if m.derived is defined and m.derived %} data-derived="{{ m.derived }}" data-aligned="{{ 'true' if m.as_of else 'false' }}" data-as-of="{{ m.as_of }}"{% endif %}>
       <div class="mc-label">{{ m.label }}</div>
-      <div class="mc-val num {{ m.val_class }}">{{ m.value }}</div>
+      <div class="mc-val num {{ m.val_class }}">{{ m.value }}{% if m.unit %}<small class="mc-unit"> {{ m.unit }}</small>{% endif %}</div>
       <div class="mc-delta {{ m.delta_class }}">{{ m.delta }}</div>
       {% if m.as_of %}<div class="caption">as of {{ m.as_of }}</div>{% endif %}
     </div>

@@ -32,13 +32,13 @@
       <a href="{{ root }}{{ row.href }}">{{ row.market_name }}</a>
       <span class="kind">{{ row.kind_label }}</span>
     </div>
-    <div class="mc-val num {{ 'up' if row.profitable else 'down' }}">{{ f.signed(row.margin_usd_mt) }}<small class="muted"> $/MT</small></div>
+    <div class="mc-val num {{ 'up' if row.profitable else 'down' }}">{{ f.signed(row.margin_usd_mt) }}<small class="muted"> USD/MT</small></div>
     {# A home-currency margin exists only where all three legs are quoted per
        MT in one currency. A board quoted in cents/bu, cents/lb and $/short
        ton has no such number, and printing one would invent a unit. #}
     {% if row.margin_home is not none %}<div class="mc-delta muted">{{ row.home_currency }} {{ f.num(row.margin_home, 0) }}/MT</div>{% endif %}
     {% if row.range %}
-    <div class="mc-delta muted">{{ row.range.window }} mean {{ f.num(row.range.mean, 0) }} · {{ f.num(row.range.low, 0) }} to {{ f.num(row.range.high, 0) }} $/MT</div>
+    <div class="mc-delta muted">{{ row.range.window }} mean {{ f.num(row.range.mean, 0) }} · {{ f.num(row.range.low, 0) }} to {{ f.num(row.range.high, 0) }} USD/MT</div>
     {% else %}
     <div class="mc-delta muted">{{ row.range_note }}</div>
     {% endif %}

@@ -13,7 +13,7 @@
 <div class="grid grid-4">
   <div class="mc">
     <div class="mc-label">Margin</div>
-    <div class="mc-val {{ 'up' if d.profitable else 'down' }}">{{ f.signed(d.margin_usd_mt) }}<small class="muted"> /MT</small></div>
+    <div class="mc-val {{ 'up' if d.profitable else 'down' }}">{{ f.signed(d.margin_usd_mt) }}<small class="muted"> USD/MT</small></div>
     {# A home-currency margin only exists where the legs share one per-MT
        currency; a board quoted in cents/bu, cents/lb and $/short ton has no
        such number, and printing one would invent a unit. #}
