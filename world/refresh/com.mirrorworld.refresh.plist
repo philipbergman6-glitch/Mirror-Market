@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   TEMPLATE, not installed. Mirror World daily refresh on the owner's Mac.
-  Install (one command, from the main build folder):
-    mkdir -p .cache/refresh-logs && cp refresh/com.mirrorworld.refresh.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
+  Install (from the build folder; the sed fills in the placeholders below):
+    mkdir -p .cache/refresh-logs && sed -e "s#__MIRROR_WORLD_DIR__#$PWD#g" -e "s#__HOME__#$HOME#g" refresh/com.mirrorworld.refresh.plist > ~/Library/LaunchAgents/com.mirrorworld.refresh.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
   Run once now:  launchctl kickstart gui/$(id -u)/com.mirrorworld.refresh
   Remove:        launchctl bootout gui/$(id -u)/com.mirrorworld.refresh && rm ~/Library/LaunchAgents/com.mirrorworld.refresh.plist
 
@@ -12,7 +12,9 @@
   CI CBOT board run (cron-job.org, 01:00 New York = 06:00 UTC, done by ~06:05) and after the nightly
   "Update Dashboard" landing window (~21:10 to ~04:10 UTC), in winter and in summer. Hourly firing
   keeps that true whatever zone the Mac is set to, and a run missed while asleep happens on wake.
-  The build path below assumes the main build; edit it if the folder moves.
+
+  Placeholders: __MIRROR_WORLD_DIR__ (the build folder) and __HOME__ (your home folder). Never copy
+  this file as is: substitute both, as the install line does.
 -->
 <plist version="1.0">
 <dict>
@@ -21,11 +23,11 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/refresh.sh</string>
+    <string>__MIRROR_WORLD_DIR__/refresh.sh</string>
     <string>--scheduled</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world</string>
+  <string>__MIRROR_WORLD_DIR__</string>
   <key>StartCalendarInterval</key>
   <dict>
     <key>Minute</key>
@@ -34,12 +36,12 @@
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>/opt/homebrew/bin:/usr/local/bin:/Users/philipbergman/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>/opt/homebrew/bin:/usr/local/bin:__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StandardOutPath</key>
-  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/launchd.log</string>
+  <string>__MIRROR_WORLD_DIR__/.cache/refresh-logs/launchd.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/launchd.log</string>
+  <string>__MIRROR_WORLD_DIR__/.cache/refresh-logs/launchd.log</string>
   <key>RunAtLoad</key>
   <false/>
   <key>ProcessType</key>

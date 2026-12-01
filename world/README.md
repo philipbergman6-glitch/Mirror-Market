@@ -4,19 +4,26 @@ Mirror World is the soy complex drawn on a globe: one page that walks a reader f
 CBOT board to the origins, freight, crush, policy and players, country by country. It is a
 **daily edition**, built from this repo's own public layers and builders. It is not a live feed.
 
-Today it is built on the owner's Mac and deployed to Vercel. This folder is a copy of that
-build's code, kept here as a backup and as the starting point for moving it into the repo.
+It is the GitHub Pages site's front page (`index.html`; the old headline is `scan.html`),
+built each weekday morning by CI (`.github/workflows/world-edition.yml`). Until CI has built
+three clean days, the owner's Mac build and its Vercel copy keep running alongside.
 
 ## Status
 
 | Step | What | State |
 |---|---|---|
-| 1 | Code lives in the repo (`world/`) | this folder |
-| 2 | Wired into the GitHub Pages site | **not yet** |
-| 3 | Built by CI instead of the Mac (issue #701) | **not yet** |
+| 1 | Code lives in the repo (`world/`) | done (PR #702) |
+| 2 | Wired into the GitHub Pages site | done: `generate_site --world-bundle DIR` renders this page as `index.html` (`app/world_page.py`, `app/templates/world.html.j2`), files under `<site>/world/` |
+| 3 | Built by CI instead of the Mac (issue #701) | done in code: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. Not yet operationally verified; the Mac and Vercel retire after three clean CI days, with the owner's OK |
 
-Until step 2, nothing here touches `docs/` or the Pages deploy, and `ruff` skips `world/`
-(`pyproject.toml`, temporary).
+`ruff` still skips `world/` (`pyproject.toml`): the Mac code carries ~370 findings, mostly
+line length. `world/tests` runs in CI's check job under `world/pytest.ini`.
+
+On the hosted site no intraday feed runs, so `world.build` skips the intraday step and a CI
+bundle has no `data/intraday.json`: the masthead strip does not render. The front page marks
+itself `data-intraday-feed="none"`, so a bundle that does carry a copied file shows it as one
+read, with its read time and "feed not running on this site", never a growing delay. Run
+standalone beside `mods/intraday_feed.py`, the strip polls the feed as before.
 
 ## What is here
 
@@ -86,17 +93,20 @@ deploy, a linked Vercel project.
 `refresh/com.mirrorworld.refresh.plist` (the daily refresh) and
 `refresh/com.mirrorworld.options.plist` (the evening option-book read) are launchd templates.
 Both fire hourly; the scripts decide whether that hour has work.
-Copy one to `~/Library/LaunchAgents/` and load it with `launchctl`.
+They carry the placeholders `__MIRROR_WORLD_DIR__` and `__HOME__`: substitute both with
+`sed` while copying to `~/Library/LaunchAgents/` (each plist's header has the one-line
+install), then load it with `launchctl`.
 
 ## Paths that still point at the Mac build
 
 This copy changes no behaviour, so some paths still assume the original build folder
 (`~/Documents/Coding_Projects/scrollcraft/builds/mirror-world`):
 
-- the launchd plists use absolute paths to that folder;
+- the launchd plists name that folder as `__MIRROR_WORLD_DIR__`, filled in at install;
 - `refresh.sh` defaults the owner repo to `~/Documents/Coding_Projects/Mirror-Market`;
 - `mods/_edition.py` and `export_world.py` default to `BUILD` (their own location), so run
   directly they write to `world/.cache/` and `world/data/` (both gitignored). Under
   `world.build` they take `MW_DB`, `MW_OUT` and `MW_WORK` instead (`mods/_edition.py`).
 
-The plists and `refresh.sh` retire with the Mac after CI has built three clean days.
+The plists, `refresh.sh` and `vercel.json` retire with the Mac after CI has built three
+clean days and the owner agrees.
