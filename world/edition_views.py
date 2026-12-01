@@ -88,7 +88,6 @@ def currency_quote(block: Mapping[str, Any], *, reference: str | None) -> dict[s
     """
     if reference is not None and not reference.strip():
         raise ValueError(f"currency block {block.get('pair')!r}: a blank reference label names no fix")
-    snapshot_feed = reference is None
     home = block.get("home_currency")
     if not home or not isinstance(home, str):
         raise ValueError(f"currency block {block.get('pair')!r} has no home_currency: no convention to state")
@@ -100,7 +99,7 @@ def currency_quote(block: Mapping[str, Any], *, reference: str | None) -> dict[s
         if not (key.startswith("chg_") and key.endswith("_pct")):
             continue
         n = key[len("chg_"):-len("_pct")]
-        if snapshot_feed and n == "1":
+        if reference is None and n == "1":
             out[key] = None
             out[f"home_per_usd_chg_{n}_pct"] = None
             out[f"home_move_{n}"] = None
@@ -109,6 +108,8 @@ def currency_quote(block: Mapping[str, Any], *, reference: str | None) -> dict[s
         moved = _invert_move(pct)
         out[f"home_per_usd_chg_{n}_pct"] = moved
         out[f"home_move_{n}"] = _direction(home, moved)
+        if pct is None:  # app/block_builders.currency_block: no stored rate N sessions back
+            out[f"chg_{n}_withheld"] = f"the stored {block.get('pair')} series holds no rate {n} sessions back"
     return out
 
 

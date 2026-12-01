@@ -59,7 +59,8 @@
       .sort((a, b) => (ok(b.d.home_per_usd_chg_1_pct) - ok(a.d.home_per_usd_chg_1_pct)) || Math.abs(b.d.home_per_usd_chg_1_pct ?? 0) - Math.abs(a.d.home_per_usd_chg_1_pct ?? 0));
     // The pairs whose stored close is an official fix (config.FX_REFERENCE_PAIRS via export_overnight): their
     // one-session move ships; every other pair's is withheld at source (world/edition_views.currency_quote).
-    const refPairs = Object.entries(O.fx_sources?.reference_pairs || {}).map(([p, who]) => `${esc(p)} ${esc(who)}`).join('; ');
+    if (!O.fx_sources?.reference_pairs) throw new Error('overnight.json carries no fx_sources.reference_pairs: rebuild the edition');
+    const refPairs = Object.entries(O.fx_sources.reference_pairs).map(([p, who]) => `${esc(p)} ${esc(who)}`).join('; ');
     const fxWithheld = [...new Set(fxRows.filter(x => !ok(x.d.home_per_usd_chg_1_pct)).map(x => x.d.chg_1_withheld).filter(Boolean))];
     // quote and rate_kind are always set by world/edition_views.currency_quote (it raises without them).
     const fxLine = x => {

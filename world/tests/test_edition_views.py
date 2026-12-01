@@ -164,3 +164,11 @@ def test_country_regions_lists_each_registry_region_with_its_members_and_market(
     eu = regions["EU"]
     assert (eu["name"], eu["home"], eu["market"]) == ("European Union", "FR", "europe")
     assert len(eu["members"]) == 27 and "DE" in eu["members"] and "GB" not in eu["members"]
+
+
+def test_a_move_the_block_could_not_compute_ships_n_a_with_its_reason_never_a_silent_gap():
+    # Fewer than N+1 stored sessions: app/block_builders.currency_block leaves chg_N_pct None.
+    q = currency_quote({**BRL_BLOCK, "chg_20_pct": None}, reference=PTAX)
+    assert q["home_per_usd_chg_20_pct"] is None and q["home_move_20"] is None
+    assert q["chg_20_withheld"] == "the stored BRL/USD series holds no rate 20 sessions back"
+    assert "chg_5_withheld" not in q

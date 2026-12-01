@@ -25,8 +25,8 @@ from config import (
     DEFAULT_HISTORY_PERIOD,
     FX_BCB_PTAX_LABEL,
     FX_BCB_PTAX_PAIRS,
-    FX_ECB_CROSS_LABEL,
     FX_ECB_CROSS_PAIRS,
+    FX_REFERENCE_PAIRS,
     MAX_RETRIES,
     REQUEST_TIMEOUT,
 )
@@ -247,7 +247,7 @@ def _fetch_ecb_cross(name: str, period: str) -> pd.DataFrame:
     the key missing and ``pricing.fx_alignment`` withholds past its gap cap.
     """
     currency = FX_ECB_CROSS_PAIRS[name]
-    logger.info("Fetching %s (%s) ...", name, FX_ECB_CROSS_LABEL)
+    logger.info("Fetching %s (%s) ...", name, FX_REFERENCE_PAIRS[name])
     now = _utc_now()
     try:
         raw = download_ecb_cross(currency, period=period, today=now.date())

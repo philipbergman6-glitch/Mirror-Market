@@ -47,3 +47,10 @@ def test_a_market_with_no_country_is_refused(monkeypatch):
     monkeypatch.setattr(config, "MARKETS", markets)
     with pytest.raises(ValueError, match="names no country"):
         load_markets()
+
+
+def test_each_reference_pair_is_labelled_with_whose_fix_it_is():
+    """EUR/USD is the ECB's own USD-per-euro series, not a cross (LAYERS.md Layer 7)."""
+    assert config.FX_REFERENCE_PAIRS["EUR/USD"] == "ECB euro reference rate"
+    assert config.FX_REFERENCE_PAIRS["CNY/USD"] == "ECB reference cross (EUR legs)"
+    assert config.FX_REFERENCE_PAIRS["BRL/USD"] == "BCB PTAX closing rate (venda)"

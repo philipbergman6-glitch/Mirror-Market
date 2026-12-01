@@ -898,6 +898,8 @@ CURRENCY_TICKERS = {
 # EUR/t converts at, same day only (analysis/matif_curve.py), and Europe's block 05.
 FX_ECB_CROSS_PAIRS = {"CNY/USD": "CNY", "EUR/USD": "EUR"}
 FX_ECB_CROSS_LABEL = "ECB reference cross (EUR legs)"
+# The euro's own pair is the ECB's USD-per-euro series itself, not a cross of two legs.
+FX_ECB_EURO_LABEL = "ECB euro reference rate"
 ECB_EXR_URL = "https://data-api.ecb.europa.eu/service/data/EXR/D.{series}.EUR.SP00.A"
 
 # #701: BRL/USD is the BCB PTAX closing rate (venda), the official daily
@@ -917,7 +919,8 @@ BCB_PTAX_URL = (
 # with the label that says whose. A pair outside it is a Yahoo once-a-day
 # feed snapshot, whose one-session move can disagree in sign with the fix.
 FX_REFERENCE_PAIRS: dict[str, str] = {
-    **{pair: FX_ECB_CROSS_LABEL for pair in FX_ECB_CROSS_PAIRS},
+    **{pair: FX_ECB_EURO_LABEL if code == "EUR" else FX_ECB_CROSS_LABEL
+       for pair, code in FX_ECB_CROSS_PAIRS.items()},
     **{pair: FX_BCB_PTAX_LABEL for pair in FX_BCB_PTAX_PAIRS},
 }
 

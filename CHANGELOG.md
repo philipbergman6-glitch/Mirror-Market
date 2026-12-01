@@ -30,11 +30,15 @@ The four fix clusters of the E2 globe-first audit (`/tmp/e2/FINDINGS.md`: 5 seve
   - **The EU member list lives in `config.MARKETS["europe"]["region"]`** (invariant 5), validated by
     `app.markets`; `world.json` carries it as `country_regions`; `Market.map_country` replaces
     `export_world`'s market→country table.
-  - Every market page links back to its room (`index.html#country=XX`, Europe `#country=EU`).
+  - Every market page links back to its room (`index.html#country=XX`, Europe `#country=EU`). The
+    promotion contract reads `#country=XX` on the globe as a route, not an element id, and fails a
+    code the registry does not know (`dead globe room`).
   - The site's front page drops the intraday strip (`data-standalone` in `world/index.html`), so
     nothing there requests `data/intraday.json`; the Mac standalone feed is unchanged.
   - #711 follow-ups: the globe's currency `rate_kind`, the intraday feed and the overnight note read
-    `config.FX_REFERENCE_PAIRS` (BRL = "BCB PTAX closing rate (venda)", one-session move shipped);
+    `config.FX_REFERENCE_PAIRS` (BRL = "BCB PTAX closing rate (venda)", one-session move shipped;
+    EUR/USD = "ECB euro reference rate", not a cross); a move the block could not compute ships n/a
+    with its reason;
     the Layer 7 label names BCB PTAX; `verify/tolerances.json`'s BRL notes name PTAX (values unchanged).
 
 Tests: `tests/test_market_regions.py`, `tests/test_world_front_links.py` (+2),
