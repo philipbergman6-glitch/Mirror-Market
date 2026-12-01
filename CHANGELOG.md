@@ -4,6 +4,42 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — globe-first polish from the E2 QA audit, integrated (2026-12-01)
+
+The four fix clusters of the E2 globe-first audit (`/tmp/e2/FINDINGS.md`: 5 severe, 17 major,
+17 minor), E1's end-to-end fixes and BCB PTAX (#711), merged into PR #704 and tied together.
+
+- **Globe (cluster A).** Real Earth is the default view, the drawn globe is `?earth=drawn`; story
+  and room cards are opaque paper; one brand and one edition line (the site's masthead); rooms and
+  the ladder link through to market pages and the scan (S3); `#country=EU` and names open rooms (S4).
+- **Data (cluster D).** Currencies in one convention, home currency per USD, with signed moves and
+  their direction in words; a Yahoo snapshot's one-session move is withheld with its reason (S1/S2).
+  EUR/USD from the ECB (Layer 7) feeds Europe's block 05 and MATIF's USD/MT on the same session
+  (M10). The globe's layer health is restamped at site time from the scan's own grading (S5).
+  Landed and cyclone room data (M2, M12).
+- **Site (cluster C).** Nav groups wrap whole (M7); AA dim and warning tokens (M9); "awaiting
+  print" inside a leg's normal gap (M13); one name, the Morning Scan (m10); the briefing in house
+  type (M11); meta description, share card and inline SVG favicon on every page (M14); print CSS.
+- **Mods (cluster B).** A room lists only its own ports' cyclone check, linked legs behind a closed
+  disclosure (M12); landed pins rank or say why (M2); facilities cite OpenStreetMap (m3).
+- **Integration.**
+  - The globe page takes its meta description from `_base` again.
+  - Rooms: no global "no storm threatens New Orleans" line (the cyclone check covers it); the EU
+    card prints its withheld basis reason once (m15); an import-origin weather pin reads "origin
+    supplying China" (M12).
+  - **The EU member list lives in `config.MARKETS["europe"]["region"]`** (invariant 5), validated by
+    `app.markets`; `world.json` carries it as `country_regions`; `Market.map_country` replaces
+    `export_world`'s market→country table.
+  - Every market page links back to its room (`index.html#country=XX`, Europe `#country=EU`).
+  - The site's front page drops the intraday strip (`data-standalone` in `world/index.html`), so
+    nothing there requests `data/intraday.json`; the Mac standalone feed is unchanged.
+  - #711 follow-ups: the globe's currency `rate_kind`, the intraday feed and the overnight note read
+    `config.FX_REFERENCE_PAIRS` (BRL = "BCB PTAX closing rate (venda)", one-session move shipped);
+    the Layer 7 label names BCB PTAX; `verify/tolerances.json`'s BRL notes name PTAX (values unchanged).
+
+Tests: `tests/test_market_regions.py`, `tests/test_world_front_links.py` (+2),
+`tests/test_world_page.py` (intraday), `world/tests/test_edition_views.py` (regions, PTAX label).
+
 ## Unreleased — E1 end-to-end run of the world edition: four fixes (2026-12-01)
 
 A local run of `world-edition.yml`'s build job on the real R2 seed (green, 24/25 mods)
