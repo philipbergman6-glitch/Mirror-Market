@@ -1,0 +1,17 @@
+/* Mirror World mod: canada. Every rule scoped under .mod-canada-*. */
+.mod-canada-room { border-top: 1px solid var(--rule); }
+.mod-canada-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-canada-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-canada-room p { margin: 6px 0; overflow-wrap: anywhere; }
+.mod-canada-lede { font-size: 13.5px; line-height: 1.5; }
+.mod-canada-lede b .num { font-size: 18px; font-weight: 600; }
+.mod-canada-tw { max-width: 100%; margin: 8px 0 4px; }
+.mod-canada-t { font-size: 12px; }
+.mod-canada-t th, .mod-canada-t td { padding: 4px 6px; vertical-align: top; }
+.mod-canada-t td.r, .mod-canada-t th.r { text-align: right; white-space: nowrap; }
+.mod-canada-sub { display: block; font-size: 10.5px; color: var(--muted); }
+.mod-canada-more { margin-top: 8px; font-size: 12.5px; }
+.mod-canada-more summary { cursor: pointer; color: var(--green); font-size: 12px; font-weight: 600; }
+.mod-canada-more[open] summary { margin-bottom: 6px; }
+.mod-canada-more a { color: var(--green); }
+.mod-canada-snip { font-family: var(--f-mono); font-size: 10.5px; overflow-wrap: anywhere; }

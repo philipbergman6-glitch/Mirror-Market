@@ -1,0 +1,54 @@
+# Mirror World mods: the contract every tab works under
+
+Five tabs build five modules in parallel, each in its own git worktree of this folder. Modules own **disjoint files**, so the branches merge without conflicts. Break the file rule and the merge breaks.
+
+## You own (and may edit) ONLY
+- `mods/<name>.js`: register via `window.MW_MODS.push({ name, init(MW) })`. Runs once after the globe and core panels exist.
+- `mods/<name>.css`: every selector is scoped under `#mod-<name>` or prefixed `.mod-<name>-`.
+- `mods/export_<name>.py`: starts with `import _edition as E` (after `sys.path.insert(0, str(Path(__file__).parent))`), uses repo builders, ends with `E.write("<name>", payload)`.
+- `data/<name>.json`: the output of your exporter. Commit it.
+- `mods/<name>.NOTES.md`: your report (see below).
+- In `index.html`, only the text between your `<!-- mod:<name> -->` markers.
+- The overnight and landed tabs only: their two camera rows between `// mod:<name> camera` markers in `app.js`.
+
+Everything else is read-only: `app.js`, `world.css`, `index.html` outside your markers, `export_world.py`, `data/world.json`, `vendor/`, `lab/walk.mjs`, other mods. If you need a core change, **do not make it**. Write it under "Core change requests" in your NOTES.md, with the exact diff you want.
+
+## The MW API (window.MW, passed to init)
+- `MW.D` is `data/world.json` (markets, ledger, crush_board, flows, hedge, freshness, players, countries).
+- `MW.json('<name>')` fetches `data/<name>.json`.
+- `MW.G` is the globe.gl instance. Core uses polygons, htmlElements and arcs. **Only cyclones** may use `pathsData`, `ringsData` and `pointsData`, and must not touch core layers.
+- `MW.wp` (current waypoint id), `MW.room` (open country ISO2 or null), `MW.narrow` (phone layout), `MW.REAL` (real-Earth variant), `MW.RM` (reduced motion).
+- `MW.on('wp', id => …)`, `MW.on('room', iso => …)`.
+- `MW.h.*` holds the core formatters: `esc tidy dShort dLong monthName f0 f1 fx ok usd kt chip age signed withheldLine home homeNum layerName unitLabel edition contract`. Use them so numbers look identical everywhere.
+  - `home(value, unit)` / `homeNum(value, unit)`: the one home-quote formatter (decimals by unit: cents/bu and cents/lb 2, $/short ton 1, BRL/MT 2, CNY INR ZAR NGN /MT 0).
+  - `dShort`/`dLong` join day and month with a no-break space, so dates never wrap. `tidy` also turns ISO dates in prose into "27 Nov".
+  - `layerName(slug)`: a readable name for a repo layer slug (`conab_precos` reads "Paraná farm prices"). Never print a raw slug.
+  - `unitLabel(u)`: plain unit for a repo table-header unit (`(1000 MT)` reads `kt`; a label change, never a conversion).
+  - `contract(slug, legKey)`: the listed contract behind a price leg, from `data/contracts.json` (`{status: matched|unmatched|not_listed, contract: {code, label, month}, reason}`).
+- `MW.edition` (also `MW.h.edition()`) is the one edition stamp, the masthead's: `{ date, session, label }`, e.g. `{ date: '2026-11-29', session: '2026-11-27', label: 'Edition of Sun 29 Nov 2026' }`. A mod never prints its own export time as an edition or a "read" date; if it must date its own retrieval, call it "retrieved", not "edition".
+- URLs: every stop has a hash (`#flow`, `#hedge` …) and every room `#country=XX` (any case), on load and on hashchange. Opening a room pushes a history entry (Back closes it). Use `MW.openRoom` / `MW.closeRoom` / `MW.go`; never write `location.hash` or call `history.*` yourself.
+- Hidden stops are `inert`. A mod never sets `tabindex` to make content in a hidden stop reachable.
+- The masthead's height is the CSS variable `--mast-h` (it changes when the intraday strip shows or hides). Position against it, never against a fixed pixel offset.
+- Origin and ring sub-panels: each `.sub` (us br ar in za ng eu) ends with an empty `#slot-<sub>`. A mod that owns a sub-panel addition APPENDS its own `<div class="mod-<name>-<sub>">` there in init. Never edit core sub content.
+- Country rooms: on `MW.on('room', iso => …)` (iso is null on close) a mod may APPEND its own `<section class="mod-<name>-room">` to `#room-body`. Never edit core sections. A price section sets `data-place="price"`; core then moves it next to the room's Prices (or to the top). Globe markers: `MW.globe.setHtml(name, [{ lat, lng, el, alt? }])`, never with class `pin`.
+- Globe layers: core owns polygons, htmlElements and arcs. cyclones owns paths, rings and points. landed owns `labelsData`. Nobody else touches `MW.G` layers.
+- `MW.country(iso)`, `MW.marketFor(iso)`, `MW.openRoom(iso)`, `MW.remeasure()` (call this after your content changes the page height).
+- If init throws, core renders "n/a: this section failed to load" in your slot. Do not rely on that; handle missing data yourself.
+
+## Product rules (from Mirror-Market CLAUDE.md, non-negotiable)
+1. **Nothing invented.** Every number comes from the repo's own builders or stored tables, through your exporter. If a value is missing, render `n/a` with the reason. A blank is never a zero.
+2. **One price vocabulary.** Use the `pricing/semantics.py` kinds and labels. No forbidden wording (`pricing/policy.py`); run its scan over your rendered text.
+3. **Spreads and crushes are one session's number.** All legs on a session where every leg printed. No cross-day arithmetic.
+4. **Units.** The repo's builders already convert; your exporter never converts units itself. A leg shows the venue's unit.
+5. **Data:** use any public data you need: anything the repo can fetch (including MATIF layer 37 via `E.refresh("matif")` and Comex Stat unit values) and any new public source. Licensing is not part of this work. Privacy stays: never read client records (`data/workspace/`, `data/reference/{positions,options,clearing}`). `E.write` runs `assert_no_client_records`.
+6. **The repo is read-only.** Your exporter writes only to this worktree. Never edit `~/Documents/Coding_Projects/Mirror-Market`, never touch its `data/history/`, never open a PR there.
+7. Every number carries its unit, as-of date and kind chip. A stale value gets an age chip.
+8. House style: no em dashes in visible text, no "scroll" cues, calm and premium, and the Morning Scan tokens in `world.css` (`--ink --paper --green --bean --muted --rule`, Archivo / Inter / Plex Mono).
+
+## Verify before you report
+- Serve your worktree on your own port: `node ~/.claude/plugins/cache/nateherk/nateherk-design/0.2.0/skills/scrollcraft/scripts/serve.mjs --root . --port <yours> &`
+- Walk it: `node lab/walk.mjs --url http://localhost:<port>/ --out lab/<name>-desk`, plus `--width 390 --height 844` (phone), `--reduced`, and `?earth=real`. Read the screenshots at your waypoint. Zero JS errors except the favicon 404, no hScroll, and phone panels never overflow the viewport.
+- Commit on your branch (`git add -A && git commit`). Do not merge into main and do not touch other branches.
+
+## NOTES.md (your report)
+What you built, the data sources (repo function names), what is n/a and why, the screenshots you checked, what you could not verify, and core change requests.

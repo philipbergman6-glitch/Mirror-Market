@@ -1,0 +1,17 @@
+/* Mirror World mod: blacksea. Every rule scoped under .mod-blacksea-*. */
+.mod-blacksea-room { border-top: 1px solid var(--rule); }
+.mod-blacksea-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.mod-blacksea-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-blacksea-room p { margin: 6px 0; overflow-wrap: anywhere; }
+.mod-blacksea-lede { font-size: 13.5px; line-height: 1.5; }
+.mod-blacksea-lede b .num { font-size: 18px; font-weight: 600; }
+.mod-blacksea-facts { margin: 8px 0 2px; }
+.mod-blacksea-tw { max-width: 100%; margin: 8px 0 4px; }
+.mod-blacksea-t { font-size: 12px; }
+.mod-blacksea-t th, .mod-blacksea-t td { padding: 4px 6px; }
+.mod-blacksea-t td.r, .mod-blacksea-t th.r { text-align: right; white-space: nowrap; }
+.mod-blacksea-more { margin-top: 8px; font-size: 12.5px; }
+.mod-blacksea-more summary { cursor: pointer; color: var(--green); font-size: 12px; font-weight: 600; }
+.mod-blacksea-more[open] summary { margin-bottom: 6px; }
+.mod-blacksea-more a { color: var(--green); }
+.mod-blacksea-snip { font-family: var(--f-mono); font-size: 10.5px; overflow-wrap: anywhere; }

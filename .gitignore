@@ -104,3 +104,12 @@ docs/*.html
 docs/markets/
 docs/manifest.json
 docs/assets/
+
+# Mirror World globe dashboard (world/): generated editions, raw option books,
+# private freight assumptions and local tooling never enter the repo.
+world/node_modules/
+world/.cache/
+world/data/*.json
+world/mods/options_raw/
+world/mods/landed_assumptions/private/
+world/lab/

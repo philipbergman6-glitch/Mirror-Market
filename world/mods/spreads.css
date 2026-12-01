@@ -1,0 +1,37 @@
+/* Mirror World mod: spreads. Scope every rule under #mod-spreads (or .mod-spreads-*). */
+#mod-spreads { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule-heavy); }
+#mod-spreads h3 .chip { text-transform: none; letter-spacing: 0; }
+#mod-spreads .mod-spreads-lede { font-size: 15px; line-height: 1.4; margin: 0 0 8px; }
+#mod-spreads .mod-spreads-lede b { font-family: var(--f-mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+#mod-spreads .mod-spreads-spark { margin: 4px 0 6px; }
+#mod-spreads .mod-spreads-spark svg { display: block; width: 100%; height: auto; max-width: 100%; }
+#mod-spreads .mod-spreads-spark figcaption { margin-top: 4px; }
+#mod-spreads .mod-spreads-t { font-size: 12.5px; }
+#mod-spreads .mod-spreads-t td { padding: 4px 8px 4px 0; vertical-align: baseline; }
+#mod-spreads p.fine { color: var(--muted); }
+#mod-spreads .mod-spreads-t td:last-child, #mod-spreads .mod-spreads-t th:last-child { padding-right: 0; }
+#mod-spreads .mod-spreads-t td:first-child { white-space: nowrap; }
+#mod-spreads .mod-spreads-grp { padding: 8px 0 3px; border-bottom: 1px solid var(--rule); font: 700 11.5px var(--f-text); text-transform: none; letter-spacing: 0; color: var(--ink); white-space: normal; }
+#mod-spreads .mod-spreads-grp .unit { font-weight: 500; }
+#mod-spreads .mod-spreads-k { font: 500 11.5px var(--f-mono); color: var(--muted); white-space: nowrap; }
+#mod-spreads .mod-spreads-mt, #mod-spreads .mod-spreads-mt .num { font-size: 11px; color: var(--muted); }
+#mod-spreads .mod-spreads-note { font-size: 10.5px; color: var(--muted); }
+#mod-spreads tr.mod-spreads-off:not(:last-child) td { border-bottom: 0; padding-bottom: 0; }
+#mod-spreads tr.mod-spreads-off + tr.mod-spreads-off td { padding: 0 0 5px; border-bottom: 1px solid var(--rule); }
+#mod-spreads td.mod-spreads-why { display: table-cell; text-align: left; }
+#mod-spreads .mod-spreads-why { display: block; font-size: 11.5px; line-height: 1.4; color: var(--muted); margin-top: 2px; white-space: normal; text-align: left; }
+#mod-spreads .mod-spreads-subs { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr); gap: 10px 14px; margin: 8px 0 4px; font-size: 13px; }
+#mod-spreads .mod-spreads-subs dt { color: var(--muted); font-size: 12.5px; }
+#mod-spreads .mod-spreads-subs dt .mod-spreads-k { display: block; }
+#mod-spreads .mod-spreads-subs dd { margin: 0; min-width: 0; }
+#mod-spreads .mod-spreads-strip { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; }
+#mod-spreads .mod-spreads-strip > span { white-space: nowrap; }
+#mod-spreads .mod-spreads-mo { font-size: 11.5px; color: var(--muted); }
+@media (max-width: 860px) {
+  #mod-spreads .mod-spreads-subs { grid-template-columns: 1fr; gap: 2px; }
+  #mod-spreads .mod-spreads-subs dd { margin-bottom: 10px; }
+  #mod-spreads .mod-spreads-note { display: block; }
+  #mod-spreads .mod-spreads-t th { white-space: normal; }
+  #mod-spreads .mod-spreads-t td:first-child { white-space: normal; }
+  #mod-spreads .mod-spreads-k { font-size: 10.5px; }
+}

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Mirror World evening option-book read (refresh/options_fetch.sh) on the owner's Mac.
+  Install:  cp refresh/com.mirrorworld.options.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.options.plist
+  Run now:  launchctl kickstart gui/$(id -u)/com.mirrorworld.options
+  Remove:   launchctl bootout gui/$(id -u)/com.mirrorworld.options && rm ~/Library/LaunchAgents/com.mirrorworld.options.plist
+
+  Fires at :35 every hour; the script reads only inside a close-to-reopen window (14:00 to 19:00 CT,
+  20:00 to 01:00 UTC in winter) and only once per session, so whatever zone the Mac is in, five
+  firings land inside each weekday window. A Mac asleep through the whole window misses that
+  session: the morning edition then keeps the previous book, with its date and age on the page.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.mirrorworld.options</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/refresh/options_fetch.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world</string>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Minute</key>
+    <integer>35</integer>
+  </dict>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/Users/philipbergman/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/options-fetch.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/options-fetch.log</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

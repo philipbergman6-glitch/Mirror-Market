@@ -1,0 +1,10 @@
+/* Mirror World mod: paraguay. Scope every rule under .mod-paraguay-*. */
+.mod-paraguay-room .mod-paraguay-t { font-size: 12.5px; }
+.mod-paraguay-room .mod-paraguay-t th, .mod-paraguay-room .mod-paraguay-t td { padding: 5px 8px 5px 0; }
+.mod-paraguay-more { font-size: 12.5px; margin: 6px 0 4px; }
+.mod-paraguay-more > summary { cursor: pointer; color: var(--green); font: 600 12px var(--f-text); padding: 2px 0; }
+.mod-paraguay-more > summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 2px; }
+.mod-paraguay-src { padding-left: 16px; margin: 6px 0; }
+.mod-paraguay-src li { margin-bottom: 6px; overflow-wrap: anywhere; color: var(--muted); }
+.mod-paraguay-src li b { color: var(--ink); font-weight: 600; }
+.mod-paraguay-src q { font-family: var(--f-mono); font-size: 11px; }

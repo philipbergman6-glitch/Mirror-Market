@@ -1,0 +1,27 @@
+/* Mirror World mod: calendar. Scope every rule under #mod-calendar (or .mod-calendar-*). */
+#mod-calendar { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 14px; }
+#mod-calendar .mod-calendar-h { margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+#mod-calendar .mod-calendar-h .chip { text-transform: none; letter-spacing: 0; }
+#mod-calendar .mod-calendar-lead { font-size: 13.5px; margin: 0 0 10px; }
+#mod-calendar .mod-calendar-days { list-style: none; margin: 0; padding: 0; }
+#mod-calendar .mod-calendar-day { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); gap: 2px 10px; padding: 5px 0 5px 8px; border-bottom: 1px solid var(--rule); }
+#mod-calendar .mod-calendar-day:last-child { border-bottom: 0; }
+#mod-calendar .mod-calendar-day.is-today, #mod-calendar .mod-calendar-day.is-tomorrow { box-shadow: inset 3px 0 0 var(--green); background: var(--green-soft); border-radius: 0 4px 4px 0; }
+#mod-calendar .mod-calendar-date { margin: 0; font: 500 12px/1.5 var(--f-mono); color: var(--muted); white-space: nowrap; }
+#mod-calendar .mod-calendar-date b { display: block; font: 700 11px/1.4 var(--f-text); text-transform: uppercase; letter-spacing: .05em; color: var(--green); }
+#mod-calendar .mod-calendar-day ul { list-style: none; margin: 0; padding: 0; }
+#mod-calendar .mod-calendar-ev { font-size: 12.5px; line-height: 1.5; padding: 1px 0; }
+#mod-calendar .mod-calendar-name { font-weight: 600; }
+#mod-calendar .mod-calendar-pub { color: var(--muted); font-size: 12px; margin: 0 2px; }
+#mod-calendar .mod-calendar-note { display: block; font-size: 11.5px; color: var(--muted); }
+#mod-calendar .mod-calendar-none { margin: 0; font-size: 12px; color: var(--dim); }
+#mod-calendar .mod-calendar-go { border: 0; background: none; padding: 0 0 0 4px; font: 500 11.5px var(--f-text); color: var(--green); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+#mod-calendar .mod-calendar-go:hover { color: var(--ink); }
+#mod-calendar .mod-calendar-legend { margin: 8px 0 0; }
+#mod-calendar .mod-calendar-later { margin: 10px 0 0; }
+#mod-calendar .mod-calendar-legend .chip { margin-right: 2px; }
+@media (max-width: 860px) {
+  #mod-calendar .mod-calendar-day { grid-template-columns: 1fr; padding-left: 8px; }
+  #mod-calendar .mod-calendar-date b { display: inline; margin-right: 4px; }
+  #mod-calendar .mod-calendar-go { padding: 5px 0 5px 4px; }
+}

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mirror World</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="The soy complex on one globe: every venue's price in USD/MT, real trade flows week by week, and a room for every country. Daily edition.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="world.css">
+<link rel="stylesheet" href="mods/overnight.css">
+<link rel="stylesheet" href="mods/pace.css">
+<link rel="stylesheet" href="mods/calendar.css">
+<link rel="stylesheet" href="mods/cyclones.css">
+<link rel="stylesheet" href="mods/spreads.css">
+<link rel="stylesheet" href="mods/landed.css">
+<link rel="stylesheet" href="mods/intraday.css">
+<link rel="stylesheet" href="mods/options.css">
+<link rel="stylesheet" href="mods/news.css">
+<link rel="stylesheet" href="mods/chinaimport.css">
+<link rel="stylesheet" href="mods/brazil.css">
+<link rel="stylesheet" href="mods/argentina.css">
+<link rel="stylesheet" href="mods/logistics.css">
+<link rel="stylesheet" href="mods/eu.css">
+<link rel="stylesheet" href="mods/policy.css">
+<link rel="stylesheet" href="mods/pnw.css">
+<link rel="stylesheet" href="mods/barge.css">
+<link rel="stylesheet" href="mods/blacksea.css">
+<link rel="stylesheet" href="mods/canada.css">
+<link rel="stylesheet" href="mods/crush.css">
+<link rel="stylesheet" href="mods/biofuel.css">
+<link rel="stylesheet" href="mods/paraguay.css">
+<link rel="stylesheet" href="mods/facilities.css">
+</head>
+<body data-wp="orbit">
+
+<a class="skip" href="#arrival">Skip to the country finder</a>
+
+<header class="mast">
+  <div class="mast__mark">
+    <span class="mark">Mirror <b>World</b></span>
+    <span class="mast__stamp" id="stamp">Loading the edition…</span>
+  </div>
+  <!-- mod:intraday --><div class="mod" id="mod-intraday" data-mod="intraday"></div><!-- /mod:intraday -->
+  <form class="finder finder--mast" role="search" data-finder>
+    <label class="vh" for="finder-top">Enter a country</label>
+    <input id="finder-top" list="country-list" placeholder="Enter a country" autocomplete="off">
+    <button type="submit">Enter</button>
+  </form>
+</header>
+
+<nav class="route" aria-label="Route through the edition">
+  <ol id="route">
+    <li><a href="#orbit" data-go="orbit">The whole complex</a></li>
+    <li><a href="#overnight" data-go="overnight">What changed</a></li>
+    <li><a href="#prices" data-go="prices">Every venue</a></li>
+    <li><a href="#flow" data-go="flow">Where the beans go</a></li>
+    <li><a href="#origins" data-go="origins">Origins</a></li>
+    <li><a href="#china" data-go="china">China</a></li>
+    <li><a href="#landed" data-go="landed">Cheapest landed</a></li>
+    <li><a href="#ring" data-go="ring">The other markets</a></li>
+    <li><a href="#hedge" data-go="hedge">Hedge desk</a></li>
+    <li><a href="#arrival" data-go="arrival">Your country</a></li>
+  </ol>
+</nav>
+
+<div class="stage" id="stage" aria-hidden="true"><div id="globe"></div></div>
+
+<div class="copy" id="copy">
+
+  <section class="wp wp--lead" id="orbit" data-wp="orbit" aria-labelledby="h-orbit">
+    <h1 id="h-orbit">The soy world, this morning.</h1>
+    <p class="lede">Every venue that prices a soybean cargo, on one globe and in one unit. Scroll to travel from the whole complex down to a single port, or open any country.</p>
+    <dl class="trio" id="orbit-trio"></dl>
+    <p class="fine" id="orbit-fine"></p>
+  </section>
+
+  <!-- mod:overnight (the overnight tab owns everything between these markers) -->
+  <section class="wp wp--lead" id="overnight" data-wp="overnight" aria-labelledby="h-overnight">
+    <h2 id="h-overnight">What changed overnight.</h2>
+    <div class="mod" id="mod-overnight" data-mod="overnight"></div>
+    <!-- mod:news --><div class="mod" id="mod-news" data-mod="news"></div><!-- /mod:news -->
+  </section>
+  <!-- /mod:overnight -->
+
+  <section class="wp wp--trail" id="prices" data-wp="prices" aria-labelledby="h-prices">
+    <h2 id="h-prices">One unit, every venue.</h2>
+    <p>Soybeans in USD/MT wherever they are priced. These are different kinds of price, and the chip says which: a delayed board close is not a physical assessment, and an administered FOB is neither.</p>
+    <div class="tablewrap"><table class="ladder" id="ladder">
+      <caption class="vh">Soybean price by venue, USD/MT</caption>
+      <thead><tr><th scope="col">Venue</th><th scope="col" class="r">USD/MT</th><th scope="col">Home quote</th><th scope="col">Kind</th><th scope="col">As of</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="fine" id="ladder-note"></p>
+  </section>
+
+  <section class="wp wp--lead wp--peak" id="flow" data-wp="flow" aria-labelledby="h-flow">
+    <h2 id="h-flow">Where the beans go.</h2>
+    <p>Every line is real tonnage. Green: US soybean export inspections for one week, from the port region to the buyer. Brown: Brazil's customs exports for that month. Drag the weeks and watch the trade change course.</p>
+    <div class="tide-read" id="tide-read" aria-live="polite"></div>
+    <!-- mod:cyclones --><div class="mod" id="mod-cyclones" data-mod="cyclones"></div><!-- /mod:cyclones -->
+    <p class="fine">Lines are trade lanes between port regions and country centres, not ship tracks. No vessel positions are stored.</p>
+  </section>
+
+  <section class="wp wp--lead" id="origins" data-wp="origins" aria-labelledby="h-origins">
+    <h2 id="h-origins">At the origin.</h2>
+    <div class="sub" data-sub="us" id="sub-us"></div>
+    <div class="sub" data-sub="br" id="sub-br"></div>
+    <div class="sub" data-sub="ar" id="sub-ar"></div>
+  </section>
+
+  <section class="wp wp--trail" id="china" data-wp="china" aria-labelledby="h-china">
+    <h2 id="h-china">Where most of it lands.</h2>
+    <div id="china-body"></div>
+    <!-- mod:pace --><div class="mod" id="mod-pace" data-mod="pace"></div><!-- /mod:pace -->
+    <!-- mod:chinaimport --><div class="mod" id="mod-chinaimport" data-mod="chinaimport"></div><!-- /mod:chinaimport -->
+  </section>
+
+  <!-- mod:landed (the landed tab owns everything between these markers) -->
+  <section class="wp wp--lead" id="landed" data-wp="landed" aria-labelledby="h-landed">
+    <h2 id="h-landed">Where it lands cheapest.</h2>
+    <div class="mod" id="mod-landed" data-mod="landed"></div>
+  </section>
+  <!-- /mod:landed -->
+
+  <section class="wp wp--trail" id="ring" data-wp="ring" aria-labelledby="h-ring">
+    <h2 id="h-ring">The other markets.</h2>
+    <div class="sub" data-sub="in" id="sub-in"></div>
+    <div class="sub" data-sub="za" id="sub-za"></div>
+    <div class="sub" data-sub="ng" id="sub-ng"></div>
+    <div class="sub" data-sub="eu" id="sub-eu"></div>
+  </section>
+
+  <section class="wp wp--lead" id="hedge" data-wp="hedge" aria-labelledby="h-hedge">
+    <h2 id="h-hedge">The hedge desk.</h2>
+    <!-- mod:options --><div class="mod" id="mod-options" data-mod="options"></div><!-- /mod:options -->
+    <p>Back over Chicago: the board a physical cargo hedges against, whether processing pays, and where the funds sit.</p>
+    <div id="hedge-body"></div>
+    <!-- mod:spreads --><div class="mod" id="mod-spreads" data-mod="spreads"></div><!-- /mod:spreads -->
+    <!-- mod:crush --><div class="mod" id="mod-crush" data-mod="crush"></div><!-- /mod:crush -->
+    <!-- mod:biofuel --><div class="mod" id="mod-biofuel" data-mod="biofuel"></div><!-- /mod:biofuel -->
+  </section>
+
+  <section class="wp wp--arrive" id="arrival" data-wp="arrival" aria-labelledby="h-arrival">
+    <div class="arrive__ask">
+      <h2 id="h-arrival">Your desk, any country.</h2>
+      <p>Open a country for its prices, flows in and out, crush, weather, rivers and every player we hold. Or click it on the globe.</p>
+      <form class="finder finder--big" role="search" data-finder>
+        <label class="vh" for="finder-end">Enter a country</label>
+        <input id="finder-end" list="country-list" placeholder="Enter a country" autocomplete="off">
+        <button type="submit">Enter</button>
+      </form>
+      <p class="chips" id="quick-countries"></p>
+      <!-- mod:calendar --><div class="mod" id="mod-calendar" data-mod="calendar"></div><!-- /mod:calendar -->
+      <!-- mod:policy --><div class="mod" id="mod-policy" data-mod="policy"></div><!-- /mod:policy -->
+    </div>
+    <div class="arrive__trust">
+      <h3>How old is every number</h3>
+      <p class="fine" id="trust-line"></p>
+      <ul class="trust" id="trust"></ul>
+      <details id="how-to-read">
+        <summary>How to read this edition</summary>
+        <ul>
+          <li><b>Daily, not live.</b> Built from the last completed session. Dates only: the stack stores no time of day.</li>
+          <li><b>Kind chips</b> say what a price is: delayed board close, physical assessment, administered minimum, exchange reference. Nothing here is a settlement, a firm offer or an executable quote.</li>
+          <li><b>n/a with a reason</b> means withheld on purpose. A blank is never a zero.</li>
+          <li><b>Lines on the globe</b> are trade lanes with real tonnes, not ship positions.</li>
+          <li><b>Players</b> are pinned to their country. Plants and terminals are drawn only where a cited page names the town, at town level.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+</div>
+
+<div class="tide" id="tide" hidden>
+  <div class="tide__head"><span class="tide__label" id="tide-label"></span><span class="tide__hint">Drag or use arrow keys</span></div>
+  <div class="tide__bars" id="tide-bars" aria-hidden="true"></div>
+  <label class="vh" for="tide-range">Week of US export inspections</label>
+  <input type="range" id="tide-range" min="0" max="0" step="1" value="0">
+</div>
+
+<aside class="room" id="room" hidden aria-labelledby="room-title" tabindex="-1">
+  <button class="room__close" id="room-close" aria-label="Close country">Close</button>
+  <div id="room-body"></div>
+</aside>
+
+<datalist id="country-list"></datalist>
+<div class="spacer" id="spacer" aria-hidden="true"></div>
+
+<noscript><p class="noscript">This edition draws its globe with JavaScript. The same numbers are on the Morning Scan site.</p></noscript>
+
+<script src="vendor/globe.gl.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script src="app.js"></script>
+<script src="mods/overnight.js"></script>
+<script src="mods/pace.js"></script>
+<script src="mods/calendar.js"></script>
+<script src="mods/cyclones.js"></script>
+<script src="mods/spreads.js"></script>
+<script src="mods/landed.js"></script>
+<script src="mods/intraday.js"></script>
+<script src="mods/options.js"></script>
+<script src="mods/news.js"></script>
+<script src="mods/chinaimport.js"></script>
+<script src="mods/brazil.js"></script>
+<script src="mods/argentina.js"></script>
+<script src="mods/logistics.js"></script>
+<script src="mods/eu.js"></script>
+<script src="mods/policy.js"></script>
+<script src="mods/pnw.js"></script>
+<script src="mods/barge.js"></script>
+<script src="mods/blacksea.js"></script>
+<script src="mods/canada.js"></script>
+<script src="mods/crush.js"></script>
+<script src="mods/biofuel.js"></script>
+<script src="mods/paraguay.js"></script>
+<script src="mods/facilities.js"></script>
+</body>
+</html>

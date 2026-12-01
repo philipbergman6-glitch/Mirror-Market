@@ -1,0 +1,30 @@
+/* Mirror World mod: crush. Every rule scoped under #mod-crush or .mod-crush-*. */
+#mod-crush { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 12px; }
+#mod-crush h3, .mod-crush-room h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+#mod-crush h3 .chip, .mod-crush-room h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.mod-crush-lede { font-size: 13.5px; line-height: 1.5; margin: 6px 0 8px; }
+.mod-crush-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 6px 12px; }
+.mod-crush-facts dd { overflow-wrap: anywhere; }
+.mod-crush-why { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.mod-crush-spark { display: block; width: 100%; max-width: 260px; height: 30px; margin-top: 4px; }
+.mod-crush-tw { overflow-x: auto; max-width: 100%; }
+.mod-crush-t { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 8px; }
+.mod-crush-t th { font-weight: 500; color: var(--muted); padding: 2px 8px 4px 0; white-space: nowrap; }
+.mod-crush-t td { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.mod-crush-t th.r, .mod-crush-t td.r { text-align: right; }
+.mod-crush-t .unit { margin-left: 2px; }
+.mod-crush-more { font-size: 12.5px; margin-top: 4px; }
+.mod-crush-more > summary { cursor: pointer; color: var(--green); font-size: 12px; list-style-position: inside; }
+.mod-crush-more > summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 2px; }
+.mod-crush-more[open] > summary { margin-bottom: 4px; }
+.mod-crush-bars li { grid-template-columns: 6.5em minmax(0, 1fr) 5em; }
+.mod-crush-src { padding-left: 16px; margin: 6px 0; font-size: 12px; }
+.mod-crush-src li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.mod-crush-src q { color: var(--muted); font-style: italic; }
+.mod-crush-room { margin-top: 8px; }
+.mod-crush-open { font: 600 12px var(--f-text); color: var(--green); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.mod-crush-open:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .mod-crush-facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .mod-crush-facts > dd { margin-bottom: 6px; }
+}

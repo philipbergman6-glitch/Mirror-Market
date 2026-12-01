@@ -1,0 +1,36 @@
+/* Mirror World mod: pace. Scope every rule under #mod-pace (or .mod-pace-*). */
+#mod-pace .mod-pace-sec { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 14px; }
+#mod-pace h3 { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+#mod-pace h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+#mod-pace .mod-pace-lede { font-size: 13.5px; line-height: 1.5; }
+#mod-pace .mod-pace-lede b { font-weight: 600; white-space: nowrap; }
+#mod-pace .mod-pace-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 6px; }
+#mod-pace .mod-pace-fig { min-width: 0; }
+#mod-pace .mod-pace-fig dt { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+#mod-pace .mod-pace-fig dd { margin: 0; }
+#mod-pace .mod-pace-fig dd.fine { margin-top: 4px; }
+#mod-pace .mod-pace-fig + .mod-pace-fig .big { color: var(--muted); }
+#mod-pace .mod-pace-chart { margin: 8px 0 4px; }
+#mod-pace .mod-pace-chart svg { display: block; width: 100%; height: auto; max-width: 100%; overflow: visible; }
+#mod-pace .mod-pace-grid { stroke: var(--rule); stroke-width: 1; }
+#mod-pace .mod-pace-grid.is-100 { stroke: var(--dim); stroke-dasharray: 3 3; }
+#mod-pace .mod-pace-ax { font: 500 9.5px var(--f-text); fill: var(--muted); }
+#mod-pace .mod-pace-last { fill: none; stroke: var(--dim); stroke-opacity: .75; stroke-width: 1.6; stroke-linejoin: round; }
+#mod-pace .mod-pace-this { fill: none; stroke: var(--green); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+#mod-pace .mod-pace-dot { fill: var(--green); }
+#mod-pace .mod-pace-dot-last { fill: var(--paper); stroke: var(--muted); stroke-width: 1.4; }
+#mod-pace .mod-pace-end { font: 600 11px var(--f-mono); fill: var(--green); }
+#mod-pace .mod-pace-key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+#mod-pace .mod-pace-key .k-this::before, #mod-pace .mod-pace-key .k-last::before { content: ""; display: inline-block; width: 14px; height: 2px; vertical-align: 3px; margin-right: 5px; background: var(--green); }
+#mod-pace .mod-pace-key .k-last::before { background: var(--dim); opacity: .75; }
+#mod-pace .mod-pace-key .k-last:empty { display: none; }
+#mod-pace .mod-pace-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+#mod-pace .mod-pace-rule { margin-bottom: 4px; }
+#mod-pace .mod-pace-why { margin-top: 0; }
+#mod-pace .mod-pace-src { margin-top: 12px; }
+@media (max-width: 860px) {
+  #mod-pace .mod-pace-facts { grid-template-columns: 1fr; gap: 2px 0; }
+  #mod-pace .mod-pace-facts dd { margin-bottom: 6px; }
+}
+#mod-pace p.fine { color: var(--muted); }
+#mod-pace .mod-pace-facts dd .mod-pace-sub { display: block; margin-top: 1px; }

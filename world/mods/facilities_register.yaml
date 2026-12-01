@@ -1,0 +1,1696 @@
+# Mirror World facility register (mods/facilities_register.yaml). Owned by the players tab.
+# One row per facility (export terminal, crush plant, refinery) of a tier-1 ("major") player in data/world.json.
+# Research pass 2026-12-01: four parallel researchers (BR, AR+PY, US, rest of world), each row's snippet matched
+# against the fetched page text in that session. Sources: the company's own pages and filings, port authorities,
+# government pages (NOAA Coast Pilot, USDA AMS, Chinese development-zone pages, Sao Paulo state transport plan), and the
+# Bolsa de Comercio de Rosario. No trade press, no Wikipedia.
+# Coordinates: OpenStreetMap Nominatim lookup of the row's city and state (coords_source is the exact query URL,
+# coords_match the place name it returned, coords_country its country code). Every row is city-level: a dot marks the
+# town, not the quay or the plant gate. Never move a row to a guessed site.
+# Not placed (no cited place that geocodes): Cargill Muelle Punta Alvear (AR), source names only "Punta Alvear".
+# Edit by hand; then run mods/export_facilities.py, which hard-fails on any row missing a source or coordinates.
+meta:
+  age_budget_days: 365
+  scope: Tier-1 players in data/world.json; export terminals first, then the largest crush plants and port refineries.
+  coords_method: OpenStreetMap Nominatim lookup of the city and state named by the source; city-level, not the facility site.
+  player_labels:
+    Archer-Daniels-Midland Company: ADM
+    Bunge Global SA: Bunge
+    Cargill, Incorporated: Cargill
+    Louis Dreyfus Company B.V.: LDC
+    COFCO International Ltd: COFCO International
+    CHS Inc.: CHS
+    Zen-Noh (JA Zen-Noh): Zen-Noh
+    TEMCO, LLC: TEMCO (Cargill, CHS)
+    Ag Processing Inc (AGP): AGP
+    Mitsui & Co. (United Grain Corporation): United Grain (Mitsui)
+    Coamo Agroindustrial Cooperativa: Coamo
+    Cotriguaçu Cooperativa Central: Cotriguaçu
+    3tentos Agroindustrial S.A.: 3tentos
+    Caramuru Alimentos S.A.: Caramuru
+    Amaggi: Amaggi
+    Aceitera General Deheza: AGD
+    Molinos Agro S.A.: Molinos Agro
+    Asociación de Cooperativas Argentinas: ACA
+    Nueva Vicentin Argentina: Vicentin
+    Copagra — Compañía Paraguaya de Granos S.A.: Copagra
+    Sodrugestvo Group: Sodrugestvo
+    Olam Agri Nigeria: Olam Agri
+    Kernel Holding: Kernel
+    Yihai Kerry Arawana Holdings: Yihai Kerry
+    COFCO Group (domestic oils & oilseeds arm): COFCO
+    Jiusan Oils & Grains Industries Group: Jiusan
+    Sanhe Hopefull Grain & Oil Group: Hopefull
+    Patanjali Foods Ltd.: Patanjali
+    AWL Agri Business Ltd.: AWL Agri
+    Emami Agrotech Ltd.: Emami Agrotech
+    Cereal Docks: Cereal Docks
+    Denofa: Denofa
+    Agydsa (Aceites, Grasas y Derivados): Agydsa
+facilities:
+- player: Coamo Agroindustrial Cooperativa
+  type: terminal
+  name: Terminal Portuário II
+  city: Paranaguá
+  admin: Paraná
+  country: BR
+  capacity: capacidade total de armazenagem de 150 mil toneladas
+  source_url: https://www.paranagua.pr.gov.br/noticias/noticia983.html
+  snippet: A Coamo investiu R$ 200 milhões na construção do Terminal Portuário II, em Paranaguá, para atender as exportações de grãos e farelos.
+    Com três silos e um armazém graneleiro, a estrutura tem capacidade total de armazenagem de 150 mil toneladas.
+  checked: '2026-12-01'
+  note: Paranaguá city government, 2021-12-09 inauguration. Portos do Paraná (2022) lists 'Coamo I e II' among Export Corridor terminals; Terminal
+    I is a separate older facility, not given its own row.
+  lat: -25.5149
+  lon: -48.5227
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Paranagu%C3%A1&state=Paran%C3%A1&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Paranaguá, Paraná, South Region, Brazil
+  coords_country: BR
+- player: Cotriguaçu Cooperativa Central
+  type: terminal
+  name: Terminal Cotriguaçu (Corredor de Exportação)
+  city: Paranaguá
+  admin: Paraná
+  country: BR
+  capacity: null
+  source_url: http://www.atexp.com.br/quem-somos
+  snippet: COTRIGUAÇU Cooperativa Central, que une as maiores cooperativas da região oeste do Paraná. Foi o primeiro terminal portuário a ser
+    instalado no corredor de exportação de Paranaguá
+  checked: '2026-12-01'
+  note: ATEXP = association of the Paranaguá Export Corridor terminals (operates the corridor). Also listed in Portos do Paraná 2022 corridor
+    terminal list.
+  lat: -25.5149
+  lon: -48.5227
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Paranagu%C3%A1&state=Paran%C3%A1&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Paranaguá, Paraná, South Region, Brazil
+  coords_country: BR
+- player: Cargill, Incorporated
+  type: terminal
+  name: Terminal Cargill (Corredor de Exportação)
+  city: Paranaguá
+  admin: Paraná
+  country: BR
+  capacity: null
+  source_url: https://www.portosdoparana.pr.gov.br/Noticia/Corredor-de-exportacao-do-Porto-de-Paranagua-e-destaque-em-missao-internacional
+  snippet: 'Atualmente, nove terminais privados ou arrendados operam no Corredor: AGTL, Cargill, Centro Sul, Cimbessul, Coamo I e II, Cotriguaçu,
+    Interalli, Louis Dreyfus e Rocha. Juntos, eles somam 1,025 milhão de toneladas de capacidade global.'
+  checked: '2026-12-01'
+  note: Portos do Paraná (port authority) news 2022-11-17; 'Corredor' = Corredor de Exportação do Porto de Paranaguá per the page headline. 1,025
+    Mt is the combined static capacity of all nine terminals, not Cargill's. ATEXP member list also names Cargill.
+  lat: -25.5149
+  lon: -48.5227
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Paranagu%C3%A1&state=Paran%C3%A1&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Paranaguá, Paraná, South Region, Brazil
+  coords_country: BR
+- player: Louis Dreyfus Company B.V.
+  type: terminal
+  name: PAR25 (ALTP)
+  city: Paranaguá
+  admin: Paraná
+  country: BR
+  capacity: null
+  source_url: http://www.atexp.com.br/quem-somos
+  snippet: ALTP Amaggi & LDC Terminais Portuários de Paranaguá S.A., sociedade entre a AMAGGI e a Louis Dreyfus Company (LDC) criada para gerenciar
+    o terminal portuário PAR25 no Porto de Paranaguá.
+  checked: '2026-12-01'
+  note: 'JV LDC + Amaggi; operator split not stated, filed under LDC (Portos do Paraná 2022 lists a ''Louis Dreyfus'' corridor terminal). Partner:
+    Amaggi.'
+  lat: -25.5149
+  lon: -48.5227
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Paranagu%C3%A1&state=Paran%C3%A1&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Paranaguá, Paraná, South Region, Brazil
+  coords_country: BR
+  status: joint venture with Amaggi
+- player: Archer-Daniels-Midland Company
+  type: terminal
+  name: Terminal ADM
+  city: Santos
+  admin: São Paulo
+  country: BR
+  capacity: 3 armazéns de granéis agrícolas, com capacidade estática total de 194.000 toneladas
+  source_url: https://pli.semil.sp.gov.br/wp-content/uploads/2026/09/pli-sp-2050-produto-3-3-portos.pdf
+  snippet: 'existem 3 terminais de granéis agrícolas localizados no município de Santos - SP, na área portuária de Ponta da Praia, na margem direita
+    do Complexo Portuário de Santos: Terminal ADM, Terminal TXXXIX e Terminal Exportador de Santos (TES).'
+  checked: '2026-12-01'
+  note: 'Source: São Paulo state PLI-SP 2050 transport plan, Produto 3.3 Portos (published 2026-09). Same doc: leased, 100% ADM; 6.9 Mt long-haul
+    ag bulk in 2024.'
+  lat: -23.9609
+  lon: -46.3166
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Santos&state=S%C3%A3o+Paulo&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Santos, São Paulo, Southeast Region, Brazil
+  coords_country: BR
+- player: Caramuru Alimentos S.A.
+  type: terminal
+  name: Terminal XXXIX (TXXXIX)
+  city: Santos
+  admin: São Paulo
+  country: BR
+  capacity: 1 armazém de granéis agrícolas com capacidade estática de 135.000 toneladas
+  source_url: https://pli.semil.sp.gov.br/wp-content/uploads/2026/09/pli-sp-2050-produto-3-3-portos.pdf
+  snippet: 'existem 3 terminais de granéis agrícolas localizados no município de Santos - SP, na área portuária de Ponta da Praia, na margem direita
+    do Complexo Portuário de Santos: Terminal ADM, Terminal TXXXIX e Terminal Exportador de Santos (TES).'
+  checked: '2026-12-01'
+  note: 'Source: São Paulo state PLI-SP 2050 transport plan, Produto 3.3 Portos (published 2026-09). Same doc: JV Caramuru (50%) + Rumo Logística
+    (50%); 6.0 Mt in 2024.'
+  lat: -23.9609
+  lon: -46.3166
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Santos&state=S%C3%A3o+Paulo&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Santos, São Paulo, Southeast Region, Brazil
+  coords_country: BR
+  status: Caramuru 50%, Rumo 50%
+- player: Louis Dreyfus Company B.V.
+  type: terminal
+  name: Terminal Exportador de Santos (TES)
+  city: Santos
+  admin: São Paulo
+  country: BR
+  capacity: 2 armazéns de granéis sólidos agrícolas com capacidade estática total de 100.000 toneladas
+  source_url: https://pli.semil.sp.gov.br/wp-content/uploads/2026/09/pli-sp-2050-produto-3-3-portos.pdf
+  snippet: 'existem 3 terminais de granéis agrícolas localizados no município de Santos - SP, na área portuária de Ponta da Praia, na margem direita
+    do Complexo Portuário de Santos: Terminal ADM, Terminal TXXXIX e Terminal Exportador de Santos (TES).'
+  checked: '2026-12-01'
+  note: 'Source: São Paulo state PLI-SP 2050 transport plan, Produto 3.3 Portos (published 2026-09). Same doc: JV of LDC and Cargill (shares/operator
+    not stated; filed under LDC). Partner: Cargill. 4.2 Mt in 2024.'
+  lat: -23.9609
+  lon: -46.3166
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Santos&state=S%C3%A3o+Paulo&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Santos, São Paulo, Southeast Region, Brazil
+  coords_country: BR
+  status: joint venture with Cargill
+- player: Bunge Global SA
+  type: terminal
+  name: Terminal Graneleiro do Guarujá (TGG)
+  city: Guarujá
+  admin: São Paulo
+  country: BR
+  capacity: 2 armazéns de granéis sólidos com capacidade estática total de 216.000 toneladas
+  source_url: https://pli.semil.sp.gov.br/wp-content/uploads/2026/09/pli-sp-2050-produto-3-3-portos.pdf
+  snippet: O Terminal Graneleiro do Guarujá (TGG) é um terminal arrendado, controlado e operado por uma joint venture da Bunge (57%), Amaggi (33%)
+    e Rumo (10%), focado na exportação de granéis agrícolas (soja, milho e farelo de soja)
+  checked: '2026-12-01'
+  note: 'Source: São Paulo state PLI-SP 2050 transport plan, Produto 3.3 Portos (published 2026-09). Conceiçãozinha area, left bank, municipality
+    of Guarujá. Partners: Amaggi 33%, Rumo 10%. 9.1 Mt in 2024.'
+  lat: -23.9509
+  lon: -46.2386
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Guaruj%C3%A1&state=S%C3%A3o+Paulo&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Guarujá, São Paulo, Southeast Region, Brazil
+  coords_country: BR
+  status: Bunge 57%, Amaggi 33%, Rumo 10%
+- player: Cargill, Incorporated
+  type: terminal
+  name: Terminal Exportador do Guarujá (TEG)
+  city: Guarujá
+  admin: São Paulo
+  country: BR
+  capacity: 2 armazéns com capacidade estática total de 90.000 toneladas
+  source_url: https://pli.semil.sp.gov.br/wp-content/uploads/2026/09/pli-sp-2050-produto-3-3-portos.pdf
+  snippet: Já o TEG, Terminal Exportador do Guarujá, é de um terminal arrendado controlado e operado por uma joint venture da Cargill (60%) com
+    a LDC (40%), focando nas exportações de granéis agrícolas, sobretudo açúcar e soja.
+  checked: '2026-12-01'
+  note: 'Source: São Paulo state PLI-SP 2050 transport plan, Produto 3.3 Portos (published 2026-09). Partner: LDC 40%. 4.3 Mt in 2024.'
+  lat: -23.9509
+  lon: -46.2386
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Guaruj%C3%A1&state=S%C3%A3o+Paulo&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Guarujá, São Paulo, Southeast Region, Brazil
+  coords_country: BR
+  status: Cargill 60%, LDC 40%
+- player: Cargill, Incorporated
+  type: terminal
+  name: Terminal Exportador de Açúcar do Guarujá (TEAG)
+  city: Guarujá
+  admin: São Paulo
+  country: BR
+  capacity: 2 armazéns com capacidade estática total de 110.000 toneladas
+  source_url: https://pli.semil.sp.gov.br/wp-content/uploads/2026/09/pli-sp-2050-produto-3-3-portos.pdf
+  snippet: O Terminal Exportador de Açúcar do Guarujá (TEAG) é um terminal arrendado, controlado e operado por uma joint venture da Cargill (50%)
+    com a Bioserv-L.Dreyfus (50%), focado nas exportações de granéis agrícolas, principalmente milho e soja
+  checked: '2026-12-01'
+  note: 'Source: São Paulo state PLI-SP 2050 transport plan, Produto 3.3 Portos (published 2026-09). Sugar-named terminal, but source says mainly
+    corn and soy. Partner: Biosev (source spells ''Bioserv-L.Dreyfus'') 50%.'
+  lat: -23.9509
+  lon: -46.2386
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Guaruj%C3%A1&state=S%C3%A3o+Paulo&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Guarujá, São Paulo, Southeast Region, Brazil
+  coords_country: BR
+  status: Cargill 50%; mainly corn and soy per the source
+- player: COFCO International Ltd
+  type: terminal
+  name: Terminal 12A
+  city: Santos
+  admin: São Paulo
+  country: BR
+  capacity: um armazém de granéis agrícolas com capacidade estática de 60.000 toneladas
+  source_url: https://pli.semil.sp.gov.br/wp-content/uploads/2026/09/pli-sp-2050-produto-3-3-portos.pdf
+  snippet: 'no município de Santos - SP, existem 4 terminais operando granéis agrícolas: 12A, Moinho Paulista, Moinho Santista e Cereal Sul. O
+    Terminal 12A é um terminal arrendado, controlado e operado pela Terminal 12A S.A., uma subsidiária da trading Chinesa Cofco International'
+  checked: '2026-12-01'
+  note: 'Source: São Paulo state PLI-SP 2050 transport plan, Produto 3.3 Portos (published 2026-09). Paquetá quay, right bank. COFCO''s newer
+    STS11 lease (Paquetá) not given a row: COFCO site blocked (403), no primary quote obtained.'
+  lat: -23.9609
+  lon: -46.3166
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Santos&state=S%C3%A3o+Paulo&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Santos, São Paulo, Southeast Region, Brazil
+  coords_country: BR
+- player: Bunge Global SA
+  type: terminal
+  name: Terminal Portuário Fronteira Norte (Terfron)
+  city: Barcarena
+  admin: Pará
+  country: BR
+  capacity: capacidade de escoamento de quatro milhões de toneladas/ano
+  source_url: https://www.bunge.com.br/press-releases/bunge-inaugura-complexo-porturio-no-par-e-estabelece-nova-rota-de-exportao-de-gros-pelo-norte-do-bra
+  snippet: o complexo portuário Miritituba - Barcarena, que envolve a Estação de Transbordo, em Miritituba, e o Terminal Portuário Fronteira Norte
+    (Terfron), localizado em Barcarena, ambos no Pará.
+  checked: '2026-12-01'
+  note: Bunge press release, 2014 inauguration (old). Port of Vila do Conde, Barcarena. Capacity is the 'by end of 2015' target stated in the
+    release. Miritituba transshipment station not given its own row.
+  lat: -1.5108
+  lon: -48.6191
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Barcarena&state=Par%C3%A1&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Barcarena, Pará, North Region, Brazil
+  coords_country: BR
+- player: Louis Dreyfus Company B.V.
+  type: terminal
+  name: Terminal de Grãos do Maranhão (Tegram)
+  city: São Luís
+  admin: Maranhão
+  country: BR
+  capacity: capacidade de armazenagem estática de 500 mil toneladas de grãos (125 mil toneladas cada) e capacidade de movimentação de 5 milhões
+    de toneladas ao ano
+  source_url: https://www.portodoitaqui.com.br/imprensa/noticia/tegram-tera-mais-de-r-130-milhoes-em-investimentos-e-dobrara-capacidade
+  snippet: Sendo um consórcio formado pela CGG Trading, Glencore, NovaAgri (Toyota Tsusho Corporation) e o Consórcio Crescimento (formado pela
+    francesa Louis Dreyfus Commodities e pela Amaggi), o Tegram conta com modais ferroviários e rodoviár
+  checked: '2026-12-01'
+  note: EMAP (Porto do Itaqui authority) news 2016-02-26 (old). Porto do Itaqui, São Luís. Multi-party consortium; LDC + Amaggi participate via
+    Consórcio Crescimento (one of four warehouses). Capacity is whole-terminal. Later ownership changes (e.g. Zen-Noh stake reported in trade
+    press) NOT verified from a primary source. Snippet ends mid-word as on page ('rodoviár' = rodoviários).
+  lat: -2.5295
+  lon: -44.2964
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=S%C3%A3o+Lu%C3%ADs&state=Maranh%C3%A3o&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: São Luís, Maranhão, Northeast Region, Brazil
+  coords_country: BR
+  status: consortium; LDC with Amaggi holds one share (2016 source)
+- player: Amaggi
+  type: terminal
+  name: Porto de Itacoatiara
+  city: Itacoatiara
+  admin: Amazonas
+  country: BR
+  capacity: null
+  source_url: https://www.amaggi.com.br/imagens-videos/portos-e-terminais/
+  snippet: O porto de Itacoatiara no início de suas operações – 1997. A inauguração do porto de Itacoatiara foi um evento muito importante e contou
+    com a presença de várias autoridades
+  checked: '2026-12-01'
+  note: Amaggi photo-history page. Operated via subsidiary Hermasa (per Amaggi GSA scope PDF, Estrada das Indústrias km 7,5).
+  lat: -3.1478
+  lon: -58.4461
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Itacoatiara&state=Amazonas&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Itacoatiara, Amazonas, North Region, Brazil
+  coords_country: BR
+- player: Bunge Global SA
+  type: terminal
+  name: Terminal Portuário Bunge Alimentos
+  city: Rio Grande
+  admin: Rio Grande do Sul
+  country: BR
+  capacity: 'Capacidade de armazenagem: 75.000 t para farelo de soja, 45.000 t para soja e 40.000t para óleo de soja'
+  source_url: https://www.portosrs.com.br/site/public/documents/guia_hidroportuaria.pdf
+  snippet: Instalações Privadas - Private Facilities Terminal Portuário Bunge Alimentos Rio Grande
+  checked: '2026-12-01'
+  note: 'Portos RS (port authority) guide to the RS port system, undated. Private-use terminal (TUP); also confirmed in Portos RS PDZ do Porto
+    do Rio Grande (Nov 2023): ''o Terminal da Bunge Alimentos S.A.'' among TUPs ''No entorno do Porto do Rio Grande''.'
+  lat: -32.0334
+  lon: -52.0991
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Rio+Grande&state=Rio+Grande+do+Sul&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Rio Grande, Rio Grande do Sul, South Region, Brazil
+  coords_country: BR
+- player: COFCO International Ltd
+  type: crush
+  name: Fábrica Rondonópolis
+  city: Rondonópolis
+  admin: Mato Grosso
+  country: BR
+  capacity: Sua capacidade de esmagamento de soja é de 4.500 toneladas por dia.
+  source_url: https://www.rondonopolis.mt.gov.br/noticias/rondonopolis-recebera-investimento-de-mais-de-r-2-bilhoes-da-cofco/
+  snippet: Atualmente, a COFCO possui fábrica em Rondonópolis com produção de farelo de soja, óleo de soja e biodiesel. Sua capacidade de esmagamento
+    de soja é de 4.500 toneladas por dia.
+  checked: '2026-12-01'
+  note: Rondonópolis city government, 2026-04-15. Expansion to ~10,000 t/day announced (R$2bn+, expected early 2028). COFCO's own site returned
+    403.
+  lat: -16.4604
+  lon: -54.6397
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Rondon%C3%B3polis&state=Mato+Grosso&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Rondonópolis, Mato Grosso, Central-West Region, Brazil
+  coords_country: BR
+- player: Amaggi
+  type: crush
+  name: Fábrica de esmagamento de soja Itacoatiara
+  city: Itacoatiara
+  admin: Amazonas
+  country: BR
+  capacity: null
+  source_url: https://www.amaggi.com.br/imagens-videos/industrias/
+  snippet: Inauguração da fábrica de esmagamento de soja, Itacoatiara (AM) - 2002.
+  checked: '2026-12-01'
+  note: Amaggi photo-history page; co-located with the Itacoatiara port.
+  lat: -3.1478
+  lon: -58.4461
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Itacoatiara&state=Amazonas&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Itacoatiara, Amazonas, North Region, Brazil
+  coords_country: BR
+- player: Amaggi
+  type: crush
+  name: Fábrica de esmagamento de soja Lucas do Rio Verde
+  city: Lucas do Rio Verde
+  admin: Mato Grosso
+  country: BR
+  capacity: null
+  source_url: https://www.amaggi.com.br/imagens-videos/industrias/
+  snippet: A fábrica de esmagamento de soja em Lucas do Rio Verde (MT) foi inaugurada em 2008.
+  checked: '2026-12-01'
+  note: Amaggi photo-history page. Biodiesel plant adjacent (per Amaggi GSA scope PDF).
+  lat: -13.0665
+  lon: -55.9197
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Lucas+do+Rio+Verde&state=Mato+Grosso&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Lucas do Rio Verde, Mato Grosso, Central-West Region, Brazil
+  coords_country: BR
+- player: Caramuru Alimentos S.A.
+  type: crush
+  name: Unidade industrial Itumbiara
+  city: Itumbiara
+  admin: Goiás
+  country: BR
+  capacity: PROCESSAMENTO DE SOJA Capacidade 1.700t/dia
+  source_url: https://www.caramuru.com/?page_id=3081
+  snippet: ITUMBIARA - GO PROCESSAMENTO DE SOJA Capacidade 1.700t/dia Envase de óleos saborizados 3.000 garrafas-latas/hora Produção de óleo refinado
+    600t/dia
+  checked: '2026-12-01'
+  note: Integrated crush + refinery. Caramuru HQ site. São Simão/Sorriso/Ipameri unit pages not reachable (English site redirected to 403).
+  lat: -18.4136
+  lon: -49.2173
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Itumbiara&state=Goi%C3%A1s&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Itumbiara, Goiás, Central-West Region, Brazil
+  coords_country: BR
+- player: 3tentos Agroindustrial S.A.
+  type: crush
+  name: Fábrica Cruz Alta
+  city: Cruz Alta
+  admin: Rio Grande do Sul
+  country: BR
+  capacity: null
+  source_url: https://www.3tentos.com.br/assets/esg/relatorioesg.pdf
+  snippet: Por meio de duas fábricas localizadas nas cidades de Ijuí e Cruz Alta, no Rio Grande do Sul, fazemos a industrialização de soja para
+    produção de farelo
+  checked: '2026-12-01'
+  note: 3tentos Sustainability Report 2020 (old). Cruz Alta plant acquired 2019, capacity doubled 2020 (same report). No per-plant tonnage in
+    source.
+  lat: -28.6451
+  lon: -53.6058
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Cruz+Alta&state=Rio+Grande+do+Sul&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Cruz Alta, Rio Grande do Sul, South Region, Brazil
+  coords_country: BR
+- player: 3tentos Agroindustrial S.A.
+  type: crush
+  name: Fábrica Ijuí
+  city: Ijuí
+  admin: Rio Grande do Sul
+  country: BR
+  capacity: null
+  source_url: https://www.3tentos.com.br/assets/esg/relatorioesg.pdf
+  snippet: Por meio de duas fábricas localizadas nas cidades de Ijuí e Cruz Alta, no Rio Grande do Sul, fazemos a industrialização de soja para
+    produção de farelo
+  checked: '2026-12-01'
+  note: 3tentos Sustainability Report 2020 (old). Ijuí site also has the biodiesel plant (same report).
+  lat: -28.3879
+  lon: -53.9202
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Iju%C3%AD&state=Rio+Grande+do+Sul&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Ijuí, Rio Grande do Sul, South Region, 98700-000, Brazil
+  coords_country: BR
+- player: Archer-Daniels-Midland Company
+  type: crush
+  name: Campo Grande oilseed processing facility
+  city: Campo Grande
+  admin: Mato Grosso do Sul
+  country: BR
+  capacity: null
+  source_url: https://www.adm.com/en-us/news/news-releases/2023/12/adm-continues-to-meet-food-security-sustainability-needs-with-brazil-crush-expansion-refined-glycerin-acquisition/
+  snippet: 'ADM is investing to expand crush capacity at three oilseed processing facilities: Campo Grande (Mato Grosso do Sul) Porto Franco (Maranhão)
+    Uberlandia (Minas Gerais)'
+  checked: '2026-12-01'
+  note: 'ADM news release 2023-12-05: crush expansion at 3 plants adding ~400,000 t/yr combined (not per plant).'
+  lat: -20.464
+  lon: -54.6163
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Campo+Grande&state=Mato+Grosso+do+Sul&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Campo Grande, Mato Grosso do Sul, Central-West Region, Brazil
+  coords_country: BR
+- player: Archer-Daniels-Midland Company
+  type: crush
+  name: Uberlandia oilseed processing facility
+  city: Uberlândia
+  admin: Minas Gerais
+  country: BR
+  capacity: null
+  source_url: https://www.adm.com/en-us/news/news-releases/2023/12/adm-continues-to-meet-food-security-sustainability-needs-with-brazil-crush-expansion-refined-glycerin-acquisition/
+  snippet: 'ADM is investing to expand crush capacity at three oilseed processing facilities: Campo Grande (Mato Grosso do Sul) Porto Franco (Maranhão)
+    Uberlandia (Minas Gerais)'
+  checked: '2026-12-01'
+  note: ADM news release 2023-12-05. Ex-Algar Agro integrated crush + refining/bottling (ADM 2018 release).
+  lat: -18.9188
+  lon: -48.2768
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Uberl%C3%A2ndia&state=Minas+Gerais&countrycodes=br&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Uberlândia, Minas Gerais, Southeast Region, Brazil
+  coords_country: BR
+- player: Aceitera General Deheza
+  type: crush
+  name: Complejo General Deheza
+  city: General Deheza
+  admin: Córdoba
+  country: AR
+  capacity: null
+  source_url: https://www.agd.com.ar/es/plantas-industriales/planta
+  snippet: Complejo General Deheza | Es la empresa madre y la planta industrial más importante del grupo. Allí se realiza gran parte de la producción
+    aceitera y manisera de AGD, cuyos principales procesos ... | Dirección | Int. Adrián P. Urquía 149, General Deheza, Córdoba, Argentina
+  checked: '2026-12-01'
+  note: Oilseed (aceitera) + peanut complex; page does not state soy crush capacity.
+  lat: -32.7564
+  lon: -63.789
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=General+Deheza&state=C%C3%B3rdoba&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: General Deheza, Municipio de General Deheza, Pedanía Carnerillo, Departamento Juárez Celman, Córdoba, X2670, Argentina
+  coords_country: AR
+- player: Aceitera General Deheza
+  type: crush
+  name: T6 Industrial
+  city: Puerto General San Martín
+  admin: Santa Fe
+  country: AR
+  capacity: null
+  source_url: https://www.agd.com.ar/es/plantas-industriales/planta
+  snippet: T6 Industrial | Es la planta de procesamiento de soja más moderna del mundo y en la cual AGD participa asociada con otra empresa aceitera
+    de primera línea. | Dirección | H. Irigoyen y Costas del Paraná, Puerto General San Martín, Santa Fe, Argentina
+  checked: '2026-12-01'
+  note: 'JV AGD + Bunge (terminal6.com.ar/nosotros/presentacion: ''Sus socios accionistas son AGD y BUNGE''; ''capacidad de molienda de granos
+    de soja mayor a 20.000 toneladas diarias''). Row under AGD; Bunge is co-owner.'
+  lat: -32.7116
+  lon: -60.7341
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Puerto+General+San+Mart%C3%ADn&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Puerto General San Martín, Municipio de Puerto General San Martín, Gran Rosario, Departamento San Lorenzo, Santa Fe, Argentina
+  coords_country: AR
+  status: joint venture with Bunge
+- player: Aceitera General Deheza
+  type: terminal
+  name: Terminal 6
+  city: Puerto General San Martín
+  admin: Santa Fe
+  country: AR
+  capacity: instalaciones para acopiar hasta 950 mil toneladas de graneles sólidos y 110 mil de líquidos
+  source_url: https://www.agd.com.ar/es/ferrocarriles-y-puertos
+  snippet: Este Complejo Elevador Agroindustrial posee un extenso frente sobre el Río Paraná y está ubicado en un predio de 320 hectáreas, en
+    la localidad de Puerto General San Martín, Provincia de Santa Fe
+  checked: '2026-12-01'
+  note: Terminal 6 S.A., JV AGD + Bunge (terminal6.com.ar). Integrated with T6 Industrial crush. Row under AGD; Bunge co-owner.
+  lat: -32.7116
+  lon: -60.7341
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Puerto+General+San+Mart%C3%ADn&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Puerto General San Martín, Municipio de Puerto General San Martín, Gran Rosario, Departamento San Lorenzo, Santa Fe, Argentina
+  coords_country: AR
+  status: joint venture with Bunge
+- player: Aceitera General Deheza
+  type: terminal
+  name: Puerto Timbúes (AGD)
+  city: Timbúes
+  admin: Santa Fe
+  country: AR
+  capacity: movilizar alrededor de 6.000.000 de toneladas de granos por año
+  source_url: https://www.agd.com.ar/es/ferrocarriles-y-puertos
+  snippet: Se trata de un emprendimiento propio construido en un predio de 140 hectáreas ubicado en Timbúes (Santa Fe) a 3,5 Km al norte del complejo
+    T6 sobre el Rio Paraná y a 45 km al norte de Rosario.
+  checked: '2026-12-01'
+  note: AGD-owned grain terminal (silos 200.000 t, shiploading 4.000 t/h per same page).
+  lat: -32.6675
+  lon: -60.7957
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Timb%C3%BAes&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Timbúes, Municipio de Timbúes, Departamento San Lorenzo, Santa Fe, S2204, Argentina
+  coords_country: AR
+- player: Molinos Agro S.A.
+  type: crush
+  name: Planta San Lorenzo
+  city: San Lorenzo
+  admin: Santa Fe
+  country: AR
+  capacity: capacidad de molienda diaria de 20.000 Toneladas de soja
+  source_url: https://molinosagro.com.ar/quienes-somos/
+  snippet: La planta de molienda de soja de San Lorenzo cuenta con una capacidad de molienda diaria de 20.000 Toneladas de soja, y una capacidad
+    de descarga de camiones de 1.200 camiones diarios, en línea con el ritmo de procesamiento.
+  checked: '2026-12-01'
+  note: Same page lists '1 Planta de molienda de soja | San Lorenzo, Santa Fe'. Integrated with Puerto San Benito (next row).
+  lat: -32.7455
+  lon: -60.7431
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=San+Lorenzo&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: San Lorenzo, Municipio de San Lorenzo, Gran Rosario, Departamento San Lorenzo, Santa Fe, Argentina
+  coords_country: AR
+- player: Molinos Agro S.A.
+  type: terminal
+  name: Puerto San Benito
+  city: San Lorenzo
+  admin: Santa Fe
+  country: AR
+  capacity: 'Capacidad de carga: 8 millones de tons/año'
+  source_url: https://molinosagro.com.ar/quienes-somos/
+  snippet: El puerto San Benito, integrado a la planta San Lorenzo, está ubicado a orillas del Río Paraná a la altura del kilómetro 441,8 de la
+    Hidrovía (San Lorenzo – Provincia de Santa Fe). Entró en operaciones en marzo de 2005.
+  checked: '2026-12-01'
+  note: Dry + liquid loading. BCR (2021-11-05) gives 490.000 t grain storage for 'Molinos Agro en San Lorenzo, Muelle San Benito'.
+  lat: -32.7455
+  lon: -60.7431
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=San+Lorenzo&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: San Lorenzo, Municipio de San Lorenzo, Gran Rosario, Departamento San Lorenzo, Santa Fe, Argentina
+  coords_country: AR
+- player: Asociación de Cooperativas Argentinas
+  type: terminal
+  name: Puerto San Lorenzo (ACA)
+  city: San Lorenzo
+  admin: Santa Fe
+  country: AR
+  capacity: null
+  source_url: https://www.acacoop.com.ar/comercioexterior.html
+  snippet: Exportamos el 30% de los cereales y oleaginosas que comercializamos a través de nuestros puertos en San Lorenzo (Santa Fe), Puerto
+    Timbúes (Santa Fe) y Quequén (Buenos Aires).
+  checked: '2026-12-01'
+  note: 'BCR 2019-08-09 also: ''en la localidad de San Lorenzo se localiza la planta de A.C.A.'''
+  lat: -32.7455
+  lon: -60.7431
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=San+Lorenzo&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: San Lorenzo, Municipio de San Lorenzo, Gran Rosario, Departamento San Lorenzo, Santa Fe, Argentina
+  coords_country: AR
+- player: Asociación de Cooperativas Argentinas
+  type: terminal
+  name: Puerto Timbúes (ACA)
+  city: Timbúes
+  admin: Santa Fe
+  country: AR
+  capacity: null
+  source_url: https://www.acacoop.com.ar/comercioexterior.html
+  snippet: Exportamos el 30% de los cereales y oleaginosas que comercializamos a través de nuestros puertos en San Lorenzo (Santa Fe), Puerto
+    Timbúes (Santa Fe) y Quequén (Buenos Aires).
+  checked: '2026-12-01'
+  note: Was under construction per BCR 2019; ACA page now lists it among its export ports.
+  lat: -32.6675
+  lon: -60.7957
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Timb%C3%BAes&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Timbúes, Municipio de Timbúes, Departamento San Lorenzo, Santa Fe, S2204, Argentina
+  coords_country: AR
+- player: Asociación de Cooperativas Argentinas
+  type: terminal
+  name: Puerto Quequén (ACA)
+  city: Quequén
+  admin: Buenos Aires
+  country: AR
+  capacity: null
+  source_url: https://www.acacoop.com.ar/comercioexterior.html
+  snippet: Exportamos el 30% de los cereales y oleaginosas que comercializamos a través de nuestros puertos en San Lorenzo (Santa Fe), Puerto
+    Timbúes (Santa Fe) y Quequén (Buenos Aires).
+  checked: '2026-12-01'
+  note: Puerto Quequén consortium management report (puertoquequen.com/informe-de-gestion/) lists ACA first among the port's main exporters.
+  lat: -38.5553
+  lon: -58.7162
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Quequ%C3%A9n&state=Buenos+Aires&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Quequén, Partido de Necochea, Buenos Aires, 7631, Argentina
+  coords_country: AR
+- player: Nueva Vicentin Argentina
+  type: crush
+  name: Planta San Lorenzo (Vicentin)
+  city: San Lorenzo
+  admin: Santa Fe
+  country: AR
+  capacity: 16.650 tn/día
+  source_url: http://www.vicentin.com.ar/index.php/capacidad_industrial
+  snippet: PLANTA SAN LORENZO | Terminal de embarque | En el mismo predio operan dos plantas de molienda de semillas de soja que en el año 2005
+    incrementaron la producción total de la compañía a 21.000 tn/día.
+  checked: '2026-12-01'
+  note: Capacity is the 'Capacidad de Molienda' table cell for San Lorenzo. Page footer ©2012 and links 'Informes concurso' - operating status
+    under the current entity not verified. Includes own shiploading terminal.
+  lat: -32.7455
+  lon: -60.7431
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=San+Lorenzo&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: San Lorenzo, Municipio de San Lorenzo, Gran Rosario, Departamento San Lorenzo, Santa Fe, Argentina
+  coords_country: AR
+  status: source page dated 2012; current status not confirmed
+- player: Louis Dreyfus Company B.V.
+  type: crush
+  name: Complejo General Lagos
+  city: General Lagos
+  admin: Santa Fe
+  country: AR
+  capacity: capacidad de procesamiento anual de 2.5 millones de toneladas
+  source_url: https://www.ldc.com/ar/es/ldc-en-argentina/
+  snippet: Nuestro complejo industrial de General Lagos tiene una línea de procesamiento de soja para la producción de aceite y harina, con una
+    capacidad de procesamiento anual de 2.5 millones de toneladas.
+  checked: '2026-12-01'
+  note: 'Fetched via headless browser (403 to curl). Same page: ''General Lagos es el segundo puerto privado más grande de Argentina, embarcando
+    más de cinco millones de toneladas de mercaderías al año'' - integrated port.'
+  lat: -33.1104
+  lon: -60.5637
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=General+Lagos&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: General Lagos, Municipio de General Lagos, Gran Rosario, Departamento Rosario, Santa Fe, Argentina
+  coords_country: AR
+- player: Louis Dreyfus Company B.V.
+  type: crush
+  name: Planta Timbúes (LDC)
+  city: Timbúes
+  admin: Santa Fe
+  country: AR
+  capacity: más de cuatro millones de toneladas métricas de oleaginosas por año
+  source_url: https://www.ldc.com/ar/es/ldc-en-argentina/
+  snippet: Timbúes es una de las plantas de procesamiento más modernas de Argentina, y procesa más de cuatro millones de toneladas métricas de
+    oleaginosas por año
+  checked: '2026-12-01'
+  note: Fetched via headless browser. LDC describes 'tres complejos agroindustriales y portuarios' in Argentina.
+  lat: -32.6675
+  lon: -60.7957
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Timb%C3%BAes&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Timbúes, Municipio de Timbúes, Departamento San Lorenzo, Santa Fe, S2204, Argentina
+  coords_country: AR
+- player: Louis Dreyfus Company B.V.
+  type: terminal
+  name: Terminal Bahía Blanca (LDC)
+  city: Bahía Blanca
+  admin: Buenos Aires
+  country: AR
+  capacity: capacidad de almacenamiento es de aproximadamente 120.000 toneladas
+  source_url: https://www.ldc.com/ar/es/ldc-en-argentina/
+  snippet: Bahía Blanca es un puerto de aguas profundas con una planta de acopio y elevación de cereales cuya capacidad de almacenamiento es de
+    aproximadamente 120.000 toneladas
+  checked: '2026-12-01'
+  note: 'Port authority (puertobahiablanca.com/facilidades-portuarias.html) places LDC in the Cangrejales zone between Ingeniero White and Puerto
+    Galván; 2025 table: ''LDC SA (Dreyfus) | Cereales | Dreyfus | 270 m x 45'' | Silos | 116.420''.'
+  lat: -38.7177
+  lon: -62.2655
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Bah%C3%ADa+Blanca&state=Buenos+Aires&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Bahía Blanca, Cuartel I, Partido de Bahía Blanca, Buenos Aires, Argentina
+  coords_country: AR
+- player: COFCO International Ltd
+  type: terminal
+  name: Terminal Timbúes (COFCO)
+  city: Timbúes
+  admin: Santa Fe
+  country: AR
+  capacity: capacidad de almacenamiento de 630.000 toneladas de granos
+  source_url: https://www.bcr.com.ar/es/mercados/investigacion-y-desarrollo/informativo-semanal/noticias-informativo-semanal/el-15-de-la
+  snippet: En la zona norte del Gran Rosario, destaca la terminal de COFCO, en Timbúes, con capacidad de almacenamiento de 630.000 toneladas de
+    granos.
+  checked: '2026-12-01'
+  note: BCR Informativo Semanal 2021-11-05. Company site gives no facility list. Crush plant at the site not confirmed by a fetched source (BCR
+    2011 lists 'Noble Argentina S.A., en Timbúes' 9.500 tn/día - COFCO succession is an inference, not sourced).
+  lat: -32.6675
+  lon: -60.7957
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Timb%C3%BAes&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Timbúes, Municipio de Timbúes, Departamento San Lorenzo, Santa Fe, S2204, Argentina
+  coords_country: AR
+- player: Cargill, Incorporated
+  type: crush
+  name: Planta Villa Gobernador Gálvez
+  city: Villa Gobernador Gálvez
+  admin: Santa Fe
+  country: AR
+  capacity: capacidad de molienda de 13.000 tn por día
+  source_url: https://www.bcr.com.ar/es/mercados/investigacion-y-desarrollo/informativo-semanal/noticias-informativo-semanal/fabricas
+  snippet: 10.Cargill SACI, en Villa Gobernador Gálvez, conuna capacidad de molienda de 13.000 tn por día. La capacidad en tanques de aceite es
+    de 67.000 tn y para almacenaje de materia seca de 340.000 tn.
+  checked: '2026-12-01'
+  note: 'DATED: BCR Informativo Semanal N°1525, 2011-09-09 (data J.J. Hinrichsen). BCR 2019-08-09 confirms Cargill terminal at Villa Gobernador
+    Gálvez (120 rail wagons/day).'
+  lat: -33.0251
+  lon: -60.6337
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Villa+Gobernador+G%C3%A1lvez&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Municipio de Villa Gobernador Gálvez, Gran Rosario, Departamento Rosario, Santa Fe, S2124, Argentina
+  coords_country: AR
+  status: capacity from a 2011 Bolsa de Comercio de Rosario list
+- player: Cargill, Incorporated
+  type: terminal
+  name: Terminal Cargill Ingeniero White
+  city: Ingeniero White
+  admin: Buenos Aires
+  country: AR
+  capacity: null
+  source_url: https://puertobahiablanca.com/puerto-white.html
+  snippet: El área destinada a la carga de cereales y subproductos, constituida por las terminales especializadas que operan las firmas Toepfer
+    International S.A., Terminal Bahía Blanca S.A. y Cargill S.A.I.C.
+  checked: '2026-12-01'
+  note: 'Port of Bahía Blanca. 2025 table (puertobahiablanca.com/facilidades-portuarias.html): ''CARGILL SACIF | Cereales, | Cargill | 280 m x
+    45'' | Silo | 145.000 | Cinta Transportadora | 2.000 t/h''; table also shows Viterra White oil/meal berths ''Opera por Cargill''.'
+  lat: -38.7799
+  lon: -62.27
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Ingeniero+White&state=Buenos+Aires&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Ingeniero White, Cuartel II, Partido de Bahía Blanca, Buenos Aires, Argentina
+  coords_country: AR
+- player: Bunge Global SA
+  type: terminal
+  name: Muelles Pampa y Dempa
+  city: Puerto General San Martín
+  admin: Santa Fe
+  country: AR
+  capacity: null
+  source_url: https://www.bcr.com.ar/es/mercados/investigacion-y-desarrollo/informativo-semanal/noticias-informativo-semanal/instalaciones
+  snippet: En San Martín también se encuentran los muelles Pampa y Dempa, propiedad de la empresa Bunge Argentina, que cuentan con acceso de ferrocarril
+    con trocha mixta, y que totalizan una capacidad de descarga de 60 vagones al día.
+  checked: '2026-12-01'
+  note: 'BCR 2019-08-09; BCR mapa page groups ''San Martín'' terminals as Puerto General San Martín. BCR 2011 list: ''Bunge Argentina S.A., en
+    Puerto San Martín, con una capacidad de molienda de 8.000 tn por día'' (adjacent crush, dated).'
+  lat: -32.7116
+  lon: -60.7341
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Puerto+General+San+Mart%C3%ADn&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Puerto General San Martín, Municipio de Puerto General San Martín, Gran Rosario, Departamento San Lorenzo, Santa Fe, Argentina
+  coords_country: AR
+- player: Bunge Global SA
+  type: crush
+  name: Planta Ramallo
+  city: Ramallo
+  admin: Buenos Aires
+  country: AR
+  capacity: capacidad de molienda de 5.000 tn por día
+  source_url: https://www.bcr.com.ar/es/mercados/investigacion-y-desarrollo/informativo-semanal/noticias-informativo-semanal/fabricas
+  snippet: 12.Bunge Argentina S.A., en Ramallo (Pcia. Buenos Aires), con una capacidad de molienda de 5.000 tn por día. La capacidad en tanques
+    de aceite es de 20.000 tn y para almacenaje de materia seca de 320.000 tn.
+  checked: '2026-12-01'
+  note: 'DATED: BCR Informativo Semanal N°1525, 2011-09-09. Current status not verified (bunge.com blocked).'
+  lat: -33.4849
+  lon: -60.0045
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Ramallo&state=Buenos+Aires&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Ramallo, Partido de Ramallo, Buenos Aires, B2914, Argentina
+  coords_country: AR
+  status: 2011 source; current status not confirmed
+- player: Archer-Daniels-Midland Company
+  type: terminal
+  name: Terminal Arroyo Seco
+  city: Arroyo Seco
+  admin: Santa Fe
+  country: AR
+  capacity: unas 250.000 toneladas de cereales
+  source_url: https://www.bcr.com.ar/es/mercados/investigacion-y-desarrollo/informativo-semanal/noticias-informativo-semanal/el-15-de-la
+  snippet: La sigue en importancia en la zona la terminal de ADM en Arroyo Seco, donde se pueden almacenar unas 250.000 toneladas de cereales.
+  checked: '2026-12-01'
+  note: BCR Informativo Semanal 2021-11-05 (storage capacity).
+  lat: -33.1546
+  lon: -60.5082
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Arroyo+Seco&state=Santa+Fe&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Arroyo Seco, Municipio de Arroyo Seco, Gran Rosario, Departamento Rosario, Santa Fe, Argentina
+  coords_country: AR
+- player: Archer-Daniels-Midland Company
+  type: terminal
+  name: Terminal ADM Agro Ingeniero White
+  city: Ingeniero White
+  admin: Buenos Aires
+  country: AR
+  capacity: null
+  source_url: https://puertobahiablanca.com/facilidades-portuarias.html
+  snippet: PUERTO INGENIERO WHITE - 2025 | ADM Agro SRL | Cereales | Cte.Luis Piedrabuena | 365 m x 42' | Silo | 25.500 | Cinta Transportadora
+    2 cintas | 1.400 t/h | Muelle ADM Agro SRL | 282 m x 45" | Celda | 85.000 | Cinta Transportadora 2 cintas | 2.400 t/h
+  checked: '2026-12-01'
+  note: Port authority terminal table (cells joined with |). Grain terminal; puerto-white.html prose still names the operator 'Toepfer International
+    S.A.' (former ADM affiliate).
+  lat: -38.7799
+  lon: -62.27
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Ingeniero+White&state=Buenos+Aires&countrycodes=ar&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Ingeniero White, Cuartel II, Partido de Bahía Blanca, Buenos Aires, Argentina
+  coords_country: AR
+- player: Copagra — Compañía Paraguaya de Granos S.A.
+  type: crush
+  name: CAIASA (Complejo Agroindustrial Angostura)
+  city: Villeta
+  admin: Central
+  country: PY
+  capacity: capacidad de procesamiento de 4.500 toneladas de soja por día
+  source_url: https://www.ldc.com/py/es/press-releases/caiasa-celebra-su-10-aniversario-e-inaugura-nueva-celda-de-almacenamiento-de-soja/
+  snippet: Ubicado en la localidad de Villeta, el complejo está compuesto por una planta de molienda de oleaginosas; silos para almacenamiento
+    de harinas, cereales y oleaginosas; tanques para aceites; y una terminal portuaria con dos muelles para barcazas.
+  checked: '2026-12-01'
+  note: 'LDC press release 2023-05-25 (headless browser): ''Caiasa es un emprendimiento conjunto de las empresas Bunge, Copagra y Louis Dreyfus
+    Company.'' Operator not stated; row under Copagra, partners Bunge + LDC. Admin ''Central'' is not in the source.'
+  lat: -25.5045
+  lon: -57.5694
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Villeta&state=Central&countrycodes=py&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Villeta, Central Department, Región Oriental, Paraguay
+  coords_country: PY
+  status: joint venture of Bunge, Copagra and LDC
+- player: Zen-Noh (JA Zen-Noh)
+  type: terminal
+  name: Zen-Noh Grain export terminal (Convent)
+  city: Convent
+  admin: Louisiana
+  country: US
+  capacity: null
+  source_url: https://www.ams.usda.gov/sites/default/files/media/GTR07222021.pdf
+  snippet: Headquartered in Covington, LA, Zen-Noh operates an export terminal in nearby Convent, LA.
+  checked: '2026-12-01'
+  note: USDA AMS Grain Transportation Report, 22 Jul 2021. NOAA Coast Pilot 5 Ch.8 (https://www.nauticalcharts.noaa.gov/publications/coast-pilot/files/cp5/CPB5_C08_WEB.pdf)
+    places the Zen-Noh Grain Corp. wharf 'At Central, on the north side of the river 163.8 miles AHP' with 'Four vessel-loading spouts have a
+    rate of 80,000 to 120,000 bushels per hour'. Do NOT geocode to Central, LA (East Baton Rouge Parish); Convent is St. James Parish. zennoh.or.jp
+    says only 'based in the U.S. city of New Orleans'.
+  lat: 30.0206
+  lon: -90.8297
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Convent&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Convent, Saint James Parish, Louisiana, 70723, United States
+  coords_country: US
+- player: CHS Inc.
+  type: terminal
+  name: Myrtle Grove export terminal
+  city: Myrtle Grove
+  admin: Louisiana
+  country: US
+  capacity: null
+  source_url: https://www.chsinc.com/news/chs-boosts-myrtle-grove-terminal-capacity-30/
+  snippet: CHS has completed major renovation and expansion of its Myrtle Grove, La., export terminal, located 25 miles south of New Orleans.
+  checked: '2026-12-01'
+  note: CHS release dated May 6, 2025 (expansion +30% capacity). Plaquemines Parish, west bank ~61.8 mi AHP per NOAA Coast Pilot (listed there
+    as 'Cenex Harvest State Cooperatives').
+  lat: 29.6372
+  lon: -89.9512
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?q=Myrtle+Grove%2C+Plaquemines+Parish%2C+Louisiana&countrycodes=us&format=jsonv2&limit=3&addressdetails=1
+  coords_match: Myrtle Grove, Plaquemines Parish, Louisiana, United States
+  coords_country: US
+- player: Archer-Daniels-Midland Company
+  type: terminal
+  name: ADM Ama grain elevator
+  city: Ama
+  admin: Louisiana
+  country: US
+  capacity: 5-million-bushel grain elevator
+  source_url: https://www.nauticalcharts.noaa.gov/publications/coast-pilot/files/cp5/CPB5_C08_WEB.pdf
+  snippet: At Ama, on the west bank of the river 117.6 miles AHP, ADM/Growmark operates a 5-million-bushel grain elevator with a wharf (29°56'27"N.,
+    90°18'39"W.) that has 1,000 feet of berthing space with dolphins
+  checked: '2026-12-01'
+  note: NOAA Coast Pilot 5, Chapter 8 (government). Operated as ADM/Growmark; St. Charles Parish.
+  lat: 29.9521
+  lon: -90.2965
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Ama&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Ama, Saint Charles Parish, Louisiana, 70031, United States
+  coords_country: US
+- player: Archer-Daniels-Midland Company
+  type: terminal
+  name: ADM Destrehan grain elevator
+  city: Destrehan
+  admin: Louisiana
+  country: US
+  capacity: null
+  source_url: https://portsl.com/wp-content/uploads/2015/09/PortLog_2014Directory.pdf
+  snippet: ADM | Destrehan Grain Elevator ADM | Paulina Grain Elevator ADM | Reserve Grain Elevator ADM Grain | Ama Grain Elevator
+  checked: '2026-12-01'
+  note: 'Port of South Louisiana 2014 directory (dated). Current NOAA Coast Pilot 5 Ch.8 confirms ''The ADM/Growmark grain elevator (29°56''22"N.,
+    90°21''24"W.), 120.5 miles AHP ... The facility has storage for 5 million bushels of grain and can load vessels at a rate of 60,000 bushels
+    per hour'', in the Destrehan paragraph. Same directory also lists ADM Paulina (not given its own row: only this 2014 source).'
+  lat: 29.9609
+  lon: -90.3705
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Destrehan&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Destrehan, Saint Charles Parish, Louisiana, 70047, United States
+  coords_country: US
+- player: Archer-Daniels-Midland Company
+  type: terminal
+  name: ADM Reserve grain export elevator
+  city: Reserve
+  admin: Louisiana
+  country: US
+  capacity: null
+  source_url: https://portsl.com/wp-content/uploads/2015/09/PortLog_2014Directory.pdf
+  snippet: 'ADM Reserve a d d r e s s : 2032 La. Highway 44, Reserve, LA 70084'
+  checked: '2026-12-01'
+  note: 'Port of South Louisiana 2014 directory, port-owned facilities section (PDF text extraction letter-spaces the field labels); entry continues
+    ''l o c at i o n : River mile 139.2 f u n c t i o n : Grain export elevator''. NOAA Coast Pilot (current) has ''about 139.2 miles AHP, ADM/Growmark
+    operates a 4-millionbushel grain elevator wharf''.'
+  lat: 30.0824
+  lon: -90.5585
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Reserve&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Reserve, Saint John the Baptist Parish, Louisiana, 70084, United States
+  coords_country: US
+- player: Bunge Global SA
+  type: terminal
+  name: Bunge Destrehan Elevator
+  city: Destrehan
+  admin: Louisiana
+  country: US
+  capacity: storage capacity of about 7.5 million bushels
+  source_url: https://www.nauticalcharts.noaa.gov/publications/coast-pilot/files/cp5/CPB5_C08_WEB.pdf
+  snippet: Destrehan, on the east bank of the river opposite Luling, is the site of two large grain elevators. The Bunge North America, Destrehan
+    Elevator Wharf (29°56'17"N., 90°20'53"W.), 120 miles AHP, has 1,000 feet of berthing space
+  checked: '2026-12-01'
+  note: 'NOAA Coast Pilot 5, Chapter 8. Same paragraph: ''The facility, with a storage capacity of about 7.5 million bushels, can load vessels
+    at a rate of 60,000 bushels per hour.'' bunge.com 403.'
+  lat: 29.9609
+  lon: -90.3705
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Destrehan&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Destrehan, Saint Charles Parish, Louisiana, 70047, United States
+  coords_country: US
+- player: Cargill, Incorporated
+  type: terminal
+  name: Cargill Westwego Elevator
+  city: Westwego
+  admin: Louisiana
+  country: US
+  capacity: null
+  source_url: https://www.nauticalcharts.noaa.gov/publications/coast-pilot/files/cp5/CPB5_C08_WEB.pdf
+  snippet: Cargill Westwego Elevator Wharf 29°56'18"N., 90°08'30"W. 1,837 45 22 Receipt and shipment of grain Board of Commissioners of the Port
+    of New Orleans/Cargill, Inc.
+  checked: '2026-12-01'
+  note: 'NOAA Coast Pilot 5 Ch.8 Port of New Orleans facilities table (berthing ft / depth ft / deck height ft). Owner/operator column: Port of
+    New Orleans / Cargill. cargill.com 403.'
+  lat: 29.906
+  lon: -90.1423
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Westwego&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Westwego, Jefferson Parish, Louisiana, United States
+  coords_country: US
+- player: Louis Dreyfus Company B.V.
+  type: terminal
+  name: Port Allen export grain elevator
+  city: Port Allen
+  admin: Louisiana
+  country: US
+  capacity: capacity to handle more than 5 million metric tons of grain annually
+  source_url: https://www.portgbr.com/export-grain-elevator
+  snippet: In June 2011 Louis Dreyfus Commodities, LLC is the operator of the export grain elevator located at the port. The facility has the
+    capacity to handle more than 5 million metric tons of grain annually
+  checked: '2026-12-01'
+  note: 'Port of Greater Baton Rouge (port-owned elevator, LDC operator). Contact block on same page: ''Louis Dreyfus Commodities , LLC 527 Elevator
+    Road Port Allen, LA 70767''.'
+  lat: 30.4534
+  lon: -91.2101
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Port+Allen&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Port Allen, West Baton Rouge Parish, Louisiana, United States
+  coords_country: US
+- player: TEMCO, LLC
+  type: terminal
+  name: TEMCO Houston grain export terminal
+  city: Houston
+  admin: Texas
+  country: US
+  capacity: 6 million bushels of storage capacity
+  source_url: https://www.chsinc.com/news-and-stories/2023/08/22/temco-grain-export-terminals
+  snippet: Two ships are loaded with grain earlier this year at the TEMCO grain export terminal in Houston, Texas.
+  checked: '2026-12-01'
+  note: 'CHS article Aug 22, 2023. TEMCO = 50/50 CHS-Cargill JV. Joined TEMCO early 2023; products ''Wheat, sorghum, corn, soybeans''. Same article:
+    ''The facility has 6 million bushels of storage capacity and annually loads more than 140 million bushels on 100 to 120 vessels.'''
+  lat: 29.7589
+  lon: -95.3677
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Houston&state=Texas&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Houston, Harris County, Texas, United States
+  coords_country: US
+- player: TEMCO, LLC
+  type: terminal
+  name: TEMCO Kalama
+  city: Kalama
+  admin: Washington
+  country: US
+  capacity: null
+  source_url: https://www.chsinc.com/news-and-stories/2023/08/22/temco-grain-export-terminals
+  snippet: TEMCO is a joint venture between CHS and Cargill that also includes export facilities in Portland, Ore., and Kalama and Tacoma, Wash.
+  checked: '2026-12-01'
+  note: 'CHS-Cargill 50/50 JV. Article table: Kalama opened 1962, joined TEMCO 2012, products ''Wheat, sorghum, soybeans, corn, peas''. Port of
+    Kalama site also names ''the Temco grain elevator''. USDA AMS Kalama port profile (2015 data) gives TEMCO storage 400,000 bushels.'
+  lat: 46.0085
+  lon: -122.8425
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Kalama&state=Washington&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Kalama, Cowlitz County, Washington, United States
+  coords_country: US
+- player: TEMCO, LLC
+  type: terminal
+  name: TEMCO Tacoma
+  city: Tacoma
+  admin: Washington
+  country: US
+  capacity: null
+  source_url: https://www.chsinc.com/news-and-stories/2023/08/22/temco-grain-export-terminals
+  snippet: TEMCO is a joint venture between CHS and Cargill that also includes export facilities in Portland, Ore., and Kalama and Tacoma, Wash.
+  checked: '2026-12-01'
+  note: 'Article table: Tacoma opened 1975, joined TEMCO 1992, primary products ''Soybeans, corn''. TEMCO Portland omitted: article lists its
+    primary product as wheat only.'
+  lat: 47.2455
+  lon: -122.4383
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Tacoma&state=Washington&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Tacoma, Pierce County, Washington, United States
+  coords_country: US
+- player: Mitsui & Co. (United Grain Corporation)
+  type: terminal
+  name: Vancouver Export Terminal
+  city: Vancouver
+  admin: Washington
+  country: US
+  capacity: exports up to 6 million metric tons of grains and oilseeds per year
+  source_url: https://unitedgrain.com/about-ugc/vancouver-export-terminal/
+  snippet: Our Vancouver Export Terminal, on the Columbia River in Washington State, exports up to 6 million metric tons of grains and oilseeds
+    per year.
+  checked: '2026-12-01'
+  note: 'Mitsui ownership per https://www.mitsui.com/jp/en/innovation/business/grain_feed/index.html: ''US-based Mitsui subsidiary United Grain
+    Corporation''.'
+  lat: 45.6307
+  lon: -122.6745
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Vancouver&state=Washington&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Vancouver, Clark County, Washington, United States
+  coords_country: US
+- player: Bunge Global SA
+  type: terminal
+  name: EGT export grain terminal
+  city: Longview
+  admin: Washington
+  country: US
+  capacity: annual throughput capacity of approximately 9 million metric tons
+  source_url: https://investors.bunge.com/news-and-events/press-releases/2023/10-07-2023-132454193
+  snippet: EGT, LLC, a joint venture among Bunge (NYSE:BG), Pan Ocean America and Agtegra Cooperative, announced that it will nearly triple the
+    current capacity of soybean meal (SBM) storage at its Longview, WA export terminal.
+  checked: '2026-12-01'
+  note: 'JV: Bunge, Pan Ocean America, Agtegra (press release 10 Jul 2023; egtgrain.com/about still lists only Bunge + Pan Ocean). Same release:
+    ''EGT''s terminal handles up to 150 vessels per year, with an annual throughput capacity of approximately 9 million metric tons.'' SBM storage
+    expansion was due Q2 2025 (completion not verified).'
+  lat: 46.1377
+  lon: -122.9345
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Longview&state=Washington&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Longview, Cowlitz County, Washington, 98632, United States
+  coords_country: US
+  status: joint venture with Pan Ocean and Agtegra
+- player: Archer-Daniels-Midland Company
+  type: terminal
+  name: Kalama Export Company elevator (Pacificor)
+  city: Kalama
+  admin: Washington
+  country: US
+  capacity: null
+  source_url: https://www.marubeni.com/en/news/2014/release/00040.html
+  snippet: KEC, which was formed in 1998 by Marubeni's subsidiary, Gavilon Holdings, LLC, ADM and Agrex, Inc., is engaged in the business of exporting
+    grains and oilseeds via its grain elevator operation located in The Port of Kalama, Wash.
+  checked: '2026-12-01'
+  note: 'Marubeni/ADM joint release 30 Sep 2014; KEC to be renamed Pacificor, LLC. Port of Kalama page (undated, cites 2020 data; quoted via WebFetch,
+    curl unreachable): ''Kalama Export is also privately-owned and is a joint venture of Illinois-based Archer Daniels Midland Company'' (also
+    names ConAgra). Current partner split unverified: Marubeni''s Gavilon grain business went to Viterra (now Bunge) after 2022. Filed under ADM
+    as the constant partner; operator not confirmed. USDA AMS Kalama profile (2015 data): storage 3.5 million bushels.'
+  lat: 46.0085
+  lon: -122.8425
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Kalama&state=Washington&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Kalama, Cowlitz County, Washington, United States
+  coords_country: US
+  status: joint venture; partners as of 2014, current not confirmed
+- player: Ag Processing Inc (AGP)
+  type: terminal
+  name: AGP Terminal 2 export facility
+  city: Aberdeen
+  admin: Washington
+  country: US
+  capacity: null
+  source_url: https://www.portofgraysharbor.com/news/newagpplans
+  snippet: The David City location will also improve the Company's ability to market soybean meal to the Pacific Rim through AGP's export terminal
+    in Aberdeen, Washington.
+  checked: '2026-12-01'
+  note: 'Port of Grays Harbor release 3 Feb 2022, same release: ''AGP is the Port of Grays Harbor''s largest marine terminal customer with its
+    storage and export facility at Terminal 2.'' Port terminal-info page (https://www.portofgraysharbor.com/terminal-info): Terminal 2 has ''storage
+    for 64,000 metric tons of product''. Soymeal exporter.'
+  lat: 46.9754
+  lon: -123.8157
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Aberdeen&state=Washington&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Aberdeen, Grays Harbor County, Washington, 98520, United States
+  coords_country: US
+- player: Ag Processing Inc (AGP)
+  type: terminal
+  name: AGP Terminal 4 export facility
+  city: Aberdeen
+  admin: Washington
+  country: US
+  capacity: null
+  source_url: https://www.portofgraysharbor.com/news/t4grandopening
+  snippet: Aberdeen, WA – Ag Processing Inc a cooperative (AGP) and the Port of Grays Harbor celebrated the grand opening of AGP's new Terminal
+    4 export facility on July 31, 2026
+  checked: '2026-12-01'
+  note: 'Opened 31 Jul 2026. Release: T4 gives AGP ''the capability to more than double annual agricultural commodity exports through the port''.
+    Soymeal arrives by rail from AGP''s Midwest plants.'
+  lat: 46.9754
+  lon: -123.8157
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Aberdeen&state=Washington&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Aberdeen, Grays Harbor County, Washington, 98520, United States
+  coords_country: US
+- player: Archer-Daniels-Midland Company
+  type: crush
+  name: ADM Decatur
+  city: Decatur
+  admin: Illinois
+  country: US
+  capacity: null
+  source_url: https://www.sec.gov/Archives/edgar/data/7084/000000708426000011/adm-20251231.htm
+  snippet: improved North America crush volumes driven by improved utilization after the restoration of operations at the Company's Decatur, Illinois
+    facility.
+  checked: '2026-12-01'
+  note: ADM FY2025 Form 10-K (filed 2026-02-17), MD&A. 10-K Item 2 gives no per-plant list. Decatur is a multi-plant complex (crush + corn); pin
+    as one site.
+  lat: 39.8454
+  lon: -88.9524
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Decatur&state=Illinois&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Decatur, Macon County, Illinois, United States
+  coords_country: US
+- player: Archer-Daniels-Midland Company
+  type: crush
+  name: ADM Lincoln crush plant
+  city: Lincoln
+  admin: Nebraska
+  country: US
+  capacity: null
+  source_url: https://www.adm.com/en-us/news/news-releases/2026/7/adm-to-expand-north-america-crush-capacity-amid-strong-biofuel-demand/
+  snippet: The company's crush plant in Lincoln, Nebraska, will receive meal storage enhancements as well as debottlenecking improvements designed
+    to eliminate current restraints.
+  checked: '2026-12-01'
+  note: ADM release 30 Jul 2026. Same release also names crush facilities at Frankfort, Indiana; Deerfield, Missouri; and Spiritwood, North Dakota
+    (Green Bison JV with Marathon). Not given separate rows here (target count); easy adds from the same URL.
+  lat: 40.8089
+  lon: -96.7078
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Lincoln&state=Nebraska&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Lincoln, Lancaster County, Nebraska, United States
+  coords_country: US
+- player: CHS Inc.
+  type: crush
+  name: CHS Fairmont oilseed processing
+  city: Fairmont
+  admin: Minnesota
+  country: US
+  capacity: null
+  source_url: https://www.sec.gov/Archives/edgar/data/823277/000082327726000039/chscp-20260831.htm
+  snippet: Oilseed processing facilities Fairmont, Hallock and Mankato, Minnesota
+  checked: '2026-12-01'
+  note: 'CHS FY2026 Form 10-K (filed 2026-11-04), Item 2 Properties. Mankato MN is the other soybean plant on the same line (no separate row:
+    target count). Hallock not added: crop processed not stated in source.'
+  lat: 43.6522
+  lon: -94.4611
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Fairmont&state=Minnesota&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Fairmont, Martin County, Minnesota, 56031, United States
+  coords_country: US
+- player: Bunge Global SA
+  type: crush
+  name: Bunge Destrehan oilseed processing (Bunge Chevron Ag Renewables)
+  city: Destrehan
+  admin: Louisiana
+  country: US
+  capacity: null
+  source_url: https://investors.bunge.com/news-and-events/press-releases/2024/03-04-2024
+  snippet: Under the joint venture agreement, Bunge operates the JV's processing plants in Destrehan and Cairo, Ill. ; Chevron has purchase rights
+    for the oil
+  checked: '2026-12-01'
+  note: 'JV with Chevron (Bunge operates). 2022 release (https://investors.bunge.com/news-and-events/press-releases/2022/22-02-2022-132502013):
+    ''soybean processing plants in Destrehan, Louisiana and Cairo, Illinois'' with plans to double ''the combined capacity of these facilities
+    from 7,000 tons per day''. 2024 FID for a second, adjacent Destrehan plant expected operational 2026 (status not verified).'
+  lat: 29.9609
+  lon: -90.3705
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Destrehan&state=Louisiana&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Destrehan, Saint Charles Parish, Louisiana, 70047, United States
+  coords_country: US
+  status: joint venture with Chevron
+- player: Bunge Global SA
+  type: crush
+  name: Bunge Cairo oilseed processing (Bunge Chevron Ag Renewables)
+  city: Cairo
+  admin: Illinois
+  country: US
+  capacity: null
+  source_url: https://investors.bunge.com/news-and-events/press-releases/2022/22-02-2022-132502013
+  snippet: processing plants in Destrehan, Louisiana and Cairo, Illinois will be contributed to the joint venture with Chevron contributing approximately
+    $600 million in cash.
+  checked: '2026-12-01'
+  note: Bunge-Chevron JV, Bunge operates (2024 release). Combined Destrehan+Cairo capacity '7,000 tons per day' (2022) with plan to double by
+    end-2024.
+  lat: 37.0058
+  lon: -89.1772
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Cairo&state=Illinois&countrycodes=us&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Cairo, Alexander County, Illinois, 62914, United States
+  coords_country: US
+  status: joint venture with Chevron
+- player: Sodrugestvo Group
+  type: crush
+  name: Производственный комплекс в г. Светлый
+  city: Svetly
+  admin: Kaliningrad Oblast
+  country: RU
+  capacity: до 8 500 тонн соевых бобов, рапса, канолы или льна
+  source_url: https://sodrugestvo.ru/processing/
+  snippet: Производственный комплекс в г. Светлый, Калининградская область Производственный комплекс ежедневно перерабатывает до 8 500 тонн соевых
+    бобов, рапса, канолы или льна
+  checked: '2026-12-01'
+  note: 'Daily figure. Same page: ''Максимальный годовой объём переработки 2,8 млн тонн соевых бобов''. Company site lists 3 extraction plants
+    (маслоэкстракционных завода) at this complex. Second complex at Kastornoye, Kursk Oblast (up to 9,000 t/day) omitted for breadth.'
+  lat: 54.6734
+  lon: 20.1312
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Svetly&state=Kaliningrad+Oblast&countrycodes=ru&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Svetly, Светловский городской округ, Kaliningrad, Northwestern Federal District, 238340, Russia
+  coords_country: RU
+- player: Sodrugestvo Group
+  type: terminal
+  name: Глубоководный морской терминал (Светлый)
+  city: Svetly
+  admin: Kaliningrad Oblast
+  country: RU
+  capacity: суточным грузооборотом до 70 000 тонн растительных масел и зерновых грузов
+  source_url: https://sodrugestvo.ru/infrastructure/
+  snippet: Балтийское море, Калининградская область, г. Светлый Глубоководный морской терминал Незамерзающий морской терминал, работающий круглосуточно
+    и круглогодично
+  checked: '2026-12-01'
+  note: Same site as the Svetly crush complex; on the Kaliningrad sea canal; 9 berths under management per the page.
+  lat: 54.6734
+  lon: 20.1312
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Svetly&state=Kaliningrad+Oblast&countrycodes=ru&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Svetly, Светловский городской округ, Kaliningrad, Northwestern Federal District, 238340, Russia
+  coords_country: RU
+- player: Olam Agri Nigeria
+  type: crush
+  name: Ilorin soybean crushing plant
+  city: Ilorin
+  admin: Kwara State
+  country: NG
+  capacity: processing capacity of 250,000–350,000 metric tonnes annually
+  source_url: https://www.olamagri.com/news/press-release/raising-the-bar-with-mamas-pride-cholesterol-free-nutrient-rich-soya-oil
+  snippet: the opening of our US$50 million state-of-the-art soybean crushing plant and feed mill complex in Ilorin, Kwara State. The soybean
+    crushing plant, which serves as the largest in sub-Saharan Africa with a processing capacity of 250,000–350,000 metric tonnes annually
+  checked: '2026-12-01'
+  note: 'olamagri.com/locations/nigeria gives a single figure: ''annual processing capacity of 350,000 metric tonnes'' (plant ''in Kwara State'').'
+  lat: 8.4964
+  lon: 4.548
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Ilorin&state=Kwara+State&countrycodes=ng&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Ilorin, Ilorin East, Kwara State, 240212, Nigeria
+  coords_country: NG
+- player: Archer-Daniels-Midland Company
+  type: crush
+  name: Hamburg oilseeds crushing and refinery complex
+  city: Hamburg
+  admin: Hamburg
+  country: DE
+  capacity: null
+  source_url: https://www.adm.com/en-us/news/news-releases/2011/5/adm-acquires-grain-elevator-in-eastern-germany/
+  snippet: In Hamburg, ADM operates Europe’s largest oilseeds crushing and refinery complex, where rapeseed, palm and soybeans are turned into
+    edible oils, margarines, pharmaceutical glycerine and biodiesel fuel.
+  checked: '2026-12-01'
+  note: 'Source is a 2011 ADM release (old). Current-status support: 2026 ADM story (adm.com/en-us/news/adm-stories/advancing-carbon-transparency-across-the-value-chain/)
+    names soybean meal ''products from ADM facilities in Hamburg, Germany; Europoort, the Netherlands''. Port of Hamburg directory: total silo
+    capacity 180000 tons (port-operator page, not used as row source).'
+  lat: 53.5294
+  lon: 9.9868
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Hamburg&state=Hamburg&countrycodes=de&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Hamburg-Mitte, Hamburg, Germany
+  coords_country: DE
+- player: Archer-Daniels-Midland Company
+  type: crush
+  name: Europoort crushing facilities
+  city: Rotterdam
+  admin: South Holland
+  country: NL
+  capacity: null
+  source_url: https://www.adm.com/en-us/news/adm-stories/three-adm-operations-team-members-reflect-on-135-years-of-combined-service/
+  snippet: working at ADM’s Europoort bulk terminal, where crops transported by vessels are unloaded and transferred to our crushing facilities
+    in Europoort and Germany to be processed into oilseed meals and refined oils
+  checked: '2026-12-01'
+  note: 'Multi-seed site: ADM 2006 release says a soybean line at Europoort was converted to allow switching between soybean and rapeseed (annual
+    rapeseed crush capacity ''in excess of one million tonnes''). Bulk import terminal on the same site.'
+  lat: 51.9244
+  lon: 4.4778
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Rotterdam&state=South+Holland&countrycodes=nl&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Rotterdam, South Holland, Netherlands
+  coords_country: NL
+- player: Bunge Global SA
+  type: crush
+  name: Mykolaiv oilseed crushing facility
+  city: Mykolaiv
+  admin: Mykolaiv Oblast
+  country: UA
+  capacity: null
+  source_url: https://www.sec.gov/Archives/edgar/data/1996862/000162828026009842/bg-20251231.htm
+  snippet: Bunge’s Ukrainian operations at December 31, 2025 comprise four oilseed crushing facilities, located in Mykolaiv, Dnipropetrovsk, Kharkiv,
+    and Vinnytsia, two export terminals in the Mykolaiv commercial seaport
+  checked: '2026-12-01'
+  note: Bunge Global 10-K for FY2025 (filed 2026-02-19). Seed mix not stated (Ukrainian crush is predominantly sunflower; soy not confirmed for
+    this plant). War-zone operating status not stated.
+  lat: 46.9759
+  lon: 31.994
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Mykolaiv&state=Mykolaiv+Oblast&countrycodes=ua&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Mykolaiv, Миколаївська міська громада, Mykolaiv Raion, Mykolaiv Oblast, 54000, Ukraine
+  coords_country: UA
+  status: seed mix and operating status not stated
+- player: Bunge Global SA
+  type: terminal
+  name: Mykolaiv export terminals (two)
+  city: Mykolaiv
+  admin: Mykolaiv Oblast
+  country: UA
+  capacity: null
+  source_url: https://www.sec.gov/Archives/edgar/data/1996862/000162828026009842/bg-20251231.htm
+  snippet: Bunge’s Ukrainian operations at December 31, 2025 comprise four oilseed crushing facilities, located in Mykolaiv, Dnipropetrovsk, Kharkiv,
+    and Vinnytsia, two export terminals in the Mykolaiv commercial seaport
+  checked: '2026-12-01'
+  note: One row for the two terminals the 10-K places in the Mykolaiv commercial seaport; individual terminal names not given.
+  lat: 46.9759
+  lon: 31.994
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Mykolaiv&state=Mykolaiv+Oblast&countrycodes=ua&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Mykolaiv, Миколаївська міська громада, Mykolaiv Raion, Mykolaiv Oblast, 54000, Ukraine
+  coords_country: UA
+- player: COFCO International Ltd
+  type: crush
+  name: Standerton crushing plant
+  city: Standerton
+  admin: Mpumalanga
+  country: ZA
+  capacity: processes over 250,000 tonnes of soybean annually
+  source_url: https://www.cofcointernational.com/media/dfanoym4/cofco_sr_final_proof_1july.pdf
+  snippet: at our crushing plant in Standerton, South Africa, which processes over 250,000 tonnes of soybean annually
+  checked: '2026-12-01'
+  note: COFCO International Sustainability Report 2019 (old figure; a throughput, not a nameplate capacity). cofcointernational.com HTML pages
+    and za.cofcointernational.com return 403; this PDF on the same domain loaded.
+  lat: -26.9433
+  lon: 29.2436
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Standerton&state=Mpumalanga&countrycodes=za&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Standerton, Lekwa Local Municipality, Gert Sibande, Mpumalanga, 2430, South Africa
+  coords_country: ZA
+  status: figure is 2019 throughput
+- player: Kernel Holding
+  type: terminal
+  name: TransBulkTerminal
+  city: Chornomorsk
+  admin: Odesa Oblast
+  country: UA
+  capacity: a capacity to handle 10.0 million tons of grain per annum
+  source_url: https://biznes.pap.pl/download/attachment/55195346/DOC.20261002.55195346.zal01_FY2026_Kernel_Annual_Report.pdf
+  snippet: TransBulkTerminal in the deep-water port of Chornomorsk, the largest grain transshipment facility in Ukraine, with a capacity to handle
+    10.0 million tons of grain per annum.
+  checked: '2026-12-01'
+  note: 'Kernel FY2026 annual report (year to 30 Jun 2026) as filed via the Warsaw Stock Exchange ESPI channel (biznes.pap.pl); kernel.ua PDF
+    returned 403. The report says later attacks damaged the restored TransBulkTerminal again, forcing operations to stop: status uncertain. Grain
+    terminal; soybean share not stated.'
+  lat: 46.3013
+  lon: 30.6549
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Chornomorsk&state=Odesa+Oblast&countrycodes=ua&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Chornomorsk, Чорноморська міська громада, Odesa Raion, Odesa Oblast, 68000-68004, Ukraine
+  coords_country: UA
+  status: operations stopped after attacks, per Kernel's FY2026 report
+- player: Yihai Kerry Arawana Holdings
+  type: crush
+  name: 益海（连云港）粮油工业有限公司
+  city: Lianyungang
+  admin: Jiangsu
+  country: CN
+  capacity: 日加工大豆为5200吨
+  source_url: http://www.lda.gov.cn/lygjjjskfq/zdqy/content/55c5b173-835c-4301-a4ef-2230a7047934.html
+  snippet: 益海（连云港）粮油工业有限公司由丰益中国投资私人有限公司、连云港港口集团有限公司、益海嘉里金龙鱼粮油食品股份有限公司于2000年12月在连云港经济技术开发区注册合资组建，股权结构为：丰益投资占股79%、港口集团占股20%、金龙鱼食品占股1%。公司于2002年一季度投产，目前累计投资12亿元。
+    主要从事大豆压榨、油脂精炼以及中、小包装灌装等，日加工大豆为5200吨
+  checked: '2026-12-01'
+  note: 'Source: Lianyungang Economic & Technological Development Zone admin committee (government). Ownership per page: Wilmar China investment
+    79%, Lianyungang Port Group 20%, YKA 1% (Wilmar-group plant; YKA 2024 annual report names 连云港 among its integrated complexes). Snippet is
+    191 chars.'
+  lat: 34.5933
+  lon: 119.2172
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Lianyungang&state=Jiangsu&countrycodes=cn&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Lianyungang, Jiangsu, China
+  coords_country: CN
+  status: Wilmar 79%, Yihai Kerry 1%
+- player: Yihai Kerry Arawana Holdings
+  type: crush
+  name: 益海嘉里（重庆）粮油有限公司 4000吨/日大豆压榨项目
+  city: Chongqing
+  admin: Chongqing
+  country: CN
+  capacity: 4000 吨/日
+  source_url: https://www.yihaikerry.net.cn/admin/upload/2025-03/174289230652992000.pdf
+  snippet: 注 3：益海嘉里（重庆）粮油有限公司 4000 吨/日大豆压榨项目预计收益未达到
+  checked: '2026-12-01'
+  note: YKA 2024 annual report (IPO-proceeds project; report says the project was closed out/结项 in Aug 2024). Inland Yangtze plant. Exact district
+    not given in the source.
+  lat: 29.5657
+  lon: 106.5479
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Chongqing&state=Chongqing&countrycodes=cn&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Chongqing, Yuzhong District, Chongqing, 400014, China
+  coords_country: CN
+- player: COFCO Group (domestic oils & oilseeds arm)
+  type: crush
+  name: 东海粮油工业（张家港）有限公司
+  city: Zhangjiagang
+  admin: Jiangsu
+  country: CN
+  capacity: 日加工大豆能力已经猛增至12000吨
+  source_url: https://www.cofco.com/cn/News/Allnews/Latest/2005/0117/40825.html
+  snippet: 1月16日，中粮集团下属的东海粮油工业（张家港）有限公司（简称东海粮油）第四期工程正式竣工投产。由此，经过数次扩容，东海粮油日加工大豆能力已经猛增至12000吨，成为全球最大的榨油厂。
+  checked: '2026-12-01'
+  note: cofco.com release dated 2005-01-17 (old capacity; a later 5,000 t/d line was added per trade press, not used). Original JV of COFCO, ADM
+    and KENSPOT per the same page.
+  lat: 31.8783
+  lon: 120.5515
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Zhangjiagang&state=Jiangsu&countrycodes=cn&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Zhangjiagang, Suzhou City, Jiangsu, China
+  coords_country: CN
+  status: capacity figure from 2005
+- player: COFCO Group (domestic oils & oilseeds arm)
+  type: crush
+  name: 中粮油脂（钦州）有限公司
+  city: Qinzhou
+  admin: Guangxi
+  country: CN
+  capacity: 8000吨/日的大豆压榨能力，1450吨/日的压榨菜籽加工能力
+  source_url: http://zmqzcyyq.gxzf.gov.cn/xwzx/yqdt/t27363063.shtml
+  snippet: 中粮油脂（钦州）有限公司今年已进口大豆、菜籽等原料63.19万吨，依托工厂8000吨/日的大豆压榨能力，1450吨/日的压榨菜籽加工能力， 以及自有码头、粮筒仓、包装油成品库等齐全的配套设施
+  checked: '2026-12-01'
+  note: 'Source: China–Malaysia Qinzhou Industrial Park admin committee (Guangxi government), dated 2026-03-18. Plant has its own wharf (自有码头).'
+  lat: 21.9648
+  lon: 108.6208
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Qinzhou&state=Guangxi&countrycodes=cn&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Qinzhou, Guangxi, China
+  coords_country: CN
+- player: Jiusan Oils & Grains Industries Group
+  type: crush
+  name: 九三集团大连大豆科技有限公司
+  city: Dalian
+  admin: Liaoning
+  country: CN
+  capacity: 设计能力为日加工大豆5000吨，年加工大豆150万吨
+  source_url: https://www.dlftz.gov.cn/news/view_268978.html
+  snippet: 九三集团大连大豆科技有限公司隶属于九三粮油工业集团有限公司，是九三集团投资建设的大型大豆综合加工企业，位于北良港内。公司于2004年开始建设，2005年投产运营，总投资额为6.8亿元人民币。设计能力为日加工大豆5000吨
+  checked: '2026-12-01'
+  note: 'Source: China (Liaoning) Pilot FTZ Dalian Area government site (2022 visit report). Located inside Beiliang port (北良港). No Jiusan corporate
+    site found; Tianjin plant not added (only expo/university pages found).'
+  lat: 38.913
+  lon: 121.6098
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Dalian&state=Liaoning&countrycodes=cn&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Dalian City, Ganjingzi, Liaoning, China
+  coords_country: CN
+- player: Sanhe Hopefull Grain & Oil Group
+  type: crush
+  name: 江苏泰州工厂
+  city: Taizhou
+  admin: Jiangsu
+  country: CN
+  capacity: 年加工大豆150万吨、菜籽100万吨
+  source_url: http://www.hope-full.com.cn/html/rudje.html
+  snippet: 2015：投资30.8亿元，年加工大豆150万吨、菜籽100万吨的江苏泰州工厂开工建设。
+  checked: '2026-12-01'
+  note: 'Company timeline (construction start 2015). Company profile page (hope-full.com.cn/html/owhti.html) confirms current bases: ''目前汇福粮油集团拥有河北燕郊、江苏泰州、辽宁盘锦三个加工基地，总加工能力达到1000万吨''.
+    Yanjiao (Sanhe, Hebei) HQ base omitted for row budget.'
+  lat: 32.458
+  lon: 119.9181
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Taizhou&state=Jiangsu&countrycodes=cn&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Taizhou, Jiangsu, 225300, China
+  coords_country: CN
+- player: Sanhe Hopefull Grain & Oil Group
+  type: crush
+  name: 辽宁盘锦工厂
+  city: Panjin
+  admin: Liaoning
+  country: CN
+  capacity: 年加工大豆300万吨
+  source_url: http://www.hope-full.com.cn/html/rudje.html
+  snippet: 投资20亿元，年加工大豆300万吨的辽宁盘锦工厂破土动工。
+  checked: '2026-12-01'
+  note: Company timeline entry under 2015 (groundbreaking). Operating status supported by profile page listing 辽宁盘锦 among its three 加工基地.
+  lat: 41.1169
+  lon: 122.0655
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Panjin&state=Liaoning&countrycodes=cn&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Panjin City, Liaoning, 110101, China
+  coords_country: CN
+- player: Patanjali Foods Ltd.
+  type: crush
+  name: Mangliagaon
+  city: Indore
+  admin: Madhya Pradesh
+  country: IN
+  capacity: SEP-1 1250 TPD OILEX 1991 SEP-2 1250 TPD BUHELER/DESMET 1995 SEP-3 450 TPD DESMET 1973 SEP-4 800 TPD OILEX 1992
+  source_url: https://www.patanjalifoods.com/manufacturing-facilities/
+  snippet: 'Mangliagaon A.B Road Talawali Chanda, P.O. Mangliya 453771 Indore (M.P.) 1973 Year of establishment 67.53 acre Land area owned Other
+    Information Rake point: Mangliya Railway Station(Just behind the Factory premises)'
+  checked: '2026-12-01'
+  note: 'Tabbed page; snippet and capacity are separate visible text blocks of the same plant tab. SEP = solvent extraction plant; products listed
+    include Refined Soyabean oil and Soya De oiled Cake(DOC). An HTML-commented (not displayed) line claims 3750 MT/day crush: not used.'
+  lat: 22.7204
+  lon: 75.8682
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Indore&state=Madhya+Pradesh&countrycodes=in&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Indore, Juni Indore Tahsil, Indore, Madhya Pradesh, 452001, India
+  coords_country: IN
+- player: AWL Agri Business Ltd.
+  type: refinery
+  name: Mundra refinery
+  city: Mundra
+  admin: Gujarat
+  country: IN
+  capacity: 5,000 tons per day capacity
+  source_url: https://www.awl.in/wp-content/uploads/2026/07/AWL-Updates-Q1FY27.pdf
+  snippet: With 24 manufacturing facilities across 11 states, including India’s largest single-location refinery in Mundra (5,000 tons per day
+    capacity), AWL ensures seamless production and distribution across the country.
+  checked: '2026-12-01'
+  note: AWL Q1 FY27 update (July 2026). Refinery for imported oils incl. soybean oil; whether Mundra also crushes is not stated.
+  lat: 22.8393
+  lon: 69.7249
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Mundra&state=Gujarat&countrycodes=in&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Mundra, Mundra Taluka, Kachchh, Gujarat, 370421, India
+  coords_country: IN
+- player: Emami Agrotech Ltd.
+  type: refinery
+  name: Kandla Refinery
+  city: Kandla
+  admin: Gujarat
+  country: IN
+  capacity: a production capacity of 3200 Tonnes per Day (TPD)
+  source_url: https://www.emamigroup.com/wp-content/themes/emami/pdf/EAL-Kandla-final-release-7-10-21.pdf
+  snippet: The Kandla Refinery with a production capacity of 3200 Tonnes per Day (TPD), is the 4th production unit of the Company in India, after
+    Haldia, Krishnapatnam and Jaipur.
+  checked: '2026-12-01'
+  note: Emami Group release dated 2021-10-07; produces 'refined palm oil, refined soyabean oil' per same release. Haldia (WB) and Krishnapatnam
+    (AP) are named as refineries in the same release but without per-plant capacity; omitted for row budget. emamiagrotech.com is a JS shell (no
+    text).
+  lat: 23.0178
+  lon: 70.2096
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Kandla&state=Gujarat&countrycodes=in&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Kandla, Gandhidham Taluka, Kachchh, Gujarat, 370200, India
+  coords_country: IN
+- player: Cereal Docks
+  type: crush
+  name: Cereal Docks Marghera
+  city: Marghera
+  admin: Veneto
+  country: IT
+  capacity: circa 1 milione di tonnellate/anno di seme lavorato
+  source_url: https://www.cerealdocks.it/it/notizie-ed-eventi/news/porto-marghera-via-libera-alla-pipeline-sotterranea-per-il-trasporto-di-oli-vegetali
+  snippet: Lo stabilimento di Marghera (35 dipendenti) opera in sinergia con le altre strutture del Gruppo Cereal Docks ed è dotato di una capacità
+    di stoccaggio di 80 mila tonnellate, che alimentano un impianto di estrazione di oli, farine e lecitine
+  checked: '2026-12-01'
+  note: Same text on the Port System Authority of the Northern Adriatic page (port.venice.it). Seed type not named in the snippet (oilseed extraction;
+    soy per trade press, not used). Camisano Vicentino is the registered HQ; no plant capacity found for it.
+  lat: 45.4758
+  lon: 12.2248
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Marghera&state=Veneto&countrycodes=it&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Marghera, Venice, Venezia, Veneto, 30175, Italy
+  coords_country: IT
+- player: Denofa
+  type: crush
+  name: Denofa factory, Fredrikstad
+  city: Fredrikstad
+  admin: Østfold
+  country: 'NO'
+  capacity: null
+  source_url: https://www.denofa.no/en/sustainability/
+  snippet: Denofa’s IP program for delivery of non-GMO soybeans includes the use of barges on rivers to the Amazon, as well as modern ocean transport
+    from ports in Brazil and Canada to our factory in Fredrikstad.
+  checked: '2026-12-01'
+  note: 'Same page: ''Denofa imports 450.000 tons of soybeans each year to Fredrikstad.'' (an import volume, not a nameplate capacity). Parent:
+    AMAGGI. denofa.com refused connection; denofa.no loaded.'
+  lat: 59.1862
+  lon: 10.868
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=Fredrikstad&state=%C3%98stfold&countrycodes=no&format=jsonv2&limit=1&addressdetails=1
+  coords_match: Fredrikstad, Østfold, Norway
+  coords_country: 'NO'
+- player: Agydsa (Aceites, Grasas y Derivados)
+  type: crush
+  name: GOSA
+  city: El Salto
+  admin: Jalisco
+  country: MX
+  capacity: null
+  source_url: https://agydsa.net/index.php?option=com_content&view=article&id=2&Itemid=21
+  snippet: GOSA , ubicada en el corredor Industrial de El Salto Jalisco, únicamente muele la semilla para obtener aceite crudo por un lado y pasta
+    ó proteína por otro.
+  checked: '2026-12-01'
+  note: Group crush is stated only in aggregate on agydsa.net home page ('una molienda de 1'400,000 toneladas anuales de semillas oleaginosas').
+    Same page names PATRONA in Córdoba, Veracruz (crush+refine) and AGYDSA in the Guadalajara metro area (refining/packing); omitted for row budget.
+    Seed mix not stated per plant.
+  lat: 20.5197
+  lon: -103.1813
+  precision: city-level
+  coords_source: https://nominatim.openstreetmap.org/search?city=El+Salto&state=Jalisco&countrycodes=mx&format=jsonv2&limit=1&addressdetails=1
+  coords_match: El Salto, Región Centro, Jalisco, Mexico
+  coords_country: MX

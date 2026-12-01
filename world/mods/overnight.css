@@ -1,0 +1,38 @@
+/* Mirror World mod: overnight. Scope every rule under #mod-overnight (or .mod-overnight-*). */
+#mod-overnight { font-size: 13px; }
+#mod-overnight .mod-overnight-sess { font-size: 13.5px; color: var(--ink); margin: 0 0 12px; }
+
+/* The one headline idea: the largest move, at reading size. */
+#mod-overnight .mod-overnight-lead { display: grid; gap: 4px; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 0 6px 6px 0; padding: 10px 12px; cursor: pointer; transition: border-color .14s; }
+#mod-overnight .mod-overnight-lead:hover, #mod-overnight .mod-overnight-lead:focus-visible { border-color: var(--green); outline: none; }
+#mod-overnight .mod-overnight-k { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+#mod-overnight .mod-overnight-lead .big.up { color: var(--up); }
+#mod-overnight .mod-overnight-lead .big.down { color: var(--down); }
+#mod-overnight .mod-overnight-lead-what { font-size: 13px; }
+#mod-overnight .mod-overnight-tally { margin: 8px 0 0; }
+
+#mod-overnight h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 4px; }
+#mod-overnight h3 .chip { text-transform: none; letter-spacing: 0; font-weight: 500; }
+#mod-overnight h4 { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 12px 0 2px; }
+
+/* Ranked lines. Each is a button that opens its room or travels to its stop. */
+#mod-overnight .mod-overnight-list { list-style: none; margin: 0; padding: 0; }
+#mod-overnight .mod-overnight-list > li + li { border-top: 1px solid var(--rule); }
+#mod-overnight .mod-overnight-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 1px; align-items: baseline; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 6px 4px; cursor: pointer; border-radius: 4px; }
+#mod-overnight .mod-overnight-row:hover, #mod-overnight .mod-overnight-row:focus-visible { background: var(--green-soft); outline: none; }
+#mod-overnight .mod-overnight-what { min-width: 0; overflow-wrap: anywhere; }
+#mod-overnight .mod-overnight-val { white-space: nowrap; text-align: right; }
+#mod-overnight .mod-overnight-meta { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+#mod-overnight .mod-overnight-meta .reason { margin: 3px 0 0; }
+#mod-overnight .mod-overnight-list .num.up { color: var(--up); }
+#mod-overnight .mod-overnight-list .num.down { color: var(--down); }
+
+#mod-overnight .mod-overnight-more { margin: 4px 0 0; }
+#mod-overnight .mod-overnight-more > summary { cursor: pointer; color: var(--green); font-size: 12px; font-weight: 500; padding: 4px 0; }
+#mod-overnight .mod-overnight-more[open] > summary { margin-bottom: 2px; }
+#mod-overnight > .fine { margin: 6px 0 0; }
+
+@media (max-width: 860px) {
+  #mod-overnight .mod-overnight-row { padding: 6px 2px; }
+  #mod-overnight .mod-overnight-lead .big { font-size: 22px; }
+}
