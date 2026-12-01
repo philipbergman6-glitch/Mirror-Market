@@ -264,6 +264,10 @@ def cash_leg_panel(conn, market_slug: str, *, today: date, provider=None) -> dic
                 premium = 0.0  # a zero basis must not print "-0.0" off a float residue
             ends[end] = {"contract": leg.contract.symbol, "board_usd_mt": board, "premium_usd_mt": premium}
         withheld_ends = [end for end, e in ends.items() if e["premium_usd_mt"] is None]
+        # An end AMS based over no named month has no board leg at all, so
+        # its premium is blank for a reason of its own — said, never a bare
+        # "n/a" beside the other end's number (E2 audit m13, 2026-12-01).
+        unnamed_ends = [end for end in ("low", "high") if end not in ends] if ends else []
         boards: dict[str, float | None] = {}
         for e in ends.values():
             boards.setdefault(e["contract"], e["board_usd_mt"])
@@ -280,6 +284,8 @@ def cash_leg_panel(conn, market_slug: str, *, today: date, provider=None) -> dic
             "has_basis": bool(ends),
             "premium_note": (
                 "AMS printed no basis over a named month" if not ends
+                else f"{unnamed_ends[0]} end: AMS named no futures month for its basis, "
+                     "so no board to strike it over" if unnamed_ends
                 else None if not withheld_ends or not strike
                 else "AMS's price less basis does not reproduce the CBOT close on the "
                      "strike session for this row"
