@@ -145,7 +145,7 @@ def render_markdown(envelope: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def private_curve_target(directory: str | Path | None = None) -> Path:
+def curve_print_target(directory: str | Path | None = None) -> Path:
     """Where ``--write`` lands: data/workspace/matif_curve.md, proven outside docs/."""
     root = Path(directory) if directory is not None else private_output_dir()
     assert_private_path(root, where="MATIF curve print")
@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     text = render_markdown(envelope)
     print(text, end="")
     if args.write:
-        target = private_curve_target()
+        target = curve_print_target()
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
         print(f"written: {target}")

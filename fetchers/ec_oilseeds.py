@@ -1,11 +1,9 @@
 """
 Layer 22 — European Commission Oilseeds Market Observatory weekly world prices.
 
-The EU rapeseed leg of the Europe market page. Euronext MATIF (contract ECO)
-settlements are *licensed* data — free for internal use, EUR 167.55/month to
-redistribute, and this project publishes to GitHub Pages — so the futures
-curve is deliberately not ingested (see issue #148). The Commission publishes
-a weekly physical FOB assessment instead: `Rapeseed - EU Moselle`, sourced by
+The EU rapeseed leg of the Europe market page. The Euronext MATIF (contract
+ECO) board is Layer 37 (``fetchers/matif.py``: last trades in EUR/t, never
+settlements). The Commission publishes a weekly physical FOB assessment: `Rapeseed - EU Moselle`, sourced by
 the EC from the International Grains Council, CC BY 4.0, no API key.
 
 What this is NOT:

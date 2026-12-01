@@ -98,7 +98,7 @@ _ON_BOOK = "1"          # MMT market mechanism: central limit order book
 _UNMODIFIED = "-"       # MMT modification indicator: neither CANC nor AMND
 _ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _TAS_RE = re.compile(r"\bTAS\b")
-_HEADERS = {"User-Agent": "Mozilla/5.0 (Mirror-Market desk; private delayed-data use)"}
+_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; daily delayed-data pipeline)"}
 
 OUTPUT_COLUMNS: tuple[str, ...] = (
     "Date", "contract_month", "isin", "firds_name", "expiry_date",

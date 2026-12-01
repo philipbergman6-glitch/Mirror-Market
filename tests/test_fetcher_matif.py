@@ -1,4 +1,4 @@
-"""Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades, private.
+"""Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades.
 
 The trade CSV and FIRDS documents below are synthetic in Euronext's and
 ESMA's own shapes (preamble line, header, MMT codes, FIRDS field names) with

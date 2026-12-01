@@ -1002,11 +1002,9 @@ GTR_VESSEL_MAX_COUNT = 200
 # ---------------------------------------------------------------------------
 # Layer 22 — European Commission Oilseeds Market Observatory (no API key)
 #
-# The EU rapeseed leg of the Europe market page. Euronext MATIF (ECO)
-# settlements are licensed — free for internal use, EUR 167.55/month to
-# redistribute, and this project publishes — so the futures curve is not
-# published (#148; since 2026-11-05 Layer 37 below holds ECO *last trades*
-# privately, never rendered). `Rapeseed - EU Moselle` is the Commission's weekly
+# The EU rapeseed leg of the Europe market page. The MATIF (ECO) board is
+# Layer 37 below (last trades in EUR/t, never settlements); no same-day
+# EUR/USD is stored to set it against this USD leg. `Rapeseed - EU Moselle` is the Commission's weekly
 # physical FOB assessment for the same commodity in the same region,
 # CC BY 4.0, sourced by the EC from the International Grains Council.
 #
@@ -2745,10 +2743,10 @@ LAYER_MAX_DATA_AGE_DAYS = {
     # AFEX publishes a dated row every calendar day, flat or not, so a row
     # older than a week means the feed, not the market, has stopped (#166).
     "afex": 7,
-    # MATIF ECO session rows (Layer 37, private): one row per finished Paris
-    # session per contract month, same long-weekend-plus-holiday budget as the
-    # other daily exchange legs. Euronext keeps each delayed file ~24 h, so a
-    # desk that stops running the pipeline goes stale within the week.
+    # MATIF ECO session rows (Layer 37): one row per finished Paris session
+    # per contract month, same long-weekend-plus-holiday budget as the other
+    # daily exchange legs. Euronext keeps each delayed file ~24 h, so a
+    # pipeline that stops running goes stale within the week.
     "matif": 7,
     # Agmarknet mandi spot. Each run re-reads a trailing month of completed
     # days, so the newest Date normally trails today by one Indian day; a

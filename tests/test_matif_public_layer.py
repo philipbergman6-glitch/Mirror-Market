@@ -96,10 +96,10 @@ def test_a_ci_history_export_carries_its_rows_and_its_dated_freshness_row(patche
 
 
 def test_the_curve_print_still_refuses_docs(tmp_path):
-    target = matif_curve.private_curve_target(tmp_path / "workspace")
+    target = matif_curve.curve_print_target(tmp_path / "workspace")
     assert target.name == "matif_curve.md" and "docs" not in target.parts
     with pytest.raises(ClientDataLeak):
-        matif_curve.private_curve_target(ROOT / "docs")
+        matif_curve.curve_print_target(ROOT / "docs")
 
 
 # ── store, query, clean, curve: the layer works end to end ───────────────

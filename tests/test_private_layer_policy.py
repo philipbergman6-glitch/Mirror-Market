@@ -46,7 +46,7 @@ def _synthetic_private_layer(monkeypatch: pytest.MonkeyPatch) -> None:
     assert config.PRIVATE_LAYERS == ()
     monkeypatch.setattr(config, "PRIVATE_LAYERS", (PRIVATE,))
     monkeypatch.setattr("pipeline.layer_runs.PRIVATE_LAYERS", (PRIVATE,))
-    monkeypatch.setitem(db.PRIVATE_LAYER_TABLES, PRIVATE, "nigeria_spot_prices")
+    monkeypatch.setitem(db.PRIVATE_LAYER_TABLES, PRIVATE, "brazil_spot_prices")
 
 STARTED = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
 
