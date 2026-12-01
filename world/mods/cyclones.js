@@ -89,31 +89,35 @@
 
     // ── the country room: this market's own ports only (data/cyclones.json rooms[slug]) ─────
     // The panel's line is global; a room speaks for its own ports. Ports reached through a linked
-    // leg (New Orleans for a Brazil room) sit in one quiet line below, each under its own name.
+    // leg (New Orleans for a Brazil room) sit behind one disclosure below, each under its own name.
     const PLACE = Object.fromEntries(C.places.map(p => [p.place_id, p]));
+    const why = r => tidy(String(r || '').replace(/\s+\u2014\s+/g, ', '));
     const portWords = p => {
       const full = PLACE[p.place_id] || p;
-      if (p.state === 'clear') return `${esc(p.short)}: no storm within ${C.lookahead_h} h`;
-      if (p.state === 'flag' || p.state === 'watch') return tidy(full.chip || full.sentence || `${p.short}: ${p.reason}`);
-      if (p.state === 'not_covered') return `${esc(p.short)}: not covered (${tidy(p.reason)})`;
-      return `${esc(p.short)}: not assessed (${tidy(p.reason)})`;
+      if (p.state === 'clear') return `<b>${esc(p.short)}</b>: no storm within ${C.lookahead_h} h`;
+      if (p.state === 'flag' || p.state === 'watch') return `<b>${esc(p.short)}</b>: ${tidy(full.chip || full.sentence || p.reason)}`;
+      if (p.state === 'not_covered') return `<b>${esc(p.short)}</b>: not covered, ${why(p.reason)}`;
+      return `<b>${esc(p.short)}</b>: not assessed, ${why(p.reason)}`;
     };
+    const mark = p => `<span class="mod-cyclones-mark mod-cyclones-mark--${p.state === 'clear' ? 'calm' : p.state === 'flag' || p.state === 'watch' ? 'hit' : 'gap'}" aria-hidden="true"></span>`;
+    // The legs a port carries, so a port outside the country (New Orleans under Dalian's crush bean) says why it is here.
+    const via = p => (p.legs || []).length ? ` <span class="mod-cyclones-via">· ${esc(p.legs.join(', '))}</span>` : '';
     function roomSection(iso) {
       const slug = MW.marketFor(iso), R = slug && C.rooms ? C.rooms[slug] : null;
       if (!slug) return null;
       const sec = document.createElement('section');
       sec.className = 'mod-cyclones-room';
-      const h = `<h3>Tropical storms at its ports ${chip('agency forecast')}</h3>`;
+      const h = `<h3>Cyclone check ${chip('agency forecast')}</h3>`;
       if (!C.rooms) { sec.innerHTML = `${h}<p class="reason">n/a: this edition's cyclone file carries no per-market port list.</p>`; return sec; }
       if (!R) { sec.innerHTML = `${h}<p class="reason">n/a: the cyclone file has no entry for this market.</p>`; return sec; }
       const home = R.home || [], linked = R.linked || [];
       if (!home.length && !linked.length) { sec.innerHTML = `${h}<p class="fine">No port of this market is on the cyclone check.</p>`; return sec; }
       const gap = home.some(p => p.state === 'not_covered');
       const own = home.length
-        ? `<ul class="mod-cyclones-ports">${home.map(p => `<li class="is-${esc(p.state)}"><span class="mod-cyclones-mark mod-cyclones-mark--${p.state === 'clear' ? 'calm' : p.state === 'flag' || p.state === 'watch' ? 'hit' : 'gap'}" aria-hidden="true"></span><span>${portWords(p)}</span></li>`).join('')}</ul>`
+        ? `<ul class="mod-cyclones-ports">${home.map(p => `<li class="is-${esc(p.state)}">${mark(p)}<span>${portWords(p)}${via(p)}</span></li>`).join('')}</ul>`
         : '<p class="fine">No port of this market itself is on the cyclone check.</p>';
       const link = linked.length
-        ? `<p class="fine">On linked legs: ${linked.map(p => `${portWords(p)} <span class="mod-cyclones-via">(${esc((p.legs || []).join(', '))})</span>`).join('; ')}.</p>` : '';
+        ? `<details class="mod-cyclones-linked"><summary>${linked.length} more port${linked.length > 1 ? 's' : ''} on linked legs</summary><ul class="mod-cyclones-ports">${linked.map(p => `<li>${mark(p)}<span>${portWords(p)}${via(p)}</span></li>`).join('')}</ul></details>` : '';
       sec.innerHTML = `${h}${own}${answered.length ? `<p class="fine">${stamp()}</p>` : `<p class="reason">n/a: no cyclone source could be read today.</p>`}${gap ? '<p class="fine">Absence of a flag at an uncovered port is not a clear reading.</p>' : ''}${link}`;
       return sec;
     }

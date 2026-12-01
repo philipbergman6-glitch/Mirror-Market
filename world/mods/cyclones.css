@@ -27,3 +27,7 @@
 .mod-cyclones-room .mod-cyclones-stamp { color: var(--muted); }
 .mod-cyclones-room .mod-cyclones-via { color: var(--muted); }
 .mod-cyclones-room .fine { margin: 2px 0 0; }
+.mod-cyclones-room .mod-cyclones-ports b { font-weight: 600; }
+.mod-cyclones-room .mod-cyclones-linked { margin: 6px 0 0; font-size: 12.5px; }
+.mod-cyclones-room .mod-cyclones-linked summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 12px; }
+.mod-cyclones-room .mod-cyclones-linked .mod-cyclones-ports { margin-top: 6px; font-size: 12.5px; }

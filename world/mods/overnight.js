@@ -209,7 +209,7 @@
         ${mt ? `<h4>Rapeseed, Euronext</h4><ul class="mod-overnight-list">${matifLine()}</ul>` : ''}
         <h4>Board crush</h4><ul class="mod-overnight-list">${(O.crush || []).map(crushLine).join('') || '<li class="reason">n/a: no crush margin in this edition</li>'}</ul>
         <h4>Currencies, latest vs prior ${chip('home currency per USD')}</h4><ul class="mod-overnight-list">${fxRows.map(fxLine).join('')}</ul>
-        <p class="fine">A rise means more home currency per dollar: the home currency weakened. FX snapshot: Yahoo rate, not the official fix; can differ from the close by 1–2%.${(O.fx_sources?.ecb_pairs || []).length ? ` ${esc(O.fx_sources.ecb_pairs.join(', '))}: ECB reference rate.` : ''}${fxWithheld.length === 1 ? ` Snapshot pairs, one-session move: ${tidy(fxWithheld[0])}.` : ''}</p>
+        <p class="fine">A rise means more home currency per dollar: the home currency weakened. FX snapshot: Yahoo rate, not the official fix; can differ from the close by 1–2%. Each row's chip names its rate.${fxWithheld.length === 1 ? ` Snapshot pairs: ${tidy(fxWithheld[0])}.` : ''}</p>
       </details>
 
       <h3>Signals that fired ${chip('technical, not advice')}</h3>
