@@ -48,7 +48,7 @@ def run(module: str, code: str, env: dict[str, str]) -> dict:
 # ── EU: revisions against the prior edition's pull log ─────────────────────────────────────────
 EU_FAKE = """
 my = M.my_label(M.TODAY)
-def rows(product, year):
+def rows(product, year, until):
     return [{"marketingYear": year, "week": w, "partnerCode": "US", "partner": "United States",
              "product": product, "kgEquivalent": 1_000_000.0} for w in range(1, 11)]
 M.taxud_rows = rows
