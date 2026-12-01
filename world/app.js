@@ -84,7 +84,7 @@
   const pageLink = (slug, label) => { const pg = marketPage(slug); return pg ? `<a class="pagelink" href="${esc(pg.href)}">${esc(label || `${pg.name} market page`)}</a>` : ''; };
 
   let D, G, features = [], isoByN3 = {}, weeks = [], weekRows = {}, brMonths = [], brByMonth = {};
-  let maxUS = 1, maxBR = 1, wIdx = 0, userTide = false, hoverIso = null, roomIso = null, userOrbit = false;
+  let maxUS = 1, maxBR = 1, wIdx = 0, userTide = false, tideOnArrival = false, hoverIso = null, roomIso = null, userOrbit = false;
   let CT = null, ctErr = null; // data/contracts.json: the listed contract behind each price leg (mods/export_contracts.py)
 
   Promise.all([fetch(BASE + 'data/world.json').then(r => { if (!r.ok) throw new Error('world.json ' + r.status); return r.json(); }),
@@ -460,6 +460,7 @@
       const tide = $('#tide'); const on = wp.id === 'flow' && !roomIso;
       if (on) { tide.hidden = false; requestAnimationFrame(() => tide.classList.add('is-on')); } else { tide.classList.remove('is-on'); setTimeout(() => { if (curWp !== 'flow') tide.hidden = true; }, 420); }
       if (wp.id !== 'flow') userTide = false;
+      else if (tideOnArrival) { tideOnArrival = false; pickWeek(lastRealWeek()); }
       refreshArcs(); centerChip();
     }
     if (wp.subs) {
@@ -1007,9 +1008,14 @@
   }
   function goStop(id, smooth = !RM) {
     const wp = WPS.find(w => w.id === id); if (!wp) return;
-    // A stop jump lands where the card rests at its top (the flow stop, on its latest week).
+    // A stop jump lands where the card rests at its top. The flow stop shows its latest week: a card that fits lands
+    // where the scroll reaches that week (0.455); one that overflows would be read to its end there, heading gone
+    // (1024px, phones), so it lands at its top with the latest week pinned, as if the reader had picked it.
     const seg = SEGS.find(x => x.id === id && (!x.sub || x.sub === wp.subs?.[0]?.[0]));
-    const y = wp.id === 'flow' || !seg ? yOf(wp.id === 'flow' ? 0.455 : wp.a + 0.004) : seg.y0 + 2;
+    const fitsFlow = wp.id === 'flow' && !seg?.over;
+    tideOnArrival = wp.id === 'flow' && !fitsFlow;
+    if (tideOnArrival && curWp === 'flow') { tideOnArrival = false; pickWeek(lastRealWeek()); }
+    const y = fitsFlow || !seg ? yOf(fitsFlow ? 0.455 : wp.a + 0.004) : seg.y0 + 2;
     scrollTo({ top: Math.min(maxScroll, y), behavior: smooth ? 'smooth' : 'auto' });
   }
   // Bring the page to whatever the URL names. Idempotent: popstate and hashchange may both fire for one step.
