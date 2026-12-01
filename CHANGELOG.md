@@ -26,6 +26,9 @@ same move PR #570 made for SEA (32) and SOPA (33).
   synthetic member.
 - **`analysis.matif_curve`** answers while the flag is True and withholds if
   it is flipped back (the old rule was the inverse).
+- **The R2 seed carries it.** `pipeline/db_snapshot.py` no longer refuses a
+  snapshot holding `matif_futures` rows (it would have stalled the seed on
+  the first CI run that fetched the layer).
 - **Units unchanged.** EUR/t only: no same-day EUR/USD is stored, so no page
   converts it (invariant 7). The Europe basis block's absent reason now says
   that, instead of a licence line.
