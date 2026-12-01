@@ -50,7 +50,7 @@
   <div class="briefing">{{ briefing_text | safe }}</div>
   <div style="margin-top: 16px;">
     {% if briefing_uri %}<a class="dl" href="{{ briefing_uri }}" download="mirror_market_briefing.txt">&#8595; Download briefing as TXT</a>{% endif %}
-    <a class="dl" href="{{ root }}index.html#briefing">&larr; Back to the daily read</a>
+    <a class="dl" href="{{ root }}scan.html#briefing">&larr; Back to the daily read</a>
   </div>
   {% else %}
   <div class="alert alert-warn">No briefing data. Run the pipeline first.</div>
@@ -60,7 +60,7 @@
 <div class="footer">
   All prices in <strong>USD per metric ton (USD/MT)</strong>. Data delayed and provided as-is; not financial advice.
   <br><br>
-  <a href="{{ root }}index.html">&larr; Daily read</a> ·
+  <a href="{{ root }}scan.html">&larr; Daily read</a> ·
   <a href="https://github.com/philipbergman6-glitch/Mirror-Market" target="_blank" rel="noopener">View source on GitHub</a>
 </div>
 {% endblock %}

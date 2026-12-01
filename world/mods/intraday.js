@@ -91,7 +91,7 @@
     let last = null, lastErr = null;
     async function poll() {
       try {
-        const r = await fetch('data/intraday.json', { cache: 'no-store' });
+        const r = await fetch(`${MW.base}data/intraday.json`, { cache: 'no-store' });
         if (!r.ok) throw new Error(`data/intraday.json ${r.status}`);
         last = await r.json(); lastErr = null;
       } catch (e) { last = null; lastErr = e.message; }

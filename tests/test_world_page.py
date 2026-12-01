@@ -1,0 +1,148 @@
+"""The globe as the site's front page (W2, contract C2).
+
+`generate_site --world-bundle DIR` renders index.html from world.html.j2
+(extending `_base`) and publishes the page's files plus `DIR/data` under
+`<candidate>/world/`. A missing bundle fails the run: the front page is never
+a tombstone.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from bs4 import BeautifulSoup
+
+from app import world_page
+from scripts import generate_site
+from tests.test_site_contract import site_db  # noqa: F401  (fixture)
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _render(out: Path, bundle: Path) -> BeautifulSoup:
+    results = generate_site.generate_site(output_dir=out, only="world", world_bundle=bundle)
+    assert [(r.name, r.relpath, r.ok) for r in results] == [("world", "index.html", True)]
+    return BeautifulSoup((out / "index.html").read_text(encoding="utf-8"), "html.parser")
+
+
+def test_the_front_page_is_the_globe_in_the_site_chrome(site_db, tmp_path, world_bundle):
+    out = tmp_path / "docs"
+    soup = _render(out, world_bundle)
+
+    # The site's chrome: stamp, overflow marker, key, nav.
+    assert soup.select_one('meta[name="mirror-market-generated-at"]')["content"]
+    assert soup.select_one('meta[name="qa-overflow"]') is not None
+    assert len(soup.select("details#how-to-read")) == 1
+    nav = [a.get_text(strip=True) for a in soup.select("nav.market-nav a")]
+    assert nav[:2] == ["Globe", "Scan"]
+    assert soup.select_one('nav.market-nav a[href="index.html"]')["class"] == ["current"]
+    assert soup.select_one('nav.market-nav a[href="scan.html"]') is not None
+
+    # The globe: its own markup, its files under world/.
+    assert soup.select_one("#globe") is not None and soup.select_one("#copy") is not None
+    scripts = [s["src"] for s in soup.select("script[src]")]
+    assert scripts[:3] == ["world/vendor/globe.gl.min.js", "world/vendor/topojson-client.min.js", "world/app.js"]
+    styles = [link["href"] for link in soup.select('link[rel="stylesheet"]')]
+    assert "world/world.css" in styles and "world/mods/spreads.css" in styles
+
+
+def test_the_page_files_and_the_bundle_data_land_under_world(site_db, tmp_path, world_bundle):
+    out = tmp_path / "docs"
+    _render(out, world_bundle)
+    for rel in ("app.js", "world.css", "mods/spreads.js", "vendor/globe.gl.min.js",
+                "vendor/LICENSE.topojson-client", "vendor/CREDITS.txt",
+                "vendor/earth/blue-marble.jpg", "data/world.json", "data/spreads.json"):
+        assert (out / "world" / rel).is_file(), rel
+    # Exactly what the gate will look for, so a good render passes it.
+    missing = [a for a in world_page.published_assets() if not (out / a).is_file()]
+    assert missing == []
+
+
+def test_nothing_from_an_earlier_bundle_survives(site_db, tmp_path, world_bundle):
+    out = tmp_path / "docs"
+    stale = out / "world" / "data" / "options.json"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("{}", encoding="utf-8")
+    _render(out, world_bundle)
+    assert not stale.exists()
+
+
+@pytest.mark.parametrize("only", [None, "world"])
+def test_a_missing_bundle_fails_the_run_before_any_page(site_db, tmp_path, only):
+    out = tmp_path / "docs"
+    with pytest.raises(world_page.WorldBundleError, match="no data/world.json"):
+        generate_site.generate_site(output_dir=out, only=only, world_bundle=tmp_path / "nowhere")
+    assert not (out / "index.html").exists()
+    assert not (out / "scan.html").exists()
+
+
+def test_an_unreadable_world_json_fails_the_run(site_db, tmp_path):
+    bundle = tmp_path / "b"
+    (bundle / "data").mkdir(parents=True)
+    (bundle / "data" / "world.json").write_text("{not json", encoding="utf-8")
+    with pytest.raises(world_page.WorldBundleError, match="not readable JSON"):
+        generate_site.generate_site(output_dir=tmp_path / "docs", only="world", world_bundle=bundle)
+
+
+def test_a_market_dev_build_needs_no_bundle(site_db, tmp_path):
+    results = generate_site.generate_site(output_dir=tmp_path / "docs", only="cbot",
+                                          world_bundle=tmp_path / "nowhere")
+    assert [r.name for r in results] == ["market:cbot"]
+
+
+def test_the_bundle_comes_from_the_flag_then_the_env_then_world_out(tmp_path, monkeypatch):
+    assert world_page.resolve_bundle(tmp_path / "x") == tmp_path / "x"
+    monkeypatch.setenv(world_page.BUNDLE_ENV, str(tmp_path / "env"))
+    assert world_page.resolve_bundle(None) == tmp_path / "env"
+    monkeypatch.delenv(world_page.BUNDLE_ENV)
+    assert world_page.resolve_bundle(None) == REPO / "world" / "out"
+
+
+def test_the_cli_passes_the_bundle_through(site_db, tmp_path, world_bundle):
+    out = tmp_path / "docs"
+    code = generate_site.main(["--only", "world", "--output-dir", str(out),
+                               "--world-bundle", str(world_bundle)])
+    assert code == 0
+    assert (out / "world" / "data" / "world.json").is_file()
+
+
+def test_every_vendor_file_app_js_fetches_is_published():
+    """app.js names its vendor files in string literals, which no tag parser
+    sees; the explicit list in app.world_page must cover every one."""
+    app_js = (REPO / "world" / "app.js").read_text(encoding="utf-8")
+    fetched = set(re.findall(r"['\"`](vendor/[\w./-]+)['\"`]", app_js))
+    assert fetched, "app.js names no vendor file: the scan is broken"
+    assert fetched <= set(world_page.VENDOR_FILES)
+
+
+def test_the_globe_uses_the_fonts_base_already_loads():
+    """read_source drops the globe's font link because _base loads it; that is
+    only true while the two URLs are the same."""
+    pattern = r'href="(https://fonts\.googleapis\.com/css2[^"]+)"'
+    world = re.findall(pattern, (REPO / "world" / "index.html").read_text(encoding="utf-8"))
+    base = re.findall(pattern, (REPO / "app" / "templates" / "_base.html.j2").read_text(encoding="utf-8"))
+    assert world and world == base
+
+
+def test_the_source_refuses_a_third_party_script(tmp_path):
+    (tmp_path / "index.html").write_text(
+        '<html><head><link rel="stylesheet" href="world.css"></head>'
+        '<body><script src="https://cdn.example.com/x.js"></script></body></html>',
+        encoding="utf-8",
+    )
+    with pytest.raises(world_page.WorldBundleError, match="not a file inside world/"):
+        world_page.read_source(tmp_path)
+
+
+def test_app_js_resolves_its_fetches_against_its_own_folder():
+    """Served from <site>/world/, the page's document is <site>/index.html, so
+    a bare 'data/world.json' would 404. Every fetch goes through BASE."""
+    sources = [REPO / "world" / "app.js", *sorted((REPO / "world" / "mods").glob("*.js"))]
+    for path in sources:
+        code = path.read_text(encoding="utf-8")
+        bare = re.findall(r"fetch\(\s*['\"`](?!\$\{)", code)
+        assert not bare, f"{path.name} fetches a document-relative URL"
+        assert not re.findall(r"ImageUrl\(\s*['\"]", code), f"{path.name} loads a document-relative image"
+    assert "const BASE" in (REPO / "world" / "app.js").read_text(encoding="utf-8")
