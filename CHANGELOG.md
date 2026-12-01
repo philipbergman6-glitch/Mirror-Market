@@ -4,6 +4,33 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — E1 end-to-end run of the world edition: four fixes (2026-12-01)
+
+A local run of `world-edition.yml`'s build job on the real R2 seed (green, 24/25 mods)
+found four ways the first CI runs could go wrong.
+
+- **EU mod time budgets.** EC TAXUD answered 45 s timeouts and HTTP 500s; with 6–8 tries per call
+  `export_eu` ran 851 s of `world.build`'s 900 s, and a mod killed at 900 s loses every section.
+  Each section now has its own budget (fx 90 + prices 150 + imports 180 + eudr 90 = 510 s worst
+  case); a spent budget is that section's n/a with the source's failure. TAXUD reads time out at
+  60 s (it answered 1.3 MB in 36 s) and skip last year once this year failed.
+  `world/tests/test_eu_budget.py`.
+- **A failed mod shows its recorded reason.** `world/data/edition.json` (state and reason per
+  exporter, no timings, build-machine paths cut) is published with the page; `MW.json()` throws
+  that reason when a failed mod's file is missing, so the options panel reads "no stored option
+  book …" instead of "data/options.json 404". Required by the promotion gate.
+- **The smoke proves the globe drew.** Under `--disable-gpu` the front page had no WebGL context
+  and the smoke still passed. The world template carries `qa-globe` (`pending` → `drawn` /
+  `failed: …`, set by `app.js`), `smoke_site` requires `drawn` on `index.html`, and Chrome runs
+  `--use-angle=swiftshader --enable-unsafe-swiftshader` (measured on macOS Chrome 158 and Linux
+  Chromium 156 within the unchanged 1500 ms budget). `tests/test_smoke_site_globe.py`.
+- **A missing world bundle stops the deploy, never the data.** `deploy-dashboard` and
+  `refresh-prices` pull the bundle `continue-on-error`; without it they render and gate every page
+  but the globe (`--without-world` in `generate_site`, `refresh_prices`, `smoke_site`; the
+  promotion contract and the regression gate take `with_world=False`), so the briefing, the
+  history commit and the verified seed are saved as on any night. The Pages upload and deploy
+  still require the bundle, and the run goes red. `tests/test_persistence_without_world.py`.
+
 ## Unreleased — MATIF rapeseed (Layer 37) becomes a public layer (2026-12-01)
 
 Owner decision 2026-12-01: Layer 37 stops being a private desk layer, the
