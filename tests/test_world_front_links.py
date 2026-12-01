@@ -85,3 +85,20 @@ def test_the_eu_room_reads_its_members_from_world_json_not_a_list_in_app_js():
     exporter = (REPO / "world" / "export_world.py").read_text(encoding="utf-8")
     assert 'payload["country_regions"] = country_regions(markets)' in exporter
     assert "m.map_country" in exporter and "MARKET_COUNTRY" not in exporter
+
+
+def test_every_market_page_links_back_to_its_room_on_the_globe(tmp_path):
+    """E2 S3, the other direction: a market page opens its country's room (#country=XX), Europe the
+    EU's (#country=EU). The code is the registry's (Market.room_code), never a per-market branch."""
+    out = tmp_path / "docs"
+    markets = load_markets()
+    for slug in markets:
+        results = generate_site.generate_site(output_dir=out, only=slug)
+        assert [r.ok for r in results] == [True]
+    expected = {"cbot": "US", "dalian": "CN", "brazil": "BR", "argentina": "AR", "india": "IN",
+                "europe": "EU", "south_africa": "ZA", "nigeria": "NG"}
+    for slug, code in expected.items():
+        soup = BeautifulSoup((out / markets[slug].url).read_text(encoding="utf-8"), "html.parser")
+        links = soup.select(f'a[href="../index.html#country={code}"]')
+        assert links, f"{slug}: no link to its room on the globe"
+        assert "globe" in links[0].get_text(" ", strip=True).lower()

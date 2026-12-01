@@ -528,6 +528,11 @@ class Market:
     region: Region | None = None
 
     @property
+    def room_code(self) -> str:
+        """The globe room this market's page links back to (``index.html#country=…``): its region, else its country."""
+        return self.region.code if self.region else self.map_country
+
+    @property
     def map_country(self) -> str:
         """ISO2 the globe pins this market to: the region's home, else its players' country."""
         country = self.region.home if self.region else self.players_country
