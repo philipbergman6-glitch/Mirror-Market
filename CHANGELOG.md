@@ -34,10 +34,15 @@ rate, so the error was a landed-cost error, not just a wrong FX cell.
 - **Trusted path**: `fx-brl-usd` still ingests Yahoo, so its cutover is now
   refused and its reconciliation is reported "not compared: v1 source differs".
   Two reconcile tests that used BRL as their graded pair now use ZAR.
+- **Run states**: a weekday with no bulletin logs "not yet published" before
+  18:00 BRT and "no_publication" (a holiday) after; neither fails the layer,
+  and the pair keeps its last bulletin for `align_fx` to label or withhold.
 - **Not in this PR** (`world/` is PR #704's): the globe's
-  `currency_quote(snapshot_feed=…)` still withholds BRL's one-session move;
-  switching its test from `FX_ECB_CROSS_PAIRS` to `FX_REFERENCE_PAIRS` brings
-  it back for BRL and keeps it withheld for every Yahoo pair.
+  `currency_quote(snapshot_feed=…)` still withholds BRL's one-session move.
+  The follow-up is to test `pair not in config.FX_REFERENCE_PAIRS` and take
+  `rate_kind` from `FX_REFERENCE_PAIRS[pair]` (today it hard-codes "ECB
+  reference rate" for every non-snapshot pair); `world/mods/export_intraday.py`
+  likewise labels BRL "Yahoo BRLUSD=X daily bar".
 
 Tests: `tests/test_bcb_ptax.py` (27, network-free: live 23 Nov–1 Dec values,
 traps, wiring, the A1 rule over PTAX dates), `tests/test_store.py`,

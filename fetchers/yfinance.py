@@ -37,7 +37,7 @@ from fetchers._settlement import (
     drop_unsettled_session,
     exchange_rule_for,
 )
-from fetchers.bcb_ptax import BRAZIL_TZ, PtaxShapeError, download_ptax
+from fetchers.bcb_ptax import BRAZIL_TZ, PtaxShapeError, download_ptax, ptax_absence
 from fetchers.ecb_fx import EcbShapeError, download_ecb_cross
 
 logger = logging.getLogger(__name__)
@@ -275,7 +275,8 @@ def _fetch_bcb_ptax(name: str, period: str) -> pd.DataFrame:
     ``pricing.fx_alignment`` withholds past its gap cap.
     """
     logger.info("Fetching %s (%s) ...", name, FX_BCB_PTAX_LABEL)
-    today = _utc_now().astimezone(BRAZIL_TZ).date()
+    now_brazil = _utc_now().astimezone(BRAZIL_TZ)
+    today = now_brazil.date()
     try:
         df = download_ptax(period=period, today=today)
     except PtaxShapeError as exc:
@@ -284,10 +285,8 @@ def _fetch_bcb_ptax(name: str, period: str) -> pd.DataFrame:
     if df.empty:
         logger.error("%s withheld: BCB returned no PTAX (no Yahoo fallback)", name)
         return df
-    if df.index.max().date() < today:
-        logger.info(
-            "  %s: no PTAX bulletin for %s yet (published ~13:00 BRT on business days)", name, today
-        )
+    if df.index.max().date() < today and today.weekday() < 5:
+        logger.info("  %s: %s", name, ptax_absence(now_brazil))
     logger.info(
         "  Got %d rows, date range: %s → %s",
         len(df), df.index.min().date(), df.index.max().date(),

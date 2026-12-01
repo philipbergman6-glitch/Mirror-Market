@@ -300,3 +300,19 @@ def test_an_unsupported_period_fails_before_any_request(monkeypatch) -> None:
     with pytest.raises(ValueError, match="unsupported history period 'ytd'"):
         bcb_ptax.download_ptax(period="ytd", today=date(2026, 12, 1))
     assert seen == []
+
+
+@pytest.mark.parametrize("utc_hour, expected", [
+    (14, "not yet published"),   # 11:00 BRT
+    (22, "no_publication"),      # 19:00 BRT
+])
+def test_a_weekday_without_its_bulletin_says_which_absence_it_is(monkeypatch, caplog, utc_hour, expected) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    _no_yahoo_no_ecb(monkeypatch, [])
+    monkeypatch.setattr(yf_module, "_utc_now", lambda: datetime(2026, 11, 20, utc_hour, tzinfo=timezone.utc))
+    _serve(monkeypatch, _body(_row("2026-11-19", 5.8889)))
+    frames = yf_module.fetch_currencies(period="5d")
+    assert frames["BRL/USD"].index.max() == pd.Timestamp("2026-11-19")
+    assert expected in caplog.text

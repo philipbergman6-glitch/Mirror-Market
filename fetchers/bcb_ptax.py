@@ -65,6 +65,27 @@ YAHOO_ERA_FIRST_DAY = date(2003, 12, 1)
 _TIMESTAMP_FORMATS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S")
 
 
+#: After this hour (BRT) a business day with no bulletin is read as a
+#: holiday. The latest closing bulletin since 2011 landed 17:51 (2022 strike).
+PTAX_LATEST_PUBLICATION_HOUR = 18
+
+
+def ptax_absence(now_brazil: datetime) -> str:
+    """Why a weekday has no bulletin yet: not published, or no publication.
+
+    Neither is a failure: the pair keeps its last bulletin, and
+    ``pricing.fx_alignment`` labels (or, past its cap, withholds) a leg that
+    converts at it. No calendar is held, so the hour decides.
+    """
+    day = now_brazil.date()
+    if now_brazil.hour < PTAX_LATEST_PUBLICATION_HOUR:
+        return f"PTAX for {day} not yet published (the closing bulletin lands ~13:00 BRT)"
+    return (
+        f"no_publication: no PTAX bulletin for {day} by {PTAX_LATEST_PUBLICATION_HOUR}:00 BRT "
+        "— a Brazilian holiday; nothing is carried forward"
+    )
+
+
 class PtaxShapeError(ValueError):
     """BCB answered, but not with closing PTAX bulletins this pair can be built from."""
 
