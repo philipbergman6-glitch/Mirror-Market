@@ -11,9 +11,10 @@ drift between them again.
   nothing else — no observation, stamp, age or row count — the same rule the
   run record applies (``pipeline.layer_runs.rows_for_run``). With no row,
   which is CI's shape (a private layer runs only on the desk), the status
-  is the record's own word for it, ``skipped_unconfigured``: CI was not configured to ask, which is neither late nor failed
-  (invariant 1). A private layer is never held against the public edition's
-  on-schedule tally.
+  is the record's own word for it, ``skipped_unconfigured``: CI was not
+  configured to ask, which is neither late nor failed (invariant 1). A
+  private layer is never held against the public edition's on-schedule
+  tally.
 """
 
 from __future__ import annotations
@@ -41,10 +42,11 @@ class PrivateLayerLeak(RuntimeError):
     """A publishing surface holds a dated freshness row for a private layer.
 
     A private layer runs only where its switch is set (the desk, never CI).
-    Its dated row in a database the history export or the MCP reads means the switch reached a publishing machine — a breach to
-    report, never a row to blank (owner decision on #567, 2026-11-25). The
-    history export raises it only inside GitHub Actions (``check_history_export``);
-    the MCP everywhere, since its image is built in CI.
+    Its dated row in a database the history export or the MCP reads means
+    the switch reached a publishing machine — a breach to report, never a
+    row to blank (owner decision on #567, 2026-11-25). The history export
+    raises it only inside GitHub Actions (``check_history_export``); the MCP
+    everywhere, since its image is built in CI.
     """
 
 
