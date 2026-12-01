@@ -235,3 +235,49 @@ def test_the_hosted_page_tells_the_intraday_strip_no_feed_runs_here(tmp_path, wo
     assert "hosted: !!document.querySelector('[data-intraday-feed=\"none\"]')" in app
     js = (REPO / "world" / "mods" / "intraday.js").read_text(encoding="utf-8")
     assert "const HOSTED = MW.hosted;" in js and "if (!HOSTED) setInterval(poll" in js
+
+
+def test_the_globe_and_the_scan_state_one_layer_health(tmp_path, world_bundle, monkeypatch):
+    """QA S5 (1 Dec 2026): the globe said "all answered" while the scan said CONAB had failed.
+
+    At site time the published world.json's `layer_health` is restamped from the same
+    data_freshness rows and the same masthead rule the scan renders, so the two pages carry one
+    count and one late list, whatever the bundle was built from.
+    """
+    import pandas as pd
+
+    import analysis.health
+    import pipeline.query
+
+    now = pd.Timestamp.now(tz="UTC").tz_localize(None)
+    blank = {"rows_fetched": 1, "keys_returned": None, "keys_expected": None, "observed_at": pd.NaT,
+             "fetch_started_at": pd.NaT, "fetch_completed_at": pd.NaT, "stored_at": pd.NaT}
+    rows = pd.DataFrame([
+        {"layer_name": "prices", "last_success": now, "last_attempt": now, "status": "success", **blank},
+        {"layer_name": "conab", "last_success": now - pd.Timedelta(days=3), "last_attempt": now,
+         "status": "failed", **blank},
+    ])
+    monkeypatch.setattr(pipeline.query, "read_freshness", lambda: rows)
+    monkeypatch.setattr(analysis.health, "run_health_check", lambda: {"issues": []})
+    # The bundle's own (build-time) view says something else: the site must not publish it.
+    data = world_bundle / "data" / "world.json"
+    data.write_text(json.dumps({"layer_health": {"summary": "41/41 layers on schedule", "late": []}}))
+
+    out = tmp_path / "docs"
+    for page in ("world", "scan"):
+        results = generate_site.generate_site(output_dir=out, only=page, world_bundle=world_bundle)
+        assert [r.ok for r in results] == [True]
+
+    health = json.loads((out / "world" / "data" / "world.json").read_text(encoding="utf-8"))["layer_health"]
+    scan = (out / "scan.html").read_text(encoding="utf-8")
+    counted = re.search(r"(\d+/\d+) layers on schedule", scan).group(1)
+    assert health["summary"] == f"{counted} layers on schedule"
+    # The scan's "Stale:" note, layer by layer: the globe's late list is the same list, same reasons.
+    note = BeautifulSoup(scan, "html.parser").select_one(".stale-note").get_text(" ")
+    listed = " ".join(note.split()).removeprefix("Stale:").removesuffix("— everything else current.")
+    assert listed.strip() == ", ".join(f"{x['name']} ({x['age']})" for x in health["late"])
+    conab = next(x for x in health["late"] if x["name"] == "conab")
+    assert conab["age"] == "upstream failure · last good 3d ago"
+    assert "prices" not in {x["name"] for x in health["late"]}
+    # The bundle's copy is left as built: only the published file is restamped.
+    assert json.loads(data.read_text())["layer_health"]["summary"] == "41/41 layers on schedule"
