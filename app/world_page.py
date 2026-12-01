@@ -75,6 +75,8 @@ VENDOR_FILES = (
 LICENCE_FILES = (
     "vendor/LICENSE.globe.gl",
     "vendor/LICENSE.topojson-client",
+    "vendor/LICENSE.world-atlas",
+    "vendor/LICENSE.three-globe",
     "vendor/CREDITS.txt",
 )
 

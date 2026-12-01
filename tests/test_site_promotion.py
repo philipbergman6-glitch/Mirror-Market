@@ -186,7 +186,10 @@ def test_a_candidate_that_lost_a_globe_file_is_refused():
         "world/vendor/topojson-client.min.js",
         "world/vendor/LICENSE.topojson-client",
         "world/vendor/countries-110m.json",
+        "world/vendor/LICENSE.world-atlas",
         "world/vendor/earth/blue-marble.jpg",
+        "world/vendor/earth/topology.png",
+        "world/vendor/LICENSE.three-globe",
         "world/vendor/CREDITS.txt",
         "world/data/world.json",
     ):
