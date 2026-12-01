@@ -711,9 +711,8 @@
     const sd = block('south_africa', 'supply_demand');
     ringCard('za', 'south_africa', sd?.state === 'ok' ? sdLines(sd) : '');
     ringCard('ng', 'nigeria');
-    const eu = block('europe', 'crush');
-    const euB = block('europe', 'basis');
-    ringCard('eu', 'europe', euB && euB.state !== 'ok' ? `<span class="reason">${tidy(euB.reason)}</span>` : '');
+    // basisLine already prints a withheld basis with its reason (E2 m15: it showed twice).
+    ringCard('eu', 'europe');
   }
   function sdLines(sd) { const x = sd.data; return `<h3>Supply and demand <span class="chip">MY ${esc(x.marketing_year)}</span></h3><dl class="facts">${(x.lines || []).map(l => `<dt>${esc(l.attribute)}</dt><dd><span class="num">${f0(l.value)}</span><span class="unit">${esc(unitLabel(l.unit))}</span> ${ok(l.yoy_pct) ? `<span class="fine">${l.yoy_pct > 0 ? '+' : ''}${f1(l.yoy_pct)}% y/y</span>` : ''}</dd>`).join('')}</dl><p class="fine">${tidy(x.cadence_note || '')}</p>`; }
   function curveSvg(rows) {
@@ -864,6 +863,11 @@
     const d = cur.data, c = esc(d.home_currency || '');
     return `<p><span class="num">${fx(d.home_per_usd, 4)}</span><span class="unit">${d.quote ? esc(d.quote) : `${c} per USD`}</span> ${d.rate_kind ? chip(d.rate_kind) + ' ' : ''}<span class="fine">${dShort(d.as_of)}</span>${fxMove(d)}</p>`;
   }
+  // A weather pin in another country that the registry marks as this market's import origin (config.MARKETS
+  // weather_regions role "import origin — …"): Mato Grosso in the China room is Brazil's crop, not China's (E2 M12).
+  const importOrigin = r => /^import origin\b/.test(r.role || '');
+  // The room's storm line is the cyclones mod's Cyclone check section (this market's own ports only); the global
+  // weather.storms.clear_line named New Orleans in the Brazil room, so it is not repeated here (E2 M12).
   function roomHtml(iso) {
     const c = country(iso), slug = marketFor(iso), m = slug && D.markets[slug];
     const members = isRegion(iso) ? [...REGIONS[iso].members].filter(i => country(i)) : null;
@@ -879,7 +883,7 @@
     parts.push(members ? regionFlowSection(iso, members) : flowSection(iso));
     if (m) {
       const wb = m.blocks.weather;
-      if (wb.state === 'ok') parts.push(`<section><h3>Weather and rivers</h3><dl class="facts">${(wb.data.regions || []).map(r => `<dt>${esc(r.region)}</dt><dd>${ok(r.temp_max) ? `<span class="num">${f1(r.temp_max)}</span>°C max` : ''} ${ok(r.precip_7d_mm) ? `· <span class="num">${f1(r.precip_7d_mm)}</span> mm in 7 days` : ''} <span class="fine">${dShort(r.as_of)}${r.season_note ? ', ' + tidy(r.season_note) : ''}</span></dd>`).join('')}${(wb.data.rivers || []).map(river).join('')}</dl>${alerts(wb)}${wb.data.storms?.clear_line ? `<p class="fine">${tidy(wb.data.storms.clear_line)} (checked ${esc(wb.data.storms.checked_label)}).</p>` : ''}</section>`);
+      if (wb.state === 'ok') parts.push(`<section><h3>Weather and rivers</h3><dl class="facts">${(wb.data.regions || []).map(r => `<dt>${esc(r.region)}${importOrigin(r) ? ` <span class="fine">origin supplying ${esc(c.name)}</span>` : ''}</dt><dd>${ok(r.temp_max) ? `<span class="num">${f1(r.temp_max)}</span>°C max` : ''} ${ok(r.precip_7d_mm) ? `· <span class="num">${f1(r.precip_7d_mm)}</span> mm in 7 days` : ''} <span class="fine">${dShort(r.as_of)}${r.season_note ? ', ' + tidy(r.season_note) : ''}</span></dd>`).join('')}${(wb.data.rivers || []).map(river).join('')}</dl>${alerts(wb)}</section>`);
       const sd = m.blocks.supply_demand; if (sd.state === 'ok' && (!sd.data.country || D.markets[slug].iso === iso)) parts.push(`<section>${sdLines(sd)}</section>`);
     }
     if (members) {
