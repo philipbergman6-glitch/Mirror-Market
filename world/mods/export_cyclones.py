@@ -21,15 +21,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
+import pandas as pd  # noqa: E402
 
 import config  # noqa: E402
-import pandas as pd  # noqa: E402
 from analysis import hazards  # noqa: E402
 from app import block_builders as BB  # noqa: E402
 from app.markets import load_markets  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from edition_views import room_ports  # noqa: E402
+from edition_views import ledger_legs, room_ports  # noqa: E402
 
 LAYERS = ("cyclones_nhc", "cyclones_jtwc")
 SOURCE_OF = {"cyclones_nhc": "NHC", "cyclones_jtwc": "JTWC"}
@@ -169,10 +169,9 @@ def main() -> None:
     # globe's, never a room's. Keyed by market slug; world.json maps slug -> iso.
     rooms = {}
     for slug, market in load_markets(today=now.date()).items():
-        legs = [{"leg_id": leg.leg_id, "label": leg.label, "owner": leg.market.slug, "place_ids": leg.place_ids}
-                for leg in (market.ledger.legs if market.ledger else ())]
-        priced = {pid for leg in legs for pid in leg["place_ids"]}
-        rooms[slug] = room_ports(slug, legs, [p for p in places if p["place_id"] in priced])
+        room_legs = ledger_legs(market)
+        priced = {pid for leg in room_legs for pid in leg["place_ids"]}
+        rooms[slug] = room_ports(slug, room_legs, [p for p in places if p["place_id"] in priced])
     payload = {
         "kind": "forecast",
         "fixture": fixture,

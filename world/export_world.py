@@ -103,14 +103,6 @@ def plain(o: Any) -> Any:
     return str(o)
 
 
-def _ledger_legs(market) -> list[dict[str, Any]]:
-    """The market ledger's legs, with the slug of the market each belongs to (room_ports' input)."""
-    if market.ledger is None:
-        return []
-    return [{"leg_id": leg.leg_id, "label": leg.label, "owner": leg.market.slug, "place_ids": leg.place_ids}
-            for leg in market.ledger.legs]
-
-
 def shape_block(block_id: str, state: str, data: Any, market) -> Any:
     """World-only additions to a block's data, from the block's own fields (no second computation).
 
@@ -121,15 +113,17 @@ def shape_block(block_id: str, state: str, data: Any, market) -> Any:
     if state != "ok" or not isinstance(data, dict):
         return data
     if block_id == "currency":
-        return currency_quote(data)
+        return currency_quote(data, snapshot_feed=data["pair"] not in config.FX_ECB_CROSS_PAIRS)
     if block_id == "weather":
         for r in data.get("regions") or []:
             if r.get("precip_7d_mm") is not None:
                 # block_builders.weather_block sums `assessed.observed` (observed-only by contract), tail 7.
-                r["precip_7d_basis"] = f"observed, the latest 7 observed days to {r['as_of']} (no forecast day)"
+                # A day in those 7 with no rain reading adds nothing, so the label says "stored", not "7 days".
+                r["precip_7d_basis"] = (f"observed rain to {r['as_of']}: the sum of the latest 7 stored "
+                                        "observed days, no forecast day")
         storms = data.get("storms")
         if storms:
-            storms["room"] = room_ports(market.slug, _ledger_legs(market), storms.get("ports") or [])
+            storms["room"] = room_ports(market.slug, ledger_legs(market), storms["ports"])
     return data
 
 
@@ -368,31 +362,25 @@ OBSERVED_AT_NULL = "no data date is recorded for this layer, only when it ran"
 
 
 def freshness() -> list[dict[str, Any]]:
-    """Every public layer's data_freshness row, read from the edition DB by the scan's own reader.
+    """Every public layer's data_freshness row, as stored in the edition DB.
 
-    The scan (scripts/generate_html._build_freshness_items) reads `pipeline.query.read_freshness`;
-    reading the committed CSV here instead let the two pages grade different rows (QA S5, 1 Dec 2026).
+    The same table the scan grades (scripts/generate_html._build_freshness_items reads it through
+    `pipeline.query.read_freshness`), opened through the same connection seam. Reading the committed
+    CSV here instead let the two pages grade different rows (QA S5, 1 Dec 2026). Read raw, not
+    through read_freshness: that parser coerces a malformed stamp to NaT, which would ship as
+    "never learned". A missing table raises.
     """
+    from pipeline.connection import get_connection, managed_connection
     from pipeline.public_view import public_freshness
-    from pipeline.query import read_freshness
 
-    df = read_freshness()
-    if df.empty:
+    with managed_connection(get_connection()) as fconn:
+        fconn.row_factory = sqlite3.Row
+        rows = [dict(r) for r in fconn.execute("SELECT * FROM data_freshness ORDER BY layer_name")]
+    if not rows:
         raise RuntimeError("edition DB has no data_freshness rows: layer health would be invented")
-    import pandas as pd
-
-    def cell(col: str, v: Any) -> Any:
-        # read_freshness parses the stamps to Timestamps (NaT for NULL); restate them as stored:
-        # observed_at is a data date, the rest are run times to the second.
-        if v is None or v == "" or (not isinstance(v, str) and pd.isna(v)):
-            return None
-        if isinstance(v, pd.Timestamp):
-            return v.strftime("%Y-%m-%d" if col == "observed_at" else "%Y-%m-%d %H:%M:%S")
-        return v
-
     out = []
-    for r in sorted(df.to_dict("records"), key=lambda r: r["layer_name"]):
-        r = {k: cell(k, v) for k, v in r.items()}
+    for r in rows:
+        r = {k: (v if v != "" else None) for k, v in r.items()}
         if r["layer_name"] in getattr(config, "PRIVATE_LAYERS", ()):
             continue
         pub = public_freshness(r["layer_name"], r)
@@ -416,7 +404,7 @@ def layer_health_view(now: datetime) -> dict[str, Any]:
 
 
 # ── Stale-close guard: the rule and its reasons live in stale_close.py (tested in tests/) ──
-from edition_views import currency_quote, layer_health, room_ports  # noqa: E402
+from edition_views import currency_quote, layer_health, ledger_legs, room_ports  # noqa: E402
 from stale_close import stale_close_guard  # noqa: E402
 
 

@@ -68,22 +68,54 @@ def _direction(home: str, home_per_usd_pct: float | None) -> str | None:
     return f"{home} {'weaker' if home_per_usd_pct > 0 else 'stronger'} against USD"
 
 
-def currency_quote(block: Mapping[str, Any]) -> dict[str, Any]:
-    """`block` (an ok currency block's data) plus the home-per-USD quote and signed moves."""
+# Why a snapshot feed's one-session move is not shipped (QA S2, #701). A once-a-day feed print sits
+# near the London-day open, not at a fix, so the move between two of them can disagree in SIGN with
+# the official fix: BRL 27 -> 30 Nov 2026 was 1.64 % stronger on Yahoo and 0.13 % weaker on BCB PTAX.
+# Over five sessions the timing error is small against the move (PTAX -7.05 %, Yahoo -6.56 %).
+SNAPSHOT_ONE_SESSION_WITHHELD = (
+    "one-session move withheld: this rate is a once-a-day feed snapshot taken near the London open, "
+    "not a fix, and the move between two snapshots can differ in sign from the official close"
+)
+
+
+def currency_quote(block: Mapping[str, Any], *, snapshot_feed: bool) -> dict[str, Any]:
+    """`block` (an ok currency block's data) plus the home-per-USD quote and signed moves.
+
+    `snapshot_feed`: the pair's stored rate is a feed snapshot (Yahoo), not a reference fix (the ECB
+    rate, config.FX_ECB_CROSS_PAIRS). Its one-session move is withheld, under every name.
+    """
     home = block.get("home_currency")
     if not home or not isinstance(home, str):
         raise ValueError(f"currency block {block.get('pair')!r} has no home_currency: no convention to state")
     out = dict(block)
     out["quote"] = f"{home} per USD"
     out["chg_convention"] = f"USD per {home}"
+    out["rate_kind"] = "FX snapshot" if snapshot_feed else "ECB reference rate"
     for key, pct in block.items():
         if not (key.startswith("chg_") and key.endswith("_pct")):
             continue
         n = key[len("chg_"):-len("_pct")]
+        if snapshot_feed and n == "1":
+            out[key] = None
+            out[f"home_per_usd_chg_{n}_pct"] = None
+            out[f"home_move_{n}"] = None
+            out[f"chg_{n}_withheld"] = SNAPSHOT_ONE_SESSION_WITHHELD
+            continue
         moved = _invert_move(pct)
         out[f"home_per_usd_chg_{n}_pct"] = moved
         out[f"home_move_{n}"] = _direction(home, moved)
     return out
+
+
+def ledger_legs(market: Any) -> list[dict[str, Any]]:
+    """A market's ledger legs as room_ports reads them, with the slug of the market each belongs to.
+
+    `market` is an app.markets.Market; only its attributes are read (no product import here).
+    """
+    if market.ledger is None:
+        return []
+    return [{"leg_id": leg.leg_id, "label": leg.label, "owner": leg.market.slug, "place_ids": leg.place_ids}
+            for leg in market.ledger.legs]
 
 
 def room_ports(
