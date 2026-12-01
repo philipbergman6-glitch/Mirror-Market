@@ -155,7 +155,7 @@ A change the provider made to a bar that was already final when we captured it. 
 _Avoid_: revision (on its own)
 
 **Verification record**
-One checked number, written once and never re-graded: what the reader saw (edition, page, value, unit, date, contract or window), what it was checked against (publisher, document, transport, vintage), the conversion, the difference, the grade under a named tolerance version, the disposition, and who or what checked it. It is the accuracy ledger's only input. A value the verifying publisher's terms forbid republishing is never written into it; its difference and grade always are.
+One checked number, written once and never re-graded: what the reader saw (edition, page, value, unit, date, contract or window), what it was checked against (publisher, document, transport, vintage), the conversion, the difference, the grade under a named tolerance version, the disposition, and who or what checked it. It is the accuracy ledger's only input, and it carries every value it checked.
 _Avoid_: check result, test result, log line
 
 **Ledger edition**

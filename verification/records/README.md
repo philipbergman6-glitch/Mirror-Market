@@ -8,11 +8,11 @@ never sees it.
 - **Layout:** `<YYYY-MM-DD of the check>/<verified_at>-<check>.jsonl`. A file is
   created once and never rewritten; a later run writes a new file.
 - **Schema:** `verify/record.py` → `Record`, the spec's field list in order, plus
-  `publisher` and `withheld_reason`. `null` means not learned or not
+  `publisher`. `null` means not learned or not
   applicable, never zero.
 - **Never re-graded:** each record stamps the `tolerance_version` it was graded
   under. A tolerance change grades only records written after it.
-- **Licence-safe:** a value the verifying publisher's terms forbid republishing,
-  and the displayed value of a licence-restricted series (CBOT, DCE, CEPEA,
-  AgRural, SAFEX), is never written here. The deltas, the result and the
-  `withheld_reason` always are (`verify/licence.py`).
+- **Nothing withheld:** every record carries the displayed value, the
+  verifying value, the deltas and the result (owner rule 2026-12-01:
+  licensing never gates data). `publisher` names its attribution line in
+  `verify/publishers.py`.
