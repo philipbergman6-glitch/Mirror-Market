@@ -138,10 +138,13 @@ def test_m14_a_market_page_description_names_the_market_and_claims_only_its_tier
 
 
 def test_m14_the_globe_keeps_one_description():
-    # world.html.j2 writes its own <meta name="description"> in head_extra.
-    page = _base_page("world", head_extra='<meta name="description" content="globe">')
-    assert len(page.select('meta[name="description"]')) == 1
-    assert "one globe" in page.select_one('meta[property="og:description"]')["content"]
+    # _base writes the globe's description like every other page's; world.html.j2 writes none of its own.
+    page = _base_page("world")
+    descriptions = page.select('meta[name="description"]')
+    assert len(descriptions) == 1 and "one globe" in descriptions[0]["content"]
+    assert page.select_one('meta[property="og:description"]')["content"] == descriptions[0]["content"]
+    world_template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "world.html.j2").read_text(encoding="utf-8")
+    assert 'name="description"' not in world_template
 
 
 def test_m7_nav_has_no_separator_to_strand_and_the_utilities_travel_together():

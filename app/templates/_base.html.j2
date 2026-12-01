@@ -39,9 +39,8 @@
 <title>{% block title %}Mirror Market{% endblock %}</title>
 {#- E2 audit M14 (2026-12-01): a link pasted into a buyer's chat showed a bare
     URL, and every browser asked for /favicon.ico and got a 404. One
-    description per page, the same text on the share card. The globe page
-    carries its own <meta name="description"> in head_extra, so the base
-    writes only the share-card copy there. The favicon is inline SVG: no file
+    description per page, the same text on the share card, the globe's
+    included (world.html.j2 writes none of its own). The favicon is inline SVG: no file
     to ship, no extra request. No og:image yet — the build renders no static
     image of the globe, and a stock picture would be an invented one. -#}
 {%- set _page_descriptions = {
@@ -67,9 +66,7 @@
 {%- else %}
 {%- set _page_description = _page_descriptions.get(current_page|default(none), "Public-data soy intelligence for physical buyers: the soy complex priced in USD/MT across every venue that matters to a cargo. Daily edition, never live.") %}
 {%- endif %}
-{%- if current_page|default(none) != 'world' %}
 <meta name="description" content="{{ _page_description }}">
-{%- endif %}
 <meta property="og:site_name" content="Mirror Market">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{ self.title() }}">
