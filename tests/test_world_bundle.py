@@ -196,3 +196,163 @@ def test_pull_refuses_to_merge_into_an_existing_directory(
     assert cli.main(["pull", "--dir", str(dest)]) == 1
     assert "already exists" in capsys.readouterr().out
     assert sorted(p.name for p in dest.iterdir()) == ["stale.json"]
+
+
+# ── option books ─────────────────────────────────────────────────────
+
+
+def _book(sessions: Path, session: str) -> Path:
+    """One session's stored book, as export_options --fetch-only leaves it."""
+    book = sessions / session
+    book.mkdir(parents=True)
+    (book / "manifest.json").write_text(json.dumps({"session": session}))
+    (book / "tv_futures.json").write_text('{"response": {}}')
+    return book
+
+
+def test_a_book_round_trips_under_its_session(cli: ModuleType, store: MemoryStore, tmp_path: Path) -> None:
+    book = _book(tmp_path / "sessions", "2026-11-30")
+
+    assert cli.main(["push-book", "--dir", str(book)]) == 0
+    assert list(store.objects) == ["world/options/2026-11-30.tar.gz"]
+
+    books = tmp_path / "books"
+    assert cli.main(["pull-books", "--dir", str(books)]) == 0
+    assert [p.name for p in books.iterdir()] == ["2026-11-30"]
+    assert json.loads((books / "2026-11-30" / "manifest.json").read_text()) == {"session": "2026-11-30"}
+    assert (books / "2026-11-30" / "tv_futures.json").read_text() == '{"response": {}}'
+
+
+def test_only_the_newest_ten_books_are_kept(cli: ModuleType, store: MemoryStore, tmp_path: Path) -> None:
+    sessions = [f"2026-11-{day:02d}" for day in range(10, 22)]  # 12 sessions, pushed oldest first
+    for session in sessions:
+        assert cli.main(["push-book", "--dir", str(_book(tmp_path / "sessions", session))]) == 0
+
+    assert sorted(store.objects) == [f"world/options/{s}.tar.gz" for s in sessions[2:]]
+
+    books = tmp_path / "books"
+    assert cli.main(["pull-books", "--dir", str(books)]) == 0
+    assert sorted(p.name for p in books.iterdir()) == sessions[2:]
+
+
+def test_pushing_an_older_book_late_does_not_evict_a_newer_one(
+    cli: ModuleType, store: MemoryStore, tmp_path: Path
+) -> None:
+    sessions = [f"2026-11-{day:02d}" for day in range(11, 21)]
+    for session in sessions:
+        assert cli.main(["push-book", "--dir", str(_book(tmp_path / "sessions", session))]) == 0
+
+    assert cli.main(["push-book", "--dir", str(_book(tmp_path / "late", "2026-11-01"))]) == 0
+
+    assert sorted(store.objects) == [f"world/options/{s}.tar.gz" for s in sessions]
+
+
+@pytest.mark.parametrize(
+    ("name", "manifest", "reason"),
+    [("latest", True, "not a session date"), ("2026-11-31", True, "not a session date"),
+     ("2026-11-30", False, "manifest.json")],
+    ids=["not-a-date", "impossible-date", "no-manifest"],
+)
+def test_push_book_refuses_a_directory_that_is_not_one_stored_book(
+    cli: ModuleType, store: MemoryStore, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    name: str, manifest: bool, reason: str,
+) -> None:
+    book = tmp_path / name
+    book.mkdir()
+    if manifest:
+        (book / "manifest.json").write_text("{}")
+
+    assert cli.main(["push-book", "--dir", str(book)]) == 1
+    assert reason in capsys.readouterr().out
+    assert store.objects == {}
+
+
+def test_no_stored_books_is_said_out_loud_not_failed(
+    cli: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    books = tmp_path / "books"
+
+    assert cli.main(["pull-books", "--dir", str(books)]) == 0
+    assert "::warning title=No option books in R2::" in capsys.readouterr().out
+    assert books.is_dir() and list(books.iterdir()) == []
+
+
+def test_an_unexpected_object_under_the_books_prefix_is_a_hard_fail(
+    cli: ModuleType, store: MemoryStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store.objects["world/options/notes.txt"] = (b"x", {})
+
+    assert cli.main(["pull-books", "--dir", str(tmp_path / "books")]) == 1
+    assert "world/options/notes.txt" in capsys.readouterr().out
+
+
+def test_a_corrupt_book_fails_the_pull(
+    cli: ModuleType, store: MemoryStore, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = _tar(Path(), {"tv_futures.json": b"{}"})  # no manifest.json
+    store.objects["world/options/2026-11-30.tar.gz"] = (body, {"sha256": _sha(body)})
+
+    assert cli.main(["pull-books", "--dir", str(tmp_path / "books")]) == 1
+    assert "manifest.json" in capsys.readouterr().out
+    assert not (tmp_path / "books" / "2026-11-30").exists()
+
+
+# ── the R2 adapter ───────────────────────────────────────────────────
+
+
+def _r2(monkeypatch: pytest.MonkeyPatch, client: object) -> object:
+    boto3 = pytest.importorskip("boto3")
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
+    for key, value in FULL_ENV.items():
+        monkeypatch.setenv(key, value)
+    return _cli().open_store()
+
+
+def test_r2_listing_reads_every_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    client = Mock()
+    client.get_paginator.return_value.paginate.return_value = [
+        {"Contents": [{"Key": "world/options/2026-11-30.tar.gz"}]},
+        {"Contents": [{"Key": "world/options/2026-11-27.tar.gz"}]},
+        {},  # an empty page carries no Contents at all
+    ]
+    store = _r2(monkeypatch, client)
+
+    assert store.list_keys("world/options/") == [  # type: ignore[attr-defined]
+        "world/options/2026-11-27.tar.gz",
+        "world/options/2026-11-30.tar.gz",
+    ]
+    client.get_paginator.assert_called_once_with("list_objects_v2")
+    client.get_paginator.return_value.paginate.assert_called_once_with(
+        Bucket="mirror-market-db", Prefix="world/options/"
+    )
+
+
+def test_r2_delete_names_the_bucket_and_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    client = Mock()
+    store = _r2(monkeypatch, client)
+
+    store.delete("world/options/2026-11-01.tar.gz")  # type: ignore[attr-defined]
+
+    client.delete_object.assert_called_once_with(
+        Bucket="mirror-market-db", Key="world/options/2026-11-01.tar.gz"
+    )
+
+
+def test_the_edition_uses_the_db_seeds_r2_client_and_metadata(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from unittest.mock import Mock
+
+    client = Mock()
+    store = _r2(monkeypatch, client)
+    src = _edition(tmp_path / "out")
+
+    _cli().push_edition(store, src)
+
+    _, bucket, key = client.upload_file.call_args.args
+    assert (bucket, key) == ("mirror-market-db", "world/edition.tar.gz")
+    extra = client.upload_file.call_args.kwargs["ExtraArgs"]
+    assert extra["ContentType"] == "application/gzip"
+    assert len(extra["Metadata"]["sha256"]) == 64

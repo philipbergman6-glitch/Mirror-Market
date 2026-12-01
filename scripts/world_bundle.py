@@ -24,12 +24,12 @@ import argparse
 import hashlib
 import json
 import logging
-import shutil
 import sys
 import tarfile
 import tempfile
 import zlib
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Protocol
 
@@ -40,6 +40,12 @@ from pipeline import db_snapshot  # noqa: E402 — needs the project root on sys
 logger = logging.getLogger("world_bundle")
 
 EDITION_KEY = "world/edition.tar.gz"
+BOOKS_PREFIX = "world/options/"
+BOOK_SUFFIX = ".tar.gz"
+# Books kept in R2. export_options builds from the newest stored book whose
+# session the edition DB has a bar for, so a short tail of older sessions
+# covers a holiday or a run of failed evening reads.
+KEEP_BOOKS = 10
 META_SHA256 = db_snapshot.META_SHA256
 
 # What makes a directory an edition (contract C1): world.json is the one
@@ -153,6 +159,40 @@ def _check_edition(root: Path) -> None:
             raise BundleError(f"not a world edition: {name} is not a JSON object")
 
 
+def _session(name: str) -> str:
+    """``name`` if it is an ISO session date (a book's directory name), else hard-fail."""
+    try:
+        valid = date.fromisoformat(name).isoformat() == name
+    except ValueError:
+        valid = False
+    if not valid:
+        raise BundleError(f"{name!r} is not a session date (YYYY-MM-DD)")
+    return name
+
+
+def _book_key(session: str) -> str:
+    return f"{BOOKS_PREFIX}{session}{BOOK_SUFFIX}"
+
+
+def _check_book(root: Path) -> None:
+    if not (root / "manifest.json").is_file():
+        raise BundleError(f"not a stored option book: manifest.json is missing under {root}")
+
+
+def _stored_sessions(store: BundleStore) -> list[str]:
+    """Every session with a book in R2, newest first. An unexpected key is a hard fail."""
+    sessions = []
+    for key in store.list_keys(BOOKS_PREFIX):
+        name = key[len(BOOKS_PREFIX):]
+        if not name.endswith(BOOK_SUFFIX):
+            raise BundleError(f"unexpected object under {BOOKS_PREFIX}: {key}")
+        try:
+            sessions.append(_session(name[: -len(BOOK_SUFFIX)]))
+        except BundleError as exc:
+            raise BundleError(f"unexpected object under {BOOKS_PREFIX}: {key} ({exc})") from exc
+    return sorted(sessions, reverse=True)
+
+
 # ── commands ─────────────────────────────────────────────────────────
 
 
@@ -172,12 +212,41 @@ def pull_edition(store: BundleStore, dest: Path) -> None:
     )
 
 
+def push_book(store: BundleStore, book: Path) -> None:
+    session = _session(book.name)
+    _check_book(book)
+    key = _book_key(session)
+    _upload(store, key, book)
+    evicted = _stored_sessions(store)[KEEP_BOOKS:]
+    for old in evicted:
+        store.delete(_book_key(old))
+    note = f"; evicted {', '.join(evicted)} (keeping the newest {KEEP_BOOKS})" if evicted else ""
+    print(f"::notice title=Option book saved::{key}{note}", flush=True)
+
+
+def pull_books(store: BundleStore, dest: Path) -> None:
+    sessions = _stored_sessions(store)[:KEEP_BOOKS]
+    dest.mkdir(parents=True, exist_ok=True)
+    if not sessions:
+        print(
+            f"::warning title=No option books in R2::nothing under {BOOKS_PREFIX}; "
+            "the options panel shows n/a until an evening read is stored.",
+            flush=True,
+        )
+        return
+    for session in sessions:
+        _download(store, _book_key(session), dest / session, _check_book)
+    print(f"::notice title=Option books restored::{', '.join(sessions)} into {dest}", flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     sub = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (
         ("push", "upload world.build's output directory as the edition bundle"),
         ("pull", "restore the edition bundle into a new directory"),
+        ("push-book", "upload one session's stored book (a directory named YYYY-MM-DD)"),
+        ("pull-books", "restore the stored books into DIR/<session>/"),
     ):
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("--dir", type=Path, required=True)
@@ -186,10 +255,13 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
         store = open_store()
-        if args.command == "push":
-            push_edition(store, args.dir)
-        else:
-            pull_edition(store, args.dir)
+        commands = {
+            "push": push_edition,
+            "pull": pull_edition,
+            "push-book": push_book,
+            "pull-books": pull_books,
+        }
+        commands[args.command](store, args.dir)
         return 0
     except Exception as exc:  # every failure is one loud line, then exit 1
         print(f"::error title=World bundle {args.command} failed::{type(exc).__name__}: {exc}", flush=True)
