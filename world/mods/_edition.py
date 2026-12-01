@@ -71,19 +71,18 @@ def _scraper_layers(_main) -> dict[str, Any]:
     """Scraper layers refresh() can run, with exactly the arguments main.py passes them.
 
     Layer 37 (MATIF ECO) is a FetchResult scraper layer, not a DictLayer, so the dict-layer
-    loop never sees it. Its run_if gate (MATIF_PRIVATE_FETCH) is opened for this process only.
+    loop never sees it. It is public and ungated (PR #703, owner rule: no licence gating), so
+    this is main.py's own call, with no run_if and no environment switch
+    (world/tests/test_matif_ungated.py fails if either comes back).
     """
-    import os
 
     def matif() -> bool:
-        os.environ.setdefault(_main.MATIF_FETCH_ENV, "1")
         return _main._run_scraper_layer(
-            "matif", "Layer 37", "Euronext MATIF rapeseed (ECO) delayed trades (private)",
+            "matif", "Layer 37", "Euronext MATIF rapeseed (ECO) delayed trades",
             fetch=lambda: _main.fetch_matif_trades(known=_main.read_matif_instruments()),
             save=lambda n, d: _main.save_matif_futures(n, d),
             clean=lambda d: _main.clean_matif(d),
             empty_fails=False,
-            run_if=_main.SCRAPER_LAYER_RUN_IF["matif"],
         )
 
     return {"matif": matif}

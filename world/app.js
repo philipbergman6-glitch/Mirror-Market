@@ -457,11 +457,8 @@
     const homeTxt = ok(x.margin_home) && x.home_currency ? `${f0(x.margin_home)} ${esc(x.home_currency)}/MT · ` : '';
     return `${head ? `<h3>${place ? esc(place) : 'Crush'} <span class="chip">${esc(crushKind(cr.kind_label))}</span></h3>` : ''}<p>${signed(x.margin_usd_mt, 'USD/MT')} <span class="fine">${homeTxt}${yieldsLabel(x.yields)}</span><br><span class="fine">${note}${x.as_of && !note.includes(dShort(x.as_of)) ? ` · ${dShort(x.as_of)}` : ''}</span></p>${plantYieldLine(slug, cr)}`;
   }
-  // Owner ruling: licensing is out of scope for Mirror World. The repo still withholds the EU basis behind the MATIF licence
-  // gate; when the spreads mod renders MATIF on the Hedge desk, that reason is no longer true here, so it is not printed.
-  function matifGateOnly(b) { return /MATIF delayed data is licensed/.test(b?.reason || '') && (window.MW_MODS || []).some(x => x.name === 'spreads'); }
   function basisLine(slug) {
-    const b = block(slug, 'basis'); if (!b || b.state !== 'ok') return b && !matifGateOnly(b) ? withheldLine(b) : '';
+    const b = block(slug, 'basis'); if (!b || b.state !== 'ok') return b ? withheldLine(b) : '';
     const x = b.data;
     return `<p><b>${esc(x.label)}</b>: ${signed(x.basis_usd_mt, 'USD/MT')} ${x.direction ? `<span class="fine">${esc(x.direction)}</span>` : ''}<br><span class="fine">local ${f1(x.local_usd_mt)} (${esc(x.local_kind_label)}) against board ${f1(x.board_usd_mt)}${x.board_contract ? ' ' + esc(x.board_contract) : ''}${x.loading ? ', ' + esc(x.loading) : ''}, ${dShort(x.as_of)}</span>${x.caveat ? `<span class="reason">${tidy(x.caveat)}</span>` : ''}</p>`;
   }
@@ -516,7 +513,7 @@
     ringCard('ng', 'nigeria');
     const eu = block('europe', 'crush');
     const euB = block('europe', 'basis');
-    ringCard('eu', 'europe', matifGateOnly(euB) ? `<p class="fine">MATIF rapeseed futures are on the <button class="linkish" type="button" data-go="hedge">Hedge desk</button>.</p>` : `<span class="reason">${tidy(euB.reason)}</span>`);
+    ringCard('eu', 'europe', euB && euB.state !== 'ok' ? `<span class="reason">${tidy(euB.reason)}</span>` : '');
   }
   function sdLines(sd) { const x = sd.data; return `<h3>Supply and demand <span class="chip">MY ${esc(x.marketing_year)}</span></h3><dl class="facts">${(x.lines || []).map(l => `<dt>${esc(l.attribute)}</dt><dd><span class="num">${f0(l.value)}</span><span class="unit">${esc(unitLabel(l.unit))}</span> ${ok(l.yoy_pct) ? `<span class="fine">${l.yoy_pct > 0 ? '+' : ''}${f1(l.yoy_pct)}% y/y</span>` : ''}</dd>`).join('')}</dl><p class="fine">${tidy(x.cadence_note || '')}</p>`; }
   function curveSvg(rows) {
@@ -634,7 +631,7 @@
       const sd = m.blocks.supply_demand; if (sd.state === 'ok' && (!sd.data.country || slug !== 'europe' || iso === 'FR')) parts.push(`<section>${sdLines(sd)}</section>`);
     }
     parts.push(`<section><h3>Players <span class="chip">${ps.length}</span></h3>${ps.length ? `<ul class="players">${ps.slice().sort((a, b) => (a.tier || 2) - (b.tier || 2)).map(p => `<li><div class="pn">${tidy(p.name)} ${p.tier === 1 ? chip('major', 'chip--ok') : ''}</div><div class="pr">${esc([p.side, (p.roles || []).join(', ')].filter(Boolean).join(' · '))}${p.products?.length ? ' · ' + esc(p.products.join(', ')) : ''}</div>${p.footprint || p.ownership ? `<details><summary>Footprint</summary>${tidy(p.footprint || '')}${p.ownership ? `<br>${tidy(p.ownership)}` : ''}${p.website ? `<br><a href="${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website.replace(/^https?:\/\//, ''))}</a>` : ''}</details>` : ''}</li>`).join('')}</ul><p class="fine">${(window.MW_MODS || []).some(x => x.name === 'facilities') ? 'Pinned to the country. Plants and terminals with a cited location are under Footprint on the map.' : 'Pinned to the country only. Plant and terminal locations are not geocoded.'}</p>` : '<p class="fine">No players recorded for this country.</p>'}</section>`);
-    if (m) { const absent = Object.entries(m.blocks).filter(([id, b]) => b.state !== 'ok' && !matifGateOnly(b) && !(id === 'news' && (window.MW_MODS || []).some(x => x.name === 'news'))); if (absent.length) parts.push(`<section><h3>Not held here</h3>${absent.map(([id, b]) => `<span class="reason"><b>${esc(id.replace('_', ' '))}</b>: ${tidy(b.reason)}</span>`).join('')}</section>`); }
+    if (m) { const absent = Object.entries(m.blocks).filter(([id, b]) => b.state !== 'ok' && !(id === 'news' && (window.MW_MODS || []).some(x => x.name === 'news'))); if (absent.length) parts.push(`<section><h3>Not held here</h3>${absent.map(([id, b]) => `<span class="reason"><b>${esc(id.replace('_', ' '))}</b>: ${tidy(b.reason)}</span>`).join('')}</section>`); }
     return parts.join('');
   }
   function flowSection(iso) {

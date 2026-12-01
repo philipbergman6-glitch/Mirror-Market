@@ -426,22 +426,8 @@ def health() -> list[dict]:
 
 # ── MATIF rapeseed (Layer 37) ──
 def refresh_matif() -> bool:
-    """Run the pipeline's own Layer 37 call into this worktree's DB copy (desk switch set here only)."""
-    import os
-    import main as _main
-    from fetchers.matif import fetch_matif_trades
-    from pipeline.clean import clean_matif
-    from pipeline.query import read_matif_instruments
-    from pipeline.store import save_matif_futures
-
-    os.environ[config.MATIF_FETCH_ENV] = "1"
-    return bool(_main._run_scraper_layer(
-        "matif", "Layer 37", "Euronext MATIF rapeseed (ECO) delayed trades",
-        fetch=lambda: fetch_matif_trades(known=read_matif_instruments()),
-        save=lambda n, d: save_matif_futures(n, d),
-        clean=lambda d: clean_matif(d),
-        run_if=lambda: True,
-    ))
+    """Run the pipeline's own Layer 37 call into this copy's DB, through E.refresh (one call site)."""
+    return bool(E.refresh("matif")["matif"])
 
 
 def matif_move() -> dict:
