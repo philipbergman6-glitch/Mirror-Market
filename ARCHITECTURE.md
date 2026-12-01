@@ -756,5 +756,5 @@ The workstation calendar now includes source-linked, publisher-scheduled WASDE
 The annual schedules were checked on 2026-10-08. Exhausted schedules are omitted
 with a renewal warning, never extrapolated. Scheduled dates, stored observation
 dates and exchange closures are separate concepts. NOPA report values remain
-unlicensed and uningested. Other calendar rows retain explicitly labelled cadence
+uningested. Other calendar rows retain explicitly labelled cadence
 estimates. Source URLs travel into the existing calendar table.
