@@ -8,6 +8,7 @@ a tombstone.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -167,3 +168,56 @@ def test_a_bundle_with_a_folder_in_its_data_is_refused(tmp_path, world_bundle):
     (world_bundle / "data" / "options_raw").mkdir()
     with pytest.raises(world_page.WorldBundleError, match="non-file entry: options_raw"):
         generate_site.generate_site(output_dir=tmp_path / "docs", only="world", world_bundle=world_bundle)
+
+
+def test_the_page_shows_the_bundles_own_edition_date(tmp_path, world_bundle):
+    """The date is the bundle's (edition.json), never the render's: a bundle
+    carried forward after a failed morning build shows its older date."""
+    soup = _render(tmp_path / "docs", world_bundle)
+    stamp = soup.select_one("[data-world-edition]")
+    assert stamp["data-world-edition"] == "2026-12-01"
+    line = stamp.parent.get_text(" ", strip=True)
+    assert "Tue 01 Dec 2026" in line and "CBOT session Mon 30 Nov" in line
+
+
+def test_a_null_session_renders_no_session_rather_than_inventing_one(tmp_path, world_bundle):
+    path = world_bundle / "edition.json"
+    edition = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(dict(edition, session=None)), encoding="utf-8")
+    soup = _render(tmp_path / "docs", world_bundle)
+    assert "CBOT session" not in soup.select_one("[data-world-edition]").parent.get_text()
+
+
+def test_a_bundle_without_edition_json_fails_the_run(tmp_path, world_bundle):
+    (world_bundle / "edition.json").unlink()
+    with pytest.raises(world_page.WorldBundleError, match="no edition.json"):
+        generate_site.generate_site(output_dir=tmp_path / "docs", only="world", world_bundle=world_bundle)
+    assert not (tmp_path / "docs" / "index.html").exists()
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"edition_date": None}, "edition_date None is not a date"),
+        ({"generated_at": "2026-12-01T06:58:12"}, "has no timezone"),
+        ({"session": "yesterday"}, "is not a date or null"),
+        ({"exporters": {}}, "exporters is not a non-empty object"),
+        ({"exporters": {"world": {"state": "ok"}}}, "lacks state, reason or seconds"),
+        ({"exporters": {"world": {"state": "maybe", "reason": None, "seconds": 1}}}, "is not ok or failed"),
+        ({"exporters": {"world": {"state": "failed", "reason": "x", "seconds": 1}}}, "world exporter did not run ok"),
+    ],
+)
+def test_a_malformed_edition_json_fails_the_run(tmp_path, world_bundle, change, message):
+    path = world_bundle / "edition.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), **change}), encoding="utf-8")
+    with pytest.raises(world_page.WorldBundleError, match=message):
+        world_page.check_bundle(world_bundle)
+
+
+def test_an_edition_json_missing_a_field_names_it(world_bundle):
+    path = world_bundle / "edition.json"
+    edition = json.loads(path.read_text(encoding="utf-8"))
+    del edition["session"]
+    path.write_text(json.dumps(edition), encoding="utf-8")
+    with pytest.raises(world_page.WorldBundleError, match="missing session"):
+        world_page.check_bundle(world_bundle)

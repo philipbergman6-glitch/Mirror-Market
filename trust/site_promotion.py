@@ -204,6 +204,19 @@ def verify_site_candidate(
         if "No briefing data" in briefing_page.get_text(" "):
             failures.append("daily briefing fallback is visible")
 
+    # The globe's edition date, rendered by the server from the bundle's
+    # edition.json: the one statement of which day the front page shows. A
+    # carried-forward bundle is allowed (its older date is the honest state);
+    # an undated one is not.
+    world_page_soup = parsed_pages.get("index.html")
+    if world_page_soup is not None:
+        stamp_el = world_page_soup.select_one("[data-world-edition]")
+        raw_edition = str(stamp_el.get("data-world-edition", "")) if stamp_el else ""
+        try:
+            date.fromisoformat(raw_edition)
+        except ValueError:
+            failures.append("globe edition date is not rendered: index.html")
+
     # The headline's rules, on the headline: scan.html since the globe took
     # index.html (W2). The globe draws from world/data/ in the browser, so
     # its static HTML has no layer table or benchmark to check; its data is

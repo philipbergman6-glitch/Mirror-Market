@@ -24,6 +24,10 @@ def _pages() -> dict[str, str]:
       </head><body>{key}{nav}<section id="briefing"><a href="briefing.html">Read the full briefing</a></section>
       {layers}{legs}<div data-derived="crush" data-aligned="true" data-as-of="2026-08-17"></div>
       </body></html>"""
+    # The globe's edition date, rendered from the bundle's edition.json.
+    pages["index.html"] = pages["index.html"].replace(
+        "<body>", '<body><b data-world-edition="2026-08-18">Tue 18 Aug 2026</b>'
+    )
     # The briefing text lives on its own page (wayfinding pass, 2026-10-07).
     pages["briefing.html"] = f"""<!doctype html><html><head>{generated}</head><body>{key}{nav}
       <section id="briefing"><div class="briefing">Daily briefing</div></section></body></html>"""
@@ -196,3 +200,21 @@ def test_a_candidate_that_lost_a_globe_file_is_refused():
         assets=assets,
     )
     assert verdict.failures == ("missing published asset: world/data/world.json",)
+
+
+def test_an_undated_globe_is_refused_and_an_older_date_is_not():
+    """The globe must say which edition it shows. A carried-forward bundle
+    (the morning build failed) is published with its older date: that is the
+    honest state, so the gate sets no age limit on it."""
+    pages = _pages()
+    pages["index.html"] = pages["index.html"].replace('data-world-edition="2026-08-18"', 'data-world-edition="2026-08-15"')
+    verdict = verify_site_candidate(
+        pages, today=date(2026, 8, 18), now=datetime(2026, 8, 18, 13, tzinfo=timezone.utc)
+    )
+    assert verdict.failures == ()
+
+    pages["index.html"] = pages["index.html"].replace('data-world-edition="2026-08-15"', "")
+    verdict = verify_site_candidate(
+        pages, today=date(2026, 8, 18), now=datetime(2026, 8, 18, 13, tzinfo=timezone.utc)
+    )
+    assert verdict.failures == ("globe edition date is not rendered: index.html",)

@@ -458,6 +458,9 @@ def _minimal_page(url: str) -> str:
         "<html><head>"
         f'<meta name="mirror-market-generated-at" content="{stamp}">'
     )
+    if url == "index.html":
+        # The globe: the contract asks only for its edition date.
+        return head + f'</head><body><b data-world-edition="{today}"></b></body></html>'
     if url != "scan.html":
         return head + "</head><body></body></html>"
 

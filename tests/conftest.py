@@ -18,6 +18,7 @@ does any outbound socket connect. The network guard is opt-out per test with
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -195,4 +196,15 @@ def world_bundle(tmp_path: Path) -> Path:
     (bundle / "data").mkdir(parents=True)
     (bundle / "data" / "world.json").write_text('{"edition": {"date": "2026-12-01"}}', encoding="utf-8")
     (bundle / "data" / "spreads.json").write_text('{"state": "ok"}', encoding="utf-8")
+    (bundle / "edition.json").write_text(json.dumps({
+        "edition_date": "2026-12-01",
+        "generated_at": "2026-12-01T06:58:12+00:00",
+        "session": "2026-11-30",
+        "exporters": {
+            "world": {"state": "ok", "reason": None, "seconds": 41.2},
+            "spreads": {"state": "ok", "reason": None, "seconds": 3.0},
+            "options": {"state": "failed", "reason": "exit 1: no book", "seconds": 0.4},
+        },
+        "skipped": {},
+    }), encoding="utf-8")
     return bundle

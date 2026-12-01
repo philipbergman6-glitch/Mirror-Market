@@ -192,11 +192,13 @@ def _render_world(
     from app import world_page
 
     source = world_page.read_source()
+    edition = world_page.read_edition(bundle)
     world_page.publish(output_dir, bundle, source=source)
     relpath = "index.html"
     root = relative_root(relpath)
     html = _env().get_template("world.html.j2").render(
         world=source,
+        edition=edition,
         asset_root=root + world_page.WORLD_URL_PREFIX,
         root=root,
         market_nav=nav_items_at(nav, root),

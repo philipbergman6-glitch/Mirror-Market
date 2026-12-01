@@ -37,7 +37,11 @@
 
 {% block mast_meta %}
     <div class="day">{{ day_line }}</div>
-    <div>Generated {{ generated_at }} · the globe's data edition is stamped on the globe</div>
+    {# The bundle's own date, never the render's: a bundle carried forward when
+       the morning build failed shows its older date here, on purpose. The
+       promotion gate reads data-world-edition. #}
+    <div class="world-edition">Globe edition <b data-world-edition="{{ edition.edition_date.isoformat() }}">{{ edition.edition_date.strftime("%a %d %b %Y") }}</b>{% if edition.session %} · CBOT session {{ edition.session.strftime("%a %d %b") }}{% endif %}</div>
+    <div>Page generated {{ generated_at }} · globe built {{ edition.generated_at.strftime("%Y-%m-%d %H:%M UTC") }}</div>
     <div>Soy complex on one globe · all prices USD/MT · <a href="{{ root }}scan.html">the morning scan &rarr;</a></div>
 {% endblock %}
 
@@ -76,7 +80,7 @@ html { scroll-behavior: auto; }
   .world-front .masthead { flex-direction: row; align-items: center; flex-wrap: wrap; }
   .world-front .masthead h1 { font-size: 22px; }
   .world-front .mast-meta { margin-left: auto; text-align: right; }
-  .world-front .mast-meta > div:not(.day) { display: none; }
+  .world-front .mast-meta > div:not(.day):not(.world-edition) { display: none; }
 }
 {% endblock %}
 

@@ -17,7 +17,10 @@ Everything lands under ``<candidate>/world/``; ``app.js`` resolves its own
 fetches against the directory it was loaded from (its ``BASE`` constant), so
 the same files work there and standalone.
 
-A missing bundle is a hard failure (:class:`WorldBundleError`). The front page
+A missing bundle, or one without a well-formed ``edition.json`` (C1), is a
+hard failure (:class:`WorldBundleError`). There is no age limit: a bundle
+carried forward when the morning build fails is published with its own date
+shown on the page (:func:`read_edition`), never today's. The front page
 is never a tombstone, and a globe with no data is a tombstone that looks like
 a page.
 """
@@ -28,6 +31,7 @@ import json
 import os
 import shutil
 from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -48,6 +52,12 @@ DEFAULT_BUNDLE_DIR = WORLD_SOURCE_DIR / "out"
 # so its presence is what "the bundle exists" means. Every other mod file may
 # legitimately be absent (that mod then shows n/a with its reason).
 WORLD_JSON = "data/world.json"
+
+# The edition record C1 writes beside data/. Required: it is what dates the
+# page. A bundle carried forward when the morning build fails is published,
+# on purpose, with its own (older) date shown, never today's.
+EDITION_JSON = "edition.json"
+EXPORTER_STATES = frozenset({"ok", "failed"})
 
 # Files app.js fetches by URL at view time. They are string literals inside
 # the script, not tags, so they are listed here rather than parsed; a test
@@ -146,8 +156,73 @@ def resolve_bundle(explicit: str | Path | None = None) -> Path:
     return Path(env) if env else DEFAULT_BUNDLE_DIR
 
 
+@dataclass(frozen=True)
+class WorldEdition:
+    """``edition.json`` (contract C1), checked field by field.
+
+    ``session`` is the CBOT headline close's session the edition carries;
+    C1 writes null when that leg had no close, and null stays null here.
+    """
+
+    edition_date: date
+    generated_at: datetime
+    session: date | None
+    failed: tuple[str, ...]
+
+
+def _edition_error(path: Path, what: str) -> WorldBundleError:
+    return WorldBundleError(f"world bundle {path} is malformed: {what}")
+
+
+def read_edition(bundle: Path) -> WorldEdition:
+    """Parse ``DIR/edition.json``; raise on a missing file or any malformed C1 field."""
+    path = Path(bundle) / EDITION_JSON
+    if not path.is_file():
+        raise WorldBundleError(
+            f"world bundle {bundle} has no {EDITION_JSON}: without it the page cannot say "
+            "which edition it shows, and the front page never publishes undated"
+        )
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise WorldBundleError(f"world bundle {path} is not readable JSON: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise _edition_error(path, "not a JSON object")
+    missing = [k for k in ("edition_date", "generated_at", "session", "exporters") if k not in raw]
+    if missing:
+        raise _edition_error(path, f"missing {', '.join(missing)}")
+    try:
+        edition_date = date.fromisoformat(str(raw["edition_date"]))
+    except ValueError:
+        raise _edition_error(path, f"edition_date {raw['edition_date']!r} is not a date") from None
+    try:
+        generated_at = datetime.fromisoformat(str(raw["generated_at"]))
+    except ValueError:
+        raise _edition_error(path, f"generated_at {raw['generated_at']!r} is not a timestamp") from None
+    if generated_at.tzinfo is None:
+        raise _edition_error(path, f"generated_at {raw['generated_at']!r} has no timezone")
+    session = raw["session"]
+    if session is not None:
+        try:
+            session = date.fromisoformat(str(session))
+        except ValueError:
+            raise _edition_error(path, f"session {raw['session']!r} is not a date or null") from None
+    exporters = raw["exporters"]
+    if not isinstance(exporters, dict) or not exporters:
+        raise _edition_error(path, "exporters is not a non-empty object")
+    for name, run in exporters.items():
+        if not isinstance(run, dict) or not {"state", "reason", "seconds"} <= run.keys():
+            raise _edition_error(path, f"exporter {name!r} lacks state, reason or seconds")
+        if run["state"] not in EXPORTER_STATES:
+            raise _edition_error(path, f"exporter {name!r} state {run['state']!r} is not ok or failed")
+    if exporters.get("world", {}).get("state") != "ok":
+        raise _edition_error(path, "the world exporter did not run ok, so world.json is not this edition's")
+    failed = tuple(sorted(n for n, run in exporters.items() if run["state"] == "failed"))
+    return WorldEdition(edition_date, generated_at.astimezone(timezone.utc), session, failed)
+
+
 def check_bundle(bundle: Path) -> Path:
-    """Return the bundle's ``data/`` dir, or raise if it cannot draw a globe."""
+    """Return the bundle's ``data/`` dir, or raise if it cannot draw a dated globe."""
     world_json = Path(bundle) / WORLD_JSON
     if not world_json.is_file():
         raise WorldBundleError(
@@ -162,6 +237,7 @@ def check_bundle(bundle: Path) -> Path:
         raise WorldBundleError(f"world bundle {world_json} is not readable JSON: {exc}") from exc
     if not isinstance(parsed, dict) or not parsed:
         raise WorldBundleError(f"world bundle {world_json} is not a non-empty JSON object")
+    read_edition(bundle)
     return world_json.parent
 
 
@@ -205,15 +281,18 @@ def publish(
 __all__ = [
     "BUNDLE_ENV",
     "DEFAULT_BUNDLE_DIR",
+    "EDITION_JSON",
     "LICENCE_FILES",
     "VENDOR_FILES",
     "WORLD_JSON",
     "WORLD_URL_PREFIX",
     "WorldBundleError",
+    "WorldEdition",
     "WorldSource",
     "check_bundle",
     "published_assets",
     "publish",
+    "read_edition",
     "read_source",
     "resolve_bundle",
 ]
