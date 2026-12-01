@@ -225,7 +225,11 @@ tr.tv-panel > td { padding: 0; }
           <td class="num">{{ '{:,.2f}'.format(leg.usd_per_mt) }}</td>
           <td class="num">{% if leg.days_to_expiry is none %}<span class="muted">rule not encoded</span>{% else %}{{ leg.days_to_expiry }}{% endif %}</td>
           <td>{{ leg.last_trade or '—' }}</td>
-          <td>{{ leg.first_notice or '—' }}</td>
+          {#- E2 audit m11 (2026-12-01): a contract past its first notice day
+              is in its delivery period, which a reader of the curve must see
+              without doing date arithmetic against the masthead. ISO dates,
+              so the string comparison is the date comparison. -#}
+          <td>{{ leg.first_notice or '—' }}{% if leg.first_notice and v.as_of %}{% if leg.first_notice < v.as_of %} <span class="badge badge-warning" title="first notice day {{ leg.first_notice }} has passed: the contract is in its delivery period">past first notice</span>{% elif leg.first_notice == v.as_of %} <span class="badge badge-warning" title="today is this contract's first notice day">first notice today</span>{% endif %}{% endif %}</td>
           <td class="num">{% if leg.volume is none %}<span class="muted">not published</span>{% else %}{{ f.num(leg.volume) }}{% endif %}</td>
           <td class="num"><span class="muted">not published</span></td>
           <td><span class="ptype">{{ leg.price_label }}</span></td>

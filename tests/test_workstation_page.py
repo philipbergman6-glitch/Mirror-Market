@@ -12,6 +12,7 @@ from datetime import date, datetime
 
 import pytest
 import yaml
+from bs4 import BeautifulSoup
 
 from analysis.futures import options as options_mod
 from analysis.futures.privacy import AUDIENCE_PRIVATE
@@ -530,3 +531,23 @@ def test_a_mark_shows_its_own_session_not_the_build_date(conn, tmp_path):
     )
     text = " ".join(html.split())
     assert "session 2026-08-17" in text
+
+
+def test_a_contract_past_its_first_notice_day_is_flagged_on_the_curve(conn, empty_positions):
+    """E2 audit m11 (2026-12-01): ZMZ26 and ZLZ26 listed as ordinary rows with
+    first notice 2026-11-30 on a 1 Dec page. Past the notice day the contract is
+    in delivery, and the row says so; a contract before it says nothing."""
+    from scripts.generate_site import _env
+
+    page = build_view(conn, today=date(2026, 11, 2), generated_at=GENERATED, positions_dir=empty_positions)
+    html = _env().get_template("workstation.html.j2").render(
+        workstation=page, root="", market_nav=[], current_page="workstation",
+        generated_at="2026-11-02 21:30",
+    )
+    rows = {
+        " ".join(tr.get_text(" ").split()).split(" ")[0]: " ".join(tr.get_text(" ").split())
+        for tr in BeautifulSoup(html, "html.parser").select("tr.crow")
+    }
+    assert "past first notice" in rows["ZSX26"]   # FND 2026-10-30
+    assert "first notice" not in rows["ZSF27"].replace("First notice", "")
+    assert "past first notice" not in rows["ZMZ26"]  # FND 2026-11-30, still ahead
