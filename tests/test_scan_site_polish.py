@@ -123,9 +123,14 @@ def test_m14_every_page_carries_a_description_share_card_and_favicon():
     assert icon is not None and icon["href"].startswith("data:image/svg+xml,")
 
 
-def test_m14_a_market_page_description_names_the_market():
-    page = _base_page("market", market={"name": "Argentina"})
-    assert page.select_one('meta[name="description"]')["content"].startswith("Argentina soy prices in USD/MT")
+def test_m14_a_market_page_description_names_the_market_and_claims_only_its_tier():
+    full = _base_page("market", market={"name": "Argentina"}, tier={"tier": "page"})
+    assert full.select_one('meta[name="description"]')["content"].startswith("Argentina soy prices in USD/MT")
+    stub = _base_page("market", market={"name": "Europe"}, tier={"tier": "stub"})
+    stub_text = stub.select_one('meta[name="description"]')["content"]
+    assert stub_text.startswith("Europe") and "ledger" not in stub_text and "crush" not in stub_text
+    brief = _base_page("market", market={"name": "India"}, tier={"tier": "brief"})
+    assert "ledger" not in brief.select_one('meta[name="description"]')["content"]
 
 
 def test_m14_the_globe_keeps_one_description():

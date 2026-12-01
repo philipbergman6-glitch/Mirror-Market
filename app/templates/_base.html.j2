@@ -53,8 +53,17 @@
   'opportunities': "Opportunities: ranked soy trade leads and market signals from public data, each with its evidence and date. Daily edition.",
   'players': "Players: the crushers, traders and buyers across the soy complex, mapped by country and role.",
 } %}
+{#- A market page's description follows its tier: a stub renders no blocks
+    and a brief a subset, so only a full page may name the nine. -#}
 {%- if current_page == 'market' and market is defined and market.name is defined %}
-{%- set _page_description = market.name ~ " soy prices in USD/MT beside the CBOT board: the price, the propagation ledger, crush, basis, currency, weather and supply & demand. Daily edition, never live." %}
+{%- set _tier = tier.tier if tier is defined and tier.tier is defined else none %}
+{%- if _tier == 'page' %}
+{%- set _page_description = market.name ~ " soy prices in USD/MT beside the CBOT board: the price, the propagation ledger, crush, basis, currency, weather and supply & demand, each with its date. Daily edition, never live." %}
+{%- elif _tier == 'stub' %}
+{%- set _page_description = market.name ~ " on Mirror Market: not yet covered by a daily price — what is missing for this market, and why." %}
+{%- else %}
+{%- set _page_description = market.name ~ " on Mirror Market: what is priced for this market, in USD/MT, each number with its date and price type. Daily edition, never live." %}
+{%- endif %}
 {%- else %}
 {%- set _page_description = _page_descriptions.get(current_page|default(none), "Public-data soy intelligence for physical buyers: the soy complex priced in USD/MT across every venue that matters to a cargo. Daily edition, never live.") %}
 {%- endif %}

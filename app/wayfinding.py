@@ -134,7 +134,7 @@ _AGE_ENTRIES: tuple[tuple[str, str, str], ...] = (
      "settlement guard publishes the previous session's close on any build before the "
      "bar is final (midnight New York time for CBOT), and that is intended (invariant 11)."),
     ("priced_from", "Board and FX priced from data <age> old",
-     "The age of the oldest board or FX observation feeding the headline. Stated so "
+     "The age of the oldest board or FX observation feeding the Morning Scan. Stated so "
      "'Generated' cannot read as fresher than the numbers are."),
     ("cbot_session", "CBOT session <date>",
      "The CBOT session the board prices close, beside their age. Yahoo finishes a CBOT "
