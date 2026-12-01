@@ -42,7 +42,28 @@ Until step 2, nothing here touches `docs/` or the Pages deploy, and `ruff` skips
 ## How to run
 
 The exporters run **from a Mirror-Market clone's root**, with its venv, so they import the
-repo's own `config.py` and builders:
+repo's own `config.py` and builders. One edition, as CI builds it:
+
+```bash
+python -m world.build --db <edition DB> --out world/out [--no-refresh] [--books <dir>] [--only a,b]
+```
+
+- `--db` is the build's working copy (the R2 seed plus the board), written in place: history
+  CSVs, the briefing row and any layer refresh land in it. Never pass the repo's own DB.
+- `--out` gets `data/world.json`, `data/<mod>.json` and `edition.json` (each step's state,
+  reason and seconds). Its previous edition is removed first: nothing carries over. A dir
+  holding anything else is refused.
+- `--no-refresh`: no exporter re-fetches a layer into the DB.
+- `--books`: the option books (`sessions/<date>/`) for `export_options`.
+- Exit 0 when `world.json` is ok, even if some mods failed (each is recorded with its reason);
+  exit 1 when it is not.
+
+Each exporter is its own process with a timeout (world 30 min, briefing and mods 15 min), in
+`build.ORDER`, and is not run when a step it reads (`build.DEPS`) failed. `world/tests`
+covers the runner: `pytest -q world/tests` (it has its own `pytest.ini`, outside the repo's
+coverage gate).
+
+Run one exporter alone the Mac way (no `MW_*` environment):
 
 ```bash
 cd <Mirror-Market clone>
@@ -50,7 +71,8 @@ cd <Mirror-Market clone>
 .venv/bin/python world/mods/export_<name>.py
 ```
 
-They copy the DB into `world/.cache/` and never write the repo's DB or `data/history/`.
+That copies the DB into `world/.cache/` and writes `world/data/`. The repo's DB and
+`data/history/` are never written.
 
 `world/refresh.sh` runs the whole edition: a clean repo clone, the verified DB seed, every
 exporter in order, a browser smoke check, then a Vercel deploy. `./refresh.sh --no-deploy`
@@ -69,7 +91,8 @@ This copy changes no behaviour, so some paths still assume the original build fo
 
 - the launchd plists use absolute paths to that folder;
 - `refresh.sh` defaults the owner repo to `~/Documents/Coding_Projects/Mirror-Market`;
-- `mods/_edition.py` and `export_world.py` take `BUILD` from their own location, so run from
-  here they write to `world/.cache/` and `world/data/` (both gitignored).
+- `mods/_edition.py` and `export_world.py` default to `BUILD` (their own location), so run
+  directly they write to `world/.cache/` and `world/data/` (both gitignored). Under
+  `world.build` they take `MW_DB`, `MW_OUT` and `MW_WORK` instead (`mods/_edition.py`).
 
-Changing these is part of steps 2 and 3.
+The plists and `refresh.sh` retire with the Mac after CI has built three clean days.

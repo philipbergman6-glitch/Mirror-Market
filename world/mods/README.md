@@ -5,8 +5,8 @@ Five tabs build five modules in parallel, each in its own git worktree of this f
 ## You own (and may edit) ONLY
 - `mods/<name>.js`: register via `window.MW_MODS.push({ name, init(MW) })`. Runs once after the globe and core panels exist.
 - `mods/<name>.css`: every selector is scoped under `#mod-<name>` or prefixed `.mod-<name>-`.
-- `mods/export_<name>.py`: starts with `import _edition as E` (after `sys.path.insert(0, str(Path(__file__).parent))`), uses repo builders, ends with `E.write("<name>", payload)`.
-- `data/<name>.json`: the output of your exporter. Commit it.
+- `mods/export_<name>.py`: starts with `import _edition as E` (after `sys.path.insert(0, str(Path(__file__).parent))`), uses repo builders, ends with `E.write("<name>", payload)`. Read an earlier exporter's file from `E.DATA`, never from a path of your own; put any file you generate for yourself under `E.WORK`; call `E.refresh` only when `E.NO_REFRESH` is false (it raises otherwise).
+- `data/<name>.json`: the output of your exporter (gitignored; `python -m world.build` writes it into its `--out` dir).
 - `mods/<name>.NOTES.md`: your report (see below).
 - In `index.html`, only the text between your `<!-- mod:<name> -->` markers.
 - The overnight and landed tabs only: their two camera rows between `// mod:<name> camera` markers in `app.js`.
