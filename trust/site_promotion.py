@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from bs4 import BeautifulSoup
 
 from app.markets import load_markets
+from app.world_page import published_assets as world_published_assets
 from config import LAYER_MAX_DATA_AGE_DAYS, PRODUCTION_LAYERS
 from pricing.policy import scan
 
@@ -38,12 +39,25 @@ PUBLISHED_ASSETS = (
     # Apache-2.0 redistribution keeps the licence text alongside.
     "assets/lightweight-charts.standalone.production.js",
     "assets/LICENSE.lightweight-charts",
+    # The globe front page (W2, 2026-12-01): its stylesheets, scripts, vendor
+    # bundle with licences and credits, and the edition's world.json. None is
+    # an a[href] target, so the link crawl below never sees them, and a
+    # candidate that lost one would publish a blank front page. The list is
+    # read from world/index.html plus app.world_page's vendor list, so a mod
+    # added to the page is gated without an edit here.
+    *world_published_assets(),
 )
 
 
 def expected_site_paths() -> tuple[str, ...]:
     return (
+        # The globe (W2, 2026-12-01): the front page since the owner's
+        # decision of 2026-12-01. Its numbers load from world/data/ at view
+        # time, so it carries none of the headline rules below.
         "index.html",
+        # The headline, moved off index.html by the globe. It keeps every
+        # rule the front page used to carry (layer table, benchmarks, crush).
+        "scan.html",
         # The full briefing text (wayfinding pass, 2026-10-07): moved off the
         # headline onto its own page. In the contract because the masthead and
         # headline section 11 both link to it, and because the "daily briefing
@@ -190,20 +204,24 @@ def verify_site_candidate(
         if "No briefing data" in briefing_page.get_text(" "):
             failures.append("daily briefing fallback is visible")
 
-    index = parsed_pages.get("index.html")
-    if index is not None:
+    # The headline's rules, on the headline: scan.html since the globe took
+    # index.html (W2). The globe draws from world/data/ in the browser, so
+    # its static HTML has no layer table or benchmark to check; its data is
+    # gated as a published asset instead (PUBLISHED_ASSETS).
+    scan_page = parsed_pages.get("scan.html")
+    if scan_page is not None:
         # The headline's section 11 is now a pointer at briefing.html; the
-        # fallback sentence must not leak onto the front page either.
-        if "No briefing data" in index.get_text(" "):
+        # fallback sentence must not leak onto the scan page either.
+        if "No briefing data" in scan_page.get_text(" "):
             failures.append("daily briefing fallback is visible")
 
         expected_count = len(PRODUCTION_LAYERS)
-        count_meta = index.select_one('meta[name="mirror-market-layer-count"]')
+        count_meta = scan_page.select_one('meta[name="mirror-market-layer-count"]')
         try:
             rendered_count = int(count_meta.get("content", "")) if count_meta else -1
         except ValueError:
             rendered_count = -1
-        freshness_count = len(index.select("tr[data-layer]"))
+        freshness_count = len(scan_page.select("tr[data-layer]"))
         if rendered_count != expected_count or freshness_count != expected_count:
             failures.append(
                 "source/layer count mismatch: "
@@ -212,7 +230,7 @@ def verify_site_candidate(
 
         benchmark_dates: dict[str, date] = {}
         for name in CORE_BENCHMARKS:
-            card = index.select_one(f'[data-benchmark="{name}"]')
+            card = scan_page.select_one(f'[data-benchmark="{name}"]')
             raw = card.get("data-as-of", "") if card else ""
             try:
                 observed = date.fromisoformat(raw)
@@ -223,7 +241,7 @@ def verify_site_candidate(
             except (TypeError, ValueError):
                 failures.append(f"benchmark observation timestamp missing: {name}")
 
-        crush = index.select_one('[data-derived="crush"]')
+        crush = scan_page.select_one('[data-derived="crush"]')
         crush_date = crush.get("data-as-of", "") if crush else ""
         if crush is None or crush.get("data-aligned") != "true":
             failures.append("required crush calculation lacks aligned eligible inputs")
