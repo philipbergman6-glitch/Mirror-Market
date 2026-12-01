@@ -84,7 +84,7 @@ SKIP = {
 TIMEOUTS = {"world": 1800, "briefing": 900}
 DEFAULT_TIMEOUT = 900
 
-#: The CBOT headline in world.json: the session the edition carries.
+#: world.json must carry at least this many markets (refresh.sh step 5).
 MIN_MARKETS = 8
 
 
@@ -175,6 +175,8 @@ def check_written(path: Path, started: float) -> str | None:
 def check_world(path: Path, today: date) -> str | None:
     """refresh.sh step 5's content checks on world.json."""
     w = json.loads(path.read_text())
+    if not isinstance(w, dict):
+        return "world.json is not an object"
     gen = str(w.get("generated_at") or "")
     if gen[:10] != today.isoformat():
         return f"world.json generated_at {gen or None} is not today {today}"
@@ -194,8 +196,11 @@ def check_landed(path: Path, today: date) -> str | None:
     fr = json.loads(path.read_text()).get("freight") or {}
     if not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
         return "landed.json freight lacks issue_date / expires_on / max_issue_age_days"
-    issue = date.fromisoformat(str(fr["issue_date"])[:10])
-    left = issue.toordinal() + int(fr["max_issue_age_days"]) - today.toordinal()
+    try:
+        issue = date.fromisoformat(str(fr["issue_date"])[:10])
+        left = issue.toordinal() + int(fr["max_issue_age_days"]) - today.toordinal()
+    except (TypeError, ValueError) as e:
+        return f"landed.json freight issue_date / max_issue_age_days unreadable: {e}"
     print(f"landed freight: World Perspectives issue {issue}, {left} days left in its "
           f"{fr['max_issue_age_days']}-day budget", file=sys.stderr)
     if left < 0:

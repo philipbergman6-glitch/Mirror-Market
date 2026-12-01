@@ -209,3 +209,10 @@ def test_the_skipped_exporter_is_never_run_and_says_why(tmp_path, db):
 
 def test_the_cli_exits_2_on_a_missing_db(tmp_path):
     assert B.main(["--db", str(tmp_path / "nope.db"), "--out", str(tmp_path / "out")]) == 2
+
+
+def test_landed_with_an_unreadable_issue_date_is_failed_not_a_crash(tmp_path, db):
+    bad = LANDED_OK.replace("date.today().isoformat()", "'last week'")
+    _, ed, _ = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=bad), db)
+    assert ed["exporters"]["landed"]["state"] == "failed"
+    assert ed["exporters"]["landed"]["reason"].startswith("landed.json freight issue_date / max_issue_age_days unreadable")

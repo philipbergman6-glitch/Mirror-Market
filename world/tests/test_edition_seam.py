@@ -39,7 +39,7 @@ def test_paths_come_from_the_environment_and_write_lands_in_out_data(tmp_path):
 
 def test_a_missing_edition_db_hard_fails_and_creates_nothing(tmp_path):
     db = tmp_path / "nope.db"
-    r = run("print('imported')", {"MW_DB": str(db), "MW_OUT": str(tmp_path)})
+    r = run("print('imported')", {"MW_DB": str(db), "MW_OUT": str(tmp_path), "MW_WORK": str(tmp_path)})
     assert r.returncode != 0
     assert "no edition DB" in r.stderr
     assert not db.exists()
@@ -48,6 +48,15 @@ def test_a_missing_edition_db_hard_fails_and_creates_nothing(tmp_path):
 def test_refresh_under_no_refresh_raises_before_touching_the_db(tmp_path):
     db = tmp_path / "e.db"
     sqlite3.connect(db).close()
-    r = run("E.refresh('prices')", {"MW_DB": str(db), "MW_OUT": str(tmp_path)}, "--no-refresh")
+    r = run("E.refresh('prices')", {"MW_DB": str(db), "MW_OUT": str(tmp_path), "MW_WORK": str(tmp_path)},
+            "--no-refresh")
     assert r.returncode != 0
     assert "under --no-refresh" in r.stderr
+
+
+def test_half_a_build_environment_is_refused(tmp_path):
+    db = tmp_path / "e.db"
+    sqlite3.connect(db).close()
+    r = run("print('imported')", {"MW_DB": str(db), "MW_OUT": str(tmp_path)})
+    assert r.returncode != 0
+    assert "set all of MW_DB, MW_OUT, MW_WORK or none" in r.stderr

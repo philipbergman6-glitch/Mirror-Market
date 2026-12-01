@@ -34,7 +34,8 @@ REFRESH = ("ec_oilseeds", "eia")
 # never false: nothing failed), and its observation dates are the DB's own.
 refresh_status = []
 if E.NO_REFRESH:
-    refresh_status = [{"layer": key, "ok": None, "reason": "not re-fetched for this edition: the edition DB's own rows"} for key in REFRESH]
+    refresh_status = [{"layer": key, "ok": None,
+                       "reason": "not re-fetched for this edition: the edition DB's own rows"} for key in REFRESH]
 for key in (() if E.NO_REFRESH else REFRESH):
     try:
         ok = E.refresh(key)[key]

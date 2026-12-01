@@ -32,10 +32,15 @@ sys.path.insert(0, str(REPO))
 
 import config  # noqa: E402
 
-DB = Path(os.environ["MW_DB"]).resolve() if os.environ.get("MW_DB") else BUILD / ".cache" / "mirror_market.db"
-OUT = Path(os.environ["MW_OUT"]).resolve() if os.environ.get("MW_OUT") else BUILD
+_ENV = ("MW_DB", "MW_OUT", "MW_WORK")
+_set = [k for k in _ENV if os.environ.get(k)]
+if _set and len(_set) != len(_ENV):  # half a build env would mix this run's paths with the Mac build's
+    sys.exit(f"set all of {', '.join(_ENV)} or none (set: {', '.join(_set)})")
+if _set:
+    DB, OUT, WORK = (Path(os.environ[k]).resolve() for k in _ENV)
+else:
+    DB, OUT, WORK = BUILD / ".cache" / "mirror_market.db", BUILD, BUILD / "mods"
 DATA = OUT / "data"
-WORK = Path(os.environ["MW_WORK"]).resolve() if os.environ.get("MW_WORK") else BUILD / "mods"
 NO_REFRESH = "--no-refresh" in sys.argv
 # --fetch-only (export_options' evening read) never opens the DB, so it may run where none exists.
 # Anything else hard-fails here: sqlite would otherwise create an empty DB at the path and every
