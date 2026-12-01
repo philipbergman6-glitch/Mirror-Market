@@ -26,6 +26,8 @@
 {% block title %}Mirror Market — The Soy World on One Globe{% endblock %}
 
 {% block head_extra %}
+{# qa-globe: world/app.js writes drawn / failed: <reason>; scripts/smoke_site.py requires drawn. #}
+<meta name="qa-globe" content="pending">
 <meta name="description" content="The soy complex on one globe: every venue's price in USD/MT, real trade flows week by week, and a room for every country. Daily edition.">
 {% for href in world.styles %}<link rel="stylesheet" href="{{ asset_root }}{{ href }}">
 {% endfor %}

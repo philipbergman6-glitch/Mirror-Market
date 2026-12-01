@@ -64,7 +64,18 @@
                fetch(BASE + 'data/contracts.json').then(r => { if (!r.ok) throw new Error('contracts.json ' + r.status); return r.json(); })
                  .catch(e => { ctErr = e.message; console.error('contract names unavailable:', e); return null; })])
     .then(([world, topo, ct]) => { D = world; CT = ct; patchDisplay(); boot(topo); })
-    .catch(err => { $('#stamp').textContent = 'Edition failed to load: ' + err.message; throw err; });
+    .catch(err => { $('#stamp').textContent = 'Edition failed to load: ' + err.message; qaGlobe('failed: ' + err.message); throw err; });
+
+  // The site's smoke reads <meta name="qa-globe"> (app/templates/world.html.j2; absent standalone): 'drawn' once
+  // three.js has rendered a frame on a live WebGL context, 'failed: <reason>' when the edition never booted.
+  // A layout that fits proves nothing about a globe that never drew (E1, 2026-12-01).
+  function qaGlobe(state) { const m = document.querySelector('meta[name="qa-globe"]'); if (m && m.content === 'pending') m.content = state; }
+  let globeDrawn = false;
+  function checkDrawn() {
+    if (globeDrawn) return;
+    const r = G.renderer(), gl = r.getContext();
+    if (gl && !gl.isContextLost() && r.info.render.frame > 0) { globeDrawn = true; qaGlobe('drawn'); }
+  }
 
   // Display-only corrections to repo wording, applied in memory before anything renders (data files untouched),
   // so core and every mod read the same words.
@@ -346,6 +357,7 @@
     if (!userOrbit) G.pointOfView({ lat: cur.lat, lng: cur.lng, altitude: cur.alt }, 0);
     $('#stage').style.transform = `translate3d(${(cur.sx * innerWidth).toFixed(1)}px, ${(cur.sy * innerHeight).toFixed(1)}px, 0)`;
     cueMore();
+    checkDrawn();
     requestAnimationFrame(frame);
   }
   addEventListener('scroll', () => { if (userOrbit) { const pov = G.pointOfView(); cur.lat = pov.lat; cur.lng = pov.lng; cur.alt = pov.altitude; userOrbit = false; } }, { passive: true });

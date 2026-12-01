@@ -186,6 +186,9 @@ def _probe_failure(
         return f"viewport overflow {where} ({state})"
     if state != "ok":
         return f"viewport probe unreadable {where} — marker {state!r}; nothing measured"
+    globe = _globe_failure(width, path, soup)
+    if globe:
+        return globe
     if expected is not None:
         served = _generated_at(stdout)
         if served is None or served < expected:
@@ -195,6 +198,31 @@ def _probe_failure(
                 f"{expected.isoformat()}"
             )
     return None
+
+
+# The front page's globe reports itself in its own marker (world/app.js qaGlobe, the template
+# app/templates/world.html.j2): a layout that fits proves nothing about a globe that never drew —
+# E1 (2026-12-01) passed this smoke with "Error creating WebGL context" on the page.
+GLOBE_PAGES = frozenset({"index.html"})
+
+
+def _globe_failure(width: int, path: str, soup: BeautifulSoup) -> str | None:
+    """None when the page has no globe or its globe drew a frame; else why not."""
+    meta = soup.select_one('meta[name="qa-globe"]')
+    if meta is None:
+        if path in GLOBE_PAGES:
+            return f"globe did not render at {width}px: {path} — the page carries no qa-globe marker"
+        return None
+    state = str(meta.get("content", ""))
+    if state == "drawn":
+        return None
+    if state.startswith("failed: "):
+        why = state[len("failed: "):]
+    elif state == "pending":
+        why = f"no frame drawn within the {VIRTUAL_TIME_BUDGET_MS} ms virtual-time budget"
+    else:
+        why = f"marker {state!r}"
+    return f"globe did not render at {width}px: {path} — {why}"
 
 
 def _viewport_failures(
@@ -207,7 +235,9 @@ def _viewport_failures(
     for width, height in ((1440, 1000), (390, 844)):
         for path in expected_site_paths():
             command = [
-                chrome, "--headless=new", "--disable-gpu", "--no-sandbox",
+                # Software WebGL for the globe on a GPU-less runner (tests/test_smoke_site_globe.py
+                # has the measurements); --disable-gpu would leave the page no WebGL context.
+                chrome, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox",
                 "--run-all-compositor-stages-before-draw",
                 f"--virtual-time-budget={VIRTUAL_TIME_BUDGET_MS}",
                 f"--window-size={width},{height}", "--dump-dom",
