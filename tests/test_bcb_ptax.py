@@ -246,3 +246,49 @@ def test_ptax_shape_drift_withholds_brl_and_says_why(monkeypatch, caplog) -> Non
     assert frames["BRL/USD"].empty
     assert "not JSON" in caplog.text
 
+
+
+# ---------------------------------------------------------------------------
+# The one FX-date rule over PTAX (A1 #298, invariant 7)
+# ---------------------------------------------------------------------------
+
+from pricing.fx_alignment import FX_GAP_EXCEEDED, align_fx  # noqa: E402
+
+
+def _ptax_rates(monkeypatch, body: dict, today: date) -> list[tuple[date, float]]:
+    _serve(monkeypatch, body)
+    frame = bcb_ptax.download_ptax(period="5d", today=today)
+    return [(ts.date(), float(close)) for ts, close in frame["Close"].items()]
+
+
+def test_a_brazil_leg_on_a_holiday_converts_at_the_prior_ptax_never_the_next(monkeypatch) -> None:
+    rates = _ptax_rates(
+        monkeypatch, _body(_row("2026-11-19", 5.8889), _row("2026-11-23", 5.9708)), date(2026, 11, 23)
+    )
+    res = align_fx("BRL/USD", rates, date(2026, 11, 20))  # Consciência Negra: no bulletin
+    assert res.ok
+    assert res.alignment.observed_on == date(2026, 11, 19)
+    assert 1 / res.rate == pytest.approx(5.8889)
+    assert res.alignment.aligned is True and "2026-11-19" in res.alignment.label
+
+
+def test_carnival_tuesday_is_four_days_from_friday_and_withholds(monkeypatch) -> None:
+    """Carnival 2027 (Mon 8, Tue 9 Feb) has no PTAX. Nothing is carried past the cap."""
+    rates = _ptax_rates(
+        monkeypatch, _body(_row("2027-02-05", 5.70), _row("2027-02-10", 5.72, time="15:38:10.1")), date(2027, 2, 10)
+    )
+    res = align_fx("BRL/USD", rates, date(2027, 2, 9))
+    assert not res.ok and res.reason == FX_GAP_EXCEEDED
+    # Ash Wednesday publishes late (~15:40 BRT) but on its own date.
+    assert align_fx("BRL/USD", rates, date(2027, 2, 10)).alignment.observed_on == date(2027, 2, 10)
+
+
+def test_a_leg_priced_before_the_days_bulletin_converts_at_d_minus_1_labelled(monkeypatch) -> None:
+    """A run at 11:00 BRT on 1 Dec holds PTAX to 30 Nov; a 1 Dec leg says so."""
+    rates = _ptax_rates(
+        monkeypatch,
+        {"value": [r for r in LIVE_BODY["value"] if not r["dataHoraCotacao"].startswith("2026-12-01")]},
+        date(2026, 12, 1),
+    )
+    res = align_fx("BRL/USD", rates, date(2026, 12, 1))
+    assert res.ok and res.alignment.observed_on == date(2026, 11, 30) and res.alignment.gap_days == 1

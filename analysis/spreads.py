@@ -193,8 +193,9 @@ def compute_brazil_basis(
         basis_usd_mt = cepea_usd_mt − cbot_usd_mt
         basis_pct    = basis_usd_mt / cbot_usd_mt
 
-    The stored BRL/USD series uses Yahoo Finance ticker BRLUSD=X, which
-    quotes USD per BRL (≈ 0.18). To convert BRL/MT → USD/MT, multiply.
+    The stored BRL/USD series is the BCB PTAX closing rate (#701), stored
+    as USD per BRL (≈ 0.18, 1 / PTAX venda) — the orientation Yahoo's
+    BRLUSD=X used before it. To convert BRL/MT → USD/MT, multiply.
     (This matches the convention already used in
     `analysis/soy_analytics.emerging_markets_analysis`.)
 
@@ -213,7 +214,7 @@ def compute_brazil_basis(
         rename in `save_brazil_spot`). Both are BRL/MT.
     brl_usd_df : pd.DataFrame
         BRL/USD rate with DatetimeIndex and a 'Close' column. Close is
-        USD-per-BRL (yfinance BRLUSD=X convention).
+        USD-per-BRL (1 / PTAX venda).
 
     Returns
     -------
