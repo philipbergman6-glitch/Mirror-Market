@@ -7,6 +7,7 @@ the workflow promotes that directory only when this verdict is green.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import PurePosixPath
@@ -118,6 +119,22 @@ def _local_target(source: str, href: str) -> str | None:
     return "/".join(parts) or "index.html"
 
 
+# The globe's room route (world/app.js parseHash): `index.html#country=XX` opens a room. It is a
+# route, not an element id, so it is checked against the rooms the registry knows instead.
+_GLOBE_PAGE = "index.html"
+_GLOBE_ROOM = re.compile(r"^country=([A-Za-z]{2})$")
+
+
+def _globe_rooms() -> frozenset[str]:
+    """Every room a link may open: each market's country and room code, and each region member."""
+    rooms: set[str] = set()
+    for market in load_markets().values():
+        rooms.update((market.map_country, market.room_code))
+        if market.region is not None:
+            rooms.update(market.region.members)
+    return frozenset(rooms)
+
+
 def verify_site_candidate(
     pages: dict[str, str],
     *,
@@ -156,6 +173,7 @@ def verify_site_candidate(
         )
 
     parsed_pages: dict[str, BeautifulSoup] = {}
+    globe_rooms: frozenset[str] | None = None
     generated_values: list[datetime] = []
     for path in expected:
         html = pages.get(path)
@@ -207,7 +225,13 @@ def verify_site_candidate(
                 # file-exists check cannot see that. Same-page `#…` hrefs are
                 # not reached here (`_local_target` returns None for them).
                 fragment = urlsplit(href).fragment
-                if fragment:
+                room = _GLOBE_ROOM.match(fragment) if target == _GLOBE_PAGE else None
+                if room:
+                    if globe_rooms is None:
+                        globe_rooms = _globe_rooms()
+                    if room.group(1).upper() not in globe_rooms:
+                        failures.append(f"dead globe room: {path} -> {target}#{fragment}")
+                elif fragment:
                     target_soup = parsed_pages.get(target) or BeautifulSoup(pages[target], "html.parser")
                     parsed_pages.setdefault(target, target_soup)
                     if target_soup.find(id=fragment) is None:

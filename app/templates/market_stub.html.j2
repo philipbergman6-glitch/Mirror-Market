@@ -25,8 +25,7 @@
     <div class="day">{{ day_line }}</div>
     <div>Generated {{ generated_at }}</div>
     <div>{{ market.venue }}</div>
-    {#- E2 S3: back to this market's room on the globe (Market.room_code: the country, or the region's code). -#}
-    <div><a class="globe-back" href="{{ root }}index.html#country={{ market.room_code }}">{{ market.name }} on the globe &rarr;</a></div>
+    {% include '_globe_back.html.j2' %}
 {% endblock %}
 
 {% block subnav %}

@@ -221,3 +221,22 @@ def test_an_undated_globe_is_refused_and_an_older_date_is_not():
         pages, today=date(2026, 8, 18), now=datetime(2026, 8, 18, 13, tzinfo=timezone.utc)
     )
     assert verdict.failures == ("globe edition date is not rendered: index.html",)
+
+
+def test_a_link_to_a_globe_room_is_a_route_checked_against_the_registry():
+    """The globe opens a room from `index.html#country=XX` (world/app.js parseHash): a route, not an
+    element id. A market page's backlink (E2 S3) is valid when XX is a room the registry knows —
+    a market's country or region code, or a region member; any other code is a dead room."""
+    pages = _pages()
+    pages["markets/cbot.html"] = pages["markets/cbot.html"].replace(
+        "<body>", '<body><a href="../index.html#country=US">globe</a>'
+        '<a href="../index.html#country=EU">eu</a><a href="../index.html#country=DE">de</a>'
+        '<a href="../index.html#country=XX">bad</a>', 1
+    )
+    verdict = verify_site_candidate(
+        pages,
+        today=date(2026, 8, 18),
+        now=datetime(2026, 8, 18, 13, tzinfo=timezone.utc),
+    )
+    rooms = [f for f in verdict.failures if "index.html#" in f]
+    assert rooms == ["dead globe room: markets/cbot.html -> index.html#country=XX"]
