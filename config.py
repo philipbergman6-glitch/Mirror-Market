@@ -3534,10 +3534,14 @@ MARKETS: dict[str, dict[str, Any]] = {
         "currency_pair": None,
         # Required by the loader: a non-USD market with no pair must say why
         # it renders no rate, or block 05 would claim EUR is the numeraire.
+        # QA M10 (1 Dec 2026): the old "none is needed" contradicted the globe's EU card,
+        # which converts EC EUR/t rows at the ECB rate its own exporter reads.
         "currency_absent_reason": (
-            "no EUR/USD rate is ingested, and none is needed: the EC workbook publishes "
-            "USD/MT itself, so every Europe figure here is the venue's own USD number — "
-            "no conversion is applied"
+            "the pipeline stores no EUR/USD rate yet, so this page converts nothing: the EC "
+            "workbook publishes USD/MT itself, and every Europe figure here is that USD number. "
+            "The globe's EU card reads the ECB reference rate on its own for its EUR/t rows; "
+            "until the pipeline stores it, MATIF (Layer 37, EUR/t) has no USD figure here "
+            "(invariant 7)"
         ),
         # Weekly physical assessment, not the MATIF futures curve (Layer 37,
         # EUR/t last trades; no same-day EUR/USD is stored to convert them).
