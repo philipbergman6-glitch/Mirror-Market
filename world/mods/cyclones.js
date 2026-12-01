@@ -87,6 +87,48 @@
     parts.push(`<details class="mod-cyclones-more"><summary>${storms.length ? 'Forecast detail and ports' : 'Ports checked'}</summary>${detail.join('')}</details>`);
     el.innerHTML = parts.join('');
 
+    // ── the country room: this market's own ports only (data/cyclones.json rooms[slug]) ─────
+    // The panel's line is global; a room speaks for its own ports. Ports reached through a linked
+    // leg (New Orleans for a Brazil room) sit in one quiet line below, each under its own name.
+    const PLACE = Object.fromEntries(C.places.map(p => [p.place_id, p]));
+    const portWords = p => {
+      const full = PLACE[p.place_id] || p;
+      if (p.state === 'clear') return `${esc(p.short)}: no storm within ${C.lookahead_h} h`;
+      if (p.state === 'flag' || p.state === 'watch') return tidy(full.chip || full.sentence || `${p.short}: ${p.reason}`);
+      if (p.state === 'not_covered') return `${esc(p.short)}: not covered (${tidy(p.reason)})`;
+      return `${esc(p.short)}: not assessed (${tidy(p.reason)})`;
+    };
+    function roomSection(iso) {
+      const slug = MW.marketFor(iso), R = slug && C.rooms ? C.rooms[slug] : null;
+      if (!slug) return null;
+      const sec = document.createElement('section');
+      sec.className = 'mod-cyclones-room';
+      const h = `<h3>Tropical storms at its ports ${chip('agency forecast')}</h3>`;
+      if (!C.rooms) { sec.innerHTML = `${h}<p class="reason">n/a: this edition's cyclone file carries no per-market port list.</p>`; return sec; }
+      if (!R) { sec.innerHTML = `${h}<p class="reason">n/a: the cyclone file has no entry for this market.</p>`; return sec; }
+      const home = R.home || [], linked = R.linked || [];
+      if (!home.length && !linked.length) { sec.innerHTML = `${h}<p class="fine">No port of this market is on the cyclone check.</p>`; return sec; }
+      const gap = home.some(p => p.state === 'not_covered');
+      const own = home.length
+        ? `<ul class="mod-cyclones-ports">${home.map(p => `<li class="is-${esc(p.state)}"><span class="mod-cyclones-mark mod-cyclones-mark--${p.state === 'clear' ? 'calm' : p.state === 'flag' || p.state === 'watch' ? 'hit' : 'gap'}" aria-hidden="true"></span><span>${portWords(p)}</span></li>`).join('')}</ul>`
+        : '<p class="fine">No port of this market itself is on the cyclone check.</p>';
+      const link = linked.length
+        ? `<p class="fine">On linked legs: ${linked.map(p => `${portWords(p)} <span class="mod-cyclones-via">(${esc((p.legs || []).join(', '))})</span>`).join('; ')}.</p>` : '';
+      sec.innerHTML = `${h}${own}${answered.length ? `<p class="fine">${stamp()}</p>` : `<p class="reason">n/a: no cyclone source could be read today.</p>`}${gap ? '<p class="fine">Absence of a flag at an uncovered port is not a clear reading.</p>' : ''}${link}`;
+      return sec;
+    }
+    function placeRoom(iso) {
+      document.querySelectorAll('.mod-cyclones-room').forEach(e => e.remove());
+      const body = iso && document.getElementById('room-body');
+      const sec = body && roomSection(iso);
+      if (!sec) return;
+      // Right after the core weather section when it is there (beside it, never inside it); else appended.
+      const wx = [...body.querySelectorAll(':scope > section')].find(s => /^\s*Weather\b/.test(s.querySelector('h3')?.textContent || ''));
+      if (wx) wx.after(sec); else body.append(sec);
+    }
+    MW.on('room', placeRoom);
+    if (MW.room) placeRoom(MW.room);
+
     // ── the globe layers (this module is their only owner) ───────────────
     const REAL = MW.REAL, RM = MW.RM;
     const COL = REAL
