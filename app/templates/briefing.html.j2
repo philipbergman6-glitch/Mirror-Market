@@ -12,7 +12,30 @@
 {% block title %}Mirror Market — The Full Briefing{% endblock %}
 
 {% block page_css %}
-.briefing { background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: 20px; font-family: var(--mono); font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-x: auto; }
+/* The report in house typography (E2 audit M11, 2026-12-01): it was the text
+   report verbatim in a monospace pre-wrap box, 22,000 px tall on a phone.
+   scripts/generate_html._build_briefing_html reads the report's own shape —
+   CAPS heads, two-space indented rows — into sections; nothing is reworded.
+   Rows beyond the soy complex fold into a closed disclosure per section. */
+.briefing { background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 24px 18px; font-size: 13px; line-height: 1.5; }
+.briefing .bf-title { font-family: var(--mono); font-size: 11px; color: var(--text-muted); padding: 12px 0 2px; }
+.briefing .bf-sec { padding: 14px 0 4px; border-top: 1px dotted var(--rule); }
+.briefing .bf-title + .bf-sec { border-top: none; }
+.briefing h3 { font-family: var(--display); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+.briefing .bf-lede { color: var(--text-muted); margin-bottom: 6px; overflow-wrap: anywhere; }
+.briefing .bf-sub { font-family: var(--display); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 10px 0 2px; }
+.briefing .bf-row { padding: 3px 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.briefing .bf-k { color: var(--text-muted); }
+.briefing .bf-k::after { content: ":"; }
+.briefing .bf-v { color: var(--ink); }
+.briefing .bf-kids { padding-left: 16px; border-left: 1px solid var(--rule); margin: 2px 0 4px 2px; }
+.briefing .bf-kids .bf-row { font-size: 12.5px; }
+.briefing .bf-off { margin: 8px 0 4px; }
+.briefing .bf-off summary { cursor: pointer; font-size: 12px; color: var(--text-muted); list-style: none; }
+.briefing .bf-off summary::-webkit-details-marker { display: none; }
+.briefing .bf-off summary::before { content: "\25B8"; font-size: 10px; margin-right: 6px; }
+.briefing .bf-off[open] summary::before { content: "\25BE"; }
+.briefing .bf-off[open] summary { margin-bottom: 4px; }
 .sec-head { display: flex; align-items: baseline; gap: 12px; margin: 26px 0 16px; flex-wrap: wrap; }
 .sec-no { font-family: var(--mono); font-size: 12px; color: var(--green); font-weight: 500; }
 .sec-head h2 { font-family: var(--display); font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -43,9 +66,9 @@
 
 {% block content %}
 <section id="briefing">
-  <div class="sec-head"><span class="sec-no">11</span><h2>The Full Briefing</h2><span class="why">the complete daily report, in text — same number as the headline's section 11</span></div>
+  <div class="sec-head"><span class="sec-no">11</span><h2>The Full Briefing</h2><span class="why">the complete daily report, in text — same number as the Morning Scan's section 11</span></div>
   {% if briefing_text %}
-  {#- Escaped and colorized by _build_briefing_text — a trusted fragment,
+  {#- Escaped and structured by _build_briefing_html — a trusted fragment,
       not raw upstream text, hence the explicit safe. -#}
   <div class="briefing">{{ briefing_text | safe }}</div>
   <div style="margin-top: 16px;">

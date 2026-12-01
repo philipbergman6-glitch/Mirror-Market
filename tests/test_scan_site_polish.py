@@ -168,3 +168,76 @@ def test_m10_no_template_calls_the_scan_by_an_old_name():
         text = path.read_text().lower()
         for old in ("daily read", "daily soy complex read"):
             assert old not in text, f"{path.name} still says {old!r}"
+
+
+# ---------------------------------------------------------------------------
+# M11: briefing.html was the plain-text report in a monospace <pre> box.
+# ---------------------------------------------------------------------------
+_BRIEF = """=== Mirror Market Daily Briefing — 2026-12-01 ===
+NOTE: Data is informational only.
+
+PRICES:
+  Note: technicals computed on the ratio-adjusted series.
+  Soybeans:        463.3 USD/MT  (-0.4%)  Above 50-day MA  session 2026-11-30
+  Wheat:           205.9 USD/MT  (-1.1%)  Below 50-day MA  session 2026-11-30
+  Lean Hogs:       1,162.4 USD/MT  (+3.4%)  session 2026-11-30
+
+WASDE ESTIMATES (USDA Monthly Forecasts):
+  CORN:
+    Production: 15,893 Million Bushels
+  COTTON:
+    Avg. Farm Price: 76.00 nan
+  SOYBEANS:
+    Exports: 1,635 Million Bushels
+
+MARKET DRIVERS:
+  1. BRL/USD +7.0% over the week (BRL stronger) to 2026-11-30
+     Reads as: Brazilian soy dearer in USD <b>
+  6. Wheat curve in carry along every listed pair
+     Reads as: the market pays to store
+
+SIGNALS:
+  [WARNING]  Soybean Oil RSI oversold (28)
+  [WARNING]  Wheat RSI oversold (30)
+"""
+
+
+def _brief_soup():
+    from bs4 import BeautifulSoup
+
+    from scripts import generate_html
+
+    return BeautifulSoup(generate_html._build_briefing_html(_BRIEF), "html.parser")
+
+
+def test_m11_each_report_section_is_a_headed_section():
+    soup = _brief_soup()
+    heads = [h.get_text(strip=True) for h in soup.select("section.bf-sec > h3")]
+    assert heads == ["NOTE", "PRICES", "WASDE ESTIMATES (USDA Monthly Forecasts)", "MARKET DRIVERS", "SIGNALS"]
+    assert soup.select_one("section.bf-sec .bf-lede").get_text(strip=True) == "Data is informational only."
+    assert "Mirror Market Daily Briefing — 2026-12-01" in soup.select_one(".bf-title").get_text()
+
+
+def test_m11_a_row_keeps_its_label_its_value_and_its_signed_move():
+    row = next(r for r in _brief_soup().select(".bf-row") if r.select_one(".bf-k") and r.select_one(".bf-k").get_text(strip=True) == "Soybeans")
+    assert row.select_one(".bf-v").get_text(" ", strip=True).startswith("463.3 USD/MT")
+    move = row.select_one(".down")
+    assert move is not None and move.get_text() == "-0.4%"
+
+
+def test_m11_rows_beyond_the_soy_complex_fold_away_but_stay():
+    soup = _brief_soup()
+    folded = " ".join(d.get_text(" ", strip=True) for d in soup.select("details.bf-off"))
+    unfolded = " ".join(
+        r.get_text(" ", strip=True) for r in soup.select(".bf-row") if not r.find_parent("details")
+    )
+    for kept in ("Soybeans", "BRL/USD", "Soybean Oil RSI", "Production 15,893", "Exports 1,635"):
+        assert kept in unfolded, kept
+    for gone in ("Wheat", "Lean Hogs", "COTTON", "Avg. Farm Price", "market pays to store"):
+        assert gone in folded and gone not in unfolded, gone
+    assert all(not d.has_attr("open") for d in soup.select("details.bf-off"))
+
+
+def test_m11_report_text_is_escaped():
+    html = str(_brief_soup())
+    assert "<b>" not in html and "&lt;b&gt;" in html

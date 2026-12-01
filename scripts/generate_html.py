@@ -12,6 +12,7 @@ until the globe became the front page, W2 2026-12-01.)
 import base64
 import html as html_lib
 import logging
+import re
 import shutil
 import sys
 from datetime import datetime, timedelta, timezone
@@ -971,16 +972,123 @@ def _build_demand(data: dict) -> dict | None:
 # ---------------------------------------------------------------------------
 # Briefing + Health
 # ---------------------------------------------------------------------------
-def _build_briefing_text(text: str) -> str:
-    """HTML-escape and add color hints to the briefing text."""
+# The briefing's own commodities that sit outside the soy complex and its
+# competing crops (palm, rapeseed, sunflower, corn — CLAUDE.md "Mission"). The
+# pipeline still carries them as rotation and feed-demand context, so the
+# page keeps them, folded at the foot of each section rather than read inline
+# by a soy buyer (E2 audit M11, 2026-12-01).
+_BRIEFING_FOLDED = ("Wheat", "Sugar", "Cotton", "Live Cattle", "Lean Hogs")
+_BRIEFING_FOLDED_RE = re.compile(
+    r"^(?:\d+\.\s+|\[[A-Z]+\]\s+)?(" + "|".join(_BRIEFING_FOLDED) + r")\b", re.IGNORECASE
+)
+_BRIEFING_TITLE_RE = re.compile(r"^=== (.+) ===$")
+# A section head is a column-0 line whose words before any parenthesis are
+# capitals: "PRICES:", "WASDE ESTIMATES (USDA Monthly Forecasts):",
+# "CRUSH SPREAD: $65.9/MT on …" (the rest of that line is the section's lede).
+_BRIEFING_HEAD_RE = re.compile(
+    r"^(?P<head>[A-Z][A-Z0-9 &/\-—'’.,]*[A-Z0-9)](?:\s*\([^)]*\))?):(?:\s+(?P<lede>.*))?$"
+)
+_BRIEFING_SUBHEAD_RE = re.compile(r"^(?:--- (?P<dash>.+) ---|(?P<caps>[A-Z][A-Z0-9 &/\-()]*[A-Z)]):)$")
+_BRIEFING_ROW_RE = re.compile(r"^(?P<k>[^:\[]{1,48}?):(?:\s+(?P<v>.+))?$")
+_SIGNED_PCT_RE = re.compile(r"(?<![\w.])([+-])(\d[\d,]*(?:\.\d+)?%)")
+
+
+def _briefing_inline(text: str) -> str:
+    """Escape one line of report text; a signed percentage carries its direction."""
     escaped = _esc(text)
-    # Colorize directional numbers
-    import re
-    escaped = re.sub(r'(\+\d+\.\d+%)', r'<span style="color:var(--bullish)">\1</span>', escaped)
-    escaped = re.sub(r'(-\d+\.\d+%)', r'<span style="color:var(--bearish)">\1</span>', escaped)
-    # Section headers (lines starting with ---)
-    escaped = re.sub(r'^(--- .+ ---)$', r'<span style="color:var(--green-light);font-weight:600">\1</span>', escaped, flags=re.MULTILINE)
-    return escaped
+    return _SIGNED_PCT_RE.sub(
+        lambda m: f'<span class="num {"up" if m.group(1) == "+" else "down"}">{m.group(1)}{m.group(2)}</span>',
+        escaped,
+    )
+
+
+def _build_briefing_html(text: str) -> str:
+    """The plain-text briefing as house-typography HTML (E2 audit M11).
+
+    ``analysis.briefing`` writes a text report — CAPS section heads at column
+    0, rows indented two spaces a level. That shape is read here, not
+    re-derived: every line of the report renders, escaped, in order; the only
+    reordering is that rows about the commodities in ``_BRIEFING_FOLDED``
+    (and anything indented under them) move into a closed disclosure at the
+    foot of their section. The TXT download beside it stays the report
+    verbatim.
+    """
+    title = ""
+    sections: list[dict] = []
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not line.strip():
+            continue
+        match = _BRIEFING_TITLE_RE.match(line)
+        if match and not sections and not title:
+            title = match.group(1)
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        content = line.strip()
+        head = _BRIEFING_HEAD_RE.match(content) if indent == 0 else None
+        if head:
+            sections.append({"head": head.group("head"), "lede": [head.group("lede")] if head.group("lede") else [], "rows": []})
+            continue
+        if not sections:
+            sections.append({"head": "", "lede": [], "rows": []})
+        if indent == 0:
+            sections[-1]["lede"].append(content)
+            continue
+        sections[-1]["rows"].append((indent, content))
+
+    def tree(rows: list[tuple[int, str]]) -> list[dict]:
+        root: list[dict] = []
+        stack: list[tuple[int, list[dict]]] = [(-1, root)]
+        for indent, content in rows:
+            while stack[-1][0] >= indent:
+                stack.pop()
+            node = {"text": content, "kids": []}
+            stack[-1][1].append(node)
+            stack.append((indent, node["kids"]))
+        return root
+
+    def render(nodes: list[dict]) -> str:
+        out = []
+        for node in nodes:
+            content = node["text"]
+            sub = _BRIEFING_SUBHEAD_RE.match(content)
+            if sub:
+                label = sub.group("dash") or sub.group("caps")
+                out.append(f'<h4 class="bf-sub">{_esc(label)}</h4>')
+            else:
+                row = _BRIEFING_ROW_RE.match(content)
+                if row and not (row.group("v") or "").startswith("//"):
+                    value = f' <span class="bf-v">{_briefing_inline(row.group("v"))}</span>' if row.group("v") else ""
+                    out.append(f'<div class="bf-row"><span class="bf-k">{_esc(row.group("k"))}</span>{value}</div>')
+                else:
+                    out.append(f'<div class="bf-row"><span class="bf-t">{_briefing_inline(content)}</span></div>')
+            if node["kids"]:
+                out.append(f'<div class="bf-kids">{render(node["kids"])}</div>')
+        return "".join(out)
+
+    parts = []
+    if title:
+        parts.append(f'<div class="bf-title">{_esc(title)}</div>')
+    for sec in sections:
+        nodes = tree(sec["rows"])
+        kept = [n for n in nodes if not _BRIEFING_FOLDED_RE.match(n["text"])]
+        folded = [n for n in nodes if _BRIEFING_FOLDED_RE.match(n["text"])]
+        body = [f'<h3>{_esc(sec["head"])}</h3>'] if sec["head"] else []
+        body += [f'<p class="bf-lede">{_briefing_inline(lede)}</p>' for lede in sec["lede"]]
+        body.append(render(kept))
+        if folded:
+            names = []
+            for n in folded:
+                name = _BRIEFING_FOLDED_RE.match(n["text"]).group(1).lower()  # type: ignore[union-attr]
+                if name not in names:
+                    names.append(name)
+            body.append(
+                '<details class="bf-off"><summary>Beyond the soy complex: '
+                f'{_esc(", ".join(names))} ({len(folded)} {"row" if len(folded) == 1 else "rows"})'
+                f'</summary>{render(folded)}</details>'
+            )
+        parts.append(f'<section class="bf-sec">{"".join(body)}</section>')
+    return "".join(parts)
 
 
 def _build_health_html(health: dict) -> str:
@@ -1124,7 +1232,7 @@ def generate(
         # the same `crush_block` its market page's block 03 does — so the
         # headline and the page cannot print two different margins.
         "crush_board": crush_board,
-        "briefing_text": _build_briefing_text(briefing_text) if briefing_text else "",
+        "briefing_text": _build_briefing_html(briefing_text) if briefing_text else "",
         "briefing_uri": _to_data_uri(briefing_text) if briefing_text else "",
         "briefing_lines": briefing_text.count("\n") + 1 if briefing_text else 0,
         "health_html": _build_health_html(health) if health else "",
