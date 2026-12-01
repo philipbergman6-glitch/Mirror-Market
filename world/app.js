@@ -1073,13 +1073,14 @@
       go(id) { document.querySelector(`#route a[data-go="${id}"]`)?.click(); },
       // The overnight mod may retune its own two camera rows (K[2], K[3]) only.
       setCamRow(i, row) { if (i !== 2 && i !== 3) throw new Error('setCamRow: only the overnight rows (2, 3)'); if (!Array.isArray(row) || row.length !== 6 || !row.every(Number.isFinite)) throw new Error('setCamRow: row must be 6 finite numbers'); K[i] = row; },
-      // A mod whose file is missing failed in this edition's build: say the reason the build recorded
-      // (data/edition.json, published beside the mods by app/world_page.py), not the file's 404.
+      // A mod that failed in this edition's build has no file: say the reason the build recorded
+      // (data/edition.json, published beside the mods by app/world_page.py) without asking for the file,
+      // so the page never logs a 404 for a failure it already knows about.
       async json(name) {
-        const r = await fetch(`${BASE}data/${name}.json`);
-        if (r.ok) return r.json();
         const run = (await STATES)?.exporters?.[name];
         if (run?.state === 'failed') throw new Error(run.reason || 'it failed in this edition\u2019s build, no reason recorded');
+        const r = await fetch(`${BASE}data/${name}.json`);
+        if (r.ok) return r.json();
         throw new Error(`data/${name}.json ${r.status}`);
       },
     };
