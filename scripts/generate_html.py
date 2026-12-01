@@ -609,33 +609,36 @@ def _build_command_center(data: dict) -> dict | None:
 
     # key_metrics is a flat dict: brl_usd, brl_weekly_chg, dollar_index, cny_usd
     #
-    # The FX tiles store USD per unit of home currency (the `currencies`
-    # table's convention), so "BRL/USD" alone could be read either way: the
-    # unit says which. The BRL move is soy_analytics' 5-session change; the
-    # bean/oil/meal cards beside it say "today", so the window is printed, or
-    # a weekly +7% reads as a one-day one (E2 audit S1, 2026-12-01). A rise
-    # in USD per BRL is the real strengthening, said in words.
+    # The `currencies` table stores USD per BRL. The tile quotes BRL per USD,
+    # the market convention and the globe's (E2 audit S1/S2, 2026-12-01), so
+    # one "BRL" reads the same on both pages: the level inverted and the move
+    # re-signed in that convention — a USD-per-BRL change c is a BRL-per-USD
+    # change of 100/(100+c) - 1, never just -c. The move is soy_analytics'
+    # 5-session change, window printed (the cards beside it say "today").
+    # Never a 1-session BRL move: the Yahoo snapshot's has the wrong sign
+    # against BCB PTAX on 27 -> 30 Nov 2026; over 5 sessions they agree.
     # The window is the producer's constant, never a second copy of it.
     from analysis.soy_analytics import _WEEKLY_SESSIONS
 
-    brl_val = km.get("brl_usd")
-    brl_chg = km.get("brl_weekly_chg")
-    if brl_chg is None:
+    brl_usd = km.get("brl_usd")
+    usd_move = km.get("brl_weekly_chg")
+    brl_per_usd = 1 / brl_usd if brl_usd else None
+    brl_move = (100 / (100 + usd_move) - 1) * 100 if usd_move is not None else None
+    if brl_move is None:
         brl_delta = ""
-    elif brl_chg == 0:
-        brl_delta = f"{delta_str(brl_chg)} over {_WEEKLY_SESSIONS} sessions · BRL unchanged"
     else:
-        brl_delta = (
-            f"{delta_str(brl_chg)} over {_WEEKLY_SESSIONS} sessions · "
-            f"BRL {'stronger' if brl_chg > 0 else 'weaker'}"
-        )
+        shown = round(brl_move, 1)
+        direction = ("unchanged" if shown == 0
+                     else "BRL weaker" if shown > 0 else "BRL stronger")
+        brl_delta = f"{delta_str(brl_move)} over {_WEEKLY_SESSIONS} sessions · {direction} against USD"
     key_metrics.append({
-        "label": "BRL/USD",
-        "value": f"{brl_val:.4f}" if brl_val else "N/A",
-        "unit": "USD per BRL",
+        "label": "Brazilian real",
+        "value": f"{brl_per_usd:.4f}" if brl_per_usd else "N/A",
+        "unit": "BRL per USD",
         "val_class": "",
         "delta": brl_delta,
-        "delta_class": "up" if brl_chg and brl_chg > 0 else "down" if brl_chg else "muted",
+        "delta_class": ("muted" if brl_move is None or round(brl_move, 1) == 0
+                        else "up" if brl_move > 0 else "down"),
         "as_of": km.get("brl_usd_date") or "",
     })
 
