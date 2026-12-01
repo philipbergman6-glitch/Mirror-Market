@@ -356,3 +356,68 @@ def test_the_edition_uses_the_db_seeds_r2_client_and_metadata(monkeypatch: pytes
     extra = client.upload_file.call_args.kwargs["ExtraArgs"]
     assert extra["ContentType"] == "application/gzip"
     assert len(extra["Metadata"]["sha256"]) == 64
+
+
+# ── the workflows that carry the bundle ──────────────────────────────
+
+WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+
+
+def _workflow(name: str) -> dict:
+    import yaml
+
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def _steps(workflow: dict, job: str) -> list[dict]:
+    return workflow["jobs"][job]["steps"]
+
+
+def _index(steps: list[dict], name: str) -> int:
+    names = [s.get("name") for s in steps]
+    assert name in names, f"no step named {name!r}"
+    return names.index(name)
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job", "renders"),
+    [("deploy-dashboard.yml", "build-deploy", "Generate static site"),
+     ("refresh-prices.yml", "refresh", "Fast refresh and gate the candidate")],
+)
+def test_every_deploy_pulls_the_bundle_before_it_renders(workflow: str, job: str, renders: str) -> None:
+    steps = _steps(_workflow(workflow), job)
+    pull = _index(steps, "Pull Mirror World bundle")
+
+    assert pull < _index(steps, renders)
+    run = steps[pull]["run"]
+    assert "MIRROR_WORLD_BUNDLE=" in run and "$GITHUB_ENV" in run
+    assert "scripts/world_bundle.py pull --dir" in run
+
+
+def test_a_world_change_rebuilds_the_site() -> None:
+    # PyYAML reads the bare `on:` key as True.
+    assert "world/**" in _workflow("deploy-dashboard.yml")[True]["push"]["paths"]
+
+
+def test_the_edition_shares_the_pages_group_and_is_never_cancelled() -> None:
+    edition = _workflow("world-edition.yml")
+    assert edition["concurrency"] == {"group": "pages", "cancel-in-progress": False}
+    assert edition["jobs"]["edition"]["timeout-minutes"] == 60
+    assert [c["cron"] for c in edition[True]["schedule"]] == ["30 6 * * 1-5"]
+
+
+def test_the_edition_pushes_its_bundle_only_after_the_deploy() -> None:
+    steps = _steps(_workflow("world-edition.yml"), "edition")
+    push = _index(steps, "Save the world bundle to R2")
+
+    assert _index(steps, "Verify candidate promotion contract") < push
+    assert _index(steps, "Deploy to GitHub Pages (retry 2)") < push
+    assert "if" not in steps[push]  # default success(): a refused edition never reaches R2
+    assert "scripts/world_bundle.py push --dir" in steps[push]["run"]
+
+
+def test_the_option_book_runs_each_evening_outside_the_pages_group() -> None:
+    options = _workflow("world-options.yml")
+    assert [c["cron"] for c in options[True]["schedule"]] == ["35 20-23 * * 1-5", "35 0 * * 2-6"]
+    assert options["concurrency"]["group"] != "pages"
+    assert "pages" not in options["permissions"]

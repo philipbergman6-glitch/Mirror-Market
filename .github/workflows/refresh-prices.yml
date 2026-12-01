@@ -287,6 +287,21 @@ jobs:
             echo "::warning::no usable verified seed (${SEED_STATE:-restore failed}) — this refresh will be refused by the regression gate"
           fi
 
+      # The globe the front page draws: the morning world-edition.yml run's
+      # bundle (world/edition.tar.gz, scripts/world_bundle.py), carried as
+      # is. generate_site (inside refresh_prices.py) reads it from
+      # MIRROR_WORLD_BUNDLE and hard-fails without it, so a miss stops the
+      # refresh here, loudly, with the live site untouched.
+      - name: Pull Mirror World bundle
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          echo "MIRROR_WORLD_BUNDLE=$RUNNER_TEMP/world-bundle" >> "$GITHUB_ENV"
+          python scripts/world_bundle.py pull --dir "$RUNNER_TEMP/world-bundle"
+
       - name: Stamp the refresh start
         run: echo "REFRESH_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
 
