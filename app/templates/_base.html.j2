@@ -143,7 +143,10 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .market-nav a { text-decoration: none; color: var(--text-muted); font-size: 12px; font-weight: 500; transition: color 0.1s; }
 .market-nav a:hover { color: var(--ink); }
 .market-nav a.current { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--green); padding-bottom: 2px; }
-.market-nav a.stub { color: var(--text-dim); }
+/* E2 audit M9 follow-up (2026-12-01): the AA dim sits one step below muted, so
+   colour alone no longer tells a stub from a page. A stub also carries a dotted
+   underline (the "not yet" mark) and a title naming why. */
+.market-nav a.stub { color: var(--text-dim); text-decoration: underline dotted 1px; text-underline-offset: 4px; }
 /* Wayfinding pass (2026-10-07): the bar is two labelled groups — places
    (Globe, Scan + markets) and desk tools — separated by a short vertical rule,
    so four task pages stop reading as four more markets. Same bar, same
@@ -155,6 +158,11 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
    onto a second line, and a separator element left a dangling "|" at the end
    of a wrapped row. The groups are told apart by the gap and their own
    MARKETS / DESK labels, so there is no separator to strand. */
+/* Coordinator 2026-12-01: below ~1,110px the utilities fell onto a row of
+   their own. Desk and the utilities share one unit (`.mn-tail`), so the fold
+   puts places on the first row and tools on the second, utilities still at
+   the right end. */
+.market-nav > .mn-tail { flex: 1 0 auto; display: flex; gap: 8px 28px; align-items: baseline; }
 .market-nav .mn-utils { margin-left: auto; }
 .market-nav .mn-util { color: var(--text-dim); font-size: 12px; }
 .market-nav .mn-util:hover { color: var(--ink); }
@@ -330,6 +338,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
   .mast-meta { margin-left: 0; text-align: left; }
   .market-nav { flex-wrap: nowrap; overflow-x: auto; }
   .market-nav .mn-utils { margin-left: 0; }
+  .market-nav > .mn-tail { flex: 0 0 auto; }
   .how-to-read .htr-body { grid-template-columns: 1fr; }
   .how-to-read .htr-row { grid-template-columns: 1fr; gap: 2px; }
 }
@@ -377,13 +386,14 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
   <a href="{{ root }}scan.html"{% if current_page == 'scan' %} class="current"{% endif %}>Scan</a>
   {% for m in market_nav %}
   {%- set cls = ('current' if current_market == m.slug else '') ~ (' stub' if m.tier == 'stub' else '') %}
-  <a href="{{ m.href }}"{% if cls.strip() %} class="{{ cls.strip() }}"{% endif %}>{{ m.name }}</a>
+  <a href="{{ m.href }}"{% if cls.strip() %} class="{{ cls.strip() }}"{% endif %}{% if m.tier == 'stub' %} title="{{ m.name }}: stub — not yet covered by a daily price"{% endif %}>{{ m.name }}</a>
   {% endfor %}
   </span>
   {# Origins, Workstation, Opportunities and Players are tasks, not places:
      cross-market surfaces a buyer opens to *do* something. Labelled as a
      second group (wayfinding pass) so they stop reading as four more
      markets. #}
+  <span class="mn-tail">
   <span class="mn-group">
   <span class="mn-label">Desk</span>
   <a href="{{ root }}origins.html"{% if current_page == 'origins' %} class="current"{% endif %}>Origins</a>
@@ -395,6 +405,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
   <span class="mn-group mn-utils">
   <a href="{{ root }}briefing.html" class="mn-util{% if current_page == 'briefing' %} current{% endif %}">Briefing</a>
   <a href="#how-to-read" class="mn-util" data-open-key>How to read</a>
+  </span>
   </span>
 </nav>
 {# The key renders on every page. `how_to_read` is a global installed by

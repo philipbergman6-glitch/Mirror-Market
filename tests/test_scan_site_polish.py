@@ -111,7 +111,8 @@ def _base_page(current_page, *, head_extra: str = "", **ctx):
         '{% extends "_base.html.j2" %}{% block title %}Mirror Market — Test Page{% endblock %}'
         '{% block head_extra %}' + head_extra + '{% endblock %}'
     )
-    html = env.from_string(child).render(root="", current_page=current_page, market_nav=[], **ctx)
+    ctx.setdefault("market_nav", [])
+    html = env.from_string(child).render(root="", current_page=current_page, **ctx)
     return BeautifulSoup(html, "html.parser")
 
 
@@ -148,6 +149,28 @@ def test_m7_nav_has_no_separator_to_strand_and_the_utilities_travel_together():
     assert nav.select(".mn-sep") == []
     utils = nav.select_one(".mn-utils")
     assert [a.get_text(strip=True) for a in utils.select("a")] == ["Briefing", "How to read"]
+
+
+def test_m7_the_utilities_fold_with_the_desk_group_never_alone():
+    # Coordinator 2026-12-01: at 1024 the utilities wrapped onto a row of their
+    # own. Desk and the utilities are one unit, so a fold carries both.
+    nav = _base_page("scan").select_one("nav.market-nav")
+    tail = nav.select_one(".mn-tail")
+    assert tail is not None and tail.parent is nav
+    assert [g.select_one(".mn-label, a").get_text(strip=True) for g in tail.select(":scope > .mn-group")] == ["Desk", "Briefing"]
+
+
+def test_m9_a_stub_market_link_reads_as_a_stub_not_as_a_page():
+    # With the AA dim, colour alone no longer sets the stub apart from the
+    # muted market links: it carries its own underline style and says why.
+    nav_item = {"href": "markets/europe.html", "name": "Europe", "tier": "stub", "slug": "europe"}
+    page = _base_page("scan", market_nav=[nav_item])
+    link = page.select_one("nav.market-nav a.stub")
+    assert link.get_text(strip=True) == "Europe"
+    assert "stub" in link["title"] and "daily price" in link["title"]
+    css = page.select_one("style").get_text()
+    rule = css[css.index(".market-nav a.stub {"):].split("}", 1)[0]
+    assert "text-decoration" in rule and "dotted" in rule
 
 
 def test_m9_base_ships_a_print_stylesheet_that_drops_the_navigation():
