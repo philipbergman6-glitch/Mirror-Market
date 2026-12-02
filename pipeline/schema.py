@@ -827,6 +827,48 @@ CREATE TABLE IF NOT EXISTS safex_prices (
 );
 """
 
+# Layer 18b — the JSE's own daily MTM file (#706). Every listed month of the
+# domestic soybean and sunflower seed contracts, ZAR/MT. `mtm` is the JSE's
+# mark-to-market — never called a settlement (quote_kind = board_mtm). High,
+# low, bid and offer are NULL where the file prints 0.00 (no trade / no quote).
+_CREATE_JSE_MTM_CURVE = """
+CREATE TABLE IF NOT EXISTS jse_mtm_curve (
+    Date            TEXT NOT NULL,              -- session named by the file's own header
+    commodity       TEXT NOT NULL,              -- 'Soybean (SAFEX)' / 'Sunflower (SAFEX)'
+    contract        TEXT NOT NULL,              -- JSE MMMYY code, e.g. 'MAR27'
+    contract_month  TEXT NOT NULL,              -- delivery month, YYYY-MM
+    mtm             REAL NOT NULL,              -- the JSE MTM, ZAR/MT
+    change          REAL,                       -- MTM change on the previous session
+    bid             REAL,                       -- closing bid
+    offer           REAL,                       -- closing offer
+    high            REAL,
+    low             REAL,
+    volume          REAL NOT NULL,              -- contracts traded; 0 = untraded month
+    open_interest   REAL NOT NULL,
+    headline        INTEGER NOT NULL DEFAULT 0, -- 1 = the largest-open-interest month
+    unit            TEXT NOT NULL DEFAULT 'ZAR/MT',
+    quote_kind      TEXT NOT NULL DEFAULT 'board_mtm',
+    section         TEXT NOT NULL,              -- the file's own section title the row was read under
+    PRIMARY KEY (Date, commodity, contract)
+);
+"""
+
+# The headline month per commodity per session — the row the South Africa
+# price block reads (one row per Date and key, like every price source).
+_CREATE_JSE_MTM_PRICES = """
+CREATE TABLE IF NOT EXISTS jse_mtm_prices (
+    Date            TEXT NOT NULL,
+    commodity       TEXT NOT NULL,
+    Close           REAL NOT NULL,              -- the headline month's JSE MTM, ZAR/MT
+    Volume          REAL NOT NULL,
+    open_interest   REAL NOT NULL,
+    contract        TEXT NOT NULL,              -- JSE MMMYY code of the headline month
+    unit            TEXT NOT NULL DEFAULT 'ZAR/MT',
+    quote_kind      TEXT NOT NULL DEFAULT 'board_mtm',
+    PRIMARY KEY (Date, commodity)
+);
+"""
+
 _CREATE_DATA_FRESHNESS = """
 CREATE TABLE IF NOT EXISTS data_freshness (
     layer_name      TEXT    NOT NULL PRIMARY KEY,
@@ -1091,6 +1133,8 @@ ALL_SCHEMAS = (
     _CREATE_BRAZIL_SPOT,
     _CREATE_NIGERIA_SPOT,
     _CREATE_SAFEX,
+    _CREATE_JSE_MTM_CURVE,
+    _CREATE_JSE_MTM_PRICES,
     _CREATE_SAGIS_DELIVERIES,
     _CREATE_SAGIS_SUPPLY_DEMAND,
     _CREATE_CEC_ESTIMATES,

@@ -108,6 +108,8 @@ GUARDED_TABLES: dict[str, TableGuard] = {
     # the defect this guard exists for.
     "brazil_spot_prices": TableGuard("price_brl", ("Date", "commodity"), "Date"),
     "safex_prices": TableGuard("Close", ("Date", "commodity"), "Date"),
+    "jse_mtm_prices": TableGuard("Close", ("Date", "commodity"), "Date"),
+    "jse_mtm_curve": TableGuard("mtm", ("Date", "commodity", "contract"), "Date"),
     "india_domestic_prices": TableGuard("Close", ("Date", "commodity"), "Date"),
 }
 

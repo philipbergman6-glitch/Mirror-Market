@@ -82,8 +82,12 @@ def editions(conn) -> tuple[dict, dict]:
 #   prices        -> Layer 11 `contract_bars` (ticker, contract_month, Close)
 #   dce_futures   -> `dce_contract_bars` (contract e.g. Y2705, delivery_month YYYY-MM, Close)
 #   safex_prices  -> the row's own `contract` column (JSE MMMYY code); no other contract is stored.
+#   jse_mtm_prices -> the row's own `contract` (the headline month); every month's own MTM is in
+#                    `jse_mtm_curve`, so a roll is measured on the new month's own prior mark.
 MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-FUTURES_TABLES = ("prices", "dce_futures", "safex_prices")
+FUTURES_TABLES = ("prices", "dce_futures", "safex_prices", "jse_mtm_prices")
+# Tables that store the contract code on the price row itself (JSE MMMYY).
+_ROW_CONTRACT_TABLES = ("safex_prices", "jse_mtm_prices")
 
 
 def contract_label(month_iso: str) -> str:
@@ -102,14 +106,14 @@ def _jse_month(code: str) -> str:
 def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: float) -> dict:
     """Which listed contract the continuous leg printed on `day`. CBOT and Dalian: the one named
     contract whose own close equals the continuous close (zero or several matches is reported,
-    never guessed). SAFEX: the contract code stored on the same row."""
-    if table == "safex_prices":
-        r = c.execute("SELECT contract, Close FROM safex_prices WHERE commodity=? AND Date=?", (key, day)).fetchone()
+    never guessed). SAFEX (Grain SA or the JSE MTM headline): the contract code stored on the same row."""
+    if table in _ROW_CONTRACT_TABLES:
+        r = c.execute(f"SELECT contract, Close FROM {table} WHERE commodity=? AND Date=?", (key, day)).fetchone()
         if r is None or not r[0]:
             return {"ticker": None, "month": None, "contract": None,
                     "reason": "contract not identified (no contract code stored), so a roll cannot be ruled out"}
         if r[1] is None or abs(r[1] - close) > 1e-6:
-            raise SystemExit(f"safex_prices {key} {day}: stored close {r[1]} != continuous close {close}")
+            raise SystemExit(f"{table} {key} {day}: stored close {r[1]} != continuous close {close}")
         month = _jse_month(r[0])
         return {"ticker": r[0].upper(), "month": month, "contract": contract_label(month)}
     if table == "prices":
@@ -130,9 +134,13 @@ def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: f
             "reason": f"contract not identified ({why}), so a roll cannot be ruled out"}
 
 
-def own_close(c: sqlite3.Connection, table: str, ticker: str, day: str) -> float | None:
-    """The named contract's own close on `day`, or None when it is not stored."""
-    if table == "prices":
+def own_close(c: sqlite3.Connection, table: str, ticker: str, day: str, key: str) -> float | None:
+    """The named contract's own close on `day`, or None when it is not stored. `key` is the
+    commodity: a JSE code (MAR27) names soybeans and sunflower alike."""
+    if table == "jse_mtm_prices":
+        r = c.execute("SELECT mtm FROM jse_mtm_curve WHERE commodity=? AND contract=? AND Date=?",
+                      (key, ticker, day)).fetchone()
+    elif table == "prices":
         r = c.execute("SELECT Close FROM contract_bars WHERE ticker=? AND Date=?", (ticker, day)).fetchone()
     elif table == "dce_futures":
         r = c.execute("SELECT Close FROM dce_contract_bars WHERE contract=? AND Date=?", (ticker, day)).fetchone()
@@ -162,7 +170,7 @@ def same_contract(c, m, ctx, row: dict) -> None:
     if now["ticker"] == was["ticker"]:
         return
     rolled = f"rolled from {was['contract']} to {now['contract']}"
-    prior_close = own_close(c, table, now["ticker"], row["prior_as_of"])
+    prior_close = own_close(c, table, now["ticker"], row["prior_as_of"], row["key"])
     if prior_close is None:
         row.update(chg_pct=None, home_chg_pct=None, usd_chg=None, prior_usd_mt=None,
                    reason=f"no like-for-like session move: {rolled} and no {now['contract']} close "

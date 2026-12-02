@@ -67,6 +67,7 @@ from fetchers.fred import is_configured as fred_configured
 from fetchers.gtr import fetch_gtr_ocean_freight, fetch_gtr_vessel_activity
 from fetchers.gulf_bids import fetch_gulf_bids
 from fetchers.india_prices import fetch_india_domestic
+from fetchers.jse_mtm import fetch_jse_mtm
 from fetchers.magyp_fob import fetch_magyp_fob
 from fetchers.matif import fetch_matif_trades
 from fetchers.nass_fats_oils import fetch_nass_fats_oils
@@ -159,6 +160,7 @@ from pipeline.store import (
     save_india_domestic,
     save_inspection_destinations,
     save_inspections,
+    save_jse_mtm,
     save_matif_futures,
     save_nass_fats_oils,
     save_nigeria_spot,
@@ -1202,6 +1204,17 @@ def _run_custom_layers(results: dict[str, bool]) -> None:
         fetch=lambda: fetch_safex(),
         save=lambda n, d: save_safex(n, d),
         clean=lambda d: clean_safex(d),
+        empty_fails=False,
+    )
+    # Layer 18b: the JSE's own MTM file (#706) — what the South Africa page
+    # reads. Layer 18 above stays as the fallback source. The fetcher returns
+    # rows on a JSE holiday (the previous session, under its own date), so an
+    # empty result is never a normal outcome here.
+    results["jse_mtm"] = _run_scraper_layer(
+        "jse_mtm", "Layer 18b", "JSE MTM file (SAFEX soy and sunflower)",
+        fetch=lambda: fetch_jse_mtm(),
+        save=lambda n, d: save_jse_mtm(n, d),
+        # A JSE holiday (or a late file) publishes nothing: no_publication.
         empty_fails=False,
     )
     results["agrural"] = _run_scraper_layer(

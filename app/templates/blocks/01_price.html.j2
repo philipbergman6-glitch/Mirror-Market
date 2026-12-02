@@ -14,6 +14,8 @@
     {#- B30 #504: a venue printing several shipment windows a session has
         published several prices; this card is one of them, and says which —
         by loading month first, the comparison key (B39 #540). -#}
+    {#- #706: a source naming its contract per row says which one this is. -#}
+    {% if leg.contract %}<div class="mc-delta muted">contract {{ leg.contract }}</div>{% endif %}
     {% if leg.window %}<div class="mc-delta muted">{{ leg.loading }}{% if leg.windows_printed > 1 %} · nearest of {{ leg.windows_printed }} printed{% endif %}</div>{% endif %}
     {#- E2 m5: the unit is stated, "USD/MT", never "$… /MT"; verify/page.py
         reads the venue's own print below as the home print, never this one. -#}

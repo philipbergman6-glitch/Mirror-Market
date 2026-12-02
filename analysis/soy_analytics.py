@@ -72,8 +72,9 @@ from pipeline.query import (
     read_freshness,
     read_india_domestic,
     read_inspections,
+    read_jse_mtm,
+    read_jse_mtm_curve,
     read_psd,
-    read_safex,
     read_sagis_deliveries,
     read_sagis_supply_demand,
     read_wasde,
@@ -2022,10 +2023,13 @@ def emerging_markets_analysis() -> dict:
                 entry["brazil_domestic"] = brazil_domestic_entry
 
         # --- South Africa SAFEX domestic price + CBOT basis ---
+        # The JSE's own MTM file (Layer 18b, #706): the largest-open-interest
+        # month's mark, never a settlement. Grain SA's last-traded table
+        # (Layer 18) is the fallback source and is not read here.
         if country == "South Africa":
             sa_domestic_entry: dict[str, Any] = {}
             try:
-                safex_df = read_safex()
+                safex_df = read_jse_mtm()
                 zar_rows = currencies.get("ZAR/USD")
                 cbot_rows = prices.get("Soybeans", pd.DataFrame())
 
@@ -2038,6 +2042,9 @@ def emerging_markets_analysis() -> dict:
                         sa_domestic_entry["soybean_safex_zar"] = round(latest_zar, 2)
                         sa_domestic_entry["soybean_safex_date"] = _asof(
                             soy_rows["Date"].iloc[-1]
+                        )
+                        sa_domestic_entry["soybean_safex_contract"] = str(
+                            soy_rows["contract"].iloc[-1]
                         )
 
                         # SAFEX vs CBOT — SAFEX, ZAR/USD and CBOT joined
@@ -2063,7 +2070,13 @@ def emerging_markets_analysis() -> dict:
                                     aligned[0], 2
                                 )
 
-                        weekly = _pct_chg(soy_rows["Close"], _WEEKLY_SESSIONS)
+                        # On the headline month's OWN marks: the headline can
+                        # roll to another month as open interest moves, and a
+                        # change across that roll would compare two contracts.
+                        contract = str(soy_rows["contract"].iloc[-1])
+                        own = read_jse_mtm_curve("Soybean (SAFEX)")
+                        own = own[own["contract"] == contract].sort_values("Date")
+                        weekly = _pct_chg(own["mtm"], _WEEKLY_SESSIONS) if not own.empty else None
                         if weekly is not None:
                             sa_domestic_entry["weekly_chg_pct"] = round(weekly, 2)
 
@@ -2080,7 +2093,7 @@ def emerging_markets_analysis() -> dict:
 
             # --- SAGIS weekly producer deliveries (physical flow) ---
             # Independent of the SAFEX block above and deliberately outside
-            # its try: the price leg is a last-traded print and can be absent,
+            # its try: the price leg is an exchange mark and can be absent,
             # but the flow leg is what the SA page is actually built on
             # (#202), so one must not take the other down.
             try:

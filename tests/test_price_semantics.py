@@ -36,6 +36,7 @@ from pricing.semantics import (
     Confidence,
     PriceType,
     price_type_for_quote_kind,
+    quote_kind_label,
     worst_confidence,
 )
 
@@ -43,19 +44,23 @@ from pricing.semantics import (
 # ---------------------------------------------------------------------------
 # The classification itself
 # ---------------------------------------------------------------------------
-def test_price_type_covers_the_seven_kinds_this_stack_carries():
-    """Settlement, attested settlement, delayed close, last trade, assessment, administered, manual.
+def test_price_type_covers_the_eight_kinds_this_stack_carries():
+    """Settlement, attested settlement, exchange mark, delayed close, last trade,
+    assessment, administered, manual.
 
-    Closed on purpose: an eighth kind is a decision about how it may be
+    Closed on purpose: a ninth kind is a decision about how it may be
     rendered and scored, and that decision belongs in this module rather than
     at whichever call site first needed it. ``attested_settlement`` is the
     seventh and was added deliberately here, for the clearing statements a
     client supplies: an official number for that account, attested by a named
-    document rather than proven by a feed.
+    document rather than proven by a feed. ``exchange_mark`` is the eighth
+    (#706), for the JSE's own MTM file: the venue's mark, published by the
+    venue, and still not a settlement any provider here proves.
     """
     assert {member.value for member in PriceType} == {
         "settlement",
         "attested_settlement",
+        "exchange_mark",
         "delayed_close",
         "last_trade",
         "assessment",
@@ -137,6 +142,23 @@ def test_only_a_settlement_proven_price_type_can_reach_executable():
                 f"{price_type} is not proven to be a settlement and must not be "
                 "granted executable confidence"
             )
+
+
+def test_a_jse_mtm_is_an_exchange_mark_and_claims_no_settlement():
+    """#706: the JSE's own MTM file. Better than a consumer feed's delayed bar
+    in provenance, no better in what it may claim: board reference, never
+    executable, never a settlement or an official close."""
+    from pricing.policy import ClaimKind, may_claim
+
+    assert price_type_for_quote_kind("board_mtm") is PriceType.EXCHANGE_MARK
+    assert CONFIDENCE_CEILING[PriceType.EXCHANGE_MARK] is Confidence.BOARD_REFERENCE
+    for kind in (ClaimKind.SETTLEMENT, ClaimKind.OFFICIAL_CLOSE, ClaimKind.EXECUTABLE):
+        assert not may_claim(PriceType.EXCHANGE_MARK, kind)
+    # The JSE marks every listed month, traded or not (a zero-volume month
+    # keeps its mark), so a mark is not proof that trade set the price.
+    assert not may_claim(PriceType.EXCHANGE_MARK, ClaimKind.TRADED_PRICE)
+    assert "settlement" not in quote_kind_label("board_mtm")
+    assert "MTM" in quote_kind_label("board_mtm")
 
 
 def test_every_price_type_has_a_ceiling():

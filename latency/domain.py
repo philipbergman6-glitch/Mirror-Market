@@ -58,7 +58,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
-from config import FX_SESSION_CLOSE_DAY_OFFSET, FX_SESSION_CLOSE_LOCAL, FX_SESSION_TIMEZONE
+from config import FX_SESSION_CLOSE_DAY_OFFSET, FX_SESSION_CLOSE_LOCAL, FX_SESSION_TIMEZONE, JSE_MTM_TIMEZONE
 
 # ---------------------------------------------------------------------------
 # Stages
@@ -466,6 +466,15 @@ LAYER_LATENCIES: tuple[LayerLatency, ...] = (
         "the last traded price afterwards with no stated lag, so two hours is a "
         "working assumption. Note the stored number is a last trade, not a "
         "settlement (see LAYERS.md Layer 18).",
+    ),
+    LayerLatency(
+        "jse_mtm", LatencyClass.PHYSICAL_ORIGIN,
+        ObservationClock(JSE_MTM_TIMEZONE, (12, 0)),
+        timedelta(hours=5),
+        "SAFEX grain futures close 12:00 SAST and the MTM is struck at the close; "
+        "the JSE's NEW DAYAGR.xls for 2026-12-01 was written ~16:27 SAST (file "
+        "metadata, one observation), and the fetcher expects session D only from "
+        "17:00 SAST, so five hours is the working provider delay (LAYERS.md 18b).",
     ),
     LayerLatency(
         "india_domestic", LatencyClass.PHYSICAL_ORIGIN,

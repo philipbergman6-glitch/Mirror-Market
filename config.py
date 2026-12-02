@@ -156,7 +156,8 @@ PRODUCTION_LAYERS = (
     ("conab_precos", "15b", "CONAB", "Weekly", "Paraná farmgate prices"),
     ("india_domestic", "16", "NCDEX spot · MSAMB", "Daily", "Indore spot and Maharashtra mandi soy"),
     ("cepea", "17", "CEPEA/ESALQ", "Daily", "Brazil soy indicators"),
-    ("safex", "18", "JSE SAFEX via Grain SA", "Daily", "South Africa soy futures"),
+    ("safex", "18", "JSE SAFEX via Grain SA", "Daily", "South Africa soy futures, last traded"),
+    ("jse_mtm", "18b", "JSE (daily MTM file)", "Daily", "South Africa soy and sunflower MTM by contract month"),
     ("agrural", "19", "AgRural", "Daily", "Paranaguá port soy bid"),
     ("gulf_bids", "20", "USDA AMS", "Daily", "CIF NOLA Gulf bids"),
     ("magyp_fob", "21", "Argentina MAGyP", "Daily", "Official FOB beans, oil and meal"),
@@ -2332,9 +2333,11 @@ RECONCILE_UNAVAILABLE_LOOKBACK_RUNS = 20
 
 # ---------------------------------------------------------------------------
 # Layer 18 — SAFEX/JSE South Africa domestic soy prices (free, no API key)
-# JSE agricultural *last traded* prices in ZAR/MT — not settlement/MTM. The
-# Grain SA table carries no settlement column, and the JSE's own daily MTM
-# file is not ingested yet (#706); see fetchers/safex.py.
+# JSE agricultural *last traded* prices in ZAR/MT via Grain SA — not the MTM.
+# The Grain SA table carries no MTM column. Since #706 the South Africa page
+# reads Layer 18b (the JSE's own MTM file, below); Grain SA keeps ingesting as
+# the fallback (not wired to fall over by itself: LAYERS.md Layer 18 lists the
+# edits that restore it). See fetchers/safex.py.
 # ---------------------------------------------------------------------------
 # The table is server-rendered in this page itself — there is no download
 # file to resolve. Grain SA moved it to a WordPress site in Oct 2026; the old
@@ -2346,6 +2349,42 @@ SAFEX_COMMODITIES = (
     "Soybean (SAFEX)",
     "Sunflower (SAFEX)",
 )
+
+# ---------------------------------------------------------------------------
+# Layer 18b — the JSE's own daily mark-to-market file (#706; free, no API key)
+# "DOMESTIC FUTURES PRICES <dd-Mon-yyyy>": every listed agricultural month
+# with its MTM, volume and open interest, ZAR/MT. The JSE's mark, published
+# by the JSE — quote kind `board_mtm` (pricing.semantics), labelled "JSE MTM",
+# never an official settlement (invariant 3). See fetchers/jse_mtm.py.
+# ---------------------------------------------------------------------------
+# A FIXED filename that always serves the newest file — the rotating-URL trap
+# from the other side (invariant 10), so every run checks the file's own date
+# header against the expected session. www.jse.co.za 301s here (a redirect
+# cached for 14 days), so the client portal host is called directly.
+JSE_MTM_URL = (
+    "https://clientportal.jse.co.za/_layouts/15/DownloadHandler.ashx"
+    "?FileName=/Safex/amdmtm/NEW%20DAYAGR.xls"
+)
+# The dated archive (2009 → today): one AGR<MMDD>.xls per session, listed on a
+# per-year page. A day with no file answers HTTP 200 with an HTML page, never
+# a 404 — only the .xls magic bytes prove a file came back. The www host's
+# listing is Cloudflare-blocked; the client portal's is not (2026-12-02).
+JSE_MTM_ARCHIVE_LISTING_URL = (
+    "https://clientportal.jse.co.za/downloadable-files"
+    "?RequestNode=/Safex/agriculture.stats/{year}"
+)
+JSE_MTM_ARCHIVE_FILE_URL = (
+    "https://clientportal.jse.co.za/Reports/Downloadable-Files/Download"
+    "?filepath=Safex/agriculture.stats/{year}/AGR{month:02d}{day:02d}.xls"
+)
+# When the file for session D is out, Johannesburg time. The MTM itself is
+# struck at 12:00 SAST and released ~12:45 (research/2026-08-10-issue-146),
+# but the downloadable file for 2026-12-01 was written at 16:27 (its own OLE
+# timestamp). 17:00 is that plus a margin; a file that lands earlier than
+# this is accepted, never refused (fetchers/jse_mtm.py).
+JSE_MTM_TIMEZONE = "Africa/Johannesburg"
+JSE_MTM_PUBLISHED_LOCAL = (17, 0)
+JSE_MTM_QUOTE_KIND = "board_mtm"      # pricing.semantics vocabulary; never "settlement"
 
 # ---------------------------------------------------------------------------
 # Layer 19 — AgRural Paranaguá port soy bid (free, no API key)
@@ -2844,6 +2883,11 @@ LAYER_MAX_DATA_AGE_DAYS = {
     # and the layer would stay green. Same long-weekend-plus-holiday budget as
     # the other daily exchange legs (#157).
     "safex": 7,
+    # The JSE MTM file is a fixed filename that always serves the newest file
+    # (Layer 18b, #706), so a frozen file would return the same rows forever;
+    # fetchers/jse_mtm.py checks its header against the expected session and
+    # this budget is the backstop for a freeze the archive check cannot see.
+    "jse_mtm": 7,
     # AFEX publishes a dated row every calendar day, flat or not, so a row
     # older than a week means the feed, not the market, has stopped (#166).
     "afex": 7,
@@ -3144,6 +3188,7 @@ HEALTH_TABLE_WRITER_LAYERS = {
     "india_domestic_prices": ("india_domestic",),
     "brazil_spot_prices": ("cepea", "agrural", "conab_precos"),
     "safex_prices": ("safex",),
+    "jse_mtm_prices": ("jse_mtm",),
     "nigeria_spot_prices": ("afex",),
 }
 
@@ -3723,21 +3768,27 @@ MARKETS: dict[str, dict[str, Any]] = {
     },
     "south_africa": {
         "name": "South Africa",
-        "venue": "JSE/SAFEX (Grain SA) · SAGIS deliveries",
+        "venue": "JSE/SAFEX (JSE MTM file) · SAGIS deliveries",
         "home_currency": "ZAR",
         "currency_pair": "ZAR/USD",
-        # LAST TRADED, not settlement: the free Grain SA table has no
-        # settlement column and JSE MTM is not ingested yet (#706). The contract shown
-        # is the most-liquid one that session, and it must be named on the page.
+        # The JSE's own daily MTM (Layer 18b, #706) — the exchange's mark,
+        # labelled "JSE MTM" and never a settlement. The month shown is the
+        # one with the largest open interest, named on the page. Grain SA's
+        # last-traded table (Layer 18, `safex_prices`, quote_kind
+        # board_last_traded) keeps ingesting as the fallback — not automatic,
+        # and more than this descriptor: LAYERS.md Layer 18 lists the edits.
         "price": {
-            "layer": "safex",
-            "table": "safex_prices",
+            "layer": "jse_mtm",
+            "table": "jse_mtm_prices",
+            # The headline month rolls as open interest moves (Dec-26 → Mar-27
+            # on 2026-11-24): moves and signals never cross a change in it.
+            "contract_column": "contract",
             "date_column": "Date",
             "key_column": "commodity",
             "keys": ["Soybean (SAFEX)", "Sunflower (SAFEX)"],
             "headline_key": "Soybean (SAFEX)",
             "cadence": "daily",
-            "quote_kind": "board_last_traded",
+            "quote_kind": "board_mtm",
             "value_column": "Close",
             "unit": "home_per_mt",
         },
@@ -3930,9 +3981,12 @@ LEDGER_LEGS = {
         "market": "south_africa",
         "block": "price",
         "key": "Soybean (SAFEX)",
-        "label": "SAFEX soybean (last traded)",
-        # #157: the whole reason this field is in the contract. Grain SA
-        # re-stamps a non-trading day's carried price with the current date.
+        "label": "SAFEX soybean (JSE MTM)",
+        # #157 made this field; #706 keeps it. The JSE marks every listed
+        # month every session, traded or not, so an MTM on a day the headline
+        # month printed Volume 0 is the exchange's mark of a month nobody
+        # traded — the same "no print" a zero-volume CBOT bar is, never a
+        # reprice.
         "trade_proof_column": "Volume",
     },
 }

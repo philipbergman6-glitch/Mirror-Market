@@ -110,7 +110,10 @@ CRUSH_YIELD_SETS = {
 #                      close*, not the exchange's settlement. Neither provider
 #                      publishes settlements and neither claims to, so nothing
 #                      on this site may call one a settlement.
-#   board_last_traded  traded, but the last print of the session (SAFEX)
+#   board_last_traded  traded, but the last print of the session (SAFEX via
+#                      Grain SA, MATIF)
+#   board_mtm          the exchange's own daily mark-to-market, from the
+#                      file the venue publishes (JSE MTM, Layer 18b)
 #   physical           cash/spot assessment (CEPEA, mandi)
 #   administered       official minimum export value (Argentina, Ley 21.453)
 #   weekly_assessment  weekly physical assessment (EC Oilseeds Observatory)
@@ -240,6 +243,11 @@ class Source:
     # neither; `_source` refuses anything less.
     contract_board: str | None = None
     contract_columns: tuple[str, ...] = ()
+    # #706: set where every row names the listed contract it is the price of
+    # (the JSE MTM headline month). A move, a signal or a ledger change never
+    # crosses a change in it: across a roll it is a calendar spread, withheld
+    # with the roll named — B39 #540's loading-month rule, for a named month.
+    contract_column: str | None = None
     # #621: a column the fetcher sets to 1 on a row read while the publisher
     # was still filling that day (MSAMB gains APMC lots through all of D+1).
     # Every read skips those rows, so the latest print is the last complete
@@ -580,6 +588,7 @@ _LAYER_BY_TABLE = {
     "brazil_spot_prices": "cepea",
     "india_domestic_prices": "india_domestic",
     "safex_prices": "safex",
+    "jse_mtm_prices": "jse_mtm",
     "gulf_bids": "gulf_bids",
     "sagis_deliveries": "sagis",
 }
@@ -745,6 +754,7 @@ def _source(raw: dict, *, slug: str, block: str) -> Source:
         window_columns=window_columns,
         contract_board=contract_board,
         contract_columns=contract_columns,
+        contract_column=raw.get("contract_column"),
         filling_column=raw.get("filling_column"),
         filling_reason=_filling_reason(raw, slug=slug, block=block),
         thin_day=_thin_day(raw, keys, slug=slug, block=block),
