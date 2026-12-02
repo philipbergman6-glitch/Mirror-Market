@@ -468,6 +468,15 @@ LAYER_LATENCIES: tuple[LayerLatency, ...] = (
         "settlement (see LAYERS.md Layer 18).",
     ),
     LayerLatency(
+        "jse_mtm", LatencyClass.PHYSICAL_ORIGIN,
+        ObservationClock("Africa/Johannesburg", (12, 0)),
+        timedelta(hours=5),
+        "SAFEX grain futures close 12:00 SAST and the MTM is struck at the close; "
+        "the JSE's NEW DAYAGR.xls for 2026-12-01 was written ~16:27 SAST (file "
+        "metadata, one observation), and the fetcher expects session D only from "
+        "17:00 SAST, so five hours is the working provider delay (LAYERS.md 18b).",
+    ),
+    LayerLatency(
         "india_domestic", LatencyClass.PHYSICAL_ORIGIN,
         ObservationClock("Asia/Kolkata", (18, 0)),
         timedelta(hours=6),

@@ -116,6 +116,7 @@ def run_health_check() -> dict:
     issues.extend(_check_india_domestic())
     issues.extend(_check_brazil_spot())
     issues.extend(_check_safex())
+    issues.extend(_check_jse_mtm())
 
     # Build per-commodity status for the dashboard
     commodity_status = _build_commodity_status()
@@ -318,6 +319,12 @@ def _check_safex() -> list[dict]:
     return _check_table_freshness("safex_prices", "commodity", "Date", expected)
 
 
+def _check_jse_mtm() -> list[dict]:
+    """Check the JSE MTM headline table (Layer 18b), the SA price block's source."""
+    from config import SAFEX_COMMODITIES
+    return _check_table_freshness("jse_mtm_prices", "commodity", "Date", list(SAFEX_COMMODITIES))
+
+
 def _build_commodity_status() -> list[dict]:
     """
     Build a list of per-commodity status entries for dashboard display.
@@ -339,6 +346,7 @@ def _build_commodity_status() -> list[dict]:
         ("india_domestic_prices", "commodity", "Date"),
         ("brazil_spot_prices",    "commodity", "Date"),
         ("safex_prices",          "commodity", "Date"),
+        ("jse_mtm_prices",        "commodity", "Date"),
     ]
 
     if not os.path.exists(DB_PATH):

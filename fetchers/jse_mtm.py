@@ -32,10 +32,13 @@ Traps (measured 2026-12-02 against the live file and the 2009-2026 archive):
    FUTURE (2009), SOYA FUTURE (2015-2023), SOYA BEANS FUTURE (2025 on) — so
    sections are matched by an exact alias list, never a substring, and a file
    with none or two of them hard-fails.
-4. **The month cell changed type.** Up to 2023 it is an Excel date serial for
-   a day inside the delivery month (39892 = 2009-03-20 = Mar-09); from 2025
-   it is text, "Mar-2027". Open interest went float → padded string →
-   string. Both forms parse; anything else is a shape error.
+4. **The month cell changes type between vintages.** In some files it is an
+   Excel date serial for a day inside the delivery month (2009-01-05: 39892 =
+   2009-03-20 = Mar-09; 2015); in others it is text ("Oct-2009" by
+   2009-09-28, "Mar-2027" from 2025). Open interest went float → padded
+   string → string. Late-2009 files also put a blank row after every title
+   and month, so a blank row never ends a section. All parse; anything else
+   is a shape error.
 5. **0.00 is "no trade", not a price.** An untraded month prints High, Low,
    Bid and Offer as 0.00; those become NULL. Its MTM is still struck — the
    exchange marks every listed month every session — so the row is stored
@@ -233,6 +236,8 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
         if month is None:
             title = _text(first).upper()
             rest_blank = all(_text(c) == "" and not isinstance(c, float) for c in row[1:])
+            if not title and rest_blank:
+                continue  # 2009 vintages put a blank row after every title and month
             if title and rest_blank:
                 commodity = SECTION_ALIASES.get(title)
                 if commodity is not None:
@@ -242,7 +247,7 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
                         )
                     seen[commodity] = title
             else:
-                commodity = None  # a blank row or the footer ends the section
+                commodity = None  # a footer row ends the section
             continue
         if commodity is None:
             continue
@@ -275,7 +280,7 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
             f"JSE MTM: no section for {missing} — known titles {sorted(SECTION_ALIASES)}; "
             "a renamed section must be added there by hand, never matched loosely"
         )
-    frame = pd.DataFrame.from_records(records)
+    frame = pd.DataFrame.from_records(records, columns=list(COLUMNS[:12]))
     for commodity_name in (SOY, SUN):
         if not (frame["commodity"] == commodity_name).any():
             raise ScraperShapeError(f"JSE MTM: section for {commodity_name} has no contract rows")

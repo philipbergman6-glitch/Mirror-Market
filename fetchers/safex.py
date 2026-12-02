@@ -8,9 +8,10 @@ Prices: ZAR/MT — the *last traded price* for JSE Agricultural futures contract
     NOT the JSE official mark-to-market (MTM) settlement. The Grain SA table
     has no settlement column at all — its columns are Instrument, Contract,
     LastTradedTime, LastTradedPrice, Difference, HighPrice, LowPrice, Volume,
-    OpenInterest. The JSE's own daily MTM file is not ingested yet (#157,
-    #706). Every docstring and label
-    downstream must therefore say "last traded", never "settlement".
+    OpenInterest. The JSE's own daily MTM file is ingested by Layer 18b
+    (fetchers/jse_mtm.py, #706), which the South Africa price block reads;
+    this layer is kept as the fallback. Every docstring and label on this
+    table must say "last traded", never "settlement" or "MTM".
 
 Why it matters:
     South Africa is the regional soy hub for sub-Saharan Africa.  The SAFEX

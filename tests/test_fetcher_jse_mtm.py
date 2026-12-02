@@ -94,6 +94,29 @@ def test_2009_file_date_serial_months_and_old_section_title():
     assert len(parsed.rows[parsed.rows["commodity"] == SOY]) == 4
 
 
+def test_late_2009_file_blank_rows_between_months_stay_inside_the_section():
+    """Sep-2009 vintage: a blank row after every title and every month, text
+    months ('Oct-2009'), domestic soy last before the CBOT-corn section."""
+    parsed = jse_mtm.parse_mtm_workbook(_read("agr_2009-09-28.xls"))
+    assert parsed.session == date(2009, 9, 28)
+    assert sorted(parsed.rows[parsed.rows["commodity"] == SOY]["contract"]) == sorted(
+        ["OCT09", "DEC09", "MAR10", "MAY10"]
+    )
+    dec = _row(parsed.rows, SOY, "DEC09")
+    assert (dec["mtm"], dec["volume"], dec["open_interest"]) == (2675.0, 98.0, 5860.0)
+    assert len(parsed.rows[parsed.rows["commodity"] == SUN]) == 4
+    assert _row(parsed.rows, SUN, "DEC09")["mtm"] == 2580.0
+    # 'CHICAGO CORN CONTRACT' (983 for Dec-09) follows soy and stays out.
+    assert 983.0 not in set(parsed.rows["mtm"])
+
+
+def test_sections_with_no_month_rows_fail_as_shape_drift():
+    """Every month row gone (titles still there): a shape error, not a crash."""
+    rows = [["" for _ in r] if r[0] and jse_mtm._contract_month(r[0], 0) else r for r in _sheet()]
+    with pytest.raises(ScraperShapeError, match="no contract rows"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
 def test_2015_file_soya_future_title_and_padded_open_interest():
     parsed = jse_mtm.parse_mtm_workbook(_read("agr_2015-06-01.xls"))
     assert parsed.session == date(2015, 6, 1)

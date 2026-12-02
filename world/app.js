@@ -40,7 +40,7 @@
     weather: 'Weather', psd: 'World balance (PSD)', currencies: 'Currencies', worldbank: 'World Bank prices', dce: 'Dalian futures',
     export_sales: 'US export sales', forward_curve: 'Futures curves', contract_bars: 'Named contracts', wasde: 'WASDE', eia: 'Biofuels (EIA)',
     crush_inspections: 'US crush and inspections', conab: 'Brazil crop (CONAB)', conab_precos: 'Paraná farm prices', india_domestic: 'India spot and mandi',
-    cepea: 'Brazil indicators (CEPEA)', safex: 'South Africa futures', agrural: 'Paranaguá port bid', gulf_bids: 'US Gulf bids', magyp_fob: 'Argentina official FOB',
+    cepea: 'Brazil indicators (CEPEA)', safex: 'South Africa last trade (Grain SA)', jse_mtm: 'South Africa futures (JSE MTM)', agrural: 'Paranaguá port bid', gulf_bids: 'US Gulf bids', magyp_fob: 'Argentina official FOB',
     ec_oilseeds: 'EU rapeseed (EC)', sagis: 'South Africa deliveries', sagis_smd: 'South Africa balance', cec: 'South Africa crop (CEC)', gtr_ocean_freight: 'Ocean freight (GTR)',
     gtr_vessels: 'Gulf vessel line-ups', river_us: 'Mississippi river', river_ar: 'Paraná river', epa_rfs: 'US biofuel credits (EPA)', us_processor_cash: 'US processor cash',
     comexstat: 'Brazil exports', sea_india: 'India rate sheet (SEA)', sopa_crop: 'India crop (SOPA)', cyclones_nhc: 'Storms (NHC)', cyclones_jtwc: 'Storms (JTWC)',
