@@ -43,7 +43,8 @@ def _run(code: str, db: Path, tmp: Path) -> dict:
     clean = {k: v for k, v in os.environ.items() if not k.startswith("MW_")}
     (tmp / "out" / "data").mkdir(parents=True)
     # The module reads the edition's world.json at import; these functions never use it.
-    (tmp / "out" / "data" / "world.json").write_text(json.dumps({"generated_at": "2026-12-02T06:00:00Z", "markets": {}}))
+    edition = {"generated_at": "2026-12-02T06:00:00Z", "markets": {}}
+    (tmp / "out" / "data" / "world.json").write_text(json.dumps(edition))
     env = {**clean, "MW_DB": str(db), "MW_OUT": str(tmp / "out"), "MW_WORK": str(tmp / "work")}
     r = subprocess.run([sys.executable, "-c", prelude + code], cwd=REPO, env=env,
                        capture_output=True, text=True, timeout=180)

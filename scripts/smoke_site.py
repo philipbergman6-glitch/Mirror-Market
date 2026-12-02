@@ -270,21 +270,61 @@ def _serve(root: Path):
     return server, f"http://127.0.0.1:{server.server_port}/"
 
 
-def _available_assets(root: Path | None, base_url: str | None) -> set[str]:
-    """Which non-page published files are actually there."""
+def _available_assets(
+    root: Path | None,
+    base_url: str | None,
+    *,
+    timeout: float = 60.0,
+    interval: float = 2.0,
+    max_interval: float = 15.0,
+    opener=urlopen,
+    sleep=time.sleep,
+    clock=time.monotonic,
+) -> set[str]:
+    """Which non-page published files are actually there.
+
+    Under ``root`` a missing file is missing at once: nothing is propagating.
+    Against the live site each asset not yet served is retried with backoff
+    until ``timeout``. Observed 2026-12-02 (Refresh Prices run 46821259639):
+    one request about 6 s after `deploy-pages` returned failed for
+    `assets/LICENSE.lightweight-charts`, and the file was served 200 soon
+    after, so a single try turned a Pages blip into a red run. A real 404
+    still comes back missing, once the deadline has passed.
+    """
+    if root is not None:
+        return {asset for asset in PUBLISHED_ASSETS if (root / asset).is_file()}
+    if base_url is None:
+        raise ValueError("_available_assets needs a root or a base_url")
+    base = base_url.rstrip("/") + "/"
     found: set[str] = set()
-    for asset in PUBLISHED_ASSETS:
-        if root is not None:
-            if (root / asset).is_file():
-                found.add(asset)
-            continue
-        try:
-            with urlopen(base_url.rstrip("/") + "/" + asset, timeout=30) as response:  # noqa: S310
-                if response.status == 200:
-                    found.add(asset)
-        except Exception:  # noqa: BLE001 — absence is the answer we want
-            pass
-    return found
+    reasons: dict[str, str] = {}
+    deadline = clock() + timeout
+    wait = interval
+    while True:
+        for asset in PUBLISHED_ASSETS:
+            if asset in found:
+                continue
+            try:
+                with opener(base + asset, timeout=30) as response:  # noqa: S310 - explicit smoke target
+                    if response.status == 200:
+                        found.add(asset)
+                        continue
+                    reasons[asset] = f"HTTP {response.status}"
+            except Exception as exc:  # noqa: BLE001 — retried until the deadline
+                reasons[asset] = str(exc) or type(exc).__name__
+        missing = [asset for asset in PUBLISHED_ASSETS if asset not in found]
+        if not missing:
+            if reasons:
+                print("assets: every published asset served; recovered before deadline")
+            return found
+        detail = "; ".join(f"{asset}: {reasons[asset]}" for asset in missing)
+        remaining = deadline - clock()
+        if remaining <= 0:
+            print(f"assets: gave up after {int(timeout)}s — not served: {detail}")
+            return found
+        print(f"assets: not served yet ({detail}); retrying in {min(wait, remaining):g}s")
+        sleep(min(wait, remaining))
+        wait = min(wait * 2, max_interval)
 
 
 def _publication_latency_report(pages: dict[str, str], base_url: str | None) -> list[str]:
@@ -339,6 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--propagation-timeout", type=float, default=240.0,
                         help="seconds to wait for the CDN to serve the candidate (default 240)")
     parser.add_argument("--propagation-interval", type=float, default=10.0)
+    parser.add_argument("--asset-timeout", type=float, default=60.0,
+                        help="with --url: seconds to keep retrying a published asset "
+                             "that is not served yet (default 60)")
     parser.add_argument(
         "--without-world", action="store_true",
         help="the data pages alone (no world bundle): never a publishable candidate",
@@ -359,7 +402,7 @@ def main(argv: list[str] | None = None) -> int:
         if not propagated:
             propagation_failures.append("candidate propagation deadline exceeded; publication recovery unconfirmed")
     pages = _load_local(args.root) if args.root else _load_remote(args.url)
-    assets = _available_assets(args.root, args.url)
+    assets = _available_assets(args.root, args.url, timeout=args.asset_timeout)
     verdict = verify_site_candidate(pages, assets=assets, with_world=with_world)
     failures = list(verdict.failures) + propagation_failures
     if expected is not None:

@@ -285,7 +285,8 @@ def flows(conn) -> dict[str, Any]:
     unmapped: dict[str, float] = {}
     us = []
     for r in q(conn, "SELECT week_ending, region, country, inspections_mt FROM inspection_destinations "
-                     "WHERE commodity='Soybeans' AND country != 'SUBTOTAL' AND inspections_mt > 0 ORDER BY week_ending"):
+                     "WHERE commodity='Soybeans' AND country != 'SUBTOTAL' AND inspections_mt > 0 "
+                     "ORDER BY week_ending"):
         iso = iso_of(r["country"], unmapped, r["inspections_mt"])
         if iso:
             us.append({"w": r["week_ending"], "from": r["region"], "to": iso, "mt": r["inspections_mt"]})
@@ -299,12 +300,14 @@ def flows(conn) -> dict[str, Any]:
         if iso:
             br.append({"m": r["month_end"], "p": r["product"], "to": iso, "mt": r["kg"] / 1000})
     br_states = q(conn, "SELECT state, product, SUM(kg)/1000.0 AS mt FROM brazil_exports WHERE month_end = "
-                        "(SELECT MAX(month_end) FROM brazil_exports) AND product IN ('Soybeans','Soybean Meal','Soybean Oil') "
+                        "(SELECT MAX(month_end) FROM brazil_exports) AND product IN "
+                        "('Soybeans','Soybean Meal','Soybean Oil') "
                         "GROUP BY state, product HAVING mt > 0 ORDER BY mt DESC")
     sales_week = conn.execute("SELECT MAX(week_ending) FROM export_sales WHERE commodity='Soybeans'").fetchone()[0]
     sales = []
     for r in q(conn, "SELECT commodity, country, net_sales, weekly_exports, accumulated_exports, outstanding_sales "
-                     "FROM export_sales WHERE week_ending = ? AND commodity IN ('Soybeans','Soybean Meal','Soybean Oil')",
+                     "FROM export_sales WHERE week_ending = ? AND commodity IN "
+                     "('Soybeans','Soybean Meal','Soybean Oil')",
                sales_week):
         iso = iso_of(r["country"], unmapped, 0.0)
         sales.append({**r, "iso": iso})
@@ -316,7 +319,8 @@ def flows(conn) -> dict[str, Any]:
         "us_sales_week": sales_week, "us_sales": sales, "vessels": vessels,
         "unmapped": unmapped,  # never silently dropped: shown on the trust ledger
         "notes": {
-            "us_weekly": "USDA FGIS export inspections, soybeans, metric tonnes per week, by US port region → destination country",
+            "us_weekly": ("USDA FGIS export inspections, soybeans, metric tonnes per week, by US port region "
+                          "→ destination country"),
             "br_monthly": "Comex Stat (MDIC) customs exports, kg→t, by destination",
             "vessels": "USDA AMS GTR weekly vessel counts — counts only, no ship identities or positions",
             "arcs": "Arcs run between port regions / country centroids — they are trade lanes, not ship tracks",
@@ -327,7 +331,8 @@ def flows(conn) -> dict[str, Any]:
 def hedge(conn) -> dict[str, Any]:
     cot = q(conn, "SELECT commodity, Date AS d, commercial_net, noncommercial_net, noncommercial_long, "
                   "noncommercial_short, total_open_interest FROM cot WHERE commodity IN "
-                  "('Soybeans','Soybean Oil','Soybean Meal') AND Date >= date((SELECT MAX(Date) FROM cot), '-182 days') "
+                  "('Soybeans','Soybean Oil','Soybean Meal') AND Date >= "
+                  "date((SELECT MAX(Date) FROM cot), '-182 days') "
                   "ORDER BY Date")
     curve = q(conn, "SELECT commodity, contract_month, label, ticker, close, observation_date FROM forward_curve f "
                     "WHERE commodity IN ('Soybeans','Soybean Oil','Soybean Meal') AND observation_date = "
@@ -350,7 +355,8 @@ def players() -> dict[str, list[dict[str, Any]]]:
                 "name": p.get("name"), "side": p.get("side"), "roles": p.get("roles") or [],
                 "products": p.get("products") or [], "tier": p.get("tier"), "website": p.get("website"),
                 "ownership": p.get("ownership"), "footprint": p.get("footprint"),
-                "destinations": [d.get("code") for d in (p.get("destinations_structured") or []) if isinstance(d, dict)],
+                "destinations": [d.get("code") for d in (p.get("destinations_structured") or [])
+                                 if isinstance(d, dict)],
                 "confidence": p.get("confidence"), "as_of": p.get("as_of"),
             })
     return out
