@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="mods/pace.css">
 <link rel="stylesheet" href="mods/calendar.css">
 <link rel="stylesheet" href="mods/cyclones.css">
+<link rel="stylesheet" href="mods/clouds.css">
 <link rel="stylesheet" href="mods/spreads.css">
 <link rel="stylesheet" href="mods/landed.css">
 <link rel="stylesheet" href="mods/intraday.css" data-standalone>
@@ -73,6 +74,12 @@
 </nav>
 
 <div class="stage" id="stage" aria-hidden="true"><div id="globe"></div></div>
+
+<!-- What is drawn on the globe today, and how old it is (#710): the clouds and the storm check. -->
+<div class="globe-notes" id="globe-notes" role="group" aria-label="On the globe today">
+  <!-- mod:clouds --><div class="mod" id="mod-clouds" data-mod="clouds"></div><!-- /mod:clouds -->
+  <!-- mod:cyclones globe --><div class="mod" id="mod-cyclones-globe" hidden></div><!-- /mod:cyclones globe -->
+</div>
 
 <div class="copy" id="copy">
 
@@ -205,6 +212,7 @@
 <script src="mods/pace.js"></script>
 <script src="mods/calendar.js"></script>
 <script src="mods/cyclones.js"></script>
+<script src="mods/clouds.js"></script>
 <script src="mods/spreads.js"></script>
 <script src="mods/landed.js"></script>
 <script src="mods/intraday.js" data-standalone></script>
