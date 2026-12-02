@@ -287,3 +287,67 @@ def test_prev_must_be_a_dir_outside_out(tmp_path, db):
     (tmp_path / "out" / "state").mkdir(parents=True)
     with pytest.raises(B.BuildError, match="inside it"):
         B.build(db, tmp_path / "out", root=root, repo=tmp_path, prev=tmp_path / "out" / "state")
+
+
+# ── the cloud layer (#710): a texture beside its JSON, never one without the other ───────────────
+CLOUDS_OK = textwrap.dedent("""
+    import json, os
+    from pathlib import Path
+    out = Path(os.environ["MW_OUT"]) / "data"
+    (out / "clouds.webp").write_bytes(b"RIFF....WEBP")
+    (out / "clouds.json").write_text(json.dumps({"texture": "clouds.webp", "bytes": 12}))
+""")
+CLOUDS_HALF_THEN_FAIL = textwrap.dedent("""
+    import os, sys
+    from pathlib import Path
+    (Path(os.environ["MW_OUT"]) / "data" / "clouds.webp").write_bytes(b"half")
+    sys.exit("NASA GIBS has no imagery for 2026-12-01 yet (every pixel blank)")
+""")
+
+
+def test_the_cloud_texture_ships_beside_its_json(tmp_path, db):
+    rc, ed, out = run(tmp_path, fake_root(tmp_path, clouds=CLOUDS_OK), db)
+    assert ed["exporters"]["clouds"] == {**ed["exporters"]["clouds"], "state": "ok", "reason": None}
+    assert (out / "data" / "clouds.webp").read_bytes() == b"RIFF....WEBP"
+
+
+def test_a_failed_cloud_fetch_is_withheld_with_its_reason_and_no_texture_is_left(tmp_path, db):
+    rc, ed, out = run(tmp_path, fake_root(tmp_path, clouds=CLOUDS_HALF_THEN_FAIL), db)
+    assert rc == 0  # the globe still draws, on the cloud-free Earth
+    assert ed["exporters"]["clouds"]["state"] == "failed"
+    assert ed["exporters"]["clouds"]["reason"] == (
+        "exit 1: NASA GIBS has no imagery for 2026-12-01 yet (every pixel blank)")
+    assert not (out / "data" / "clouds.webp").exists() and not (out / "data" / "clouds.json").exists()
+
+
+def test_cloud_json_without_its_texture_is_failed(tmp_path, db):
+    no_tex = CLOUDS_OK.replace('(out / "clouds.webp").write_bytes(b"RIFF....WEBP")', "")
+    rc, ed, out = run(tmp_path, fake_root(tmp_path, clouds=no_tex), db)
+    assert ed["exporters"]["clouds"]["state"] == "failed"
+    assert ed["exporters"]["clouds"]["reason"] == "exited 0 but wrote no clouds.webp"
+    assert not (out / "data" / "clouds.json").exists()
+
+
+def test_a_texture_whose_size_is_not_the_one_its_json_records_is_failed(tmp_path, db):
+    wrong = CLOUDS_OK.replace('"bytes": 12', '"bytes": 99')
+    rc, ed, out = run(tmp_path, fake_root(tmp_path, clouds=wrong), db)
+    assert ed["exporters"]["clouds"]["reason"] == "clouds.webp is 12 bytes; clouds.json records 99"
+    assert not (out / "data" / "clouds.webp").exists()
+
+
+def test_yesterdays_texture_never_survives_into_a_run_that_fails_clouds(tmp_path, db):
+    out = tmp_path / "out"
+    (out / "data").mkdir(parents=True)
+    (out / "data" / "clouds.webp").write_bytes(b"yesterday")
+    (out / "data" / "clouds.json").write_text("{}")
+    rc, ed, _ = run(tmp_path, fake_root(tmp_path, clouds="import sys; sys.exit('HTTP 503')"), db)
+    assert ed["exporters"]["clouds"]["state"] == "failed"
+    assert sorted(p.name for p in (out / "data").iterdir()) == ["world.json"]
+
+
+def test_a_webp_from_an_exporter_that_does_not_ship_one_is_refused(tmp_path, db):
+    out = tmp_path / "out"
+    (out / "data").mkdir(parents=True)
+    (out / "data" / "barge.webp").write_bytes(b"?")
+    with pytest.raises(B.BuildError, match="not a build output dir"):
+        B.build(db, out, root=fake_root(tmp_path), repo=tmp_path)

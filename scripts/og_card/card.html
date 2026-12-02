@@ -48,7 +48,7 @@
       .showAtmosphere(true).atmosphereColor('#9CC3E6').atmosphereAltitude(0.18)
       .polygonsData(shapes).polygonCapColor(() => 'rgba(0,0,0,0)').polygonSideColor(() => 'rgba(0,0,0,0)')
       .polygonStrokeColor(() => 'rgba(255,255,255,0.28)').polygonAltitude(0.005)
-      .globeImageUrl(V + 'earth/blue-marble.webp').bumpImageUrl(V + 'earth/topology.webp')
+      .globeImageUrl(V + 'earth/blue-marble-ng.webp').bumpImageUrl(V + 'earth/topology.webp')
       .onGlobeReady(() => {
         const mat = G.globeMaterial(); if ('shininess' in mat) mat.shininess = 8; if ('bumpScale' in mat) mat.bumpScale = 6;
         // The Atlantic basin: the Americas' origins on the left, Europe and Africa's buyers on the right.

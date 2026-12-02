@@ -76,7 +76,7 @@ VENDOR_FILES = (
     "vendor/globe.gl.min.js",
     "vendor/topojson-client.min.js",
     "vendor/countries-110m.json",
-    "vendor/earth/blue-marble.webp",
+    "vendor/earth/blue-marble-ng.webp",
     "vendor/earth/topology.webp",
 )
 

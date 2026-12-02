@@ -187,7 +187,7 @@ def test_a_candidate_that_lost_a_globe_file_is_refused():
         "world/vendor/LICENSE.topojson-client",
         "world/vendor/countries-110m.json",
         "world/vendor/LICENSE.world-atlas",
-        "world/vendor/earth/blue-marble.webp",
+        "world/vendor/earth/blue-marble-ng.webp",
         "world/vendor/earth/topology.webp",
         "world/vendor/LICENSE.three-globe",
         "world/vendor/CREDITS.txt",
