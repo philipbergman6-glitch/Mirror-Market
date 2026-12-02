@@ -3059,6 +3059,23 @@ HEALTH_TABLE_WRITER_LAYERS = {
 }
 
 # ---------------------------------------------------------------------------
+# The public site's address
+# ---------------------------------------------------------------------------
+# Only what must be absolute uses it: a share card's og:image / twitter:image
+# (Facebook, LinkedIn and X do not resolve a relative URL). Every link between
+# pages stays relative. MIRROR_SITE_URL overrides it (the workflows' PAGES_URL
+# variable names the same site). A value that is not an https:// URL is
+# refused at import: a card pointing at nothing would fail silently.
+def _site_url(raw: str | None) -> str:
+    url = (raw or "https://philipbergman6-glitch.github.io/Mirror-Market").strip()
+    if not url.startswith("https://") or " " in url:
+        raise ValueError(f"MIRROR_SITE_URL must be an https:// URL, got {url!r}")
+    return url.rstrip("/") + "/"
+
+
+SITE_URL = _site_url(os.environ.get("MIRROR_SITE_URL"))
+
+# ---------------------------------------------------------------------------
 # Storage
 # ---------------------------------------------------------------------------
 STORAGE_DIR = os.path.join(os.path.dirname(__file__), "data", "storage")

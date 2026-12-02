@@ -245,28 +245,66 @@
       <p class="fine">${tidy(L.cfr_note)} Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}. Edition of ${dLong(ED)}.</p>`;
     MW.remeasure();
 
-    // ---- globe labels: each American origin's ranked CFR, or why it is not ranked, only on this stop --
-    // The label typeface has ASCII glyphs only: plain digits, a plain date, accents stripped.
-    const ascii = s => String(s).normalize('NFD').replace(/[^\x20-\x7E]/g, '');
-    const plainDay = iso => ascii(dShort(iso).replace(/\u00a0/g, ' '));
+    // ---- globe tags: each American origin's ranked CFR, or why it is not ranked, only on this stop ----------
+    // HTML tags on core's mod layer (MW.globe.setHtml), not 3D text: 3D text scaled with the globe and read
+    // about 6 px on a phone, and it ran under the stop list at 1024 px. A tag keeps 11-12 px type at every
+    // width and sits on whichever side of its dot is clear (placeTags() below); with no clear side it fades.
     const anyRanked = lead.rows.some(r => r.rank);
-    const pinText = r => {
-      const n = nm(r.origin); // the panel's own row name, so a pin and its row read alike
-      if (r.rank && ok(r.cfr_usd_mt)) return `${r.rank}. ${n} ${f1(r.cfr_usd_mt)} USD/MT CFR, ${plainDay(EC.week)}`;
-      if (!r.fob_leg) return `${n}: not ranked, no FOB quote`;
-      // Nothing ranked: the stop reads on FOB, so the pin carries the same FOB figure the panel orders.
-      if (!anyRanked && ok(r.fob_leg.usd_mt)) return `${n} ${f2(r.fob_leg.usd_mt)} USD/MT FOB, ${plainDay(r.fob_leg.observed)}`;
-      return `${n}: not ranked, ${outWhy(r)}`;
+    const tagText = r => {
+      const n = esc(nm(r.origin)); // the panel's own row name, so a tag and its row read alike
+      if (r.rank && ok(r.cfr_usd_mt)) return [`${r.rank}. ${n}`, `<span class="num">${f1(r.cfr_usd_mt)}</span> USD/MT CFR · ${dShort(EC.week)}`];
+      if (!r.fob_leg) return [n, 'not ranked: no FOB quote'];
+      // Nothing ranked: the stop reads on FOB, so the tag carries the same FOB figure the panel orders.
+      if (!anyRanked && ok(r.fob_leg.usd_mt)) return [n, `<span class="num">${f2(r.fob_leg.usd_mt)}</span> USD/MT FOB · ${dShort(r.fob_leg.observed)}`];
+      return [n, `not ranked: ${esc(outWhy(r))}`];
     };
-    const labels = lead.rows.concat(lead.unavailable.map(u => ({ origin: u.origin, cfr_usd_mt: null, rank: null })))
+    // Ranked origins are placed first, in rank order: a ranked figure never gives up its side to an unranked note.
+    const tags = lead.rows.concat(lead.unavailable.map(u => ({ origin: u.origin, cfr_usd_mt: null, rank: null })))
       .filter(r => SPOT[r.origin])
-      .map(r => ({ ...SPOT[r.origin], text: ascii(pinText(r)), best: lead.winner === r.origin, ranked: !!r.rank }));
-    const G = MW.G;
-    const ink = d => MW.REAL ? (d.best ? 'rgba(170,255,205,1)' : d.ranked ? 'rgba(255,248,225,0.95)' : 'rgba(255,248,225,0.6)') : (d.best ? '#2D6A4F' : d.ranked ? '#191C1A' : '#5D6660');
-    G.labelLat('lat').labelLng('lng').labelText('text').labelColor(ink)
-      .labelSize(() => (MW.narrow ? 2.2 : 1.7)).labelDotRadius(() => (MW.narrow ? 0.8 : 0.6)).labelAltitude(0.013)
-      .labelResolution(2).labelsTransitionDuration(MW.RM ? 0 : 400);
-    const sync = () => G.labelsData(MW.wp === 'landed' && !MW.room ? labels : []);
+      .sort((a, b) => (a.rank || 99) - (b.rank || 99))
+      .map(r => {
+        const [head, line] = tagText(r);
+        const el = document.createElement('div');
+        el.className = `mod-landed-tag${lead.winner === r.origin ? ' is-best' : ''}${r.rank ? '' : ' is-out'}`;
+        el.innerHTML = `<i class="mod-landed-tag__dot"></i><span class="mod-landed-tag__box"><b>${head}</b><small>${line}</small></span>`;
+        el.setAttribute('aria-hidden', 'true'); // the panel carries the same words
+        return { ...SPOT[r.origin], el, alt: 0.012 };
+      });
+    const globeApi = MW.globe && typeof MW.globe.setHtml === 'function' ? MW.globe : null;
+    if (!globeApi) return;
+    // Each tag takes the first side whose box clears the screen edge, the stop list, the text card, the
+    // masthead, the phone's sheet handle and the tags placed before it. East first: the text card is west.
+    const SIDES = ['e', 'w', 'ne', 'se', 'nw', 'sw', 'n', 's'];
+    const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    function placeTags() {
+      const block = ['.route', '.wp.is-on', '.mast', '.sheet-handle.is-on', '.more-cue.is-on']
+        .map(q => document.querySelector(q)?.getBoundingClientRect()).filter(r => r && r.width && r.height);
+      const done = [];
+      for (const t of tags) {
+        const box = t.el.querySelector('.mod-landed-tag__box');
+        if (!t.el.isConnected) continue;
+        let fit = null;
+        for (const s of SIDES) {
+          t.el.dataset.side = s;
+          const r = box.getBoundingClientRect();
+          if (!r.width) break; // far side of the globe: nothing to place
+          const clear = r.left >= 4 && r.top >= 4 && r.right <= innerWidth - 4 && r.bottom <= innerHeight - 4 && !block.some(b => hit(r, b)) && !done.some(b => hit(r, b));
+          if (clear) { fit = r; break; }
+        }
+        if (!fit) t.el.dataset.side = SIDES[0];
+        t.el.classList.toggle('is-hid', !fit);
+        if (fit) done.push(fit);
+      }
+    }
+    let timer = 0, on = false;
+    const sync = () => {
+      const want = MW.wp === 'landed' && !MW.room;
+      if (want === on) return;
+      on = want;
+      globeApi.setHtml('landed', want ? tags : []);
+      clearInterval(timer);
+      if (want) { tags.forEach(t => t.el.classList.add('is-hid')); timer = setInterval(placeTags, 150); }
+    };
     MW.on('wp', sync); MW.on('room', sync); sync();
   },
 });

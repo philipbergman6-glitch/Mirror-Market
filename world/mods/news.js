@@ -1,12 +1,14 @@
 /* Mirror World mod: news. Owned by the "news" tab. Contract: mods/README.md.
    Each country room gets its latest headlines from data/news.json (written by mods/export_news.py).
-   Titles are shown as published, with source, date and link. Nothing is summarised or translated. */
+   Titles are shown as published, with source, date and link. Nothing is summarised or translated.
+   On demand (QA M17): the file (the page's second-largest) is fetched once the reader leaves the opening stop, opens
+   a room, or 2.5 s after start, never in the first screen's critical path. */
 (window.MW_MODS = window.MW_MODS || []).push({
   name: 'news',
   async init(MW) {
     const { esc, tidy, dShort, age } = MW.h;
     const PER_ROOM = 5, PER_SOURCE = 2; // at most 2 of the 5 from one publisher, so one site cannot fill a room
-    let N = null, loadError = null;
+    let N = null, loadError = null, loaded = false, loading = null;
 
     // Short reason for the fine-print line ("HTTP 403"); the full reason sits in the title attribute.
     const shortWhy = r => {
@@ -52,6 +54,7 @@
     function render(iso) {
       const body = document.getElementById('room-body');
       if (!iso || !body) return;
+      if (!loaded) { load(); return; } // drawn when the file arrives
       body.querySelector('.mod-news-room')?.remove();
       const s = document.createElement('section');
       s.className = 'mod-news-room';
@@ -60,16 +63,24 @@
       body.append(s);
     }
 
-    MW.on('room', render);
-    try {
-      N = await MW.json('news');
-      if (!Array.isArray(N.items) || !N.by_country || !Array.isArray(N.failed)) throw new Error('data/news.json has an unexpected shape');
-    } catch (e) {
-      N = null; loadError = e.message;
-      console.warn('news mod:', e.message);
+    function load() {
+      if (!loading) loading = MW.json('news').then(j => {
+        if (!Array.isArray(j.items) || !j.by_country || !Array.isArray(j.failed)) throw new Error('data/news.json has an unexpected shape');
+        N = j;
+      }).catch(e => {
+        N = null; loadError = e.message;
+        console.warn('news mod:', e.message);
+      }).then(() => {
+        loaded = true;
+        if (MW.room) render(MW.room); // a room opened before the file arrived
+        renderWatch();
+      });
+      return loading;
     }
-    if (MW.room) render(MW.room); // a room opened before the file arrived
-    renderWatch();
+    MW.on('room', render);
+    MW.on('wp', id => { if (id && id !== 'orbit') load(); });
+    if (MW.room || (MW.wp && MW.wp !== 'orbit')) load();
+    else setTimeout(load, 2500); // the opening screen has had the network to itself by then
 
     // Policy watch, in the Overnight panel: the latest policy-tagged headlines, 5 at most, no more
     // than 2 per country and 2 per publisher, newest first. Country codes open that country's room.

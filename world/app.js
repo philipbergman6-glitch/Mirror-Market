@@ -261,7 +261,9 @@
       .showAtmosphere(true).atmosphereColor(REAL ? '#9CC3E6' : '#B8CDBF').atmosphereAltitude(REAL ? 0.18 : 0.14)
       .polygonsData(features)
       .polygonCapColor(capColor)
-      .polygonSideColor(() => REAL ? 'rgba(0,0,0,0)' : 'rgba(185,193,186,0.35)')
+      // Real Earth draws no polygon sides (M17): they were fully transparent there, yet three.js re-derived their
+      // shader programs every frame, a third of a throttled phone's frame. false hides the side mesh outright.
+      .polygonSideColor(() => REAL ? false : 'rgba(185,193,186,0.35)')
       .polygonStrokeColor(() => REAL ? 'rgba(255,255,255,0.28)' : '#B4BDB6')
       .polygonAltitude(f => (inRoom(f.properties.iso) ? 0.014 : 0.005))
       .polygonsTransitionDuration(RM ? 0 : 300)
@@ -278,7 +280,15 @@
       .arcLabel(a => `<div class="pin" style="transform:none;translate:none">${esc(a.label)}</div>`);
     if (REAL) {
       // NASA Blue Marble (public domain) + relief bump; no key, no tiles, nothing fetched from a map vendor.
-      G.globeImageUrl(BASE + 'vendor/earth/blue-marble.jpg').bumpImageUrl(BASE + 'vendor/earth/topology.png');
+      // WebP (M17): 0.67 MB and 0.07 MB, from a 1.46 MB JPEG and a 0.38 MB PNG at the same 4096 and 2048 px.
+      // The colour map loads first (world.html.j2 preloads it from <head>); the bump map only once it has
+      // arrived, so the relief never competes with the picture for the first seconds of bandwidth.
+      const EARTH = BASE + 'vendor/earth/blue-marble.webp';
+      G.globeImageUrl(EARTH);
+      const colour = new Image();
+      colour.crossOrigin = 'anonymous'; // the same request three.js makes, so the browser serves one download
+      colour.onload = () => G.bumpImageUrl(BASE + 'vendor/earth/topology.webp');
+      colour.src = EARTH;
       const mat = G.globeMaterial(); if ('shininess' in mat) mat.shininess = 8; if ('bumpScale' in mat) mat.bumpScale = 6;
     } else {
       const mat = G.globeMaterial(); mat.color.set('#DDE5DF'); if ('shininess' in mat) mat.shininess = 4; if (mat.emissive) { mat.emissive.set('#C9D6CD'); mat.emissiveIntensity = 0.45; }
@@ -319,7 +329,7 @@
     [0.618, -32.5, -61, 0.85, 0.17, 0], [0.655, -32.5, -61, 0.8, 0.17, 0],
     [0.665, 33, 116, 1.12, -0.15, 0], [0.715, 33, 116, 1.05, -0.15, 0],
     // mod:landed camera (the landed tab may tune these two rows only)
-    [0.725, -15, -76, 2.6, 0.17, 0], [0.775, -13, -70, 2.6, 0.17, 0],
+    [0.725, 2, -80, 2.6, 0.12, 0], [0.775, 4, -76, 2.6, 0.12, 0],
     // /mod:landed camera
     [0.785, 21, 77, 1.3, -0.15, 0], [0.799, 21, 77, 1.3, -0.15, 0],
     [0.806, -29, 26, 1.25, -0.15, 0], [0.817, -29, 26, 1.25, -0.15, 0],
@@ -390,7 +400,7 @@
   const yForRead = (s, off) => { const own = (s.b - s.a) * BASE_LEN, h1 = HOLD_IN * own, h2 = HOLD_OUT * own; return s.y0 + h1 + (Math.min(s.over, Math.max(0, off)) / (s.over || 1)) * (s.y1 - s.y0 - h1 - h2); };
   const segAt = y => SEGS.find(s => y >= s.y0 && y <= s.y1) || null;
   // Re-measure every card and rebuild the map, keeping the reader where they are on the timeline.
-  let mapped = false, mapSized = '';
+  let mapped = false, mapSized = '', jumping = null; // jumping: the stop a smooth jump is heading for (goStop)
   function measure() {
     narrow = innerWidth <= 860;
     const vNow = mapped ? vOf(Math.min(maxScroll, Math.max(0, scrollY))) : null;
@@ -413,6 +423,7 @@
     maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight);
     BASE_LEN = Math.max(1, maxScroll - reading);
     buildKnots(); mapped = true;
+    if (jumping) { goStop(jumping); return; }
     if (vNow !== null) { const y = yOf(vNow); if (Math.abs(y - scrollY) > 2) scrollTo({ top: y, behavior: 'auto' }); }
   }
   let remeasureT = 0;
@@ -777,9 +788,12 @@
     const quick = [...new Set([...Object.values(D.markets).map(m => (regionOf(m.iso) && country(regionOf(m.iso)) ? regionOf(m.iso) : m.iso)), 'PY', 'EG', 'MX', 'ID'])].filter(i => country(i));
     $('#quick-countries').innerHTML = quick.map(i => `<button type="button" data-room="${i}">${esc(country(i).name)}</button>`).join('');
     const names = placesAll().map(([iso, c]) => [iso, c.name]).sort((a, b) => a[1].localeCompare(b[1]));
-    $('#country-list').innerHTML = names.map(([, n]) => `<option value="${esc(n)}"></option>`).join('');
+    // The finder's suggestion list is built the first time a finder takes focus (M17: 130 options nobody sees
+    // until then). A datalist offers nothing before its input is focused, so no reader can tell the difference.
+    const fillList = () => { const dl = $('#country-list'); if (dl && !dl.childElementCount) dl.innerHTML = names.map(([, n]) => `<option value="${esc(n)}"></option>`).join(''); };
     $$('[data-finder]').forEach(f => {
       const input = f.querySelector('input');
+      input.addEventListener('focus', fillList, { once: true });
       f.noValidate = true; // a refused entry never blocks the next one
       input.addEventListener('input', () => input.setCustomValidity(''));
       f.addEventListener('submit', e => {
@@ -866,9 +880,32 @@
     const d = cur.data, c = esc(d.home_currency || '');
     return `<p><span class="num">${fx(d.home_per_usd, 4)}</span><span class="unit">${d.quote ? esc(d.quote) : `${c} per USD`}</span> ${d.rate_kind ? chip(d.rate_kind) + ' ' : ''}<span class="fine">${dShort(d.as_of)}</span>${fxMove(d)}</p>`;
   }
-  // A weather pin in another country that the registry marks as this market's import origin (config.MARKETS
-  // weather_regions role "import origin — …"): Mato Grosso in the China room is Brazil's crop, not China's (E2 M12).
-  const importOrigin = r => /^import origin\b/.test(r.role || '');
+  // A weather pin outside its market's own ground is an origin supplying the room: Mato Grosso in the China room is
+  // Brazil's crop (E2 M12), Alto Paraná in the Argentina room is Paraguay's, crushed in Rosario. Where a pin sits is
+  // read from the data, never from a list of countries: its point (world.json regions, config.GROWING_REGIONS) on
+  // the globe's own country shapes. The market's ground is its home country and, for a region's market, every
+  // member (France, Germany and Romania all price the Europe room). A point no shape holds is not labelled.
+  const inRing = (ring, x, y) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  const inPoly = (rings, x, y) => inRing(rings[0], x, y) && !rings.slice(1).some(h => inRing(h, x, y));
+  const inShape = (g, x, y) => (g?.type === 'Polygon' ? inPoly(g.coordinates, x, y) : g?.type === 'MultiPolygon' ? g.coordinates.some(r => inPoly(r, x, y)) : false);
+  const isoAt = (lat, lng) => features.find(f => f.properties.iso && inShape(f.geometry, lng, lat))?.properties.iso || null;
+  function marketGround(slug) {
+    const home = D.markets[slug]?.iso, reg = home && regionOf(home);
+    return new Set([home, ...(reg ? REGIONS[reg].members : [])].filter(Boolean));
+  }
+  function originOutside(r, slug) {
+    const pt = D.regions?.[r.region];
+    if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lon)) return null;
+    const at = isoAt(pt.lat, pt.lon);
+    return at && !marketGround(slug).has(at) ? at : null;
+  }
   // The room's storm line is the cyclones mod's Cyclone check section (this market's own ports only); the global
   // weather.storms.clear_line named New Orleans in the Brazil room, so it is not repeated here (E2 M12).
   function roomHtml(iso) {
@@ -886,7 +923,7 @@
     parts.push(members ? regionFlowSection(iso, members) : flowSection(iso));
     if (m) {
       const wb = m.blocks.weather;
-      if (wb.state === 'ok') parts.push(`<section><h3>Weather and rivers</h3><dl class="facts">${(wb.data.regions || []).map(r => `<dt>${esc(r.region)}${importOrigin(r) ? ` <span class="fine">origin supplying ${esc(c.name)}</span>` : ''}</dt><dd>${ok(r.temp_max) ? `<span class="num">${f1(r.temp_max)}</span>°C max` : ''} ${ok(r.precip_7d_mm) ? `· <span class="num">${f1(r.precip_7d_mm)}</span> mm in 7 days` : ''} <span class="fine">${dShort(r.as_of)}${r.season_note ? ', ' + tidy(r.season_note) : ''}</span></dd>`).join('')}${(wb.data.rivers || []).map(river).join('')}</dl>${alerts(wb)}</section>`);
+      if (wb.state === 'ok') parts.push(`<section><h3>Weather and rivers</h3><dl class="facts">${(wb.data.regions || []).map(r => `<dt>${esc(r.region)}${originOutside(r, slug) ? ` <span class="fine">origin supplying ${esc(c.name)}</span>` : ''}</dt><dd>${ok(r.temp_max) ? `<span class="num">${f1(r.temp_max)}</span>°C max` : ''} ${ok(r.precip_7d_mm) ? `· <span class="num">${f1(r.precip_7d_mm)}</span> mm in 7 days` : ''} <span class="fine">${dShort(r.as_of)}${r.season_note ? ', ' + tidy(r.season_note) : ''}</span></dd>`).join('')}${(wb.data.rivers || []).map(river).join('')}</dl>${alerts(wb)}</section>`);
       const sd = m.blocks.supply_demand; if (sd.state === 'ok' && (!sd.data.country || D.markets[slug].iso === iso)) parts.push(`<section>${sdLines(sd)}</section>`);
     }
     if (members) {
@@ -990,7 +1027,8 @@
   function closeRoom({ fromUrl = false } = {}) {
     if (!roomIso) return;
     roomIso = null; document.body.classList.remove('room-open');
-    const room = $('#room'); room.classList.remove('is-on'); setTimeout(() => { if (!roomIso) room.hidden = true; }, 320);
+    // A closed room keeps no DOM (M17): every open builds its room afresh (roomHtml and the mods' 'room' handlers).
+    const room = $('#room'); room.classList.remove('is-on'); setTimeout(() => { if (!roomIso) { room.hidden = true; $('#room-body').replaceChildren(); } }, 320);
     curWp = null; // force the waypoint to re-show
     G.polygonCapColor(capColor).polygonAltitude(G.polygonAltitude());
     if (!fromUrl) {
@@ -1006,8 +1044,17 @@
     back?.focus?.({ preventScroll: true });
     emit('room', null);
   }
+  // A jump in flight: a card that grows under it (a mod's file arriving on demand) remaps the page, and the remap's
+  // instant scroll would cancel the smooth one short of its stop. measure() re-aims it; the reader's own wheel,
+  // touch or key, the scroll ending, or (where 'scrollend' is not fired) 2.5 s, drops it.
+  let jumpT = 0;
+  const endJump = () => { jumping = null; clearTimeout(jumpT); };
+  addEventListener('scrollend', endJump);
+  for (const t of ['wheel', 'touchstart', 'keydown']) addEventListener(t, endJump, { passive: true });
   function goStop(id, smooth = !RM) {
     const wp = WPS.find(w => w.id === id); if (!wp) return;
+    endJump();
+    if (smooth) { jumping = id; jumpT = setTimeout(endJump, 2500); }
     // A stop jump lands where the card rests at its top. The flow stop shows its latest week: a card that fits lands
     // where the scroll reaches that week (0.455); one that overflows would be read to its end there, heading gone
     // (1024px, phones), so it lands at its top with the latest week pinned, as if the reader had picked it.
@@ -1058,6 +1105,45 @@
   // ── mods: each owns mods/<name>.{js,css}, data/<name>.json and #mod-<name>. See mods/README.md ──
   const listeners = {};
   function emit(evt, arg) { for (const fn of listeners[evt] || []) { try { fn(arg); } catch (e) { console.error(`mod listener ${evt}:`, e); } } }
+  // ── DOM on demand (QA M17) ────────────────────────────────────────────────
+  // The stop cards and the rooms carry dozens of closed <details> (sources, legs, "more"): about half the page's
+  // elements at load. A closed one's body is held as HTML text and parsed the moment it is first opened (the
+  // summary's click, or any other open through 'toggle'), so the document carries what a reader can see. A closed
+  // body has no height, so the reading map does not move. Only the body is parked: a listener a mod binds on the
+  // <details> itself survives; one bound inside a parked body does not, so mods bind there by delegation
+  // (mods/README.md), and a nested <details> re-measures through the capture 'toggle' listener on #copy.
+  const PARKED = new WeakMap();
+  const PARK_MIN = 6; // a body of fewer elements is not worth the round trip
+  function park(root) {
+    for (const d of root.querySelectorAll('details:not([open])')) {
+      if (PARKED.has(d) || d.parentElement?.closest('details:not([open])')) continue; // an outer body carries it
+      const sum = d.querySelector(':scope > summary');
+      const body = [...d.childNodes].filter(n => n !== sum);
+      const n = body.reduce((a, x) => a + (x.nodeType === 1 ? 1 + x.getElementsByTagName('*').length : 0), 0);
+      if (n < PARK_MIN) continue;
+      PARKED.set(d, body.map(x => (x.nodeType === 1 ? x.outerHTML : x.nodeType === 3 ? esc(x.data) : '')).join(''));
+      for (const x of body) d.removeChild(x);
+    }
+  }
+  function unpark(d) {
+    const html = PARKED.get(d); if (html === undefined) return;
+    PARKED.delete(d);
+    d.insertAdjacentHTML('beforeend', html);
+    park(d); // its own closed <details>, now in the document
+  }
+  const idle = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 600 }) : fn => setTimeout(fn, 200);
+  const parkQ = new Set();
+  let parkPending = false;
+  function parkSoon(root) {
+    if (!root) return;
+    parkQ.add(root);
+    if (parkPending) return;
+    parkPending = true;
+    idle(() => { parkPending = false; for (const r of parkQ) if (r.isConnected) park(r); parkQ.clear(); });
+  }
+  // Before the browser opens it: the body is there on the first painted frame of the open state.
+  document.addEventListener('click', e => { const s = e.target.closest?.('summary'); if (s && s.parentElement?.tagName === 'DETAILS' && !s.parentElement.open) unpark(s.parentElement); }, true);
+  document.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS' && e.target.open) unpark(e.target); }, true);
   // Each exporter's state and reason for this edition; null where the page has none (the Mac build).
   const STATES = fetch(BASE + 'data/edition.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
   function startMods() {
@@ -1139,9 +1225,11 @@
     measure(); route({ initial: true });
     // Mods fill their slots after this; any change of a card's content re-measures the reading map.
     const own = n => n.nodeType === 1 && n.classList.contains('wp--measure');
-    new MutationObserver(recs => { if (recs.some(r => ![...r.addedNodes, ...r.removedNodes].some(own))) remeasure(); })
+    new MutationObserver(recs => { if (recs.some(r => ![...r.addedNodes, ...r.removedNodes].some(own))) { remeasure(); parkSoon($('#copy')); } })
       .observe($('#copy'), { childList: true, subtree: true, characterData: true });
     $('#copy').addEventListener('toggle', remeasure, true);
+    new MutationObserver(() => { if (roomIso) parkSoon($('#room-body')); }).observe($('#room-body'), { childList: true, subtree: true });
+    parkSoon($('#copy'));
     document.fonts?.ready?.then(remeasure);
     document.documentElement.dataset.ready = '1';
     requestAnimationFrame(frame);

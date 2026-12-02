@@ -76,8 +76,8 @@ VENDOR_FILES = (
     "vendor/globe.gl.min.js",
     "vendor/topojson-client.min.js",
     "vendor/countries-110m.json",
-    "vendor/earth/blue-marble.jpg",
-    "vendor/earth/topology.png",
+    "vendor/earth/blue-marble.webp",
+    "vendor/earth/topology.webp",
 )
 
 # Redistribution keeps the licence text beside the code it covers.

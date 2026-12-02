@@ -35,6 +35,10 @@ def site_environment(**options) -> Environment:
     env.globals["how_to_read"] = how_to_read_vocabulary
     # The stub page's one row per block, reasons guaranteed (raises on a blank).
     env.globals["stub_rows"] = stub_rows
+    # The public site's address, for the one thing that must be absolute: a share card's image URL.
+    from config import SITE_URL
+
+    env.globals["site_url"] = SITE_URL
     return env
 
 
