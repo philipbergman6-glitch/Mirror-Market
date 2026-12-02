@@ -389,9 +389,8 @@ def conab() -> dict:
                 raise SystemExit(f"CONAB: {x[0]} carries a value above 1.0; the sheet's fraction format changed: {x!r}")
             vals = [None if c is None else round(float(c) * 100, 1) for c in x[1:]]
             rec = {"name": x[0], "year_ago": vals[0], "prior_week": vals[1], "this_week": vals[2], "avg5": vals[3],
-                   "blank": [k for k,
-                             v in zip(("year_ago", "prior_week", "this_week", "avg5"), vals,
-                                      strict=False) if v is None],
+                   "blank": [k for k, v in zip(("year_ago", "prior_week", "this_week", "avg5"), vals, strict=False)
+                             if v is None],
                    "snippet": repr([x[0]] + vals)}
             if re.match(r"^\d+ estados$", x[0]):
                 if rec["blank"]:

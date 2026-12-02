@@ -696,15 +696,17 @@ def locks() -> dict:
             raise FormatChanged(f"LPMS {code}: not JSON ({exc})") from exc
         need(isinstance(data, list) and data and "locks" in data[0], f"LPMS {code}: shape")
         for rv in data:
-            ls = [lk for lk in rv["locks"] if "lockName" in lk]
-            need(all("totalPendingArrivals" in lk and "average24HourDelay" in lk for lk in ls), f"LPMS {code}: fields")
+            ls = [lock for lock in rv["locks"] if "lockName" in lock]
+            need(all("totalPendingArrivals" in lock and "average24HourDelay" in lock for lock in ls),
+                 f"LPMS {code}: fields")
             rows = []
-            for lk in ls:
-                notes = " ".join((lk.get("notes") or "").split())
-                d = str(lk.get("average24HourDelay")).strip()
+            for lock in ls:
+                notes = " ".join((lock.get("notes") or "").split())
+                d = str(lock.get("average24HourDelay")).strip()
                 delay = float(d) if d not in ("", "None") else None
-                row = {"lock": lk["lockName"], "mile": lk.get("lockMile"), "pending": lk.get("totalPendingArrivals"),
-                       "delay_min": delay, "read_at": lpms_time(lk.get("readingEntryDateTime")), "notes": notes or None,
+                row = {"lock": lock["lockName"], "mile": lock.get("lockMile"),
+                       "pending": lock.get("totalPendingArrivals"), "delay_min": delay,
+                       "read_at": lpms_time(lock.get("readingEntryDateTime")), "notes": notes or None,
                        "flag": flagged(notes)}
                 rows.append(row)
                 if row["flag"]:

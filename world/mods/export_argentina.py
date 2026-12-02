@@ -208,8 +208,8 @@ def djve_stats() -> dict:
                     if v is None:
                         continue
                     by.append({"ship": f"{mm.group(2)}-{MES3[mm.group(1)]:02d}", "label": lab, "t": v})
-                if total is not None and abs(sum(b["t"] for b in by) - total) > max(5,
-                                                                                    1e-5 * total):  # publisher rounding
+                # publisher rounding
+                if total is not None and abs(sum(b["t"] for b in by) - total) > max(5, 1e-5 * total):
                     raise ScraperShapeError(
                         f"DJVE stats {camp} {row[0]}: months sum {sum(b['t'] for b in by)} != TOTAL {total}")
                 prods[STATS_PRODUCTS[row[0]]] = {"source_name": row[0], "total_t": total, "by_ship": by,
@@ -313,17 +313,15 @@ def djve() -> dict:
                 "window_prev": [pa, pb],
                 "to": last_reg.isoformat(), "year_ago_to": ya_cut.isoformat(), "products": pc,
                 "method": "Row-level approved DJVE (files for three registration years plus the latest day), "
-                          "shipment window "
-                          "opening inside each campaign's months, registered up to the same date. "
-                          "check_gap_t is this sum "
-                          "less the campaign total on MAGyP's statistics page."}
+                          "shipment window opening inside each campaign's months, registered up to the same date. "
+                          "check_gap_t is this sum less the campaign total on MAGyP's statistics page."}
     return {
         "state": "ok", "unit": "t",
         "stats": stats,
         "last_registration": last_reg.isoformat(),
         "week": {"from": days[0].isoformat(), "to": days[-1].isoformat(), "n_days": len(days), "products": week},
-        "campaign": camp if camp
-        else na("the statistics page gave no month headers for the current and prior campaign"),
+        "campaign": (camp if camp
+                     else na("the statistics page gave no month headers for the current and prior campaign")),
         "ytd": {"from": date(year, 1, 1).isoformat(), "to": last_reg.isoformat(), "year_ago_to": ya_cut.isoformat(),
                 "products": ytd},
         "latest_day": {"date": latest_day[-1].isoformat() if latest_day else None,
@@ -720,8 +718,8 @@ def bcr() -> dict:
             raise ScraperShapeError("BCR weekly PDF: no 'Semana al' stamp")
         out["core"] = {"state": "ok", "week": fecha_es(wk.group(1)).isoformat(),
                        "first_soy_planted_pct": float(m.group(1)) if m else None,
-                       "why": {} if m
-                       else {"first_soy_planted_pct": "this week's report has no first-crop soy planting sentence"},
+                       "why": ({} if m else
+                               {"first_soy_planted_pct": "this week's report has no first-crop soy planting sentence"}),
                        "source": src(url, (wk.group(0) + " " + (m.group(0) if m else "")), page=BCR_WK,
                                      unit="% of intended area, core zone")}
     except requests.RequestException as exc:

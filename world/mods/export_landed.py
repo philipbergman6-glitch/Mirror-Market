@@ -298,10 +298,9 @@ ROUTE_NAMES = {
     ("br_paranagua", "eu_rotterdam"): "North Brazil to Rotterdam, 60,000 t",
 }
 CAVEATS = {
-    ("ar_up_river",
-     "cn_north"): "Up-river with top-off is published as deep draft {d:.2f} plus {l:.2f} to {h:.2f} top-off, "
-                                 "so {lo:.2f} to {hi:.2f} USD/MT. The low end, {lo:.2f}, is used; the high end adds "
-                                 "{gap:.2f}.",
+    ("ar_up_river", "cn_north"): (
+        "Up-river with top-off is published as deep draft {d:.2f} plus {l:.2f} to {h:.2f} top-off, "
+        "so {lo:.2f} to {hi:.2f} USD/MT. The low end, {lo:.2f}, is used; the high end adds {gap:.2f}."),
     ("ar_up_river", "eu_rotterdam"): "The source row says \"Argentina\", not Rosario; read as the up-river range.",
     ("ua", "eu_rotterdam"): "The source row says \"Ukraine\" and names no port; the EC quote names none either.",
 }
@@ -605,8 +604,8 @@ def fob_checks(conn, ec: dict, window: ShipmentWindow) -> list[dict]:
                     "gap_usd_mt": gap, "agree": abs(gap) <= 2.0,
                     "reading": (f"EC Up River is {abs(gap):.2f} USD/MT {'above' if gap >= 0 else 'below'} "
                                 "the MAGyP band of the same day"
-                                + (", so the EC figure tracks the official "
-                                   "FOB." if abs(gap) <= 2.0 else ": they disagree."))})
+                                + (", so the EC figure tracks the official FOB." if abs(gap) <= 2.0
+                                   else ": they disagree."))})
     # Paranaguá: EC minus CBOT Jan on the EC day = implied premium; FAEP/CMA premiums by month.
     p = ec["by_origin"]["br_paranagua"]["usd_t"]
     faep = faep_premiums()
