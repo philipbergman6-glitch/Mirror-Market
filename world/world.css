@@ -347,5 +347,20 @@ html.earth-real .tide__note .tb-key, html.earth-real .tide__bars .tb-gap { borde
   html.earth-real .route a.is-on { color: #8FD9AE; box-shadow: inset 0 -2px 0 #8FD9AE; }
 }
 
+/* ── What is on the globe today (#710): the clouds' date and the storm check, on a quiet plate ── */
+.globe-notes { position: fixed; z-index: 12; right: var(--gutter); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); max-width: min(340px, calc(100vw - 2 * var(--gutter))); display: flex; flex-direction: column; gap: 6px; font: 400 11.5px/1.4 var(--f-text); color: var(--muted); }
+.globe-notes:not(:has(.mod:not([hidden]):not(:empty))) { display: none; }
+.globe-notes > .mod { background: rgba(250,250,247,.94); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px; }
+.globe-notes > .mod:empty, .globe-notes > .mod[hidden] { display: none; }
+html.earth-real .globe-notes { color: #C9D2CE; }
+html.earth-real .globe-notes > .mod { background: rgba(10,15,18,.72); border-color: rgba(255,255,255,.10); }
+/* Lifted over the week slider when it shows (the flow stop) */
+body:has(#tide.is-on) .globe-notes { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
+@media (max-width: 860px) {
+  .globe-notes { right: auto; left: var(--gutter); top: calc(var(--mast-h, 64px) + 6px); bottom: auto; max-width: calc(100vw - 2 * var(--gutter)); font-size: 10.5px; }
+  body:has(#tide.is-on) .globe-notes { bottom: auto; }
+  .globe-notes > .mod { padding: 4px 8px; }
+}
+
 /* room close button must not sit over the first heading on phone */
 @media (max-width: 860px) { .room h3:first-of-type { padding-right: 64px; } }

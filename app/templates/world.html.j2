@@ -41,7 +41,7 @@
    colour map is preloaded from here (M17), so it downloads beside globe.gl
    instead of after it; crossorigin matches three.js's TextureLoader request,
    so the preload is the one download. The drawn view asks for no texture. #}
-<script>(function () { var drawn = /[?&]earth=(drawn|flat)\b/.test(location.search); document.documentElement.classList.add(drawn ? 'earth-drawn' : 'earth-real'); if (drawn) return; var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.crossOrigin = 'anonymous'; l.href = '{{ asset_root }}vendor/earth/blue-marble.webp'; document.head.appendChild(l); })();</script>
+<script>(function () { var drawn = /[?&]earth=(drawn|flat)\b/.test(location.search); document.documentElement.classList.add(drawn ? 'earth-drawn' : 'earth-real'); if (drawn) return; var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.crossOrigin = 'anonymous'; l.href = '{{ asset_root }}vendor/earth/blue-marble-ng.webp'; document.head.appendChild(l); })();</script>
 {% for href in world.styles %}<link rel="stylesheet" href="{{ asset_root }}{{ href }}">
 {% endfor %}
 {% endblock %}

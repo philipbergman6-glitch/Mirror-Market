@@ -31,3 +31,14 @@
 .mod-cyclones-room .mod-cyclones-linked { margin: 6px 0 0; font-size: 12.5px; }
 .mod-cyclones-room .mod-cyclones-linked summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 12px; }
 .mod-cyclones-room .mod-cyclones-linked .mod-cyclones-ports { margin-top: 6px; font-size: 12.5px; }
+/* On the globe (#710): the storm check in one line, and the card a click on a storm pins. Inside #globe-notes. */
+#mod-cyclones-globe .mod-cyclones-globe-line { margin: 0; }
+#mod-cyclones-globe .mod-cyclones-stamp { white-space: normal; }
+#mod-cyclones-globe .mod-cyclones-pick { display: flex; gap: 10px; align-items: flex-start; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule); }
+#mod-cyclones-globe .mod-cyclones-pick-body { flex: 1; }
+#mod-cyclones-globe .mod-cyclones-pick-body small { display: block; margin-top: 2px; }
+#mod-cyclones-globe .mod-cyclones-pick-close { font: 600 11px/1 var(--f-text); color: var(--green); background: none; border: 1px solid var(--rule); border-radius: 10px; padding: 3px 8px; cursor: pointer; }
+html.earth-real #mod-cyclones-globe .mod-cyclones-stamp { color: #A9B4B0; }
+html.earth-real #mod-cyclones-globe .mod-cyclones-pick { border-top-color: rgba(255,255,255,.14); }
+html.earth-real #mod-cyclones-globe .mod-cyclones-pick-body b { color: #F2F1EA; }
+html.earth-real #mod-cyclones-globe .mod-cyclones-pick-close { color: #8FD9AE; border-color: rgba(143,217,174,.45); }
