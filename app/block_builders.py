@@ -32,7 +32,7 @@ import logging
 import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 import pandas as pd
@@ -3411,12 +3411,18 @@ def supply_demand_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str
     flows = _flows(market, ctx)
     exports = _customs_exports(market, ctx)
     ports = _port_flows(market, ctx)
+    projection = _export_projection(market, ctx)
     if (
         not rows and not flows
         and (exports is None or exports["state"] != STATE_OK)
         and (ports is None or ports["state"] != STATE_OK)
+        and (projection is None or projection["state"] != STATE_OK)
     ):
-        extra = {k: v for k, v in (("exports", exports), ("port_flows", ports)) if v}
+        extra = {
+            k: v for k, v in (
+                ("exports", exports), ("port_flows", ports), ("export_projection", projection),
+            ) if v
+        }
         return STATE_EMPTY, (
             f"the PSD layer holds no soybean balance sheet for {market.psd_country}"
         ), extra
@@ -3448,6 +3454,7 @@ def supply_demand_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str
         "flows": flows,
         "exports": exports,
         "port_flows": ports,
+        "export_projection": projection,
     }
 
 
@@ -3735,6 +3742,152 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
         "unit_note": "Tonnes as ANEC prints them; a dash is a cell ANEC left blank.",
     }
     return {"state": STATE_OK, "reason": "", "data": data}
+
+
+def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
+    """The publisher's monthly export projection beside shipped so far, as a sub-envelope.
+
+    One row per month, newest first: the newest ``months`` projected months,
+    and every month after the newest projection up to today's, drawn as
+    *missing* with the reason (never a 0). A projected month shows the
+    newest issue's figures — later report week, then later lastmod — with
+    that issue's week and line-up. Beside it, "shipped so far": the newest
+    issue of each shipped week (``_port_flow_cells``), summed over ports and
+    over the weeks lying wholly inside the month, with those weeks named and
+    the days they cover counted. Projected and shipped are never combined.
+    """
+    if market.port_flows is None:
+        return None
+    spec = config.PORT_FLOWS[market.port_flows]
+    proj = spec.get("projections")
+    if proj is None:
+        return None
+    layer, publisher = spec["layer"], spec["publisher"]
+    withheld = {"label": proj["label"], "attribution": spec["attribution"]}
+    ingest = (
+        _ingest_status(ctx.conn, layer, unless_recovered=True) if ctx.conn is not None else None
+    )
+    if ingest:
+        return {"state": STATE_EMPTY, "reason": ingest, "data": withheld}
+    issues = _projection_issues(ctx, proj["table"])
+    if not issues:
+        return {
+            "state": STATE_EMPTY,
+            "reason": f"the {layer} layer holds no {publisher} monthly export projection",
+            "data": withheld,
+        }
+
+    commodities = list(spec["commodities"])
+    newest_month = max(issues)
+    newest = issues[newest_month]
+    shown = sorted(issues, reverse=True)[: proj["months"]]
+    current = date(ctx.today.year, ctx.today.month, 1)
+    missing = []
+    m = _next_month(newest_month)
+    while m <= current:
+        missing.append(m)
+        m = _next_month(m)
+    cells = _port_flow_cells(ctx, spec["table"])
+    later = sorted({
+        (c["report_year"], c["report_week"]) for c in cells
+        if (c["report_year"], c["report_week"]) > (newest["year"], newest["week"])
+    })
+    labels = proj["basis_labels"]
+
+    def shipped(month: date) -> dict:
+        end = _next_month(month) - timedelta(days=1)
+        inside = [
+            c for c in cells
+            if c["basis"] == "shipped" and c["week_start"] >= month and c["week_end"] <= end
+        ]
+        windows = sorted({(c["week_start"], c["week_end"]) for c in inside})
+        totals = []
+        for commodity in commodities:
+            printed = [c["mt"] for c in inside if c["commodity"] == commodity]
+            totals.append(sum(printed) if printed else None)
+        return {
+            "shipped": totals,
+            "shipped_windows": [_week_span(s, e) for s, e in windows],
+            "shipped_days": sum((e - s).days + 1 for s, e in windows),
+            "month_days": end.day,
+        }
+
+    rows = []
+    for month in sorted([*missing, *shown], reverse=True):
+        base = {"month": f"{month:%Y-%m}", "month_label": f"{month:%b %Y}", **shipped(month)}
+        issue = issues.get(month)
+        if issue is None:
+            reason = (
+                f"no {publisher} issue we hold projects {month:%b %Y}; the newest projection is "
+                f"{newest_month:%b %Y}, from week {newest['week']}/{newest['year']}"
+            )
+            if later:
+                named = ", ".join(f"week {w}/{y}" for y, w in later)
+                reason += f"; the issues since ({named}) print no monthly page"
+            rows.append({
+                **base, "state": "missing", "as_of": None, "lineup": None,
+                "projected": [None] * len(commodities), "reason": reason,
+            })
+            continue
+        rows.append({
+            **base, "state": "projected",
+            "as_of": f"week {issue['week']}/{issue['year']}",
+            "lineup": _week_span(issue["lineup_start"], issue["lineup_end"]),
+            "projected": [issue["cells"].get(c) for c in commodities],
+            "reason": None,
+        })
+    data = {
+        "label": proj["label"],
+        "publisher": publisher,
+        "cadence": "monthly",
+        "commodities": commodities,
+        "labels": labels,
+        "rows": rows,
+        "projection_note": proj["projection_note"],
+        "shipped_note": proj["shipped_note"],
+        "unit_note": "Tonnes as ANEC prints them; a dash is a figure ANEC did not print or we do not hold.",
+        "attribution": spec["attribution"],
+    }
+    return {"state": STATE_OK, "reason": "", "data": data}
+
+
+def _next_month(month: date) -> date:
+    return date(month.year + month.month // 12, month.month % 12 + 1, 1)
+
+
+def _projection_issues(ctx: SiteContext, table: str) -> dict[date, dict]:
+    """{month: the newest issue's projection of it}; {} when the table is absent.
+
+    Every issue's projection of a month is stored; the newest — later report
+    week, then later sitemap lastmod — is returned whole, so a cell only an
+    older issue printed is never drawn beside the revision.
+    """
+    def build():
+        if ctx.conn is None:
+            return {}
+        try:
+            fetched = ctx.conn.execute(
+                f"SELECT month, commodity, mt, report_year, report_week, lineup_start, lineup_end "  # noqa: S608 — table comes from the registry
+                f"FROM {table} AS f WHERE (f.report_year, f.report_week, f.article_url) = ("
+                f"  SELECT g.report_year, g.report_week, g.article_url FROM {table} AS g"
+                f"  WHERE g.month = f.month"
+                f"  ORDER BY g.report_year DESC, g.report_week DESC, g.article_lastmod DESC,"
+                f"  g.article_url DESC LIMIT 1)",
+            ).fetchall()
+        except Exception as exc:  # noqa: BLE001 — a missing table is data, not a crash
+            log.debug("block read: %s unavailable (%s)", table, exc)
+            return {}
+        out: dict[date, dict] = {}
+        for month, commodity, mt, year, week, start, end in fetched:
+            m, s, e = _parse_date(month), _parse_date(start), _parse_date(end)
+            if m is None or s is None or e is None:
+                continue
+            issue = out.setdefault(m, {
+                "year": int(year), "week": int(week), "lineup_start": s, "lineup_end": e, "cells": {},
+            })
+            issue["cells"][str(commodity)] = int(mt)
+        return out
+    return ctx.cached(("export_projections", table), build)
 
 
 def _week_span(start: date, end: date) -> str:

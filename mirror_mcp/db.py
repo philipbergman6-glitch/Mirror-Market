@@ -41,6 +41,8 @@ ALLOWED: dict[str, TableSpec] = {
     "brazil_exports": TableSpec("product", "month_end"),
     # Layer 38 (#707): basis "scheduled" is the line-up, never shipments.
     "brazil_port_flows": TableSpec("commodity", "week_start"),
+    # Its forecast half: ANEC's monthly projection, never shipments.
+    "brazil_export_projections": TableSpec("commodity", "month"),
     "sea_india_rates": TableSpec("series", "Date"),
     "sopa_crop_estimates": TableSpec("crop_year", "crop_year"),
     "cyclone_source_status": TableSpec("source", "Date"),

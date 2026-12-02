@@ -899,6 +899,55 @@ def save_brazil_port_flows(name: str, df: pd.DataFrame):
             tuple(articles),
         ),
     )
+
+
+_BRAZIL_EXPORT_PROJECTION_COLUMNS = [
+    "month", "commodity", "mt", "report_year", "report_week", "lineup_start", "lineup_end",
+    "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
+]
+
+
+def save_brazil_export_projections(name: str, df: pd.DataFrame):
+    """Write ANEC monthly export projections → 'brazil_export_projections' (Layer 38).
+
+    A forecast, written to its own table and never to brazil_port_flows.
+    Article-replaced for the same reason the port flows are: every article
+    the frame carries has its projection rows cleared and rewritten in one
+    transaction, so a cell a re-issue drops does not linger. Every issue's
+    projection of a month is kept (keyed on the report week); which issue a
+    reader draws is the reader's job. An article re-read with *no* monthly
+    page keeps the rows its earlier issue printed — what that issue said.
+    """
+    del name
+    if df.empty:
+        return
+    missing = [c for c in _BRAZIL_EXPORT_PROJECTION_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"save_brazil_export_projections: frame missing columns {missing}")
+    df = df[_BRAZIL_EXPORT_PROJECTION_COLUMNS].copy()
+    for col in ("month", "lineup_start", "lineup_end"):
+        df[col] = _date(df[col])
+    if df[["month", "lineup_start", "lineup_end"]].isna().any().any():
+        raise ValueError("save_brazil_export_projections: undatable month or line-up")
+    if (pd.to_datetime(df["month"]).dt.day != 1).any():
+        raise ValueError("save_brazil_export_projections: month is not a first-of-month date")
+    if df["mt"].isna().any() or (df["mt"] < 0).any():
+        raise ValueError("save_brazil_export_projections: a blank or negative tonnage")
+    key = ["month", "commodity", "report_year", "report_week", "article_url"]
+    if df[key + ["article_lastmod"]].isna().any().any() or (df["article_lastmod"] == "").any():
+        raise ValueError("save_brazil_export_projections: a row with no article or no lastmod")
+    if df.duplicated(key).any():
+        raise ValueError("save_brazil_export_projections: duplicate (month, commodity, issue, article)")
+    articles = sorted(set(df["article_url"]))
+    _save(
+        "brazil_export_projections", df, key, "anec/export_projections",
+        clear=(
+            f"DELETE FROM brazil_export_projections WHERE article_url IN ({','.join('?' * len(articles))})",  # noqa: S608 — placeholders only
+            tuple(articles),
+        ),
+    )
+
+
 _NASS_FATS_OILS_COLUMNS = ["month_end", "item", "value", "withheld", "unit", "release_date"]
 
 

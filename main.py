@@ -128,6 +128,7 @@ from pipeline.grading import missing_catalog_keys, read_partial_streaks
 from pipeline.history import HistoryImportError, export_history, import_history
 from pipeline.query import (
     captured_contract_tickers,
+    read_brazil_export_projections,
     read_brazil_port_flows,
     read_matif_instruments,
     read_prices,
@@ -139,6 +140,7 @@ from pipeline.store import (
     save_argentina_fob,
     save_brazil_estimates,
     save_brazil_exports,
+    save_brazil_export_projections,
     save_brazil_port_flows,
     save_brazil_spot,
     save_cec_estimates,
@@ -1316,9 +1318,23 @@ def _run_custom_layers(results: dict[str, bool]) -> None:
     # empty return is a broken listing (empty_fails).
     results["anec"] = _run_scraper_layer(
         "anec", "Layer 38", "ANEC Brazil port shipments and line-up",
-        fetch=lambda: fetch_anec_port_flows(stored=read_brazil_port_flows()),
-        save=lambda n, d: save_brazil_port_flows(n, d),
+        fetch=lambda: fetch_anec_port_flows(
+            stored=read_brazil_port_flows(),
+            stored_projections=read_brazil_export_projections(),
+        ),
+        save=_save_anec,
     )
+
+
+def _save_anec(name: str, df: pd.DataFrame) -> None:
+    """Layer 38's two frames to their two tables: the port flows (shipped and
+    scheduled) and the monthly projections (a forecast, never shipments)."""
+    if name == "port_flows":
+        save_brazil_port_flows(name, df)
+    elif name == "export_projections":
+        save_brazil_export_projections(name, df)
+    else:
+        raise ValueError(f"Layer 38: no table for frame {name!r}")
 
 
 # Scraper layers gated like the key-gated DictLayers: the doctor catalog's

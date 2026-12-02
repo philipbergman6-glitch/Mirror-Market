@@ -1297,6 +1297,27 @@ PORT_FLOWS: dict[str, dict[str, Any]] = {
         "revision_note": (
             "ANEC re-issues past weeks (its compilations); the newest issue of a week replaces it."
         ),
+        # The monthly export projection: the starred month of ANEC's "Monthly
+        # shipments" page, a forecast (shipped so far plus the line-up). Its
+        # own table, drawn beside — never inside — the shipped rows.
+        "projections": {
+            "table": "brazil_export_projections",
+            "label": "Monthly export projection vs shipped",
+            "basis_labels": {"projected": "projected", "shipped": "shipped so far"},
+            # How many projected months to draw, newest first; months after
+            # the newest projection, up to today's, are drawn as missing.
+            "months": 3,
+            "projection_note": (
+                "Projected: ANEC's \"monthly total based on shipment schedule\" — shipped so far "
+                "plus the line-up, a forecast each issue revises; the newest issue of each month "
+                "is shown, as of its week and line-up."
+            ),
+            "shipped_note": (
+                "Shipped so far: ANEC's weekly shipped tonnes, summed over ports and over the "
+                "Sunday–Saturday weeks lying wholly inside the month — a week spanning two months "
+                "is left out, so this is a floor, not the month's total."
+            ),
+        },
     },
 }
 
