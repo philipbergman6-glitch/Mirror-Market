@@ -336,7 +336,7 @@ def test_calendar_labels_schedule_basis_and_external_sources(conn, empty_positio
     data = section(view(conn, empty_positions), "calendar")["data"]
     assert data["events"]
     assert all(event["confidence"] in ("rule", "published_schedule") for event in data["events"])
-    assert "NOPA is external-only" in data["scope_note"]
+    assert "NOPA's figures are hand-entered" in data["scope_note"]
 
 
 def test_the_options_section_reports_no_chain_and_offers_the_manual_route(conn, empty_positions):
@@ -551,3 +551,112 @@ def test_a_contract_past_its_first_notice_day_is_flagged_on_the_curve(conn, empt
     assert "past first notice" in rows["ZSX26"]   # FND 2026-10-30
     assert "first notice" not in rows["ZSF27"].replace("First notice", "")
     assert "past first notice" not in rows["ZMZ26"]  # FND 2026-11-30, still ahead
+
+
+# ---------------------------------------------------------------------------
+# US crush pace (#708): NASS (Layer 39) beside NOPA (hand-entered), never mixed
+# ---------------------------------------------------------------------------
+
+NOPA_HEADER = "report_month,release_date,crush_bu,oil_stocks_lb,source_url\n"
+
+
+def _seed_nass(connection):
+    # The 3 Aug 2026 release (June 2026 data), released before AS_OF.
+    connection.executemany(
+        "INSERT INTO nass_fats_oils (month_end, item, value, withheld, unit, release_date) "
+        "VALUES (?,?,?,?,?,'2026-08-03')",
+        [
+            ("2026-06-30", "soybeans_crushed", 6_150_000, 0, "short_tons"),
+            ("2026-06-30", "crude_oil_produced", 2_400_000, 0, "thousand_lb"),
+            ("2026-06-30", "meal_produced", 4_550_000, 0, "short_tons"),
+            ("2026-06-30", "crude_oil_stocks", None, 1, "thousand_lb"),
+        ],
+    )
+
+
+def _nopa_file(tmp_path, rows=""):
+    path = tmp_path / "nopa.csv"
+    path.write_text(NOPA_HEADER + rows, encoding="utf-8")
+    return str(path)
+
+
+def _pace_view(conn, positions_dir, nopa_path):
+    return build_view(
+        conn, today=AS_OF, generated_at=GENERATED, positions_dir=positions_dir,
+        audience=AUDIENCE_PRIVATE, nopa_path=nopa_path,
+    )
+
+
+def test_crush_pace_sits_right_after_the_board_crush():
+    ids = [spec[0] for spec in SECTION_SPECS]
+    assert ids[ids.index("crush") + 1] == "crush_pace"
+
+
+def test_crush_pace_shows_nass_labelled_and_nopa_separately(conn, empty_positions, tmp_path):
+    _seed_nass(conn)
+    nopa = _nopa_file(tmp_path, "2026-07,2026-08-17,198000000,1300000000,https://example.org/jul\n")
+    page = _pace_view(conn, empty_positions, nopa)
+    s = section(page, "crush_pace")
+    assert s["state"] == "ok"
+    nass = s["data"]["nass"]
+    assert nass["label"] == "NASS, all US crushers"
+    assert nass["months"][0]["month"] == "2026-06"
+    assert nass["months"][0]["release_date"] == "2026-08-03"
+    assert nass["months"][0]["cells"]["crude_oil_stocks"]["state"] == "withheld"
+    # AS_OF 2026-08-18: the July report (17 Aug) is out and entered; nothing missing.
+    assert [r["report_month"] for r in s["data"]["nopa"]["rows"]] == ["2026-07"]
+    # AS_OF 2026-08-18: Jun (15 Jul) and May (15 Jun) reports are due too and not entered.
+    assert s["data"]["nopa"]["missing_releases"] == ["2026-07-15", "2026-06-15"]
+
+
+def test_crush_pace_renders_the_label_release_dates_and_derived_words(conn, empty_positions, tmp_path):
+    from scripts.generate_site import _env
+
+    _seed_nass(conn)
+    page = _pace_view(conn, empty_positions, _nopa_file(tmp_path))
+    html = _env().get_template("workstation.html.j2").render(
+        workstation=page, root="", market_nav=[], current_page="workstation",
+        generated_at="2026-08-18 21:30",
+    )
+    block = BeautifulSoup(html, "html.parser").select_one("#section-crush_pace")
+    text = " ".join(block.get_text(" ").split())
+    assert "NASS, all US crushers" in text
+    assert "released 2026-08-03" in text
+    assert "6,150,000" in text and "short tons" in text
+    assert "withheld" in text
+    assert "derived" in text
+    # NOPA's own release of 17 Aug is out by AS_OF and not entered: named, not filled.
+    assert "2026-08-17" in text and "not entered" in text
+    assert "Crush, bu derived" in text
+    nass_card = block.select_one(".nass-card")
+    assert "NOPA" not in nass_card.get_text(" ").replace("never NOPA", "")
+
+
+def test_crush_pace_with_nothing_stored_or_entered_says_why(conn, empty_positions, tmp_path):
+    page = _pace_view(conn, empty_positions, _nopa_file(tmp_path))
+    s = section(page, "crush_pace")
+    assert s["state"] == "ok"
+    assert s["data"]["nass"]["months"] == ()
+    assert "no NASS Fats & Oils release stored" in s["data"]["nass"]["reason"]
+    assert s["data"]["nopa"]["rows"] == []
+
+
+def test_calendar_rows_link_to_the_stored_values(conn, empty_positions, tmp_path):
+    _seed_nass(conn)
+    nopa = _nopa_file(tmp_path, "2026-07,2026-08-17,198000000,1300000000,https://example.org/jul\n")
+    events = {e["key"]: e for e in section(_pace_view(conn, empty_positions, nopa), "calendar")["data"]["events"]}
+    nass = events["nass_crush"]
+    assert nass["stored_href"] == "#section-crush_pace"
+    assert nass["stored_value"] == "June 2026: 6,150,000 short tons crushed"
+    assert nass["last_observed"] == "2026-08-03"
+    nopa_event = events["nopa"]
+    assert nopa_event["stored_href"] == "#section-crush_pace"
+    assert nopa_event["stored_value"] == "July 2026: 198,000,000 bu crushed (entered)"
+    assert nopa_event["last_observed"] == "2026-08-17"
+
+
+def test_calendar_nopa_row_with_no_entry_links_nothing(conn, empty_positions, tmp_path):
+    events = {e["key"]: e for e in section(
+        _pace_view(conn, empty_positions, _nopa_file(tmp_path)), "calendar")["data"]["events"]}
+    assert events["nopa"]["stored_value"] is None
+    assert events["nopa"]["stored_href"] is None

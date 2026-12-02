@@ -113,6 +113,10 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
     # served nine months after), so an expired contract's rows here are the
     # only copy anywhere — losing them un-builds the continuous series (A4).
     "contract_bars": ("ticker", "Date"),
+    # NASS Fats & Oils (Layer 39): each release carries three months (the
+    # data month, the one before, the year-ago month); the history beyond
+    # that exists only where we keep it.
+    "nass_fats_oils": ("month_end", "item"),
     # WA_GR101 report carries only the trailing three weeks.
     "inspections": ("commodity", "week_ending"),
     "inspection_port_flows": ("week_ending", "region", "port_area", "commodity"),

@@ -54,6 +54,8 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+import config
+from analysis import us_crush_pace as pace_mod
 from analysis.futures import alerts as alerts_mod
 from analysis.futures import clearing as clearing_mod
 from analysis.futures import continuous as continuous_mod
@@ -119,6 +121,7 @@ SECTION_SPECS = (
     ("contracts", "Named contracts", "the month, the expiry, and what kind of price this is"),
     ("curve", "Term structure", "calendar spreads, annualised carry and where they sit"),
     ("crush", "Board crush", "three named contracts of one crush period, on one session"),
+    ("crush_pace", "US crush pace", "monthly beans crushed and oil stocks — NASS fetched, NOPA entered"),
     ("hedge", "Hedge calculator", "contracts, coverage, and what the hedge leaves behind"),
     ("scenarios", "Scenarios", "futures, basis and FX moved together, netted against the hedge"),
     ("ticket", "Proposed ticket", "a proposal — not routed, and never routable from here"),
@@ -251,8 +254,12 @@ def build_view(
     options_dir: str | None = None,
     clearing_dir: str | None = None,
     audience: str = AUDIENCE_PUBLIC,
+    nopa_path: str | None = None,
 ) -> dict[str, Any]:
     """Everything the workstation template renders, as plain data.
+
+    ``nopa_path`` points at the hand-entered NOPA file (default
+    ``config.NOPA_RELEASES_PATH``); a malformed file raises out of here.
 
     ``audience`` decides whether the five client sections are rendered or
     reported absent. It defaults to **public**: a caller who forgets the
@@ -337,6 +344,8 @@ def build_view(
     )
     ladder = _ladder(options_dir) if is_private else options_mod.ManualLadder()
 
+    pace_section = _crush_pace_section(conn, as_of=as_of, nopa_path=nopa_path)
+
     view = {
         "as_of": as_of.isoformat(),
         "generated_at": generated_at.isoformat(),
@@ -349,6 +358,7 @@ def build_view(
             _contracts_section(provider, curves, curve_histories, as_of=as_of),
             _curve_section(curves, open_interest),
             _crush_section(provider, as_of=as_of),
+            pace_section,
             _hedge_section(proposals, crush_proposal, is_reference),
             _scenarios_section(proposals, scenario_results, is_reference),
             _ticket_section(tickets, is_reference),
@@ -356,7 +366,7 @@ def build_view(
             _exposure_section(report),
             _limits_section(book, valuation),
             _clearing_section(valuation, clearing_dir=clearing_dir),
-            _calendar_section(conn, as_of=as_of),
+            _calendar_section(conn, as_of=as_of, stored=_calendar_stored_values(pace_section)),
             _options_section(curves, as_of=as_of),
             _entered_options_section(ladder, curves, as_of=as_of),
             _provider_section(provider, curves, as_of=as_of),
@@ -646,6 +656,50 @@ def _crush_section(provider: SqliteQuoteProvider, *, as_of: date) -> dict[str, A
     return _section("crush", state=STATE_OK, data=outcome.to_dict())
 
 
+def _crush_pace_section(conn, *, as_of: date, nopa_path: str | None) -> dict[str, Any]:
+    """US crush pace beside the board crush: NASS fetched, NOPA entered, never mixed.
+
+    Always ``ok``: each half carries its own reason when it has nothing, so a
+    missing NOPA entry can never hide the NASS figures or the reverse.
+    """
+    months = pace_mod.nass_months(conn, as_of=as_of)
+    nopa = pace_mod.nopa_view(pace_mod.load_nopa_releases(nopa_path), as_of=as_of)
+    return _section("crush_pace", state=STATE_OK, data={
+        "nass": {
+            "label": config.NASS_FATS_OILS_LABEL,
+            "months": months,
+            "columns": [(key, label) for key, (label, _unit) in pace_mod.NASS_ITEMS.items()],
+            "reason": None if months else (
+                f"no NASS Fats & Oils release stored on or before {as_of.isoformat()} (Layer 39)"
+            ),
+        },
+        "nopa": {
+            **nopa,
+            "label": config.NOPA_LABEL,
+            "file": config.NOPA_RELEASES_FILE,
+        },
+        "note": pace_mod.NASS_NOTE,
+    })
+
+
+def _calendar_stored_values(pace_section: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Per calendar key, the stored value its row links to (or nothing)."""
+    href = f"#section-{pace_section['id']}"
+    data = pace_section["data"]
+    out: dict[str, dict[str, Any]] = {}
+    nass_text = pace_mod.stored_value_text(data["nass"]["months"])
+    if nass_text:
+        out["nass_crush"] = {"stored_value": nass_text, "stored_href": href}
+    nopa_text = pace_mod.nopa_stored_value_text(data["nopa"])
+    if nopa_text:
+        out["nopa"] = {
+            "stored_value": nopa_text,
+            "stored_href": href,
+            "last_observed": data["nopa"]["rows"][0]["release_date"],
+        }
+    return out
+
+
 def _curve_section(
     curves: dict[str, CurveAnalysis],
     open_interest: dict[str, AggregateOpenInterest | None],
@@ -830,17 +884,23 @@ def _clearing_section(valuation, *, clearing_dir: str | None) -> dict[str, Any]:
     })
 
 
-def _calendar_section(conn, *, as_of: date) -> dict[str, Any]:
+def _calendar_section(conn, *, as_of: date, stored: dict[str, dict[str, Any]]) -> dict[str, Any]:
     calendar = events_mod.build_calendar(conn, as_of=as_of, horizon_days=45)
     if not calendar:
         return _section("calendar", state=STATE_EMPTY, reason=(
             "no scheduled release from an ingested source falls inside the next 45 days"
         ))
+    events = []
+    for event in calendar:
+        row = {**event.to_dict(), "stored_value": None, "stored_href": None}
+        row.update(stored.get(event.source.key, {}))
+        events.append(row)
     return _section("calendar", state=STATE_OK, data={
-        "events": [event.to_dict() for event in calendar],
+        "events": events,
         "scope_note": (
-            "Publisher calendars and cadence estimates are labelled separately. NOPA is external-only; "
-            "its report values are not ingested. A scheduled date is not confirmation of publication "
+            "Publisher calendars and cadence estimates are labelled separately. NOPA is not fetched: "
+            "NOPA's figures are hand-entered by the desk (data/reference/nopa/), and its row links only "
+            "to a release someone entered. A scheduled date is not confirmation of publication "
             "or an exchange closure. Our newest observation remains a separate dated fact."
         ),
     })

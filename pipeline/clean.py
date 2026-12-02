@@ -912,6 +912,28 @@ def clean_epa_rfs(key: str, df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def clean_nass_fats_oils(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Clean one NASS Fats & Oils item (Layer 39, #708).
+
+    The fetcher has already hard-failed on every shape break and flagged each
+    withheld "(D)" cell, so this only types the columns and sorts. A withheld
+    row is kept with its NaN value: dropping it would turn "NASS withheld this
+    month" into "we never asked", which is a different fact (invariant 2).
+
+    Returns cleaned copy (original is not mutated).
+    """
+    if df.empty:
+        return df
+    df = df.copy()
+    df["month_end"] = pd.to_datetime(df["month_end"])
+    df["release_date"] = pd.to_datetime(df["release_date"])
+    df["withheld"] = df["withheld"].astype(bool)
+    if (df["value"].isna() != df["withheld"]).any():
+        raise ValueError("clean_nass_fats_oils: a missing value not flagged withheld, or the reverse")
+    return df.sort_values("month_end").reset_index(drop=True)
+
+
 def clean_brazil_exports(df: pd.DataFrame) -> pd.DataFrame:
     """
     Clean MDIC Comex Stat monthly exports (Layer 31).

@@ -66,7 +66,10 @@ EVENT_SOURCES: tuple[EventSource, ...] = (
     EventSource(
         key="nopa", name="NOPA monthly crush (external)", agency="NOPA / LSEG", layer=None,
         cadence="publisher schedule, noon Eastern",
-        what_moves="US soybean processing demand and oil stocks; report values not ingested",
+        what_moves=(
+            "US soybean processing demand and oil stocks at NOPA members; not fetched — "
+            "hand-entered by the desk when released"
+        ),
         schedule_url=NOPA_URL,
     ),
     EventSource(
@@ -106,11 +109,14 @@ EVENT_SOURCES: tuple[EventSource, ...] = (
         observation_table="eia_energy", observation_column="Date",
     ),
     EventSource(
-        key="nass_crush", name="Fats & Oils / Oilseed Crushings", agency="USDA NASS", layer="usda",
+        key="nass_crush", name="Fats & Oils / Oilseed Crushings", agency="USDA NASS",
+        layer="nass_fats_oils",
         cadence="monthly, around the 1st, 15:00 ET",
         what_moves="US crush volumes and stocks of oil and meal — the demand side of the board crush",
         monthly_window=(1, 3),
-        observation_table=None,
+        # Layer 39 stores the release each figure came from: the newest one is
+        # our newest observation of this release, and its gap the cadence.
+        observation_table="nass_fats_oils", observation_column="release_date",
     ),
     EventSource(
         key="conab", name="Brazilian crop survey", agency="CONAB", layer="conab",

@@ -4,6 +4,21 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — US crush pace: NASS Fats & Oils (Layer 39) and hand-entered NOPA (#708, 2026-12-02)
+
+- **Research.** No public, keyless, parseable NOPA source exists (`research/2026-12-02-issue-708-nopa-crush-source.md`):
+  NOPA's report is sold through LSEG/Refinitiv, and press copies are prose that disagreed on September 2026.
+- **Layer 39, NASS Fats & Oils.** Every US crusher's monthly soybean crush, oil and meal output and crude oil
+  stocks, keyless. NASS's own release calendar (ICS) picks the zip, and the file's printed release date must
+  match it. Stored as printed (short tons, thousand lb) through `pipeline/units.py`. `(D)` is NULL plus a
+  `withheld` flag, never 0. Budget 95 days on `month_end`.
+- **NOPA, hand-entered.** `data/reference/nopa/releases.csv` (bushels, pounds, source URL), validated against
+  NOPA's published calendar. A release that is out and not entered is named missing, never filled.
+- **Workstation.** New section 05 "US crush pace" after the board crush: NASS labelled "NASS, all US
+  crushers" with release dates and derived bushels and oil yield, NOPA in its own card. The calendar's
+  NASS and NOPA rows link to the stored value.
+- **Fix.** `NOPA_URL` moved to `nopa.org/s/…` (the WordPress path 404s since the site moved to Squarespace).
+
 ## Unreleased — licence gates removed (#705, docs #709, 2026-12-02)
 
 Owner rule 2026-12-01: licensing never gates, hides or caveats data. Attribution lines and

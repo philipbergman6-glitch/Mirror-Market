@@ -392,7 +392,85 @@ tr.tv-panel > td { padding: 0; }
     {% for note in s.data.curve_notes %}<div class="incoherent">{{ note }}</div>{% endfor %}
   </div>
 
-  {#- ------------------------------------------------------------------ 05 -#}
+  {#- -------------------------------------------------- 05 US crush pace (#708) -#}
+  {% elif s.id == 'crush_pace' %}
+  {%- macro pace_cell(c) -%}
+    {%- if c.state == 'published' -%}{{ '{:,.0f}'.format(c.value) }}
+    {%- elif c.state == 'withheld' -%}<span class="muted">(D) withheld</span>
+    {%- else -%}<span class="muted">not stored</span>{%- endif -%}
+  {%- endmacro %}
+  <div class="contract-card nass-card">
+    <div class="contract-head">
+      <h3>{{ s.data.nass.label }}</h3>
+      <span class="ptype">USDA NASS Fats &amp; Oils · fetched</span>
+    </div>
+    {% if s.data.nass.months %}
+    <div class="table-scroll">
+    <table class="dtable">
+      <thead>
+        <tr>
+          <th>Month</th><th>Released</th>
+          {% for key, label in s.data.nass.columns %}<th class="num">{{ label }}</th>{% endfor %}
+          {% set d0 = s.data.nass.months[0].derived %}
+          <th class="num">Crush, {{ d0.crush_bushels_unit }} <span class="muted">derived</span></th>
+          <th class="num">Oil yield, {{ d0.oil_yield_unit }} <span class="muted">derived</span></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for m in s.data.nass.months %}
+        <tr>
+          <td>{{ m.month_label }}</td>
+          <td>released {{ m.release_date }}</td>
+          {% for key, label in s.data.nass.columns %}
+          <td class="num">{{ pace_cell(m.cells[key]) }} <span class="muted">{{ m.cells[key].unit_label }}</span></td>
+          {% endfor %}
+          <td class="num">{% if m.derived.crush_bushels is none %}<span class="muted">—</span>{% else %}{{ '{:,.0f}'.format(m.derived.crush_bushels) }}{% endif %}</td>
+          <td class="num">{% if m.derived.oil_yield_lb_per_bu is none %}<span class="muted">—</span>{% else %}{{ '%.2f'|format(m.derived.oil_yield_lb_per_bu) }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% for m in s.data.nass.months %}{% if m.derived.withheld_reason %}<div class="note-block">{{ m.month_label }}: {{ m.derived.withheld_reason }}</div>{% endif %}{% endfor %}
+    {% else %}
+    <div class="empty-state state-empty"><span class="es-label">nothing to show</span>{{ s.data.nass.reason }}</div>
+    {% endif %}
+  </div>
+
+  <div class="contract-card nopa-card">
+    <div class="contract-head">
+      <h3>{{ s.data.nopa.label }}</h3>
+      <span class="ptype">NOPA · not fetched</span>
+    </div>
+    <div class="spec-line">entered by hand in {{ s.data.nopa.file }}</div>
+    {% if s.data.nopa.rows %}
+    <div class="table-scroll">
+    <table class="dtable">
+      <thead>
+        {% set r0 = s.data.nopa.rows[0] %}
+        <tr><th>Month</th><th>Released</th><th class="num">Crush, {{ r0.crush_unit }}</th><th class="num">Oil stocks, {{ r0.oil_stocks_unit }}</th><th>Read from</th></tr>
+      </thead>
+      <tbody>
+      {% for r in s.data.nopa.rows %}
+        <tr>
+          <td>{{ r.month_label }}</td>
+          <td>released {{ r.release_date }}</td>
+          <td class="num">{{ '{:,}'.format(r.crush_bu) }} <span class="muted">{{ r.crush_unit }}</span></td>
+          <td class="num">{{ '{:,}'.format(r.oil_stocks_lb) }} <span class="muted">{{ r.oil_stocks_unit }}</span></td>
+          <td><a href="{{ r.source_url }}">source</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <div class="empty-state state-empty"><span class="es-label">nothing entered</span>No NOPA release released by this page's date is entered in {{ s.data.nopa.file }}.</div>
+    {% endif %}
+    {% if s.data.nopa.missing_releases %}<div class="incoherent">{{ s.data.nopa.missing_reason }}</div>{% endif %}
+  </div>
+  <div class="note-block">{{ s.data.note }}</div>
+
+  {#- ------------------------------------------------------------------ 06 -#}
   {% elif s.id == 'hedge' %}
   {% if s.data.is_reference %}
   <div class="ref-note">{{ s.data.reference_label }}</div>
@@ -656,7 +734,7 @@ tr.tv-panel > td { padding: 0; }
         <td>{{ e.expected_date }} <span class="ptype">{{ e.confidence|replace("_", " ") }}</span></td>
         <td class="num">{{ e.days_away }}</td>
         <td>{{ e.cadence }}{% if e.schedule_url %} · <a href="{{ e.schedule_url }}">publisher calendar</a>{% endif %}</td>
-        <td>{% if e.last_observed %}{{ e.last_observed }}{% if e.stale %} <span class="sev sev-warning">stale</span>{% endif %}{% else %}<span class="muted">not tracked</span>{% endif %}</td>
+        <td>{% if e.last_observed %}{{ e.last_observed }}{% if e.stale %} <span class="sev sev-warning">stale</span>{% endif %}{% else %}<span class="muted">not tracked</span>{% endif %}{% if e.stored_href %} · <a href="{{ e.stored_href }}">{{ e.stored_value }}</a>{% endif %}</td>
         <td>{{ e.what_moves }}</td>
       </tr>
     {% endfor %}

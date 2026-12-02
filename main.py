@@ -70,6 +70,7 @@ from fetchers.india_prices import fetch_india_domestic
 from fetchers.jse_mtm import fetch_jse_mtm
 from fetchers.magyp_fob import fetch_magyp_fob
 from fetchers.matif import fetch_matif_trades
+from fetchers.nass_fats_oils import fetch_nass_fats_oils
 from fetchers.processor_cash import fetch_processor_cash
 from fetchers.processor_cash import is_configured as processor_cash_configured
 from fetchers.psd import fetch_psd_all
@@ -109,6 +110,7 @@ from pipeline.clean import (
     clean_india_domestic,
     clean_inspections,
     clean_matif,
+    clean_nass_fats_oils,
     clean_nigeria_spot,
     clean_ocean_freight,
     clean_ohlcv,
@@ -160,6 +162,7 @@ from pipeline.store import (
     save_inspections,
     save_jse_mtm,
     save_matif_futures,
+    save_nass_fats_oils,
     save_nigeria_spot,
     save_ocean_freight,
     save_port_flows,
@@ -959,6 +962,15 @@ def _build_dict_layers(history_period: str = DEFAULT_HISTORY_PERIOD) -> list[Dic
             # derives it — zero products back is an outage, never a month
             # MDIC skipped. The not-yet-released month is handled upstream of
             # grading: the fetcher bounds the data at MDIC's declared month.
+        ),
+        DictLayer(
+            "nass_fats_oils", "Layer 39", "USDA NASS Fats & Oils US soybean crush",
+            fetch=lambda: fetch_nass_fats_oils(),
+            save=lambda n, d: save_nass_fats_oils(n, d),
+            clean=lambda n, d: clean_nass_fats_oils(d),
+            # No empty_fails override: the LAYER_MIN_KEYS floor of 4 derives
+            # it. All four items come out of one table in one zip, so a
+            # missing item is a parse fault, and the parser raises first.
         ),
         DictLayer(
             "gtr_ocean_freight", "Layer 26", "AMS GTR ocean freight to Japan",
