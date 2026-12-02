@@ -351,15 +351,19 @@ def test_push_includes_committed_wal_rows(tmp_path: Path) -> None:
         writer.close()
 
 
-def test_push_refuses_private_matif_rows(tmp_path: Path) -> None:
+def test_push_carries_matif_rows(tmp_path: Path) -> None:
+    """Layer 37 is public since 2026-12-01: the seed carries its rows like any table."""
     db = _make_db(tmp_path / "source.db")
     with sqlite3.connect(db) as conn:
         conn.execute("CREATE TABLE matif_futures (Close REAL)")
         conn.execute("INSERT INTO matif_futures VALUES (500)")
     store = MemoryStore()
-    with pytest.raises(SnapshotError, match="matif_futures"):
-        push(db, store, run_id="1", built_at=BUILT_AT)
-    assert store.puts == []
+    push(db, store, run_id="1", built_at=BUILT_AT)
+    restored = tmp_path / "restored.db"
+    # A history table now, so a seeding pull clears it for the CSV round-trip;
+    # the recovery pull keeps it.
+    pull(restored, store, now=BUILT_AT, preserve_history=True)
+    assert _rows(restored, "matif_futures") == [(500.0,)]
 
 
 

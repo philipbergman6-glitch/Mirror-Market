@@ -703,7 +703,7 @@ def clean_nigeria_spot(df: pd.DataFrame) -> pd.DataFrame:
 def clean_matif(df: pd.DataFrame) -> pd.DataFrame:
     """
     Clean Layer 37 MATIF ECO session rows (last traded, EUR/t — never a
-    settlement; see fetchers/matif.py). PRIVATE.
+    settlement; see fetchers/matif.py).
 
     Steps:
         1. Copy first.

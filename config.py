@@ -174,11 +174,11 @@ PRODUCTION_LAYERS = (
     ("cyclones_jtwc", "35", "JTWC", "Per advisory, read daily",
      "Tropical-cyclone forecast tracks and wind radii — West Pacific, Indian Ocean, Southern Hemisphere"),
     ("afex", "36", "AFEX (Africa Exchange)", "Daily", "Nigeria soybean reference price"),
-    # Private desk layer (owner decision 2026-11-05): Euronext's MiFIR delayed
-    # trade file, free for internal use only. "(private)" in the description
-    # is what PRIVATE_LAYERS is derived from (tests/test_reliability.py).
+    # Public since 2026-12-01 (owner decision): runs in CI like every layer.
+    # A "(private)" description is what PRIVATE_LAYERS is derived from
+    # (tests/test_reliability.py); none carries it now.
     ("matif", "37", "Euronext MiFIR delayed trades + ESMA FIRDS", "Daily",
-     "MATIF rapeseed (ECO) last trade by contract month (private)"),
+     "MATIF rapeseed (ECO) last trade by contract month"),
 )
 PRODUCTION_LAYER_KEYS = tuple(layer[0] for layer in PRODUCTION_LAYERS)
 # Layers whose rendered output is the private desk edition only. Their dates
@@ -188,18 +188,12 @@ PRODUCTION_LAYER_KEYS = tuple(layer[0] for layer in PRODUCTION_LAYERS)
 # the MCP tools, all through pipeline.public_view. A dated freshness row for
 # one raises PrivateLayerLeak: always at MCP startup (its image is built in
 # CI), and at the history export only inside GitHub Actions — the one place
-# that commits data/history/; a desk run with MATIF_PRIVATE_FETCH set
-# proceeds with one WARNING (owner decision on #567, option B).
-# Empty since 2026-10-21: the owner opened SEA (32) and SOPA (33), the last
-# two, under the A18 stance (#468: every series public, licence risk accepted,
-# internal use, no sale). The mechanism stays for the next private source.
-#
-# Layer 37 (MATIF rapeseed) reopened it on 2026-11-05: Euronext delayed data
-# is free for internal use and EUR 167.55/month to redistribute (#148), so the
-# layer runs only where MATIF_PRIVATE_FETCH is set (the desk, never CI), its
-# table is never exported to data/history/ and never read by a site builder
-# (MATIF_PUBLISH below), and mirror_mcp refuses a database holding its rows.
-PRIVATE_LAYERS: tuple[str, ...] = ("matif",)
+# that commits data/history/; a desk run of a private layer proceeds with
+# one WARNING (owner decision on #567, option B).
+# Empty: SEA (32) and SOPA (33) were opened on 2026-10-21, and MATIF (37),
+# private from 2026-11-05, on 2026-12-01 by owner decision. The mechanism
+# stays for the next private source.
+PRIVATE_LAYERS: tuple[str, ...] = ()
 
 # ---------------------------------------------------------------------------
 # Fast refresh — the price-only path (`python main.py --fast`)
@@ -1008,11 +1002,9 @@ GTR_VESSEL_MAX_COUNT = 200
 # ---------------------------------------------------------------------------
 # Layer 22 — European Commission Oilseeds Market Observatory (no API key)
 #
-# The EU rapeseed leg of the Europe market page. Euronext MATIF (ECO)
-# settlements are licensed — free for internal use, EUR 167.55/month to
-# redistribute, and this project publishes — so the futures curve is not
-# published (#148; since 2026-11-05 Layer 37 below holds ECO *last trades*
-# privately, never rendered). `Rapeseed - EU Moselle` is the Commission's weekly
+# The EU rapeseed leg of the Europe market page. The MATIF (ECO) board is
+# Layer 37 below (last trades in EUR/t, never settlements); no same-day
+# EUR/USD is stored to set it against this USD leg. `Rapeseed - EU Moselle` is the Commission's weekly
 # physical FOB assessment for the same commodity in the same region,
 # CC BY 4.0, sourced by the EC from the International Grains Council.
 #
@@ -1056,30 +1048,25 @@ EC_OILSEEDS_CADENCE = "weekly"
 EC_OILSEEDS_QUOTE_KIND = "physical FOB assessment"
 
 # ---------------------------------------------------------------------------
-# Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades. PRIVATE DESK LAYER.
+# Layer 37 — Euronext MATIF rapeseed (ECO) delayed trades.
 #
-# Owner decision 2026-11-05: ingest MATIF delayed data for the private edition
-# only. Euronext's delayed data is free for internal use and costs EUR
-# 167.55/month to redistribute (#148), so the gate below is the licence line:
+# Public layer since 2026-12-01 (owner decision; private desk layer from
+# 2026-11-05). It runs in CI like every other layer, with no switch, and
 #
-#   MATIF_PUBLISH = False  →  the table is absent from pipeline/history.py's
-#   export (that CSV round-trip would publish it), no builder under app/ or
-#   scripts/generate_site.py reads it, any private print goes to
-#   data/workspace/ through assert_private_path, and mirror_mcp refuses a
-#   database that holds its rows. tests/test_matif_private_gate.py enforces
-#   every clause. Flipping it True is an owner decision that also needs the
-#   redistribution licence or Euronext's written waiver — not a code change.
+#   MATIF_PUBLISH = True  →  matif_futures is in pipeline/history.py's export,
+#   so the deploy workflow commits data/history/matif_futures.csv, the R2 seed
+#   and the MCP image carry its rows, and analysis/matif_curve.py answers.
+#   Flipping it False withholds the CSV from the next export and makes the
+#   curve reader withhold; tests/test_matif_public_layer.py pins both halves.
 #
 # Source: the MiFIR Article 13 delayed post-trade file (keyless, ~15 min
 # delay, kept ~24 h) plus ESMA FIRDS to resolve each ISIN to a contract.
 # What arrives is trades, so every row is `board_last_traded` and never a
-# settlement — the DSP sits on a terms-protected page and is not fetched
-# (research/2026-11-05-matif-rapeseed-source.md). The layer runs only where
-# MATIF_FETCH_ENV is set, so CI's database — cached as the verified seed and
-# baked into the MCP image — never carries a row.
+# settlement — the DSP sits on a page this layer does not call
+# (research/2026-11-05-matif-rapeseed-source.md). EUR/t only: no same-day
+# EUR/USD is stored, so nothing converts it to USD/MT (invariant 7).
 # ---------------------------------------------------------------------------
-MATIF_PUBLISH = False
-MATIF_FETCH_ENV = "MATIF_PRIVATE_FETCH"
+MATIF_PUBLISH = True
 MATIF_CONTRACT = "ECO"
 MATIF_VENUE_MIC = "XMAT"
 MATIF_PRODUCT = "RPSD"                      # FIRDS drvcmd_further_sub_product
@@ -2040,22 +2027,6 @@ _API_KEY_SPECS: tuple[ApiKeySpec, ...] = (
         signup="https://mymarketnews.ams.usda.gov/mars-api/getting-started",
         also="Layer 20b Gulf-bid backfill (scripts/backfill_gulf_bids_mars.py); the daily Layer 20 PDF leg is keyless",
     ),
-    # Not a key: an opt-in flag with the key catalog's contract — unset means
-    # the layer never ran (no freshness row, `skipped_unconfigured` in the run
-    # record, never a dead source). It is the desk's switch for the private
-    # MATIF layer and must stay unset in CI, so CI's database never holds a
-    # Euronext row (MATIF_PUBLISH above).
-    ApiKeySpec(
-        name=MATIF_FETCH_ENV,
-        unlocks="Euronext MiFIR delayed trades: MATIF rapeseed (ECO) — private desk layer, never CI",
-        skips=("matif",),
-        required_in_ci=False,
-        ci_exports=False,
-        # Not a signup: the page stating that delayed data is free for internal
-        # use. The switch itself is `export MATIF_PRIVATE_FETCH=1` on the desk.
-        signup="https://www.euronext.com/en/data/market-data/market-data-agreements",
-        also="desk switch, not a key: export MATIF_PRIVATE_FETCH=1 on the desk machine (LAYERS.md → Layer 37)",
-    ),
     # A pair, not a key: the Cloudflare Worker that gives Layer 5 its own
     # Open-Meteo quota (#637). Both or neither — one alone hard-fails the
     # layer (fetchers/weather.py). Optional: unset, the layer still runs,
@@ -2772,10 +2743,10 @@ LAYER_MAX_DATA_AGE_DAYS = {
     # AFEX publishes a dated row every calendar day, flat or not, so a row
     # older than a week means the feed, not the market, has stopped (#166).
     "afex": 7,
-    # MATIF ECO session rows (Layer 37, private): one row per finished Paris
-    # session per contract month, same long-weekend-plus-holiday budget as the
-    # other daily exchange legs. Euronext keeps each delayed file ~24 h, so a
-    # desk that stops running the pipeline goes stale within the week.
+    # MATIF ECO session rows (Layer 37): one row per finished Paris session
+    # per contract month, same long-weekend-plus-holiday budget as the other
+    # daily exchange legs. Euronext keeps each delayed file ~24 h, so a
+    # pipeline that stops running goes stale within the week.
     "matif": 7,
     # Agmarknet mandi spot. Each run re-reads a trailing month of completed
     # days, so the newest Date normally trails today by one Indian day; a
@@ -3568,8 +3539,8 @@ MARKETS: dict[str, dict[str, Any]] = {
             "USD/MT itself, so every Europe figure here is the venue's own USD number — "
             "no conversion is applied"
         ),
-        # Weekly physical assessment, not the MATIF futures curve — those
-        # settlements are licensed at EUR 167.55/month and are not shown.
+        # Weekly physical assessment, not the MATIF futures curve (Layer 37,
+        # EUR/t last trades; no same-day EUR/USD is stored to convert them).
         "price": {
             "layer": "ec_oilseeds",
             "table": "ec_oilseed_prices",
@@ -3590,8 +3561,8 @@ MARKETS: dict[str, dict[str, Any]] = {
         "crush_absent_reason": "no EU rapeseed oil or meal assessment is ingested",
         "basis": None,
         "basis_absent_reason": (
-            "no EU futures board renders here (MATIF delayed data is licensed for internal use only; "
-            "Layer 37 holds it privately)"
+            "no EU board basis: MATIF (Layer 37) quotes EUR/t and no same-day EUR/USD is stored "
+            "to set it against the USD Moselle FOB (invariant 7)"
         ),
         # M14 #207 filled the empty block on the page whose leg is the most
         # locally weather-driven one on the map. These pins are RAPESEED, not

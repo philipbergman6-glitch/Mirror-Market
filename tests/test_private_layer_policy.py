@@ -6,7 +6,7 @@ Two halves:
   Freshness table say the same thing about a private layer: its status, and
   no date. The record is the reference (``pipeline.layer_runs.rows_for_run``).
 - **A dated private row is a breach, not something to hide.** A private layer
-  runs only where ``MATIF_PRIVATE_FETCH`` is set — the desk, never CI. A
+  runs only where its switch is set — the desk, never CI. A
   ``data_freshness`` row carrying a date for it in the history export or in
   the MCP's database means the switch reached a publishing machine, so both
   refuse (invariant 1) instead of blanking the row.
@@ -28,12 +28,25 @@ import pandas as pd
 import pytest
 
 import config
+from mirror_mcp import db
 from pipeline import layer_runs
 from pipeline.layer_runs import RunEvidence
 from scripts import generate_html
 
-PRIVATE = "matif"
-assert PRIVATE in config.PRIVATE_LAYERS
+# config.PRIVATE_LAYERS is empty since 2026-12-01 (MATIF, the last member,
+# went public). The mechanism outlives its last member, so these tests declare
+# a synthetic private layer: a real roster key, patched private (and mapped
+# to its table for the MCP). Its name appears in no table name, so a log
+# line that names it names the layer.
+PRIVATE = "agrural"
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_private_layer(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert config.PRIVATE_LAYERS == ()
+    monkeypatch.setattr(config, "PRIVATE_LAYERS", (PRIVATE,))
+    monkeypatch.setattr("pipeline.layer_runs.PRIVATE_LAYERS", (PRIVATE,))
+    monkeypatch.setitem(db.PRIVATE_LAYER_TABLES, PRIVATE, "brazil_spot_prices")
 
 STARTED = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
 
@@ -50,10 +63,7 @@ def _public_rows() -> dict[str, dict]:
 
 def test_record_manifest_and_freshness_table_agree_on_every_private_layer(monkeypatch):
     rows = _public_rows()
-    unconfigured = frozenset(
-        layer for spec in config.API_KEY_CATALOG.values() if spec.name == config.MATIF_FETCH_ENV
-        for layer in spec.skips
-    )
+    unconfigured = frozenset({PRIVATE})  # CI never asks a private layer
     evidence = RunEvidence(started_at=STARTED, roster=config.PRODUCTION_LAYER_KEYS,
                            unconfigured=unconfigured, private=frozenset(config.PRIVATE_LAYERS))
     record = {
@@ -98,7 +108,7 @@ def history_db(patched_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 
 def _dated_private_row(db: Path) -> None:
-    """What a run with MATIF_PRIVATE_FETCH set writes (save_freshness always stamps last_attempt)."""
+    """What a desk run of the private layer writes (save_freshness always stamps last_attempt)."""
     with sqlite3.connect(str(db)) as conn:
         conn.execute(
             "INSERT INTO data_freshness(layer_name,last_success,last_attempt,rows_fetched,status,observed_at) "
@@ -135,7 +145,7 @@ def test_history_export_refuses_a_dated_private_freshness_row_in_ci(history_db, 
 def test_desk_history_export_proceeds_with_one_warning_naming_the_layer(
     history_db, tmp_path, monkeypatch, caplog, github_actions,
 ):
-    """A desk run with MATIF_PRIVATE_FETCH set is not a leak: the desk never commits data/history/."""
+    """A desk run of a private layer is not a leak: the desk never commits data/history/."""
     from pipeline.history import export_history
 
     _set_github_actions(monkeypatch, github_actions)
@@ -144,7 +154,6 @@ def test_desk_history_export_proceeds_with_one_warning_naming_the_layer(
         assert export_history() > 0
     named = [r for r in caplog.records if r.levelname == "WARNING" and PRIVATE in r.getMessage()]
     assert len(named) == 1, [r.getMessage() for r in caplog.records]
-    assert config.MATIF_FETCH_ENV in named[0].getMessage()
     assert (tmp_path / "history" / "data_freshness.csv").exists()
 
 
