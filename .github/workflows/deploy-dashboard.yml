@@ -92,13 +92,51 @@ permissions:
 # flight — it queues behind it. The remaining edge is a merge landing while the
 # 19:00 UTC scheduled run is mid-flight — the push run cancels it and then
 # publishes a strictly fresher dashboard itself, so the outcome is benign.
+#
+# A push event can arrive late and cancel the run of a *newer* commit (run
+# 46935847855, 2026-12-02). That is why no run builds its event SHA: the
+# `resolve` job picks the branch tip, so the survivor builds the newest code.
 concurrency:
   group: pages
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
+  # Which commit this run builds (scripts/ci_build_sha.py). The `pages` group
+  # above cancels whatever is in flight when a run *joins* it, before any of
+  # its steps can object — and GitHub can deliver a push event late. On
+  # 2026-12-02 the push run for 0eeb2f7 (#720) arrived 16 minutes late,
+  # cancelled the run already building the newer 7ff1363 (#722), and built
+  # 0eeb2f7 (run 46935847855). So every run builds the branch tip, provided it
+  # is the event commit or descends from it (GitHub compare: identical/ahead);
+  # behind or diverged is refused. Whichever run survives, the newest commit
+  # is what deploys. The choice and its reason are in the job summary. Main
+  # takes only PR-merged code that passed CI, and `check` below re-tests the
+  # same resolved commit before anything is built from it.
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci_build_sha.py
+          sparse-checkout-cone-mode: false
+
+      - name: Resolve the commit this run builds
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: python3 scripts/ci_build_sha.py --event-sha "$EVENT_SHA" --branch "$BRANCH" --event "$EVENT"
+
   check:
+    needs: resolve
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
 
   # The trusted path's only production consumer: a drift detector on
   # probation (owner decision on #239, 2026-11-25; record in
@@ -139,13 +177,15 @@ jobs:
   # from earlier runs' artifacts) raises `<pilot>:unavailable`. 25 min is
   # within build-deploy's 30, so it adds no worst-case hold on `pages`.
   reconcile-trusted:
-    needs: check
+    needs: [resolve, check]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 2
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - uses: actions/setup-python@v5
         timeout-minutes: 2
@@ -226,7 +266,7 @@ jobs:
           if-no-files-found: warn
 
   build-deploy:
-    needs: check
+    needs: [resolve, check]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -239,7 +279,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}
     steps:
+      # The commit `resolve` chose and `check` tested — never the event's own
+      # SHA, which a late push event can make stale.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
       # Makes a retry legible in the run log without opening the trigger
       # payload. The Actions list already labels it `repository_dispatch`.
@@ -420,56 +464,20 @@ jobs:
       # under data/history/ are their persistence layer. main.py seeds the
       # runner DB's history tables from them at start (the R2 seed arrives
       # with those tables emptied) and re-exports at end.
-      # [skip ci] prevents the data commit from retriggering workflows.
       # !cancelled() because this step now runs after dashboard generation: a
       # failed dashboard build must not also cost us the day's data.
+      #
+      # scripts/ci_push_history.py commits from a separate worktree and runs
+      # the push / `pull --rebase -X theirs --autostash` loop there (commit
+      # message, strategy and three attempts unchanged — its docstring says
+      # why `-X theirs` is right). The checkout never moves: on 2026-12-02 the
+      # rebase ran here, moved run 46935847855 from 0eeb2f7's code onto #722's,
+      # and every later step ran code that had not produced the data
+      # (`catalog=44, metadata=43, health=43`). A non-zero exit here fails the
+      # job before the Pages upload, as before (#218).
       - name: Commit history snapshots
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/history
-          if git diff --staged --quiet; then
-            echo "No history snapshot changes."
-            exit 0
-          fi
-          git commit -m "chore(data): daily history snapshot [skip ci]"
-
-          # Push first and only rebase when main has actually moved, retrying
-          # a bounded number of times.
-          #
-          # This step runs BEFORE the Pages upload/deploy below, so any
-          # non-zero exit here means the dashboard is never published — a
-          # data-persistence hiccup taking down the publish with it. That is
-          # exactly how #218 went stale: two runs on 2026-08-11 each wrote a
-          # `briefings` row for that same date with different text, so the
-          # CSVs differed on one line at one primary key and the bare
-          # `pull --rebase` stopped on a content conflict with no way to
-          # resolve it.
-          #
-          # `-X theirs` is the resolution, and reads backwards: a rebase
-          # replays our commit ONTO upstream, so it calls upstream "ours" and
-          # the commit being replayed "theirs". This therefore means "prefer
-          # our freshly exported snapshot". That is safe and correct because
-          # data/history is generated, not authored — this run seeded its DB
-          # from the committed CSVs at checkout (`import_history()`) and then
-          # added today's fetch, so our export is at least as complete as
-          # what we are replaying onto, and `export_history()`'s own
-          # empty/shrink/column guards already refused to write a regression.
-          # The strategy cannot reach beyond data/history: the commit stages
-          # nothing else, so no other path can conflict.
-          #
-          # --autostash remains defensive for any generated tracked state;
-          # the site candidate itself lives privately under RUNNER_TEMP.
-          for attempt in 1 2 3; do
-            if git push origin main; then
-              exit 0
-            fi
-            echo "Push rejected (attempt $attempt) — rebasing onto moved main."
-            git pull --rebase -X theirs --autostash origin main
-          done
-          echo "::error::history snapshot push failed after 3 attempts"
-          exit 1
+        run: python scripts/ci_push_history.py --worktree "$RUNNER_TEMP/history-snapshot" --branch main
 
       # Two cache identities, never one (#453). This is the *diagnostic*
       # cache: every main run writes it, whatever its layers or its candidate
@@ -641,11 +649,10 @@ jobs:
       # append-only file "prefer ours" would drop whatever another run
       # appended. Each attempt checks main's newest commit out into a separate
       # worktree and appends this run's rows to *that* record, which the
-      # script refuses to do twice. The code that writes is this checkout,
-      # which the snapshot step's `git pull --rebase` may have moved onto a
-      # main a PR merged into mid-run, and this step has no API keys — so the
-      # roster a run is filed under and the keys it had are never read from
-      # either. main.py wrote them as evidence (`run_evidence` in the run
+      # script refuses to do twice. The code that writes is this checkout
+      # (the snapshot step no longer moves it, but defence stays in depth),
+      # and this step has no API keys — so the roster a run is filed under
+      # and the keys it had are never read from either. main.py wrote them as evidence (`run_evidence` in the run
       # summary, and data/storage/run_evidence.json at its start for a run
       # that crashes before the summary); the script reads only that and
       # refuses a run that left none (B38 #535). The database, run summary,
@@ -690,7 +697,9 @@ jobs:
       # A layer unavailable on DEAD_SOURCE_SESSIONS consecutive sessions gets
       # the rolling `ci-dead-source` issue, commented only on a state change
       # (§4). A relay like the layer alert: never reddens a run. It reads the
-      # record the step above just pushed.
+      # record the step above just pushed and judges the roster this run filed
+      # rows under, not this checkout's (#725). A relay that cannot decide
+      # writes an ::error annotation on the run page.
       - name: Relay dead sources
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.record_runs.outcome == 'success' }}
         continue-on-error: true
@@ -715,20 +724,23 @@ jobs:
   # blocks it, closed by the next green deploy. GitHub emails the issue
   # to the repo owner, satisfying the alert-on-final-failure requirement.
   deploy-alert:
-    needs: [check, build-deploy]
+    needs: [resolve, check, build-deploy]
     if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
+      # A refused build commit (`resolve`) skips check and build-deploy, which
+      # the alert would read as a quiet no-op; it is a gate blocking the
+      # deploy, so it is passed in the gate's slot.
       - name: Raise or clear deploy alert
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
           python scripts/ci_deploy_alert.py
           "${{ needs.build-deploy.result }}"
-          "${{ needs.check.result }}"
+          "${{ needs.resolve.result == 'failure' && 'failure' || needs.check.result }}"
           "${{ needs.build-deploy.outputs.generation_outcome }}"
           "${{ needs.build-deploy.outputs.promotion_outcome }}"
           "${{ needs.build-deploy.outputs.deployment_outcome }}"

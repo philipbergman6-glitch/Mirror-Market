@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    inputs:
+      # deploy-dashboard.yml passes the commit its `resolve` job chose, so the
+      # tests run on exactly what build-deploy then builds. Empty (push / PR
+      # runs): actions/checkout's default for the event.
+      ref:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -55,6 +63,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-python@v5
         with:
