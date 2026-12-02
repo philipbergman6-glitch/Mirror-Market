@@ -20,7 +20,11 @@ gone — the site is WordPress now):
    type, which the REST API does not expose) carries each article's
    ``lastmod``. An article whose lastmod matches the one stored with its rows
    is carried from storage, not re-downloaded; anything else — a new article,
-   a re-issue, no stored state at all — is read.
+   a re-issue, no stored state at all — is read. Rows are stored per article
+   (a compilation re-prints weeks a weekly article carried; both issues are
+   kept), so a skipped article always finds its rows; the page draws the
+   newer issue of each window. A listed article absent from the sitemap is
+   refused: no lastmod, nothing to skip or rank on.
 3. The article page links one PDF (``/redeilpf_content/<name>.pdf``).
 4. Every page titled "Weekly shipments" holds one week's per-port table.
 
@@ -76,7 +80,7 @@ _HEADERS = {
 }
 
 FRAME = "port_flows"
-KEY = ("week_start", "basis", "port", "commodity")
+KEY = ("week_start", "basis", "port", "commodity", "article_url")
 COLUMNS = (
     "week_start", "week_end", "basis", "port", "commodity", "mt",
     "report_year", "report_week", "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
@@ -445,20 +449,9 @@ def _report_frame(article: Article, lastmod: str, pdf_url: str, content: bytes) 
     frame = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COLUMNS)
     frame["article_url"], frame["article_lastmod"] = article.url, lastmod
     frame["pdf_url"], frame["pdf_sha256"] = pdf_url, digest
+    if frame.duplicated(list(KEY)).any():
+        raise ScraperShapeError(f"ANEC: {article.title} prints one window's cell twice")
     return frame[list(COLUMNS)]
-
-
-def _newest_first(frame: pd.DataFrame) -> pd.DataFrame:
-    """One row per key: the article with the later lastmod wins a shared window."""
-    if frame.empty:
-        return frame
-    ordered = frame.sort_values(["article_lastmod", "report_week"], ascending=False, kind="stable")
-    # Within an article the windows are disjoint per basis; across articles
-    # (a weekly report and the compilation that re-issues it) the newer issue
-    # replaces the whole window, so dedupe on the window, not the cell.
-    winner = ordered.drop_duplicates(["week_start", "basis"])[["week_start", "basis", "article_url"]]
-    kept = frame.merge(winner, on=["week_start", "basis", "article_url"], how="inner")
-    return kept[list(COLUMNS)].reset_index(drop=True)
 
 
 def fetch_anec_port_flows(
@@ -486,10 +479,15 @@ def fetch_anec_port_flows(
     for article in articles:
         lastmod = lastmods.get(article.url)
         if lastmod is None:
-            # Not in the sitemap: no lastmod to skip on, so it is always read.
-            logger.warning("ANEC: %s has no sitemap lastmod — reading it", article.url)
-            lastmod = ""
-        if lastmod and not stored.empty:
+            # WordPress builds its sitemap per request, so a listed article
+            # missing from it is a changed site, not lag. Without a lastmod
+            # the article could neither be skipped nor ranked against another
+            # issue of its windows: refused, never stored with a blank.
+            message = f"{article.title}: listed but absent from the sitemap, so it has no lastmod"
+            logger.error("ANEC: %s", message)
+            errors.append(message)
+            continue
+        if not stored.empty:
             held = stored[
                 (stored["article_url"] == article.url) & (stored["article_lastmod"] == lastmod)
             ]
@@ -506,7 +504,7 @@ def fetch_anec_port_flows(
             logger.error("ANEC: %s: %s", article.title, exc)
             errors.append(f"{article.title}: {exc}")
 
-    frame = _newest_first(pd.concat(frames, ignore_index=True)) if frames else pd.DataFrame()
+    frame = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     if errors:
         message = "; ".join(errors)
         return FetchResult.partial({FRAME: frame}, message) if not frame.empty else FetchResult.failed(message)

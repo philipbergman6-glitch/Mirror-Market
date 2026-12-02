@@ -168,21 +168,46 @@ def test_a_broken_ingest_withholds_stored_rows(ctx):
     assert flows["state"] == "empty"
 
 
+def test_a_broken_ingest_past_the_budget_is_not_blamed_on_anec(ctx):
+    # Our own failed fetch would also leave the rows old: the page names the
+    # ingest, never "ANEC has published nothing newer" (#632 precedent).
+    _seed(ctx.conn)
+    ctx.conn.execute(
+        "INSERT INTO data_freshness (layer_name, last_success, last_attempt, rows_fetched, status) "
+        "VALUES (?,?,?,?,?)", ("anec", "2026-11-25", "2026-12-20T20:00:00", 0, "failed"))
+    ctx.conn.commit()
+    late = SiteContext(conn=ctx.conn, today=SCHEDULED[1] + timedelta(days=30))
+    sd, flows = _flows(late)
+    assert flows["state"] == "empty"
+    assert "published nothing newer" not in flows["reason"]
+    assert "Port shipments and line-up" in _html(sd)
+
+
+def test_a_column_no_port_printed_sums_to_a_dash_not_a_zero(ctx):
+    _seed(ctx.conn)
+    _, flows = _flows(ctx)
+    data = flows["data"]
+    maize_scheduled = next(
+        i for i, c in enumerate(data["columns"]) if (c["commodity"], c["basis"]) == ("Maize", "scheduled")
+    )
+    assert data["totals"][maize_scheduled] is None
+
+
 # ---------------------------------------------------------------------------
 # Revision-safe writes
 # ---------------------------------------------------------------------------
-def _frame(rows, lastmod):
+def _frame(rows, lastmod, article="a"):
     return pd.DataFrame([
         {
             "week_start": w[0].isoformat(), "week_end": w[1].isoformat(), "basis": b,
             "port": p, "commodity": c, "mt": mt, "report_year": 2026, "report_week": 45,
-            "article_url": "a", "article_lastmod": lastmod, "pdf_url": "p", "pdf_sha256": "0" * 64,
+            "article_url": article, "article_lastmod": lastmod, "pdf_url": "p", "pdf_sha256": "0" * 64,
         }
         for w, b, p, c, mt in rows
     ])
 
 
-def test_a_reissued_window_replaces_the_old_issue_whole(patched_db):
+def test_a_reread_article_replaces_its_own_rows_whole(patched_db):
     from pipeline import store
     from pipeline.query import read_brazil_port_flows
 
@@ -191,13 +216,35 @@ def test_a_reissued_window_replaces_the_old_issue_whole(patched_db):
         (SHIPPED, "shipped", "IMBITUBA", "Soybeans", 50),
         (SCHEDULED, "scheduled", "SANTOS", "Soybeans", 300),
     ], "2026-11-19"))
-    # The re-issue revises Santos and no longer prints Imbituba; it does not
-    # carry the scheduled window, which must be left alone.
+    # The article is re-issued: it revises Santos and no longer prints
+    # Imbituba or the line-up. Nothing of the old issue survives beside it.
     store.save_brazil_port_flows("port_flows", _frame([
         (SHIPPED, "shipped", "SANTOS", "Soybeans", 120),
     ], "2026-11-26"))
-
     stored = read_brazil_port_flows()
-    got = {(r.basis, r.port): r.mt for r in stored.itertuples()}
-    assert got == {("shipped", "SANTOS"): 120, ("scheduled", "SANTOS"): 300}
-    assert set(stored["article_lastmod"]) == {"2026-11-19", "2026-11-26"}
+    assert {(r.basis, r.port): r.mt for r in stored.itertuples()} == {("shipped", "SANTOS"): 120}
+
+
+def test_another_articles_rows_are_kept_and_the_newer_issue_is_drawn(patched_db, ctx):
+    # A compilation re-prints a week a weekly article already carried. Both
+    # issues are kept (each article's rows are what lets the next run skip
+    # its unchanged PDF); the page draws the newer issue of the window, and a
+    # cell only the older issue printed is not drawn beside it.
+    from pipeline import store
+    from pipeline.query import read_brazil_port_flows
+
+    store.save_brazil_port_flows("port_flows", _frame([
+        (SHIPPED, "shipped", "SANTOS", "Soybeans", 100),
+        (SHIPPED, "shipped", "IMBITUBA", "Soybeans", 50),
+    ], "2026-11-19", article="weekly"))
+    store.save_brazil_port_flows("port_flows", _frame([
+        (SHIPPED, "shipped", "SANTOS", "Soybeans", 120),
+    ], "2026-11-26", article="compilation"))
+    stored = read_brazil_port_flows()
+    assert set(stored["article_url"]) == {"weekly", "compilation"}
+
+    stored.to_sql("brazil_port_flows", ctx.conn, if_exists="append", index=False)
+    _, flows = _flows(ctx)
+    data = flows["data"]
+    assert _cell(data, "SANTOS", "Soybeans", "shipped") == 120
+    assert "IMBITUBA" not in {r["port"] for r in data["rows"]}

@@ -3509,16 +3509,21 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
         return None
     spec = config.PORT_FLOWS[market.port_flows]
     layer, publisher = spec["layer"], spec["publisher"]
+    withheld = {"label": spec["label"], "attribution": spec["attribution"]}
+    # Our own ingest first: a failed fetch also leaves the rows old, and
+    # reading that as the publisher's silence would blame ANEC for our
+    # failure (the customs-exports precedent, #632).
+    ingest = (
+        _ingest_status(ctx.conn, layer, unless_recovered=True) if ctx.conn is not None else None
+    )
+    if ingest:
+        return {"state": STATE_EMPTY, "reason": ingest, "data": withheld}
     cells = _port_flow_cells(ctx, spec["table"])
     if not cells:
-        reason = (
-            _ingest_status(ctx.conn, layer, unless_recovered=True)
-            if ctx.conn is not None else None
-        )
         return {
             "state": STATE_EMPTY,
-            "reason": reason or f"the {layer} layer holds no {publisher} port rows",
-            "data": {"attribution": spec["attribution"]},
+            "reason": f"the {layer} layer holds no {publisher} port rows",
+            "data": withheld,
         }
 
     shipped_starts = sorted({c["week_start"] for c in cells if c["basis"] == "shipped"})
@@ -3556,13 +3561,8 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
                 f"({last['span']}, {last['label']}), {age_days} days past its end — past the "
                 f"layer's {budget}-day budget; {publisher} has published nothing newer"
             ),
-            "data": {"last_window": last, "attribution": spec["attribution"]},
+            "data": {**withheld, "last_window": last},
         }
-    ingest = (
-        _ingest_status(ctx.conn, layer, unless_recovered=True) if ctx.conn is not None else None
-    )
-    if ingest:
-        return {"state": STATE_EMPTY, "reason": ingest, "data": {"attribution": spec["attribution"]}}
 
     keys = [(commodity, w["basis"]) for commodity in spec["commodities"] for w in windows]
     labels = {w["basis"]: w["label"] for w in windows}
@@ -3592,7 +3592,11 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
         "rows": [
             {"port": port, "cells": [values.get(key) for key in keys]} for port, values in ports
         ],
-        "totals": [sum(values.get(key, 0) for _, values in ports) for key in keys],
+        # A column no port printed sums to None (a dash), never a 0 nobody printed.
+        "totals": [
+            sum(printed) if (printed := [v[key] for _, v in ports if key in v]) else None
+            for key in keys
+        ],
         "as_of": newest.isoformat(),
         "age_days": age_days,
         "attribution": spec["attribution"],
@@ -3612,14 +3616,24 @@ def _week_span(start: date, end: date) -> str:
 
 
 def _port_flow_cells(ctx: SiteContext, table: str) -> list[dict]:
-    """Every stored port cell, dates parsed; [] when the table is absent."""
+    """The current issue's port cells, dates parsed; [] when the table is absent.
+
+    The table keeps every issue of a window (a weekly article and the
+    compilation that re-prints it). Only the newest issue of each
+    (window, basis) is returned — later sitemap lastmod, then later report
+    week — and whole: a cell only the older issue printed is not drawn
+    beside the revision.
+    """
     def build():
         if ctx.conn is None:
             return []
         try:
             fetched = ctx.conn.execute(
                 f"SELECT week_start, week_end, basis, port, commodity, mt, report_year, report_week "  # noqa: S608 — table comes from the registry
-                f"FROM {table}",
+                f"FROM {table} AS f WHERE f.article_url = ("
+                f"  SELECT g.article_url FROM {table} AS g"
+                f"  WHERE g.week_start = f.week_start AND g.basis = f.basis"
+                f"  ORDER BY g.article_lastmod DESC, g.report_week DESC, g.article_url DESC LIMIT 1)",
             ).fetchall()
         except Exception as exc:  # noqa: BLE001 — a missing table is data, not a crash
             log.debug("block read: %s unavailable (%s)", table, exc)

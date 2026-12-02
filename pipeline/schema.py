@@ -159,12 +159,14 @@ CREATE TABLE IF NOT EXISTS brazil_exports (
 """
 
 # Layer 38 — ANEC weekly Brazil port shipments by port (#707). One row per
-# printed cell: tonnes for one port, commodity and Sunday–Saturday window,
-# ``basis`` 'shipped' (last week) or 'scheduled' (the line-up for the current
-# week). A blank cell has no row — never a 0. Each row carries the article it
-# was read from and that article's sitemap lastmod: the lastmod is what lets
-# the next run skip an unchanged PDF (fetchers/anec.py), and the newer issue
-# of a window replaces the older one whole (pipeline.store).
+# printed cell per issue: tonnes for one port, commodity and Sunday–Saturday
+# window, ``basis`` 'shipped' (last week) or 'scheduled' (the line-up for the
+# current week), as printed by one article. A blank cell has no row — never
+# a 0. Keyed on the article too: ANEC's compilations re-print weeks a weekly
+# article already carried, and both issues are kept — each article's rows,
+# with its sitemap lastmod, are what let the next run skip its unchanged PDF
+# (fetchers/anec.py). Readers draw the newer issue of each window
+# (app.block_builders._port_flow_cells).
 _CREATE_BRAZIL_PORT_FLOWS = """
 CREATE TABLE IF NOT EXISTS brazil_port_flows (
     week_start      TEXT    NOT NULL,
@@ -179,7 +181,7 @@ CREATE TABLE IF NOT EXISTS brazil_port_flows (
     article_lastmod TEXT    NOT NULL,
     pdf_url         TEXT    NOT NULL,
     pdf_sha256      TEXT    NOT NULL,
-    PRIMARY KEY (week_start, basis, port, commodity)
+    PRIMARY KEY (week_start, basis, port, commodity, article_url)
 );
 """
 

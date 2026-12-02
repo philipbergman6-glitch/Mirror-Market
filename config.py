@@ -2692,7 +2692,9 @@ FRESHNESS_WARNING_DAYS_BY_LAYER = {
     "gtr_vessels": 12,
     "us_processor_cash": 12,
     "sea_india": 12,
-    "anec": 21,
+    # Dated on the line-up window's last day, which is still ahead when ANEC
+    # posts; two weeks past it is a missed week, warned before the 21-day budget.
+    "anec": 14,
     # Monthly publications — allow ~6 weeks.
     "gtr_ocean_freight": 42,
     "comexstat": 42,

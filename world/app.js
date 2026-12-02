@@ -690,9 +690,10 @@
     const bars = (col, cls) => {
       if (col < 0) return '';
       const rows = x.rows.filter(r => ok(r.cells[col])).sort((a, b) => b.cells[col] - a.cells[col]).slice(0, 5);
-      const w = win(x.columns[col].basis);
+      if (!rows.length) return ''; // no port printed this column: nothing drawn, no 0 kt
+      const w = win(x.columns[col].basis), top = rows[0].cells[col] || 1;
       return `<p class="fine">${esc(w.label)}, ${esc(w.span)}: <b>${f0(x.totals[col] / 1000)} kt</b></p>
-      <ul class="bars">${rows.map(r => `<li><span>${esc(r.port)}</span><span class="bar"><i class="${cls}" style="width:${(100 * r.cells[col] / rows[0].cells[col]).toFixed(1)}%"></i></span><span class="v">${f0(r.cells[col] / 1000)} kt</span></li>`).join('')}</ul>`;
+      <ul class="bars">${rows.map(r => `<li><span>${esc(r.port)}</span><span class="bar"><i class="${cls}" style="width:${(100 * r.cells[col] / top).toFixed(1)}%"></i></span><span class="v">${f0(r.cells[col] / 1000)} kt</span></li>`).join('')}</ul>`;
     };
     return `<h3>Soybeans by port <span class="chip">weekly · ANEC ${esc(x.report)}</span></h3>${bars(sh, 'bean')}${bars(sc, '')}${src}`;
   }

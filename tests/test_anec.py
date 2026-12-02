@@ -271,9 +271,42 @@ def test_fetch_rereads_an_article_whose_lastmod_moved():
     assert WEEKLY_PDF in web.asked and COMP_PDF not in web.asked
 
 
-def test_a_window_printed_by_two_articles_keeps_the_newer_lastmod():
-    frame = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame()).data["port_flows"]
-    assert not frame.duplicated(list(anec.KEY)).any()
+def test_an_article_that_fails_keeps_its_stored_rows(patched_db):
+    # The weekly article's PDF stops answering after a good first run. Its
+    # rows were stored under its own article key, so the partial run's save
+    # neither drops them nor lets another issue overwrite them.
+    from pipeline.query import read_brazil_port_flows
+    from pipeline.store import save_brazil_port_flows
+
+    first = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame())
+    save_brazil_port_flows("port_flows", first.data["port_flows"])
+    before = read_brazil_port_flows()
+
+    moved = (FIXTURES / "anec_sitemap_biblioteca.xml").read_text().replace(
+        "2026-11-19T19:31:55+00:00", "2026-11-26T10:00:00+00:00",
+    )
+    web = _Web(sitemap=moved)
+    web.pages[WEEKLY_PDF] = b"<html>maintenance</html>"
+    again = anec.fetch_anec_port_flows(get=web, stored=before)
+    assert again.status == "failed" and again.data["port_flows"]["report_week"].ne(45).all()
+    save_brazil_port_flows("port_flows", again.data["port_flows"])
+
+    after = read_brazil_port_flows()
+    assert len(after) == len(before)
+    assert (after["report_week"] == 45).sum() == (before["report_week"] == 45).sum()
+
+
+def test_an_article_missing_from_the_sitemap_is_refused_and_the_rest_kept():
+    # No lastmod is "never learned": it is not stored as a blank, and it
+    # cannot rank against a dated re-issue of the same window.
+    xml = (FIXTURES / "anec_sitemap_biblioteca.xml").read_text()
+    web = _Web(sitemap=xml.replace(f"<loc>{WEEKLY_URL}</loc>", "<loc>https://anec.com.br/x/</loc>"))
+    result = anec.fetch_anec_port_flows(get=web, stored=pd.DataFrame())
+    assert result.status == "failed"  # partial: graded failed, rows carried
+    assert "sitemap" in result.error
+    frame = result.data["port_flows"]
+    assert 45 not in set(frame["report_week"]) and not frame.empty
+    assert WEEKLY_PDF not in web.asked
 
 
 def test_fetch_fails_loudly_on_a_drifted_listing():
@@ -288,3 +321,32 @@ def test_the_user_agent_is_a_generic_browser_with_no_contact_details():
     ua = anec._HEADERS["User-Agent"]
     assert ua.startswith("Mozilla/5.0")
     assert "@" not in ua and "MirrorMarket" not in ua
+
+
+def test_stored_issues_survive_the_history_csv_and_still_skip(patched_db, tmp_path, monkeypatch):
+    # ANEC's archive is gone, so data/history/ is the only record of past
+    # weeks; after a fresh runner re-seeds from the CSV, the lastmods must
+    # still match so no PDF is downloaded again.
+    import sqlite3
+
+    from pipeline.history import export_history, import_history
+    from pipeline.query import read_brazil_port_flows
+    from pipeline.store import save_brazil_port_flows
+
+    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setattr("pipeline.history.get_connection", lambda: sqlite3.connect(str(patched_db)))
+    first = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame()).data["port_flows"]
+    save_brazil_port_flows("port_flows", first)
+    assert export_history() > 0
+
+    conn = sqlite3.connect(str(patched_db))
+    conn.execute("DELETE FROM brazil_port_flows")
+    conn.commit()
+    conn.close()
+    assert import_history() == len(first)
+
+    web = _Web()
+    again = anec.fetch_anec_port_flows(get=web, stored=read_brazil_port_flows())
+    assert again.status == "ok"
+    assert WEEKLY_PDF not in web.asked and COMP_PDF not in web.asked
+    assert len(again.data["port_flows"]) == len(first)

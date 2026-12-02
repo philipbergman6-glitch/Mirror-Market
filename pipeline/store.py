@@ -866,12 +866,14 @@ _BRAZIL_PORT_FLOW_COLUMNS = [
 def save_brazil_port_flows(name: str, df: pd.DataFrame):
     """Write ANEC weekly port flows → 'brazil_port_flows' (Layer 38).
 
-    Not a plain upsert. ANEC re-issues weeks (its compilations re-print every
-    week they cover), and a re-issue can drop a cell — a port the newer issue
-    no longer prints. An upsert would keep that cell beside the revision, so
-    every (window, basis) the frame carries is cleared and rewritten whole, in
-    one transaction. Windows the frame does not carry are untouched. The
-    fetcher has already chosen one issue per window (the newer lastmod).
+    Keyed per article, and not a plain upsert: a re-read article (its sitemap
+    lastmod moved) can drop a cell — a port the re-issue no longer prints —
+    and an upsert would keep that cell beside the revision. So every article
+    the frame carries has its rows cleared and rewritten whole, in one
+    transaction. Other articles' rows are untouched, including an article the
+    run failed to read: its last good issue stays, and no other issue
+    overwrites it. Choosing between two issues of one window is the reader's
+    job (newer lastmod wins), never the writer's.
     """
     del name
     if df.empty:
@@ -884,15 +886,17 @@ def save_brazil_port_flows(name: str, df: pd.DataFrame):
         df[col] = _date(df[col])
     if df[["week_start", "week_end"]].isna().any().any():
         raise ValueError("save_brazil_port_flows: undatable window")
-    if df.duplicated(["week_start", "basis", "port", "commodity"]).any():
-        raise ValueError("save_brazil_port_flows: duplicate (window, basis, port, commodity)")
-    windows = sorted({(w, b) for w, b in zip(df["week_start"], df["basis"], strict=True)})
-    where = " OR ".join("(week_start = ? AND basis = ?)" for _ in windows)
+    key = ["week_start", "basis", "port", "commodity", "article_url"]
+    if df[key + ["article_lastmod"]].isna().any().any() or (df["article_lastmod"] == "").any():
+        raise ValueError("save_brazil_port_flows: a row with no article or no lastmod")
+    if df.duplicated(key).any():
+        raise ValueError("save_brazil_port_flows: duplicate (window, basis, port, commodity, article)")
+    articles = sorted(set(df["article_url"]))
     _save(
-        "brazil_port_flows", df, ["week_start", "basis", "port", "commodity"], "anec/port_flows",
+        "brazil_port_flows", df, key, "anec/port_flows",
         clear=(
-            f"DELETE FROM brazil_port_flows WHERE {where}",  # noqa: S608 — placeholders only
-            tuple(v for pair in windows for v in pair),
+            f"DELETE FROM brazil_port_flows WHERE article_url IN ({','.join('?' * len(articles))})",  # noqa: S608 — placeholders only
+            tuple(articles),
         ),
     )
 
