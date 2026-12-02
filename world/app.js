@@ -44,7 +44,7 @@
     ec_oilseeds: 'EU rapeseed (EC)', sagis: 'South Africa deliveries', sagis_smd: 'South Africa balance', cec: 'South Africa crop (CEC)', gtr_ocean_freight: 'Ocean freight (GTR)',
     gtr_vessels: 'Gulf vessel line-ups', river_us: 'Mississippi river', river_ar: 'Paraná river', epa_rfs: 'US biofuel credits (EPA)', us_processor_cash: 'US processor cash',
     comexstat: 'Brazil exports', sea_india: 'India rate sheet (SEA)', sopa_crop: 'India crop (SOPA)', cyclones_nhc: 'Storms (NHC)', cyclones_jtwc: 'Storms (JTWC)',
-    afex: 'Nigeria price (AFEX)', matif: 'MATIF rapeseed',
+    afex: 'Nigeria price (AFEX)', matif: 'MATIF rapeseed', anec: 'Brazil ports (ANEC)',
   };
   const layerName = slug => LAYER_NAMES[slug] || String(slug ?? '').replace(/_/g, ' ');
   // Units the repo prints as table headers read as plain units (a label change only, no value converted).
@@ -676,6 +676,27 @@
     const x = b.data;
     return `<p><b>${esc(x.label)}</b>: ${signed(x.basis_usd_mt, 'USD/MT')} ${x.direction ? `<span class="fine">${esc(x.direction)}</span>` : ''}<br><span class="fine">local ${f1(x.local_usd_mt)} (${esc(x.local_kind_label)}) against board ${f1(x.board_usd_mt)}${x.board_contract ? ' ' + esc(x.board_contract) : ''}${x.loading ? ', ' + esc(x.loading) : ''}, ${dShort(x.as_of)}</span>${x.caveat ? `<span class="reason">${tidy(x.caveat)}</span>` : ''}</p>`;
   }
+  // Layer 38 (ANEC, #707): soybeans by Brazilian port, the shipped week and the
+  // line-up after it. Read from block 07's port_flows envelope; "scheduled
+  // (line-up)" is never called shipments, and a blank cell is not drawn as 0.
+  function brPortsHtml() {
+    const p = block('brazil', 'supply_demand')?.data?.port_flows;
+    if (!p) return '';
+    const src = `<p class="fine">${esc(p.data?.attribution || '')}</p>`;
+    if (p.state !== 'ok') return `<h3>Soybeans by port <span class="chip">weekly</span></h3><p>${withheldLine(p)}</p>${src}`;
+    const x = p.data, i = b => x.columns.findIndex(c => c.commodity === 'Soybeans' && c.basis === b);
+    const sh = i('shipped'), sc = i('scheduled');
+    const win = b => x.windows.find(w => w.basis === b);
+    const bars = (col, cls) => {
+      if (col < 0) return '';
+      const rows = x.rows.filter(r => ok(r.cells[col])).sort((a, b) => b.cells[col] - a.cells[col]).slice(0, 5);
+      if (!rows.length) return ''; // no port printed this column: nothing drawn, no 0 kt
+      const w = win(x.columns[col].basis), top = rows[0].cells[col] || 1;
+      return `<p class="fine">${esc(w.label)}, ${esc(w.span)}: <b>${f0(x.totals[col] / 1000)} kt</b></p>
+      <ul class="bars">${rows.map(r => `<li><span>${esc(r.port)}</span><span class="bar"><i class="${cls}" style="width:${(100 * r.cells[col] / top).toFixed(1)}%"></i></span><span class="v">${f0(r.cells[col] / 1000)} kt</span></li>`).join('')}</ul>`;
+    };
+    return `<h3>Soybeans by port <span class="chip">weekly · ANEC ${esc(x.report)}</span></h3>${bars(sh, 'bean')}${bars(sc, '')}${src}`;
+  }
   function fillOrigins() {
     const ports = D.flows.us_ports, lastW = ports.length ? ports[ports.length - 1].w : null;
     const pw = ports.filter(r => r.w === lastW && r.mt > 0).sort((a, b) => b.mt - a.mt).slice(0, 5);
@@ -696,7 +717,8 @@
     $('#sub-br').innerHTML = `<p class="sub__place">Brazil · Paranaguá</p>${priceFacts('brazil')}${basisLine('brazil')}${twoPng}
       <h3>Soybean exports <span class="chip">${monthName(bm)}</span></h3><p><span class="big">${fx(brTot / 1e6, 2)}</span><span class="unit">Mt</span> <span class="fine">customs, all states</span></p>
       <ul class="bars">${brRows.slice(0, 4).map(r => `<li><span>${esc(country(r.to).name)}</span><span class="bar"><i class="bean" style="width:${(100 * r.mt / brRows[0].mt).toFixed(1)}%"></i></span><span class="v">${f0(r.mt / 1000)} kt</span></li>`).join('')}</ul>
-      <p class="fine">Shipped from: ${st.map(s => `${esc(s.state)} ${f0(s.mt / 1000)} kt`).join(', ')}.</p>`;
+      <p class="fine">Shipped from: ${st.map(s => `${esc(s.state)} ${f0(s.mt / 1000)} kt`).join(', ')}.</p>
+      ${brPortsHtml()}`;
 
     const arCrush = block('argentina', 'crush'), arRiv = block('argentina', 'weather')?.data?.rivers || [];
     $('#sub-ar').innerHTML = `<p class="sub__place">Argentina · Up-River Rosario</p>${priceFacts('argentina')}

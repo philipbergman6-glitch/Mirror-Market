@@ -46,6 +46,7 @@ from config import (
 from fetchers.afex import fetch_afex
 from fetchers.agrural import fetch_agrural
 from fetchers.akshare import fetch_dce_crush_months, fetch_dce_futures
+from fetchers.anec import fetch_anec_port_flows
 from fetchers.cec import fetch_cec_estimates
 from fetchers.cepea import fetch_cepea
 from fetchers.comexstat import fetch_brazil_exports
@@ -122,7 +123,12 @@ from pipeline.clean import (
 )
 from pipeline.grading import missing_catalog_keys, read_partial_streaks
 from pipeline.history import HistoryImportError, export_history, import_history
-from pipeline.query import captured_contract_tickers, read_matif_instruments, read_prices
+from pipeline.query import (
+    captured_contract_tickers,
+    read_brazil_port_flows,
+    read_matif_instruments,
+    read_prices,
+)
 from pipeline.results import FetchResult, UpstreamRateLimited
 from pipeline.store import (
     init_database,
@@ -130,6 +136,7 @@ from pipeline.store import (
     save_argentina_fob,
     save_brazil_estimates,
     save_brazil_exports,
+    save_brazil_port_flows,
     save_brazil_spot,
     save_cec_estimates,
     save_contract_bars,
@@ -1277,6 +1284,15 @@ def _run_custom_layers(results: dict[str, bool]) -> None:
         save=lambda n, d: save_matif_futures(n, d),
         clean=lambda d: clean_matif(d),
         empty_fails=False,
+    )
+    # Layer 38: ANEC weekly Brazil port shipments and line-up (#707). The
+    # listing always names at least the newest weekly article, and an
+    # unchanged article is carried from the table rather than re-read, so an
+    # empty return is a broken listing (empty_fails).
+    results["anec"] = _run_scraper_layer(
+        "anec", "Layer 38", "ANEC Brazil port shipments and line-up",
+        fetch=lambda: fetch_anec_port_flows(stored=read_brazil_port_flows()),
+        save=lambda n, d: save_brazil_port_flows(n, d),
     )
 
 
