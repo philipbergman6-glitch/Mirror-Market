@@ -2093,7 +2093,7 @@ def emerging_markets_analysis() -> dict:
 
             # --- SAGIS weekly producer deliveries (physical flow) ---
             # Independent of the SAFEX block above and deliberately outside
-            # its try: the price leg is a last-traded print and can be absent,
+            # its try: the price leg is an exchange mark and can be absent,
             # but the flow leg is what the SA page is actually built on
             # (#202), so one must not take the other down.
             try:

@@ -16,7 +16,7 @@
 {% endif %}
 {% if d.flows %}
 {# The physical-flow leg, where the registry names one. South Africa is the
-   case it exists for: the price leg is a last-traded print with no
+   case it exists for: the price leg is the JSE MTM, a mark with no proven
    settlement behind it; the tonnage is the physical flow. #}
 <div class="subhdr">{{ d.flows.label }} — {{ d.flows.cadence }}</div>
 <div class="grid grid-{{ [d.flows.lines|length, 3]|min }}">

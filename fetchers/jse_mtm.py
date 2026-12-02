@@ -21,9 +21,10 @@ Traps (measured 2026-12-02 against the live file and the 2009-2026 archive):
    01-Dec-2026", is the only proof of which session it is. It is checked
    against the expected session on every run; when it is older, the dated
    archive file for the expected session is asked for, and if *that* exists
-   the fixed URL is frozen and the run fails. If it does not, the JSE
-   published nothing for that day (a holiday, or a late file) and the old
-   rows are returned under their own date, where they dedupe.
+   the fixed URL is frozen and the run fails. If the archive answers its
+   own "no file" page, the JSE published nothing for that day (a holiday,
+   or a late file): the run is empty, graded no_publication. Any other
+   answer fails — without it a frozen URL and a holiday look alike.
 2. **Missing days answer 200.** An archive day with no file serves an HTML
    page at HTTP 200; only the OLE magic bytes prove an .xls came back.
 3. **"SOYBEAN CONTRACT" is not domestic soy.** It is the JSE's cash-settled
@@ -140,6 +141,14 @@ def is_xls(content: bytes | None) -> bool:
     return content is not None and content[: len(_OLE_MAGIC)] == _OLE_MAGIC
 
 
+_ARCHIVE_NO_FILE = re.compile(rb"<title>\s*Downloadable Files\s*</title>")
+
+
+def is_archive_no_file(content: bytes) -> bool:
+    """Whether the archive answered its 'no file for that day' page (HTTP 200 HTML)."""
+    return bool(_ARCHIVE_NO_FILE.search(content[:4096]))
+
+
 def _text(value: Any) -> str:
     return " ".join(str(value).split()) if isinstance(value, str) else ""
 
@@ -247,6 +256,11 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
                             f"JSE MTM: two sections for {commodity} ({seen[commodity]!r}, {title!r})"
                         )
                     seen[commodity] = title
+            elif commodity is not None and (title or isinstance(row[col["mtm"]], float)):
+                # Inside a tracked section, a row carrying values is a month
+                # row whose month cell did not read — dropping it (and every
+                # month after it) would be a silent hole in the curve.
+                raise ScraperShapeError(f"JSE MTM: unreadable month cell {first!r} in the {commodity} section")
             else:
                 commodity = None  # a footer row ends the section
             continue
@@ -260,6 +274,10 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
         open_interest = _number(row[col["open_interest"]], f"open interest for {commodity} {label}")
         if open_interest is None:
             raise ScraperShapeError(f"JSE MTM: {commodity} {label} has no open interest")
+        # The file prints 0 for an untraded month; a blank is not a zero.
+        volume = _number(row[col["volume"]], f"volume for {commodity} {label}")
+        if volume is None:
+            raise ScraperShapeError(f"JSE MTM: {commodity} {label} has no volume")
         records.append({
             "Date": session.isoformat(),
             "commodity": commodity,
@@ -271,7 +289,7 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
             "offer": _price_or_none(row[col["offer"]], "offer"),
             "high": _price_or_none(row[col["high"]], "high"),
             "low": _price_or_none(row[col["low"]], "low"),
-            "volume": _number(row[col["volume"]], f"volume for {commodity} {label}") or 0.0,
+            "volume": volume,
             "open_interest": open_interest,
         })
 
@@ -384,11 +402,12 @@ def fetch_jse_mtm(now: datetime | None = None) -> FetchResult:
     """Fetch the newest JSE MTM file and prove which session it is.
 
     ``ok`` with ``{commodity: every month's row}`` when the header names the
-    expected session — or an older one for which the archive holds no file
-    (a JSE holiday or a late file; the rows keep their own date). ``failed``
-    on a transport failure, a non-.xls answer, shape drift, a header dated
-    after the expected session, or a fixed URL that is frozen behind a
-    session the archive already has.
+    expected session (or a newer one, out early). ``empty`` when the header
+    is older and the archive answers its "no file" page for the expected
+    session (a JSE holiday or a late file → no_publication). ``failed`` on a
+    transport failure, a non-.xls answer, shape drift, a header dated after
+    today or on a weekend, a fixed URL frozen behind a session the archive
+    already has, or an archive that cannot say which.
     """
     now = now or datetime.now(timezone.utc)
     expected = expected_session(now)
@@ -412,16 +431,28 @@ def fetch_jse_mtm(now: datetime | None = None) -> FetchResult:
         logger.info("JSE MTM: file for %s is out before the expected time", parsed.session)
     elif parsed.session < expected:
         archived = download(archive_file_url(expected))
+        if archived is None:
+            return FetchResult.failed(
+                f"JSE MTM: the daily file is {parsed.session} and the archive did not answer for "
+                f"{expected} — a frozen daily file and a holiday cannot be told apart"
+            )
         if is_xls(archived):
             return FetchResult.failed(
                 f"JSE MTM: the fixed URL serves {parsed.session} while the archive already holds "
                 f"{expected} — the daily file is frozen (invariant 10); "
                 "run scripts/backfill_jse_mtm.py for the missing sessions"
             )
-        logger.warning(
-            "JSE MTM: no file for %s in the archive either (a JSE holiday, or not yet out) — "
-            "returning %s under its own date",
-            expected, parsed.session,
+        if not is_archive_no_file(archived):
+            return FetchResult.failed(
+                f"JSE MTM: the archive answered neither a file nor its 'no file' page for {expected} "
+                "(blocked or moved?)"
+            )
+        # Nothing published for the expected session: a JSE holiday, or the
+        # file is late. The newest file's rows were stored by the run that saw
+        # them current; a quiet day is no_publication, not a success.
+        return FetchResult.empty(
+            f"JSE MTM: nothing published for {expected} (a JSE holiday, or not yet out) — "
+            f"the newest file is still {parsed.session}"
         )
     logger.info(
         "JSE MTM %s: %d months (%s)",
@@ -440,6 +471,7 @@ __all__ = (
     "download",
     "expected_session",
     "fetch_jse_mtm",
+    "is_archive_no_file",
     "is_xls",
     "parse_mtm_rows",
     "parse_mtm_workbook",

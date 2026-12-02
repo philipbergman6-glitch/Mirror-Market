@@ -75,6 +75,8 @@ def test_the_pipeline_fetches_and_saves_it(monkeypatch):
     main._run_custom_layers({})
     assert called == [1]
     assert seen["jse_mtm"]["label"] == "Layer 18b"
+    # A JSE holiday is a quiet day, not an outage (LAYERS.md run states).
+    assert seen["jse_mtm"]["empty_fails"] is False
     assert "safex" in seen, "Grain SA keeps ingesting as the fallback"
 
 

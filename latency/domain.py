@@ -58,7 +58,7 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
-from config import FX_SESSION_CLOSE_DAY_OFFSET, FX_SESSION_CLOSE_LOCAL, FX_SESSION_TIMEZONE
+from config import FX_SESSION_CLOSE_DAY_OFFSET, FX_SESSION_CLOSE_LOCAL, FX_SESSION_TIMEZONE, JSE_MTM_TIMEZONE
 
 # ---------------------------------------------------------------------------
 # Stages
@@ -469,7 +469,7 @@ LAYER_LATENCIES: tuple[LayerLatency, ...] = (
     ),
     LayerLatency(
         "jse_mtm", LatencyClass.PHYSICAL_ORIGIN,
-        ObservationClock("Africa/Johannesburg", (12, 0)),
+        ObservationClock(JSE_MTM_TIMEZONE, (12, 0)),
         timedelta(hours=5),
         "SAFEX grain futures close 12:00 SAST and the MTM is struck at the close; "
         "the JSE's NEW DAYAGR.xls for 2026-12-01 was written ~16:27 SAST (file "

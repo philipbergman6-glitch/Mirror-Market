@@ -2243,7 +2243,8 @@ RECONCILE_UNAVAILABLE_LOOKBACK_RUNS = 20
 # JSE agricultural *last traded* prices in ZAR/MT via Grain SA — not the MTM.
 # The Grain SA table carries no MTM column. Since #706 the South Africa page
 # reads Layer 18b (the JSE's own MTM file, below); Grain SA keeps ingesting as
-# the fallback a one-line descriptor change can return to. See fetchers/safex.py.
+# the fallback (not wired to fall over by itself: LAYERS.md Layer 18 lists the
+# edits that restore it). See fetchers/safex.py.
 # ---------------------------------------------------------------------------
 # The table is server-rendered in this page itself — there is no download
 # file to resolve. Grain SA moved it to a WordPress site in Oct 2026; the old
@@ -3657,11 +3658,14 @@ MARKETS: dict[str, dict[str, Any]] = {
         # labelled "JSE MTM" and never a settlement. The month shown is the
         # one with the largest open interest, named on the page. Grain SA's
         # last-traded table (Layer 18, `safex_prices`, quote_kind
-        # board_last_traded) keeps ingesting: pointing this block back at it is
-        # the fallback, one descriptor edit away.
+        # board_last_traded) keeps ingesting as the fallback — not automatic,
+        # and more than this descriptor: LAYERS.md Layer 18 lists the edits.
         "price": {
             "layer": "jse_mtm",
             "table": "jse_mtm_prices",
+            # The headline month rolls as open interest moves (Dec-26 → Mar-27
+            # on 2026-11-24): moves and signals never cross a change in it.
+            "contract_column": "contract",
             "date_column": "Date",
             "key_column": "commodity",
             "keys": ["Soybean (SAFEX)", "Sunflower (SAFEX)"],

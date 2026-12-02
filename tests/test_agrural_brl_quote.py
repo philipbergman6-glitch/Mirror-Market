@@ -38,7 +38,7 @@ def brazil(monkeypatch: pytest.MonkeyPatch) -> dict:
     monkeypatch.setattr(soy_analytics, "read_psd", lambda: pd.DataFrame())
     monkeypatch.setattr(soy_analytics, "read_weather", lambda: pd.DataFrame())
     monkeypatch.setattr(soy_analytics, "read_brazil_spot", lambda *args: spot)
-    monkeypatch.setattr(soy_analytics, "read_safex", lambda: pd.DataFrame())
+    monkeypatch.setattr(soy_analytics, "read_jse_mtm", lambda: pd.DataFrame())
     monkeypatch.setattr(soy_analytics, "read_india_domestic", lambda *args: pd.DataFrame())
     return soy_analytics.emerging_markets_analysis()["countries"]["Brazil"]
 

@@ -243,6 +243,11 @@ class Source:
     # neither; `_source` refuses anything less.
     contract_board: str | None = None
     contract_columns: tuple[str, ...] = ()
+    # #706: set where every row names the listed contract it is the price of
+    # (the JSE MTM headline month). A move, a signal or a ledger change never
+    # crosses a change in it: across a roll it is a calendar spread, withheld
+    # with the roll named — B39 #540's loading-month rule, for a named month.
+    contract_column: str | None = None
     # #621: a column the fetcher sets to 1 on a row read while the publisher
     # was still filling that day (MSAMB gains APMC lots through all of D+1).
     # Every read skips those rows, so the latest print is the last complete
@@ -745,6 +750,7 @@ def _source(raw: dict, *, slug: str, block: str) -> Source:
         window_columns=window_columns,
         contract_board=contract_board,
         contract_columns=contract_columns,
+        contract_column=raw.get("contract_column"),
         filling_column=raw.get("filling_column"),
         filling_reason=_filling_reason(raw, slug=slug, block=block),
         thin_day=_thin_day(raw, keys, slug=slug, block=block),

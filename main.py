@@ -1195,6 +1195,8 @@ def _run_custom_layers(results: dict[str, bool]) -> None:
         "jse_mtm", "Layer 18b", "JSE MTM file (SAFEX soy and sunflower)",
         fetch=lambda: fetch_jse_mtm(),
         save=lambda n, d: save_jse_mtm(n, d),
+        # A JSE holiday (or a late file) publishes nothing: no_publication.
+        empty_fails=False,
     )
     results["agrural"] = _run_scraper_layer(
         "agrural", "Layer 19", "AgRural Paranaguá port soy bid",

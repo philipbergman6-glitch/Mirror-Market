@@ -184,6 +184,22 @@ def test_non_numeric_open_interest_fails():
         jse_mtm.parse_mtm_rows(rows)
 
 
+def test_blank_volume_fails_rather_than_reading_as_untraded():
+    rows = _sheet()
+    rows[_find(rows, "SOYA BEANS FUTURE") + 1][8] = ""
+    with pytest.raises(ScraperShapeError, match="volume"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
+def test_an_unreadable_month_inside_a_tracked_section_fails():
+    """'Mar 27' (no hyphen) is not a footer: dropping it and every month after
+    it would be a silent hole in the curve."""
+    rows = _sheet()
+    rows[_find(rows, "SOYA BEANS FUTURE") + 2][0] = "Jan 27"
+    with pytest.raises(ScraperShapeError, match="Jan 27"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
 def test_html_answer_is_not_a_file():
     with pytest.raises(ScraperShapeError, match="not an .xls"):
         jse_mtm.parse_mtm_workbook(_read("missing_day_soft404.html"))
@@ -238,12 +254,39 @@ def test_frozen_daily_file_fails_when_the_archive_has_the_session(monkeypatch):
     assert "frozen" in result.error and "2026-12-02" in result.error
 
 
-def test_no_file_anywhere_for_the_session_returns_the_old_rows_under_their_own_date(monkeypatch):
-    """A JSE holiday (or a late file): nothing for 2 Dec in the archive either."""
+def test_no_file_anywhere_for_the_session_is_no_publication(monkeypatch):
+    """A JSE holiday (or a late file): the archive answers its 'no file' page
+    for 2 Dec too. Nothing new was published — empty, graded no_publication
+    (main.py runs the layer with empty_fails=False); the 1 Dec rows were
+    stored by the run that saw them as current."""
     _serve(monkeypatch, _read("dayagr_2026-12-01.xls"))
     result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 16, 0))
-    assert result.status == "ok"
-    assert set(result.data[SUN]["Date"]) == {"2026-12-01"}
+    assert result.status == "empty"
+    assert "2026-12-02" in result.error and "2026-12-01" in result.error
+
+
+def test_archive_unreachable_on_an_old_header_fails(monkeypatch):
+    """Without the archive's answer a frozen URL and a holiday look alike —
+    so the run fails rather than guessing holiday."""
+    import requests
+
+    _serve(monkeypatch, _read("dayagr_2026-12-01.xls"))
+    real = jse_mtm.requests.get
+
+    def archive_down(url, **kw):
+        if url != jse_mtm.JSE_MTM_URL:
+            raise requests.ConnectionError("archive down")
+        return real(url, **kw)
+
+    monkeypatch.setattr(jse_mtm.requests, "get", archive_down)
+    result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 16, 0))
+    assert result.status == "failed" and "archive" in result.error
+
+
+def test_archive_answering_something_else_fails(monkeypatch):
+    _serve(monkeypatch, _read("dayagr_2026-12-01.xls"), {"AGR1202.xls": b"<html>Sorry, you have been blocked</html>"})
+    result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 16, 0))
+    assert result.status == "failed"
 
 
 def test_header_dated_after_today_fails(monkeypatch):

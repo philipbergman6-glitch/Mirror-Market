@@ -154,7 +154,9 @@ def test_a_jse_mtm_is_an_exchange_mark_and_claims_no_settlement():
     assert CONFIDENCE_CEILING[PriceType.EXCHANGE_MARK] is Confidence.BOARD_REFERENCE
     for kind in (ClaimKind.SETTLEMENT, ClaimKind.OFFICIAL_CLOSE, ClaimKind.EXECUTABLE):
         assert not may_claim(PriceType.EXCHANGE_MARK, kind)
-    assert may_claim(PriceType.EXCHANGE_MARK, ClaimKind.TRADED_PRICE)
+    # The JSE marks every listed month, traded or not (a zero-volume month
+    # keeps its mark), so a mark is not proof that trade set the price.
+    assert not may_claim(PriceType.EXCHANGE_MARK, ClaimKind.TRADED_PRICE)
     assert "settlement" not in quote_kind_label("board_mtm")
     assert "MTM" in quote_kind_label("board_mtm")
 
