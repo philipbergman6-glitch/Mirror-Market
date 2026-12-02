@@ -108,6 +108,7 @@ class QuoteKind(str, Enum):
 
     BOARD = "board"
     BOARD_LAST_TRADED = "board_last_traded"
+    BOARD_MTM = "board_mtm"
     PHYSICAL = "physical"
     ADMINISTERED = "administered"
     WEEKLY_ASSESSMENT = "weekly_assessment"

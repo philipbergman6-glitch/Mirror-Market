@@ -226,6 +226,9 @@ class _Prints:
     # Sessions withheld because every window printed on them had sailed
     # (B41 #550), with the reason — absent from ``series`` and ``windows``.
     withheld: dict[str, dict[date, str]] = field(default_factory=dict)
+    # #706: ``{key: {session: contract}}`` for a source that names its
+    # contract per row (``Source.contract_column``); empty for every other.
+    contracts: dict[str, dict[date, str]] = field(default_factory=dict)
 
 
 def _same_identity(windows: dict[date, SessionWindows], now: date, prior: date) -> bool:
@@ -472,6 +475,14 @@ class SiteContext:
         """``{session: SessionWindows}`` for one key of a windowed source (B30
         #504); empty where the source prints one window, or none, a session."""
         return self._prints(source).windows.get(key) or {}
+
+    def session_contracts(self, source: Source, key: str) -> dict[date, str]:
+        """``{session: contract}`` for a source naming its contract per row (#706)."""
+        return self._prints(source).contracts.get(key) or {}
+
+    def leg_contracts(self, leg) -> dict[date, str]:
+        """``session_contracts`` for a ledger leg's own read."""
+        return self._prints(leg.source, leg.trade_proof_column).contracts.get(leg.key) or {}
 
     def withheld_sessions(self, source: Source, key: str) -> dict[date, str]:
         """``{session: reason}`` for sessions of a windowed source withheld
@@ -822,8 +833,106 @@ def _read_prints(
     proof_column: str | None = None,
 ) -> _Prints:
     if source.window_scheme is None:
-        return _Prints(_read_series(conn, source, today, proof_column=proof_column), {})
+        return _Prints(
+            _read_series(conn, source, today, proof_column=proof_column), {},
+            contracts=_read_contracts(conn, source, today),
+        )
+    if source.contract_column is not None:
+        raise ValueError(f"{source.table}: a windowed source cannot also name one contract per row")
     return _read_windowed(conn, source, today, proof_column=proof_column)
+
+
+def _read_contracts(conn, source: Source, today: date) -> dict[str, dict[date, str]]:
+    """``{key: {session: contract}}`` where the source names its contract per row (#706).
+
+    One contract per key and session, or a hard failure: a session averaged
+    over two contracts is a number no contract printed.
+    """
+    column = source.contract_column
+    if column is None or conn is None:
+        return {}
+    lookback = LOOKBACK_DAYS_BY_CADENCE.get(source.cadence, 400)
+    cutoff = (today - _days(lookback)).isoformat()
+    placeholders = ",".join("?" for _ in source.keys)
+    sql = (
+        f"SELECT {source.key_column}, {source.date_column}, "  # noqa: S608 — identifiers come from the registry
+        f"MIN({column}), COUNT(DISTINCT {column}), COUNT(*) - COUNT({column}) "
+        f"FROM {source.table} "
+        f"WHERE {source.key_column} IN ({placeholders}) "
+        f"AND {source.date_column} >= ? AND {source.value_column} IS NOT NULL "
+        f"GROUP BY {source.key_column}, {source.date_column}"
+    )
+    rows = _execute_or_missing(conn, sql, (*source.keys, cutoff), source.table)
+    out: dict[str, dict[date, str]] = {}
+    for key, raw_date, contract, distinct, unnamed in rows or ():
+        parsed = _parse_date(raw_date)
+        if parsed is None:
+            continue
+        if unnamed or distinct != 1:
+            raise ValueError(
+                f"{source.table} {key} {parsed}: {distinct} {column} value(s) and {unnamed} unnamed "
+                "row(s) — a price must be one named contract's"
+            )
+        out.setdefault(str(key), {})[parsed] = str(contract)
+    return out
+
+
+def _contract_roll(contracts: dict[date, str], now: date, prior: date) -> str | None:
+    """Why a move from ``prior`` to ``now`` is not one contract's, or None (#706).
+
+    Names the newest roll on or before ``now``. A source naming no contract
+    never rolls here.
+    """
+    if not contracts or contracts[now] == contracts[prior]:
+        return None
+    days = sorted(day for day in contracts if prior <= day <= now)
+    when = next(day for day, before in zip(reversed(days), reversed(days[:-1]), strict=False)
+                if contracts[day] != contracts[before])
+    before = contracts[days[days.index(when) - 1]]
+    return f"contract rolled {before} → {contracts[when]} on {when.isoformat()} — no like-for-like change"
+
+
+def _contract_span_note(contracts: dict[date, str], days: list[date]) -> str | None:
+    """A range or chart's note on the contracts it spans (#706), or None inside one.
+
+    Labelled, not withheld — the loading-month rule for ranges (#513): the
+    line is every print the venue made, and the note says where it is two
+    contracts.
+    """
+    if not contracts or not days:
+        return None
+    named = [contracts[day] for day in days]
+    rolls = [(day, a, b) for day, a, b in zip(days[1:], named, named[1:], strict=False) if a != b]
+    if not rolls:
+        return None
+    when, before, after = rolls[-1]
+    held = list(dict.fromkeys(named))
+    return (
+        f"spans {len(held)} contracts ({', '.join(held)}), rolled {before} → {after} on "
+        f"{when.isoformat()}; a roll is a calendar-spread step, not a market move"
+    )
+
+
+def _contract_signals(
+    rows: list[tuple[date, float, int]], contracts: dict[date, str], key: str
+) -> tuple[list[dict], str | None]:
+    """The chips, read on the newest contract's unbroken run alone (#706, A4 #301)."""
+    current = contracts[rows[-1][0]]
+    start = len(rows)
+    while start > 0 and contracts[rows[start - 1][0]] == current:
+        start -= 1
+    run = rows[start:]
+    if start == 0:
+        return _signal_chips(rows, key), None
+    rolled = _contract_roll(contracts, rows[-1][0], rows[start - 1][0])
+    rolled = (rolled or "").removesuffix(" — no like-for-like change")
+    if len(run) < SIGNAL_MIN_OBS:
+        return [], (
+            f"signals withheld — {rolled}, and {current} has {len(run)} "
+            f"session{'' if len(run) == 1 else 's'} of the {SIGNAL_MIN_OBS} they need; "
+            "read across the roll they would call a calendar-spread step a move"
+        )
+    return _signal_chips(run, key), f"signals read on {current} alone — {rolled}"
 
 
 def _proof_clause(proof_column: str | None) -> str:
@@ -1118,6 +1227,7 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
         when, value, n_rows = rows[-1]
         fx = ctx.fx_on(market.currency_pair, when)
         windows = ctx.session_windows(source, key)
+        contracts = ctx.session_contracts(source, key)
         changes = {}
         move_notes: list[str] = []
         for back in CHANGE_LOOKBACK_OBS:
@@ -1129,6 +1239,9 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
             move = "session move" if back == 1 else f"{back}-obs move"
             if prior is not None and not _same_identity(windows, when, prior[0]):
                 move_notes.append(_roll_note(windows, when, prior[0], move))
+                prior = None
+            elif prior is not None and (rolled := _contract_roll(contracts, when, prior[0])):
+                move_notes.append(f"{move} withheld: {rolled}")
                 prior = None
             elif prior is not None and (band := _band_note(windows, when, prior[0])):
                 move_notes.append(f"{move}: {band}")
@@ -1169,6 +1282,8 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
             # window the venue printed that session for the per-window table.
             **window,
             "move_notes": move_notes,
+            # #706: the listed contract this print is, where the source names it.
+            "contract": contracts.get(when),
             "withheld_note": withheld_note,
             # #370: a median over few lots says so beside the price. Never a
             # filling note here — that belongs to the ledger leg alone (#621).
@@ -1190,11 +1305,17 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
 
     headline = next(leg for leg in legs if leg["is_headline"]) if any(
         leg["is_headline"] for leg in legs) else legs[0]
-    signals, signals_note = _windowed_signals(
-        rows_by_key.get(headline["key"]) or [],
-        ctx.session_windows(source, headline["key"]),
-        headline["key"],
-    )
+    headline_contracts = ctx.session_contracts(source, headline["key"])
+    if headline_contracts:
+        signals, signals_note = _contract_signals(
+            rows_by_key.get(headline["key"]) or [], headline_contracts, headline["key"],
+        )
+    else:
+        signals, signals_note = _windowed_signals(
+            rows_by_key.get(headline["key"]) or [],
+            ctx.session_windows(source, headline["key"]),
+            headline["key"],
+        )
     return STATE_OK, "", {
         "legs": legs,
         "headline": headline,
@@ -1655,8 +1776,11 @@ def _ledger_row(
     # spread, so it is withheld — with its reason, like spread_note — never
     # credited to the market. Across a band change inside the month it is
     # like-for-like: shown, with the bands named.
+    rolled = _contract_roll(ctx.leg_contracts(leg), when, prints[-2][0]) if len(prints) > 1 else None
     if len(prints) > 1 and not _same_identity(windows, when, prints[-2][0]):
         row["move_note"] = _roll_note(windows, when, prints[-2][0], "move")
+    elif rolled:
+        row["move_note"] = f"move withheld: {rolled}"
     elif len(prints) > 1:
         prior_when, prior_value, _ = prints[-2]
         row["move_note"] = _band_note(windows, when, prior_when)
@@ -1799,6 +1923,7 @@ def _leg_drilldown(leg, ctx: SiteContext, prints: list[tuple[date, float, int]])
     origin = kept[0][0]
     usd = _usd_at_each_date(leg, ctx, kept)
     leg_windows = ctx.leg_windows(leg)
+    leg_contracts = ctx.leg_contracts(leg)
     home_unit = _home_unit(leg.source, leg.key, leg.market.home_currency)
     # Two different questions, and collapsing them was a defect. Whether the
     # venue's own number is a *second view* is `has_native_quote` — #230's
@@ -1847,6 +1972,9 @@ def _leg_drilldown(leg, ctx: SiteContext, prints: list[tuple[date, float, int]])
             # #513: only a windowed leg carries the key — the payload ships
             # inline, and a null on every other leg would change its page.
             entry["roll_note"] = _drill_roll_note(_window_span(leg_windows, drawn))
+        elif leg_contracts:
+            # #706: the same note for a leg that names its contract per row.
+            entry["roll_note"] = _contract_span_note(leg_contracts, drawn)
         windows.append(entry)
 
     payload = {
@@ -1979,6 +2107,8 @@ def _range_band(leg, ctx: SiteContext, prints, current_usd: float | None) -> dic
         )
     elif span is not None:
         band["window_note"] = span.describe()
+    elif contract_note := _contract_span_note(ctx.leg_contracts(leg), [day for day, _ in priced]):
+        band["window_note"] = contract_note
     low, high = min(values), max(values)
     latest = current_usd if current_usd is not None else values[-1]
     band.update({
@@ -3346,8 +3476,9 @@ def _psd_rows(ctx: SiteContext, country: str | None):
 def _flows(market: Market, ctx: SiteContext) -> dict | None:
     """The market's own physical-flow leg, where the registry names one.
 
-    South Africa is the case this exists for: SAFEX is a last-traded print
-    with no settlement behind it, so the SA story is tonnage, not price
+    South Africa is the case this exists for: the SAFEX price is the JSE's
+    MTM (#706), a mark with no proven settlement behind it, so the SA story
+    is tonnage, not price
     (#157 → #202). The attribution is not optional and travels with the
     numbers.
     """

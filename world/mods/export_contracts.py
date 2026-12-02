@@ -6,7 +6,8 @@ For each market price leg (markets.*.blocks.price.data.legs) it looks for the on
 that printed exactly that close on the leg's as_of date, in the edition DB (opened read-only):
   CBOT  -> contract_bars      (commodity, ticker, contract_month, Date, Close)
   DCE   -> dce_contract_bars  (commodity, contract, delivery_month, Date, Close)
-  SAFEX -> safex_prices       (Date, commodity, Close, contract)
+  SAFEX -> jse_mtm_prices     (Date, commodity, Close, contract) — the JSE MTM headline month (Layer 18b);
+           safex_prices (Grain SA last traded, Layer 18) stays mapped as the fallback table
 Exactly one match names the contract. Zero or several matches give contract null with the reason:
 the leg is never guessed onto a month. Legs that are not exchange futures are listed as not_listed.
 """
@@ -24,7 +25,7 @@ MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "No
 JSE = {m.upper(): i + 1 for i, m in enumerate(MON)}
 
 # Which stored contract table backs each market's legs. Markets absent here quote no listed contract.
-SOURCE = {"cbot": "cbot", "dalian": "dce", "south_africa": "safex"}
+SOURCE = {"cbot": "cbot", "dalian": "dce", "south_africa": "jse_mtm"}
 
 
 def label_ym(year: int, month: int) -> str:
@@ -49,9 +50,10 @@ def dce(con, leg):
     return [{"code": c, "label": label_ym(int(m[:4]), int(m[5:7])), "month": m[:7]} for c, m in rows]
 
 
-def safex(con, leg):
+def _jse_coded(table, con, leg):
+    """Tables that store the JSE MMMYY contract code on the price row itself."""
     rows = con.execute(
-        "SELECT contract FROM safex_prices WHERE commodity = ? AND substr(Date, 1, 10) = ? AND Close = ?",
+        f"SELECT contract FROM {table} WHERE commodity = ? AND substr(Date, 1, 10) = ? AND Close = ?",
         (leg["key"], leg["as_of"], leg["home_value"]),
     ).fetchall()
     out = []
@@ -63,7 +65,16 @@ def safex(con, leg):
     return out
 
 
-TABLE = {"cbot": ("contract_bars", cbot), "dce": ("dce_contract_bars", dce), "safex": ("safex_prices", safex)}
+def safex(con, leg):
+    return _jse_coded("safex_prices", con, leg)
+
+
+def jse_mtm(con, leg):
+    return _jse_coded("jse_mtm_prices", con, leg)
+
+
+TABLE = {"cbot": ("contract_bars", cbot), "dce": ("dce_contract_bars", dce), "safex": ("safex_prices", safex),
+         "jse_mtm": ("jse_mtm_prices", jse_mtm)}
 
 
 def main() -> None:

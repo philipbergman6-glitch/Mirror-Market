@@ -60,7 +60,13 @@ def _safex_df() -> pd.DataFrame:
         "Date": ["2026-07-30", STALL_DATE],
         "commodity": ["Soybean (SAFEX)"] * 2,
         "Close": [7900.0, SAFEX_ZAR_MT],
+        "contract": ["MAR27", "MAR27"],
     })
+
+
+def _safex_curve() -> pd.DataFrame:
+    frame = _safex_df().rename(columns={"Close": "mtm"})
+    return frame
 
 
 def _mandi_df() -> pd.DataFrame:
@@ -87,7 +93,9 @@ def stalled_spot_em(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         soy_analytics, "read_brazil_spot", lambda *args: _cepea_df()
     )
-    monkeypatch.setattr(soy_analytics, "read_safex", lambda: _safex_df())
+    # Layer 18b (#706): the SA block reads the JSE MTM headline and curve.
+    monkeypatch.setattr(soy_analytics, "read_jse_mtm", lambda: _safex_df())
+    monkeypatch.setattr(soy_analytics, "read_jse_mtm_curve", lambda *args: _safex_curve())
     monkeypatch.setattr(
         soy_analytics, "read_india_domestic", lambda *args: _mandi_df()
     )

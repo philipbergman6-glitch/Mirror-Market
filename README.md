@@ -21,7 +21,7 @@ Answering it properly means checking dozens of places — futures prices, USDA r
 
 It is three things stacked on top of each other:
 
-1. **A data collector** — a Python script that runs 42 operational data layers (38 numbered source groups plus four independently graded sub-layers) every weekday and saves everything into one database.
+1. **A data collector** — a Python script that runs 43 operational data layers (38 numbered source groups plus five independently graded sub-layers) every weekday and saves everything into one database.
 2. **An analysis engine** — code that turns that raw data into plain conclusions: "prices are overbought," "Brazil is undercutting US beans," "funds are crowded into this trade."
 3. **A morning site** — the soy world on one globe as the front page, a headline scan page, plus one page per market, rebuilt daily and published free on GitHub Pages, presented in the order a trader would scan it.
 
@@ -48,7 +48,7 @@ Every stage is deterministic Python. **No number on the site is produced by a la
 ### Where the tests live
 
 - **`tests/`** — 206 test files, **4,511 test cases** (pytest), plus lint (ruff) and type checks (mypy). Line coverage is 88%; a drop below 70% fails the run.
-- **`tests/fixtures/`** — real documents captured from the sources: USDA PDFs, CONAB files, SAFEX and CEPEA pages, freight spreadsheets, CFTC files. Parsers are tested against what each publisher actually serves, known-bad files included (`cec_2025-02-27_wrong_formula.pdf` is a real South African crop-estimate release whose column header states the wrong formula).
+- **`tests/fixtures/`** — real documents captured from the sources: USDA PDFs, CONAB files, SAFEX and CEPEA pages, JSE MTM workbooks from 2009, 2015 and today, freight spreadsheets, CFTC files. Parsers are tested against what each publisher actually serves, known-bad files included (`cec_2025-02-27_wrong_formula.pdf` is a real South African crop-estimate release whose column header states the wrong formula).
 - **`tests/_guards.py`** — a sandbox around the whole suite: any test that reaches the internet, or writes into the committed history in `data/history/`, fails at the offending line. Tests can't pass by accident against live data.
 
 ### What they check
@@ -129,7 +129,8 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 15b | CONAB | Weekly Paraná farmgate prices |
 | 16 | NCDEX spot · MSAMB | India domestic bean prices: NCDEX polled Indore spot + Maharashtra mandi median |
 | 17 | CEPEA/ESALQ | Brazil farm-gate and Paranaguá soy indicators |
-| 18 | JSE SAFEX via Grain SA | South Africa's soy futures exchange |
+| 18 | JSE SAFEX via Grain SA | South Africa's soy futures, last traded — kept as the fallback source |
+| 18b | JSE (daily MTM file) | South Africa's soy and sunflower futures: the JSE's own mark-to-market by contract month, with volume and open interest — not a settlement |
 | 19 | AgRural | Soy prices at Brazil's main export port |
 | 20 | USDA AMS | Daily US Gulf export bids (CIF NOLA barge) |
 | 21 | Argentina MAGyP | Official daily FOB export values, incl. the only free daily sunflower oil benchmark |
@@ -152,7 +153,7 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month, EUR/t |
 | 38 | ANEC (Cargonave line-up data) | Brazil soy, meal and corn tonnes by port — last week shipped, this week scheduled (line-up) |
 
-\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **36 of 42 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
+\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **37 of 43 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
 ‡ published since 2026-11-05 (owner decision); `config.AFEX_PUBLISH_RAW` withdraws it in one flip.
 § public by owner decision (2026-12-01; a private desk layer from 2026-11-05): runs in CI like every layer and its table is in the history export (`config.MATIF_PUBLISH`). Stored in EUR/t; USD/MT is printed only at the ECB EUR/USD rate of the same session (Layer 7 stores it since 2026-12-01), never another day's. Not a settlement: the rows are last on-book trades.
 
@@ -176,7 +177,7 @@ In plain terms, each piece answers a question a trader would ask:
 ```bash
 pip install -r requirements.txt
 
-python main.py                      # run all 42 operational layers
+python main.py                      # run all 43 operational layers
 python main.py --doctor             # which API keys are set, and what a missing one skips (no fetch)
 python scripts/generate_site.py --world-bundle DIR   # build the whole site → docs/ (DIR holds data/world.json)
 python scripts/generate_site.py --only india    # or one page, for the dev loop

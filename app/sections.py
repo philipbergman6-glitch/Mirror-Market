@@ -799,16 +799,18 @@ def _south_africa_groups(info: dict) -> list[dict | None]:
     safex = info.get("south_africa_domestic") or {}
     if safex:
         safex_date = safex.get("soybean_safex_date")
+        contract = safex.get("soybean_safex_contract")
         basis_date = safex.get("basis_date")
         basis = safex.get("safex_cbot_basis_usd")
         groups.append(_group(
-            # "Last traded", never "settlement": the free Grain SA table has
-            # no settlement column and the JSE's own MTM file is not ingested
-            # yet (#157, #706). The dashboard published the wrong word for months.
-            "SAFEX last-traded prices",
+            # "JSE MTM", never "settlement": the JSE's own mark-to-market file
+            # (Layer 18b, #706) is the exchange's mark, and nothing here proves
+            # it is the official settlement (invariant 3).
+            "SAFEX · JSE MTM",
             [
-                _card("SAFEX soybean", safex.get("soybean_safex_zar"), prefix="R",
-                      caption=f"ZAR/MT{f' · {safex_date}' if safex_date else ''}"),
+                _card("SAFEX soybean (JSE MTM)", safex.get("soybean_safex_zar"), prefix="R",
+                      caption=f"ZAR/MT{f' · {contract}' if contract else ''}"
+                      f"{f' · {safex_date}' if safex_date else ''}"),
                 _card("SAFEX (USD)", safex.get("soybean_safex_usd"), places=1, prefix="$",
                       caption=f"USD/MT{f' · {basis_date or safex_date}' if (basis_date or safex_date) else ''}"),
                 _card("SAFEX−CBOT basis", basis, places=1, prefix="$",
