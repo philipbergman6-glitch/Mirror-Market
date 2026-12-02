@@ -22,7 +22,12 @@ updated state to OUT/state/<name>.json: history for comparison, never data shown
 that fails keeps its prior state (copied forward), so one outage does not reset that history.
 Without --prev they record "no prior edition".
 
-Output in DIR: data/<name>.json per ok exporter, state/<name>.json, and edition.json:
+Companions (COMPANIONS): an exporter may ship named files beside its JSON. The one today is clouds
+(#710): data/clouds.webp, the day's NASA satellite cloud texture, checked against the byte count in
+clouds.json. A failed exporter's companions are removed with its JSON: no texture outlives its day.
+clouds fetches from NASA GIBS even under --no-refresh (that flag freezes the DB; clouds never opens it).
+
+Output in DIR: data/<name>.json per ok exporter (plus its companions), state/<name>.json, and edition.json:
     {edition_date, generated_at, session, exporters: {name: {state, reason, seconds}}, skipped}
   edition_date  world.json's generated_at date (UTC), the date the page stamps; null if world failed
   generated_at  when edition.json was written (UTC)
@@ -87,8 +92,12 @@ SKIP = {
     "intraday": "the Mac feed's strip only: the site's front page does not load it (world/index.html data-standalone)",
 }
 
-#: Seconds before a step is killed (refresh.sh's budgets).
-TIMEOUTS = {"world": 1800, "briefing": 900}
+#: Files an exporter ships beside its data/<name>.json (#710: the cloud texture). Each must be
+#: written by this run; a failed exporter's are removed with its JSON, so no texture outlives its day.
+COMPANIONS: dict[str, tuple[str, ...]] = {"clouds": ("clouds.webp",)}
+
+#: Seconds before a step is killed (refresh.sh's budgets). clouds: two GIBS images and a colormap.
+TIMEOUTS = {"world": 1800, "briefing": 900, "clouds": 300}
 DEFAULT_TIMEOUT = 900
 
 #: world.json must carry at least this many markets (refresh.sh step 5).
@@ -129,7 +138,9 @@ def prepare_out(out: Path) -> Path:
         if sub.exists():
             if not sub.is_dir():
                 raise BuildError(f"{sub} is not a directory")
-            stray = sorted(p.name for p in sub.iterdir() if p.suffix != ".json" or not p.is_file())
+            shipped = {f for files in COMPANIONS.values() for f in files} if sub.name == "data" else set()
+            stray = sorted(p.name for p in sub.iterdir()
+                           if not p.is_file() or (p.suffix != ".json" and p.name not in shipped))
             if stray:
                 raise BuildError(f"{sub} holds non-JSON entries {stray[:5]}: not a build output dir")
     for sub in (out / "data", out / "state"):
@@ -178,6 +189,28 @@ def check_written(path: Path, started: float) -> str | None:
         json.loads(path.read_text())
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         return f"{path.name} does not parse: {e}"
+    return None
+
+
+def check_clouds(path: Path) -> str | None:
+    """The texture is the one clouds.json describes (its byte count), so the page never pairs a label with another image."""
+    meta = json.loads(path.read_text())
+    if not isinstance(meta, dict):
+        return f"{path.name} is not an object"
+    tex = path.parent / str(meta.get("texture") or "")
+    if not isinstance(meta.get("bytes"), int) or tex.name not in COMPANIONS["clouds"]:
+        return f"{path.name} lacks texture / bytes"
+    size = tex.stat().st_size
+    if size != meta["bytes"]:
+        return f"{tex.name} is {size} bytes; {path.name} records {meta['bytes']}"
+    return None
+
+
+def _check_companion(path: Path, started: float) -> str | None:
+    if not path.is_file():
+        return f"exited 0 but wrote no {path.name}"
+    if path.stat().st_mtime < started:
+        return f"exited 0 but {path.name} was not written by this run"
     return None
 
 
@@ -344,13 +377,19 @@ def _run_one(name: str, *, root: Path, repo: Path, env: dict[str, str], data: Pa
     else:
         path = data / f"{name}.json"
         reason = check_written(path, started)
+        for extra in COMPANIONS.get(name, ()):
+            if reason is None:
+                reason = _check_companion(data / extra, started)
+        if reason is None and name == "clouds":
+            reason = check_clouds(path)
         if reason is None and name == "world":
             reason = check_world(path, today)
         if reason is None and name == "landed":
             reason = check_landed(path, today)
     if reason is not None:
         # A failed exporter's file is never published: the page shows it n/a with this reason.
-        (data / f"{name}.json").unlink(missing_ok=True)
+        for f in (f"{name}.json", *COMPANIONS.get(name, ())):
+            (data / f).unlink(missing_ok=True)
     res = Result("ok" if reason is None else "failed", reason, secs)
     print(f"{'◀' if res.state == 'ok' else '✗'} {name}: {res.state} in {secs:.1f}s"
           + (f" ({reason})" if reason else ""), file=sys.stderr, flush=True)
