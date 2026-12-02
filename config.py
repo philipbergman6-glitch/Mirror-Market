@@ -180,6 +180,8 @@ PRODUCTION_LAYERS = (
     # (tests/test_reliability.py); none carries it now.
     ("matif", "37", "Euronext MiFIR delayed trades + ESMA FIRDS", "Daily",
      "MATIF rapeseed (ECO) last trade by contract month"),
+    ("anec", "38", "ANEC (Cargonave line-up data)", "Weekly",
+     "Brazil soy, meal and corn shipments and line-up by port"),
 )
 PRODUCTION_LAYER_KEYS = tuple(layer[0] for layer in PRODUCTION_LAYERS)
 # Layers whose rendered output is the private desk edition only. Their dates
@@ -2690,6 +2692,7 @@ FRESHNESS_WARNING_DAYS_BY_LAYER = {
     "gtr_vessels": 12,
     "us_processor_cash": 12,
     "sea_india": 12,
+    "anec": 21,
     # Monthly publications — allow ~6 weeks.
     "gtr_ocean_freight": 42,
     "comexstat": 42,
@@ -2896,6 +2899,13 @@ LAYER_MAX_DATA_AGE_DAYS = {
     # one missed sheet and fails on two (the 57 sheets from 2025-09 to 2026-10
     # never skipped a week; the widest gap was 8 days).
     "sea_india": 17,
+    # ANEC (Layer 38) dates on the newest window's week_end — the scheduled
+    # (line-up) week, which ends a few days after the article posts. The
+    # cadence is irregular since the 2026 WordPress move: week 45 posted
+    # 2026-11-19 after a gap since the 10-30 compilation (weeks 42–44 never
+    # posted alone). 21 days past the line-up week (coordinator, #707) lets a
+    # skipped week pass and fails on a three-week silence.
+    "anec": 21,
     # GTR ocean freight is monthly and the month is stamped to its first day,
     # so the newest row is ~30 days old the moment it publishes and ~60 the
     # day before the next one. 75 is that worst case plus a little slack, and
@@ -3432,6 +3442,9 @@ MARKETS: dict[str, dict[str, Any]] = {
         },
         # Layer 31 (#351): where Brazil's cargo actually went, by month.
         "customs_exports": "comexstat",
+        # Layer 38 (#707): what loaded at each port last week and what is
+        # scheduled (line-up) this week — weekly, beside the monthly customs.
+        "port_flows": "anec",
         "players_country": "BR",
     },
     "argentina": {

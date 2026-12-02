@@ -857,6 +857,46 @@ def save_brazil_exports(product: str, df: pd.DataFrame):
     )
 
 
+_BRAZIL_PORT_FLOW_COLUMNS = [
+    "week_start", "week_end", "basis", "port", "commodity", "mt",
+    "report_year", "report_week", "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
+]
+
+
+def save_brazil_port_flows(name: str, df: pd.DataFrame):
+    """Write ANEC weekly port flows → 'brazil_port_flows' (Layer 38).
+
+    Not a plain upsert. ANEC re-issues weeks (its compilations re-print every
+    week they cover), and a re-issue can drop a cell — a port the newer issue
+    no longer prints. An upsert would keep that cell beside the revision, so
+    every (window, basis) the frame carries is cleared and rewritten whole, in
+    one transaction. Windows the frame does not carry are untouched. The
+    fetcher has already chosen one issue per window (the newer lastmod).
+    """
+    del name
+    if df.empty:
+        return
+    missing = [c for c in _BRAZIL_PORT_FLOW_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"save_brazil_port_flows: frame missing columns {missing}")
+    df = df[_BRAZIL_PORT_FLOW_COLUMNS].copy()
+    for col in ("week_start", "week_end"):
+        df[col] = _date(df[col])
+    if df[["week_start", "week_end"]].isna().any().any():
+        raise ValueError("save_brazil_port_flows: undatable window")
+    if df.duplicated(["week_start", "basis", "port", "commodity"]).any():
+        raise ValueError("save_brazil_port_flows: duplicate (window, basis, port, commodity)")
+    windows = sorted({(w, b) for w, b in zip(df["week_start"], df["basis"], strict=True)})
+    where = " OR ".join("(week_start = ? AND basis = ?)" for _ in windows)
+    _save(
+        "brazil_port_flows", df, ["week_start", "basis", "port", "commodity"], "anec/port_flows",
+        clear=(
+            f"DELETE FROM brazil_port_flows WHERE {where}",  # noqa: S608 — placeholders only
+            tuple(v for pair in windows for v in pair),
+        ),
+    )
+
+
 def save_sea_india_rates(series: str, df: pd.DataFrame):
     """Write SEA weekly comparative rates → 'sea_india_rates' (Layer 32).
 

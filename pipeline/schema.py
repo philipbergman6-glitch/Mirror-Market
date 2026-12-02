@@ -158,6 +158,31 @@ CREATE TABLE IF NOT EXISTS brazil_exports (
 );
 """
 
+# Layer 38 — ANEC weekly Brazil port shipments by port (#707). One row per
+# printed cell: tonnes for one port, commodity and Sunday–Saturday window,
+# ``basis`` 'shipped' (last week) or 'scheduled' (the line-up for the current
+# week). A blank cell has no row — never a 0. Each row carries the article it
+# was read from and that article's sitemap lastmod: the lastmod is what lets
+# the next run skip an unchanged PDF (fetchers/anec.py), and the newer issue
+# of a window replaces the older one whole (pipeline.store).
+_CREATE_BRAZIL_PORT_FLOWS = """
+CREATE TABLE IF NOT EXISTS brazil_port_flows (
+    week_start      TEXT    NOT NULL,
+    week_end        TEXT    NOT NULL,
+    basis           TEXT    NOT NULL CHECK (basis IN ('shipped', 'scheduled')),
+    port            TEXT    NOT NULL,
+    commodity       TEXT    NOT NULL,
+    mt              INTEGER NOT NULL,
+    report_year     INTEGER NOT NULL,
+    report_week     INTEGER NOT NULL,
+    article_url     TEXT    NOT NULL,
+    article_lastmod TEXT    NOT NULL,
+    pdf_url         TEXT    NOT NULL,
+    pdf_sha256      TEXT    NOT NULL,
+    PRIMARY KEY (week_start, basis, port, commodity)
+);
+"""
+
 # Layer 32 — SEA India weekly comparative rates (#72). One row per series per
 # sheet date, in the unit the sheet's section heading states (USD/MT or
 # INR/MT). Exported to data/history/ while config.SEA_PUBLISH is True
@@ -1010,6 +1035,7 @@ ALL_SCHEMAS = (
     _CREATE_WORLDBANK,
     _CREATE_EC_OILSEED_PRICES,
     _CREATE_BRAZIL_EXPORTS,
+    _CREATE_BRAZIL_PORT_FLOWS,
     _CREATE_SEA_INDIA_RATES,
     _CREATE_SOPA_CROP_ESTIMATES,
     _CREATE_MATIF_FUTURES,

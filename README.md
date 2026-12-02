@@ -21,7 +21,7 @@ Answering it properly means checking dozens of places — futures prices, USDA r
 
 It is three things stacked on top of each other:
 
-1. **A data collector** — a Python script that runs 41 operational data layers (37 numbered source groups plus four independently graded sub-layers) every weekday and saves everything into one database.
+1. **A data collector** — a Python script that runs 42 operational data layers (38 numbered source groups plus four independently graded sub-layers) every weekday and saves everything into one database.
 2. **An analysis engine** — code that turns that raw data into plain conclusions: "prices are overbought," "Brazil is undercutting US beans," "funds are crowded into this trade."
 3. **A morning site** — the soy world on one globe as the front page, a headline scan page, plus one page per market, rebuilt daily and published free on GitHub Pages, presented in the order a trader would scan it.
 
@@ -150,8 +150,9 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 35 | JTWC | Tropical-cyclone forecast tracks — West Pacific, Indian Ocean, Southern Hemisphere ports |
 | 36 | AFEX (Africa Exchange)‡ | Nigeria's daily soybean reference price — not a settlement |
 | 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month, EUR/t |
+| 38 | ANEC (Cargonave line-up data) | Brazil soy, meal and corn tonnes by port — last week shipped, this week scheduled (line-up) |
 
-\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **35 of 41 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
+\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **36 of 42 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
 † stored and analysed, but the raw table is never published: the publisher's terms allow use, not redistribution. Only derived readings (a year-on-year change, a state share) render.
 ‡ published by owner decision (2026-11-05) although the exchange's terms reserve redistribution; `config.AFEX_PUBLISH_RAW` withdraws it in one flip.
 § public by owner decision (2026-12-01; a private desk layer from 2026-11-05): runs in CI like every layer and its table is in the history export (`config.MATIF_PUBLISH`). Stored in EUR/t; USD/MT is printed only at the ECB EUR/USD rate of the same session (Layer 7 stores it since 2026-12-01), never another day's. Not a settlement: the rows are last on-book trades.
@@ -176,7 +177,7 @@ In plain terms, each piece answers a question a trader would ask:
 ```bash
 pip install -r requirements.txt
 
-python main.py                      # run all 41 operational layers
+python main.py                      # run all 42 operational layers
 python main.py --doctor             # which API keys are set, and what a missing one skips (no fetch)
 python scripts/generate_site.py --world-bundle DIR   # build the whole site → docs/ (DIR holds data/world.json)
 python scripts/generate_site.py --only india    # or one page, for the dev loop
