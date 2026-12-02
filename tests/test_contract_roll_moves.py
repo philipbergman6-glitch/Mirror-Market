@@ -89,6 +89,7 @@ def test_a_move_across_a_contract_roll_is_withheld_with_the_roll_named(registry)
     assert sun["chg_5_pct"] is None
     assert any("contract rolled DEC26 → MAR27 on 2026-11-26" in note for note in sun["move_notes"])
     assert sun["home_chg_1_pct"] == pytest.approx((9425 - 9218) / 9218 * 100)
+    assert (soy["contract"], sun["contract"]) == ("MAR27", "MAR27")
 
 
 def test_signals_read_only_the_current_contracts_run(registry, monkeypatch):

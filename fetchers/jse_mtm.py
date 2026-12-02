@@ -86,10 +86,20 @@ SUN = "Sunflower (SAFEX)"
 # CONTRACT" and "SOYBEAN OIL CONTRACT" all share the prefix and none of them
 # is the domestic bean.
 SECTION_ALIASES: dict[str, str] = {
-    "SOYA BEANS FUTURE": SOY,   # 2025 on
-    "SOYA FUTURE": SOY,         # 2015-2023
-    "SOYBEAN FUTURE": SOY,      # 2009
+    "SOYA BEANS FUTURE": SOY,       # Sep 2024 on (the successor spec)
+    "SOYA FUTURE": SOY,             # 2015 - Mar 2025
+    "MINI SOYA BEAN (25T)": SOY,    # May 2013 - Apr 2014: the only domestic soy listed
+    "SOYBEAN FUTURE": SOY,          # 2009
     "SUNFLOWER SEEDS FUTURE": SUN,
+}
+
+# A contract-spec changeover lists the old and the new section side by side
+# (Sep 2024 - Mar 2025: "SOYA FUTURE" running off, "SOYA BEANS FUTURE"
+# listing). Old title → its successor. Both are read; in a month both list,
+# the successor's row is kept (on 2024-09-02 both marked May-25 at 7,635).
+# Any other pair of sections for one commodity is shape drift and fails.
+SECTION_SUCCESSORS: dict[str, str] = {
+    "SOYA FUTURE": "SOYA BEANS FUTURE",
 }
 
 # The two header rows read together: "Closing" over "Bid" is the bid, "Open"
@@ -114,7 +124,7 @@ _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 COLUMNS = (
     "Date", "commodity", "contract", "contract_month", "mtm", "change", "bid", "offer",
-    "high", "low", "volume", "open_interest", "headline", "unit", "quote_kind",
+    "high", "low", "volume", "open_interest", "headline", "unit", "quote_kind", "section",
 )
 
 # Which session's file is out at a given instant: the newest weekday whose
@@ -240,6 +250,7 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
     records: list[dict[str, Any]] = []
     seen: dict[str, str] = {}
     commodity: str | None = None
+    section = ""
     for row in rows[header_idx + 2:]:
         first = row[0]
         month = _contract_month(first, datemode)
@@ -250,12 +261,13 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
                 continue  # 2009 vintages put a blank row after every title and month
             if title and rest_blank:
                 commodity = SECTION_ALIASES.get(title)
+                section = title
                 if commodity is not None:
-                    if commodity in seen:
+                    if commodity in seen and not _succession(seen[commodity], title):
                         raise ScraperShapeError(
                             f"JSE MTM: two sections for {commodity} ({seen[commodity]!r}, {title!r})"
                         )
-                    seen[commodity] = title
+                    seen[commodity] = f"{seen[commodity]} + {title}" if commodity in seen else title
             elif commodity is not None and (title or isinstance(row[col["mtm"]], float)):
                 # Inside a tracked section, a row carrying values is a month
                 # row whose month cell did not read — dropping it (and every
@@ -291,6 +303,7 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
             "low": _price_or_none(row[col["low"]], "low"),
             "volume": volume,
             "open_interest": open_interest,
+            "section": section,
         })
 
     missing = [c for c in (SOY, SUN) if c not in seen]
@@ -299,10 +312,11 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
             f"JSE MTM: no section for {missing} — known titles {sorted(SECTION_ALIASES)}; "
             "a renamed section must be added there by hand, never matched loosely"
         )
-    frame = pd.DataFrame.from_records(records, columns=list(COLUMNS[:12]))
+    frame = pd.DataFrame.from_records(records, columns=[*COLUMNS[:12], "section"])
     for commodity_name in (SOY, SUN):
         if not (frame["commodity"] == commodity_name).any():
             raise ScraperShapeError(f"JSE MTM: section for {commodity_name} has no contract rows")
+    frame = _prefer_successor(frame)
     dupes = frame.duplicated(["commodity", "contract"])
     if dupes.any():
         raise ScraperShapeError(
@@ -312,6 +326,24 @@ def parse_mtm_rows(rows: list[list[Any]], datemode: int = 0) -> MtmFile:
     frame["unit"] = "ZAR/MT"
     frame["quote_kind"] = JSE_MTM_QUOTE_KIND
     return MtmFile(session=session, rows=frame[list(COLUMNS)].reset_index(drop=True))
+
+
+def _succession(first: str, second: str) -> bool:
+    """Whether two section titles for one commodity are a known spec changeover."""
+    return SECTION_SUCCESSORS.get(first) == second or SECTION_SUCCESSORS.get(second) == first
+
+
+def _prefer_successor(frame: pd.DataFrame) -> pd.DataFrame:
+    """Drop the old spec's row in a month the successor section also lists."""
+    predecessors = set(SECTION_SUCCESSORS)
+    shared = frame.duplicated(["commodity", "contract"], keep=False)
+    drop = shared & frame["section"].isin(predecessors)
+    if drop.any():
+        logger.info(
+            "JSE MTM: %s listed by both the old and the successor spec — successor kept",
+            ", ".join(frame.loc[drop, "contract"]),
+        )
+    return frame.loc[~drop].reset_index(drop=True)
 
 
 def _headline_flags(frame: pd.DataFrame) -> pd.Series:

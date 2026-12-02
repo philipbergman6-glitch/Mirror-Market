@@ -1663,7 +1663,7 @@ def save_safex(commodity: str, df: pd.DataFrame):
 
 _JSE_MTM_CURVE_COLUMNS = [
     "Date", "commodity", "contract", "contract_month", "mtm", "change", "bid", "offer",
-    "high", "low", "volume", "open_interest", "headline", "unit", "quote_kind",
+    "high", "low", "volume", "open_interest", "headline", "unit", "quote_kind", "section",
 ]
 
 

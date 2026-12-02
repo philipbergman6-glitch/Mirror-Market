@@ -1282,6 +1282,8 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
             # window the venue printed that session for the per-window table.
             **window,
             "move_notes": move_notes,
+            # #706: the listed contract this print is, where the source names it.
+            "contract": contracts.get(when),
             "withheld_note": withheld_note,
             # #370: a median over few lots says so beside the price. Never a
             # filling note here — that belongs to the ledger leg alone (#621).

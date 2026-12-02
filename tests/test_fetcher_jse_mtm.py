@@ -126,6 +126,39 @@ def test_2015_file_soya_future_title_and_padded_open_interest():
     assert 4188.0 not in set(parsed.rows["mtm"])
 
 
+def test_2013_mini_soya_bean_is_the_domestic_bean_that_year():
+    """May 2013 → Apr 2014 the file lists domestic soy only as 'MINI SOYA BEAN
+    (25t)' — a 25 t lot, still quoted in ZAR/MT. Serial 41418 = 2013-05-23."""
+    parsed = jse_mtm.parse_mtm_workbook(_read("agr_2013-05-02.xls"))
+    may = _row(parsed.rows, SOY, "MAY13")
+    assert (may["mtm"], may["volume"], may["open_interest"]) == (4575.0, 1578.0, 4123.0)
+    assert may["section"] == "MINI SOYA BEAN (25T)"
+    # 'CBOT SOYBEAN CONTRACT' and 'CBOT SOYBEAN MEAL CONTRACT' stay out.
+    assert set(parsed.rows.loc[parsed.rows["commodity"] == SOY, "section"]) == {"MINI SOYA BEAN (25T)"}
+
+
+def test_2024_spec_changeover_the_successor_section_wins_a_shared_month():
+    """Sep 2024 → Mar 2025 the old 'SOYA FUTURE' and its successor 'SOYA
+    BEANS FUTURE' are both listed. On 2024-09-02 both list May-25 (MTM 7,635
+    each; OI 13 old, 80 new): the successor's row is kept, the old spec's
+    other months stand, and every row names its section."""
+    rows = jse_mtm.parse_mtm_workbook(_read("agr_2024-09-02.xls")).rows
+    soy = rows[rows["commodity"] == SOY]
+    assert sorted(soy["contract"]) == sorted(["SEP24", "OCT24", "DEC24", "MAR25", "MAY25"])
+    may = _row(rows, SOY, "MAY25")
+    assert (may["section"], may["open_interest"], may["volume"]) == ("SOYA BEANS FUTURE", 80.0, 1.0)
+    dec = _row(rows, SOY, "DEC24")
+    assert (dec["section"], dec["mtm"], dec["open_interest"]) == ("SOYA FUTURE", 8575.0, 12384.0)
+    assert soy.loc[soy["headline"] == 1, "contract"].tolist() == ["DEC24"]
+
+
+def test_two_soy_sections_that_are_not_a_known_succession_still_fail():
+    rows = _sheet("agr_2024-09-02.xls")
+    rows[_find(rows, "SOYA BEANS FUTURE")][0] = "SOYBEAN FUTURE"
+    with pytest.raises(ScraperShapeError, match="two sections"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
 # ── shape drift hard-fails ──────────────────────────────────────────────────
 def _sheet(name: str = "dayagr_2026-12-01.xls") -> list[list]:
     import xlrd
@@ -165,7 +198,7 @@ def test_renamed_soy_section_fails_rather_than_matching_loosely():
 
 def test_two_domestic_soy_sections_fail():
     rows = _sheet()
-    rows[_find(rows, "SOYBEAN CONTRACT")][0] = "SOYA FUTURE"
+    rows[_find(rows, "SOYBEAN CONTRACT")][0] = "SOYBEAN FUTURE"  # the 2009 title: no succession
     with pytest.raises(ScraperShapeError, match="two sections"):
         jse_mtm.parse_mtm_rows(rows)
 

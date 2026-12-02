@@ -801,6 +801,7 @@ CREATE TABLE IF NOT EXISTS jse_mtm_curve (
     headline        INTEGER NOT NULL DEFAULT 0, -- 1 = the largest-open-interest month
     unit            TEXT NOT NULL DEFAULT 'ZAR/MT',
     quote_kind      TEXT NOT NULL DEFAULT 'board_mtm',
+    section         TEXT NOT NULL,              -- the file's own section title the row was read under
     PRIMARY KEY (Date, commodity, contract)
 );
 """
