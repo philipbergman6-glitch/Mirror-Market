@@ -191,6 +191,9 @@ tr.is-best td:first-child { box-shadow: inset 3px 0 0 var(--green); padding-left
 body:not([data-wp="prices"]):not([data-wp="orbit"]) .pin--below { translate: 0 calc(50% + 27px); }
 body:not([data-wp="prices"]):not([data-wp="orbit"]) .pin { opacity: 0; pointer-events: none; translate: 0 calc(-50% + 12px); }
 body.room-open .pin { opacity: 0; pointer-events: none; }
+/* globe.gl hover tooltips (arcs, storms) reuse the pin card: the two rules above fade the price pins
+   off the orbit and prices stops, and must not blank a tooltip at the stops where arcs and storms show */
+.scene-container .float-tooltip-kap .pin.pin { opacity: 1; translate: none; transition: none; }
 
 /* Country room */
 .room { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: min(540px, 100vw); background: var(--paper); border-left: 1px solid var(--rule); box-shadow: -20px 0 50px -30px rgba(25,28,26,.45); overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 22px) 28px calc(env(safe-area-inset-bottom, 0px) + 40px); transform: translateX(16px); opacity: 0; transition: transform .35s var(--ease), opacity .3s var(--ease); }
@@ -345,6 +348,26 @@ html.earth-real .tide__note .tb-key, html.earth-real .tide__bars .tb-gap { borde
   html.earth-real .mast { background: linear-gradient(#0E161B 70%, rgba(14,22,27,0)); }
   html.earth-real .route { background: rgba(14,22,27,.96); border-top-color: rgba(255,255,255,.14); }
   html.earth-real .route a.is-on { color: #8FD9AE; box-shadow: inset 0 -2px 0 #8FD9AE; }
+}
+
+/* ── What is on the globe today (#710): the clouds' date and the storm check, on a quiet plate ── */
+.globe-notes { position: fixed; z-index: 12; right: var(--gutter); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); max-width: min(340px, calc(100vw - 2 * var(--gutter))); display: flex; flex-direction: column; gap: 6px; font: 400 11.5px/1.4 var(--f-text); color: var(--muted); }
+.globe-notes:not(:has(.mod:not([hidden]):not(:empty))) { display: none; }
+.globe-notes > .mod { background: rgba(250,250,247,.94); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 10px; }
+.globe-notes > .mod:empty, .globe-notes > .mod[hidden] { display: none; }
+html.earth-real .globe-notes { color: #C9D2CE; }
+html.earth-real .globe-notes > .mod { background: rgba(10,15,18,.72); border-color: rgba(255,255,255,.10); }
+/* Lifted over the week slider when it shows (the flow stop) */
+body:has(#tide.is-on) .globe-notes { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
+@media (max-width: 860px) {
+  /* Under the world's masthead (and the site chrome above it on the front page); one compact plate */
+  .globe-notes { right: auto; left: var(--gutter); top: calc(var(--site-top, 0px) + var(--mast-h, 64px) + 4px); bottom: auto; max-width: calc(100vw - 2 * var(--gutter)); gap: 2px; font-size: 10.5px; line-height: 1.35; background: rgba(250,250,247,.94); border: 1px solid var(--rule); border-radius: 8px; padding: 4px 8px; }
+  /* the week slider takes most of the globe band at the flow stop: the clouds keep their dated line, the storm
+     line (also in the stop card there) steps aside */
+  body:has(#tide.is-on) .globe-notes { bottom: auto; }
+  body:has(#tide.is-on) .globe-notes > #mod-cyclones-globe { display: none; }
+  .globe-notes > .mod, html.earth-real .globe-notes > .mod { background: none; border: 0; padding: 0; }
+  html.earth-real .globe-notes { background: rgba(10,15,18,.72); border-color: rgba(255,255,255,.10); }
 }
 
 /* room close button must not sit over the first heading on phone */
