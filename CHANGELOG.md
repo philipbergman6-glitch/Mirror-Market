@@ -4,6 +4,174 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — globe perf, assets and the last visual gaps (Fix E, 2026-12-02)
+
+- **Plotly self-hosted (M15).** The scan loads a partial Plotly bundle (`assets/plotly-finance-2.35.0.min.js`,
+  1.1 MB, MIT, in `PUBLISHED_ASSETS` with `LICENSE.plotly`) instead of the 4.6 MB CDN build; market
+  pages, which draw no Plotly figure, load none. Served bytes: scan 1.46 MB → 554 KB, each market page
+  ~1.40 MB → ~130 KB, globe 2.87 MB → 1.80 MB. `tests/test_plotly_bundle.py` pins every `go.X` trace
+  used to a trace the bundle registers.
+- **Globe DOM on demand (M17).** Closed `<details>` bodies are parked as HTML and restored on open;
+  a closed room's body is emptied; `facilities.json` and `news.json` load when the reader gets near
+  them; the finder's datalist builds on first focus. Elements after one full scroll 4,592 → 2,526.
+  Real Earth draws no transparent polygon sides. Throttled phone scroll (390 px, 4× CPU) 27.5 → 46.3 fps,
+  frames over 50 ms 12–18 → 4.
+- **Textures.** Earth colour and bump maps are WebP (blue marble 674 KB, topology 70 KB); the colour map
+  is preloaded from the head and the bump map waits for it.
+- **Cheapest-landed labels.** HTML tags placed clear of the route, the card and each other; readable at
+  1440, 1024 and 390.
+- **Share card.** `assets/og-globe.png` (1200×630, a real-Earth render, no numbers or dates) is the
+  globe page's `og:image` / `twitter:image`; `scripts/render_og_card.py` re-renders it. `config.SITE_URL`
+  (`MIRROR_SITE_URL` overrides) makes the URL absolute.
+- **Origin label.** A room's weather pin outside the market's own ground reads "origin supplying
+  <market>" (Paraguay in the Argentina room), derived by point-in-polygon, not a country list.
+
+## Unreleased — globe-first polish from the E2 QA audit, integrated (2026-12-01)
+
+The four fix clusters of the E2 globe-first audit (`/tmp/e2/FINDINGS.md`: 5 severe, 17 major,
+17 minor), E1's end-to-end fixes and BCB PTAX (#711), merged into PR #704 and tied together.
+
+- **Globe (cluster A).** Real Earth is the default view, the drawn globe is `?earth=drawn`; story
+  and room cards are opaque paper; one brand and one edition line (the site's masthead); rooms and
+  the ladder link through to market pages and the scan (S3); `#country=EU` and names open rooms (S4).
+- **Data (cluster D).** Currencies in one convention, home currency per USD, with signed moves and
+  their direction in words; a Yahoo snapshot's one-session move is withheld with its reason (S1/S2).
+  EUR/USD from the ECB (Layer 7) feeds Europe's block 05 and MATIF's USD/MT on the same session
+  (M10). The globe's layer health is restamped at site time from the scan's own grading (S5).
+  Landed and cyclone room data (M2, M12).
+- **Site (cluster C).** Nav groups wrap whole (M7); AA dim and warning tokens (M9); "awaiting
+  print" inside a leg's normal gap (M13); one name, the Morning Scan (m10); the briefing in house
+  type (M11); meta description, share card and inline SVG favicon on every page (M14); print CSS.
+- **Mods (cluster B).** A room lists only its own ports' cyclone check, linked legs behind a closed
+  disclosure (M12); landed pins rank or say why (M2); facilities cite OpenStreetMap (m3).
+- **Integration.**
+  - The globe page takes its meta description from `_base` again.
+  - Rooms: no global "no storm threatens New Orleans" line (the cyclone check covers it); the EU
+    card prints its withheld basis reason once (m15); an import-origin weather pin reads "origin
+    supplying China" (M12).
+  - **The EU member list lives in `config.MARKETS["europe"]["region"]`** (invariant 5), validated by
+    `app.markets`; `world.json` carries it as `country_regions`; `Market.map_country` replaces
+    `export_world`'s market→country table.
+  - Every market page links back to its room (`index.html#country=XX`, Europe `#country=EU`). The
+    promotion contract reads `#country=XX` on the globe as a route, not an element id, and fails a
+    code the registry does not know (`dead globe room`).
+  - The site's front page drops the intraday strip (`data-standalone` in `world/index.html`), so
+    nothing there requests `data/intraday.json`; the Mac standalone feed is unchanged.
+  - #711 follow-ups: the globe's currency `rate_kind`, the intraday feed and the overnight note read
+    `config.FX_REFERENCE_PAIRS` (BRL = "BCB PTAX closing rate (venda)", one-session move shipped;
+    EUR/USD = "ECB euro reference rate", not a cross); a move the block could not compute ships n/a
+    with its reason;
+    the Layer 7 label names BCB PTAX; `verify/tolerances.json`'s BRL notes name PTAX (values unchanged).
+
+Tests: `tests/test_market_regions.py`, `tests/test_world_front_links.py` (+2),
+`tests/test_world_page.py` (intraday), `world/tests/test_edition_views.py` (regions, PTAX label).
+
+## Unreleased — E1 end-to-end run of the world edition: four fixes (2026-12-01)
+
+A local run of `world-edition.yml`'s build job on the real R2 seed (green, 24/25 mods)
+found four ways the first CI runs could go wrong.
+
+- **EU mod time budgets.** EC TAXUD answered 45 s timeouts and HTTP 500s; with 6–8 tries per call
+  `export_eu` ran 851 s of `world.build`'s 900 s, and a mod killed at 900 s loses every section.
+  Each section now has its own budget (fx 90 + prices 150 + imports 180 + eudr 90 = 510 s worst
+  case); a spent budget is that section's n/a with the source's failure. TAXUD reads time out at
+  60 s (it answered 1.3 MB in 36 s) and skip last year once this year failed.
+  `world/tests/test_eu_budget.py`.
+- **A failed mod shows its recorded reason.** `world/data/edition.json` (state and reason per
+  exporter, no timings, build-machine paths cut) is published with the page; `MW.json()` throws
+  that reason when a failed mod's file is missing, so the options panel reads "no stored option
+  book …" instead of "data/options.json 404". Required by the promotion gate.
+- **The smoke proves the globe drew.** Under `--disable-gpu` the front page had no WebGL context
+  and the smoke still passed. The world template carries `qa-globe` (`pending` → `drawn` /
+  `failed: …`, set by `app.js`), `smoke_site` requires `drawn` on `index.html`, and Chrome runs
+  `--use-angle=swiftshader --enable-unsafe-swiftshader` (measured on macOS Chrome 158 and Linux
+  Chromium 156 within the unchanged 1500 ms budget). `tests/test_smoke_site_globe.py`.
+- **A missing world bundle stops the deploy, never the data.** `deploy-dashboard` and
+  `refresh-prices` pull the bundle `continue-on-error`; without it they render and gate every page
+  but the globe (`--without-world` in `generate_site`, `refresh_prices`, `smoke_site`; the
+  promotion contract and the regression gate take `with_world=False`), so the briefing, the
+  history commit and the verified seed are saved as on any night. The Pages upload and deploy
+  still require the bundle, and the run goes red. `tests/test_persistence_without_world.py`.
+
+## Unreleased — MATIF rapeseed (Layer 37) becomes a public layer (2026-12-01)
+
+Owner decision 2026-12-01: Layer 37 stops being a private desk layer, the
+same move PR #570 made for SEA (32) and SOPA (33).
+
+- **CI runs it.** The `MATIF_PRIVATE_FETCH` switch is gone: its catalog
+  entry, `fetchers.matif.is_configured` and the layer's `run_if` are
+  removed, so `python main.py` fetches it on every deploy and `--doctor` no
+  longer lists it. `main.SCRAPER_LAYER_RUN_IF` stays as an empty mechanism.
+- **Its history is exported.** `config.MATIF_PUBLISH = True` puts
+  `matif_futures` in `HISTORY_TABLES` keyed `(Date, contract_month)`; the
+  deploy workflow writes `data/history/matif_futures.csv` on its next run
+  (not this PR). Euronext keeps each delayed file a day, so that CSV is the
+  only copy of every past session — and of the FIRDS ISIN cache on a fresh
+  runner.
+- **`config.PRIVATE_LAYERS = ()`.** The public surfaces (manifest, Layer
+  Freshness, masthead, MCP freshness) show the layer like any public one,
+  and `mirror_mcp` serves `matif_futures` instead of refusing a database
+  that holds its rows. The private-layer mechanism stays, tested with a
+  synthetic member.
+- **`analysis.matif_curve`** answers while the flag is True and withholds if
+  it is flipped back (the old rule was the inverse).
+- **The R2 seed carries it.** `pipeline/db_snapshot.py` no longer refuses a
+  snapshot holding `matif_futures` rows (it would have stalled the seed on
+  the first CI run that fetched the layer).
+- **Units unchanged.** EUR/t only: no same-day EUR/USD is stored, so no page
+  converts it (invariant 7). The Europe basis block's absent reason now says
+  that, instead of a licence line.
+
+Tests: `tests/test_matif_private_gate.py` → `tests/test_matif_public_layer.py`
+(public contract: no switch, CI history export with a dated freshness row,
+MCP serves rows, curve flag). Live check 2026-12-01 from a desk Mac: five ECO
+months for session 2026-11-30.
+
+## Unreleased — BRL converts at the BCB PTAX closing rate, not a Yahoo snapshot (2026-12-01)
+
+**#701** ("Yahoo daily FX close"). Yahoo's `BRLUSD=X` daily "close" sits near
+the London-day open: on 27 Nov 2026 it read 5.650 BRL per USD against the BCB
+PTAX 5.5430 (1.9 % off), and over 27→30 Nov it moved +1.64 % BRL stronger
+while PTAX moved 0.13 % weaker. Every Brazil leg on the site converts at this
+rate, so the error was a landed-cost error, not just a wrong FX cell.
+
+- **Layer 7 reads BRL/USD from BCB PTAX** (`fetchers/bcb_ptax.py`, the keyless
+  Olinda `CotacaoDolarPeriodo` service): Close = 1 / PTAX venda, one closing
+  bulletin per Brazilian business day, no Yahoo fallback. The bulletin is final
+  when published (~13:00 BRT), so it takes no London-day guard; before it, the
+  pair ends at D−1. A holiday has no row and nothing is carried forward.
+- **Chosen in config, not in code**: `config.FX_BCB_PTAX_PAIRS`, and
+  `config.FX_REFERENCE_PAIRS` (ECB + PTAX pairs → label) is the one list of
+  pairs whose stored close is an official reference rather than a feed
+  snapshot. The store's holiday eviction, `trust.read_path.V1_SOURCE_DIFFERS`
+  and `scripts/reconcile_fx.py` read it.
+- **Hard-fails on a malformed answer** (`PtaxShapeError`: not JSON, missing
+  field, non-positive rate, compra above venda, weekend or future date, two
+  different rates for one day, an empty answer over the window — the API answers
+  an ISO-formatted date with HTTP 200 and `[]`). BRL is then withheld and the
+  layer names the missing key.
+- **No mixed series**: the PTAX window always reaches back to 2003-12-01
+  (Yahoo's first BRL bar), so a seeded `1mo` run still replaces every
+  Yahoo-era BRL row, and the first save evicts the Yahoo rows on Brazilian
+  holidays.
+- **Trusted path**: `fx-brl-usd` still ingests Yahoo, so its cutover is now
+  refused and its reconciliation is reported "not compared: v1 source differs".
+  Two reconcile tests that used BRL as their graded pair now use ZAR.
+- **Run states**: a weekday with no bulletin logs "not yet published" before
+  18:00 BRT and "no_publication" (a holiday) after; neither fails the layer,
+  and the pair keeps its last bulletin for `align_fx` to label or withhold.
+- **Not in this PR** (`world/` is PR #704's): the globe's
+  `currency_quote(snapshot_feed=…)` still withholds BRL's one-session move.
+  The follow-up is to test `pair not in config.FX_REFERENCE_PAIRS` and take
+  `rate_kind` from `FX_REFERENCE_PAIRS[pair]` (today it hard-codes "ECB
+  reference rate" for every non-snapshot pair); `world/mods/export_intraday.py`
+  likewise labels BRL "Yahoo BRLUSD=X daily bar".
+
+Tests: `tests/test_bcb_ptax.py` (27, network-free: live 23 Nov–1 Dec values,
+traps, wiring, the A1 rule over PTAX dates), `tests/test_store.py`,
+`tests/test_trust_read_path.py`, `tests/test_reconcile_fx.py`,
+`tests/test_settlement_guard.py`.
+
 ## Unreleased — opportunity board: #675 review follow-ups (2026-11-29)
 
 **#682**, from the independent review of PR #675 (#672).

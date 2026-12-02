@@ -11,7 +11,10 @@ Failure isolation, three levels (M8):
                         (app/blocks.py; same *shape* as a missing source, a
                         deliberately different *reason*)
     page fails       -> a TOMBSTONE at that page's URL, never yesterday's file
-    headline fails   -> the run fails. There is no product without it.
+    globe or scan    -> the run fails. The globe is the front page and the
+      fails             scan is the headline; there is no product without
+                        either, and the front page is never a tombstone.
+    no world bundle  -> the run fails before any page is written (C2).
 
 Why the tombstone matters: a failed page cannot simply leave yesterday's HTML
 in a candidate artifact. Every requested page is regenerated or replaced with
@@ -19,10 +22,19 @@ a dated tombstone. The promotion contract rejects every tombstoned candidate,
 so the last trustworthy public edition remains available while the failure is
 reported.
 
+The front page (W2, 2026-12-01): ``index.html`` is the globe, rendered from
+``app/templates/world.html.j2`` around ``world/index.html``, with its files
+and a world bundle's ``data/`` published under ``world/`` (app.world_page).
+The headline moved to ``scan.html``.
+
 Usage:
     python scripts/generate_site.py                # every page
+    python scripts/generate_site.py --world-bundle DIR   # the globe's data
+                                                   # (default $MIRROR_WORLD_BUNDLE,
+                                                   # else world/out)
     python scripts/generate_site.py --only cbot    # one market, for the dev loop
-    python scripts/generate_site.py --only headline
+    python scripts/generate_site.py --only world   # the globe front page
+    python scripts/generate_site.py --only scan    # the headline
     python scripts/generate_site.py --only workstation
     python scripts/generate_site.py --only opportunities
 """
@@ -71,7 +83,8 @@ TEMPLATE_DIR = PROJECT_ROOT / "app" / "templates"
 # Static files shipped verbatim beside the pages. Today: the vendored
 # lightweight-charts bundle (TradingView's Apache-2.0 charting library — the
 # workstation's contract-row chart draws OUR stored data with it, at view
-# time, with no request leaving the page) and its licence text. Everything
+# time, with no request leaving the page), Plotly's MIT "finance" partial
+# bundle for scan.html's figures (M15), and their licence texts. Everything
 # here must also appear in `trust.site_promotion.PUBLISHED_ASSETS`, or the
 # promotion gate will treat a build that lost one as complete.
 ASSETS_SOURCE_DIR = PROJECT_ROOT / "app" / "assets"
@@ -169,14 +182,60 @@ def nav_items_at(nav: list[dict], root: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Page renderers
 # ---------------------------------------------------------------------------
-def _render_headline(
+def _scan_layer_health(now: datetime) -> dict:
+    """The scan masthead's layer grading of this run's rows, shaped for the globe (QA S5).
+
+    The same three calls `generate_html.generate` makes for the scan's masthead: the freshness
+    items, the health check, and `_build_masthead` over both. A failure fails the front page.
+    """
+    from analysis.health import run_health_check
+    from scripts.generate_html import _build_freshness_items, _build_masthead
+    from world.edition_views import layer_health
+
+    items = _build_freshness_items()
+    masthead = _build_masthead(items, now, run_health_check())
+    return layer_health(items, masthead, read_at=now.isoformat(timespec="seconds"))
+
+
+def _render_world(
+    output_dir: Path, nav: list[dict], *, now: datetime, bundle: Path, **_
+) -> Path:
+    """The globe front page: world/index.html in the site's chrome.
+
+    The bundle was checked before any page rendered; :func:`world_page.publish`
+    checks it again, because this is the call that copies it.
+    """
+    from app import world_page
+
+    source = world_page.read_source()
+    edition = world_page.read_edition(bundle)
+    world_page.publish(output_dir, bundle, source=source)
+    world_page.stamp_layer_health(output_dir, _scan_layer_health(now))
+    relpath = "index.html"
+    root = relative_root(relpath)
+    html = _env().get_template("world.html.j2").render(
+        world=source,
+        edition=edition,
+        asset_root=root + world_page.WORLD_URL_PREFIX,
+        root=root,
+        market_nav=nav_items_at(nav, root),
+        current_page="world",
+        current_market=None,
+        day_line=now.strftime("%A %d %B %Y").upper(),
+        generated_at=now.strftime("%Y-%m-%d %H:%M UTC"),
+        generated_at_iso=now.isoformat(),
+    )
+    return _write(output_dir, relpath, html)
+
+
+def _render_scan(
     output_dir: Path, nav: list[dict], *, now: datetime, public_trust_state=None, **_
 ) -> Path:
     from scripts.generate_html import generate
 
-    # One edition, one stamp: the index takes the clock every other page and
+    # One edition, one stamp: the scan takes the clock every other page and
     # the manifest already carry. Its own render runs ~15-20 s, and a later
-    # index stamp made the post-deploy smoke fail every page (#444).
+    # stamp made the post-deploy smoke fail every page (#444).
     artifacts = generate(
         output_dir=output_dir,
         market_nav=nav,
@@ -489,13 +548,33 @@ def _render_market(output_dir: Path, nav: list[dict], *, slug: str, markets, tie
 # ---------------------------------------------------------------------------
 # Orchestration
 # ---------------------------------------------------------------------------
+# Pages whose failure fails the run instead of tombstoning: the front page
+# and the headline. Neither is ever published as a tombstone.
+FATAL_PAGES = frozenset({"world", "scan"})
+
+
 def generate_site(
     *,
     output_dir: str | Path = OUTPUT_DIR,
     only: str | None = None,
     public_trust_state=None,
+    world_bundle: str | Path | None = None,
+    without_world: bool = False,
 ) -> list[PageResult]:
-    """Render every page, isolating failures. Returns one result per page."""
+    """Render every page, isolating failures. Returns one result per page.
+
+    ``without_world`` renders every page but the globe and needs no bundle:
+    the deploy workflows' data check when the bundle is missing, so the seed
+    and history are still saved from a verified run (E1, 2026-12-01). Such a
+    candidate is never published (``trust.site_promotion`` ``with_world``).
+
+    ``world_bundle`` is the globe's data (contract C2): an explicit path, else
+    ``$MIRROR_WORLD_BUNDLE``, else ``world/out``. It is checked before any
+    page is written whenever the globe is in the run, and a missing one
+    raises :class:`app.world_page.WorldBundleError`.
+    """
+    from app import world_page
+
     setup_logging()
     output_dir = Path(output_dir)
     now = datetime.now(timezone.utc)
@@ -503,11 +582,16 @@ def generate_site(
     markets = load_markets()
     tiers = compute_tiers(markets)
     nav = nav_items(tiers, markets=markets)
-    if only and only not in {
-        "headline", "players", "origins", "workstation", "opportunities", *markets
-    }:
-        names = ["headline", "players", "origins", "workstation", "opportunities", *markets]
+    names = ["world", "scan", "players", "origins", "workstation", "opportunities", *markets]
+    if only and only not in names:
         raise SystemExit(f"--only {only!r} matches no page; known: {', '.join(names)}")
+    if without_world and only:
+        raise SystemExit("--without-world renders every page but the globe; it does not combine with --only")
+    bundle = world_page.resolve_bundle(world_bundle)
+    if only in (None, "world") and not without_world:
+        # Before anything is written: a run that cannot publish the front
+        # page must not leave a half-built candidate behind it either.
+        world_page.check_bundle(bundle)
     # Assets are copied even for a --only dev build: the one page being
     # iterated on may be the page that needs the chart bundle.
     _copy_assets(output_dir)
@@ -517,7 +601,8 @@ def generate_site(
     ctx = SiteContext.open(today=now.date(), now=now)
 
     pages: list[tuple[str, str, callable, dict]] = [
-        ("headline", "index.html", _render_headline,
+        ("world", "index.html", _render_world, {"now": now, "bundle": bundle}),
+        ("scan", "scan.html", _render_scan,
          {"public_trust_state": public_trust_state, "now": now}),
         ("players", "players.html", _render_players, {}),
         ("origins", "origins.html", _render_origins, {"ctx": ctx, "now": now, "markets": markets}),
@@ -535,6 +620,8 @@ def generate_site(
     if only:
         wanted = {only, f"market:{only}"}
         pages = [p for p in pages if p[0] in wanted]
+    if without_world:
+        pages = [p for p in pages if p[0] != "world"]
 
     results: list[PageResult] = []
     started = time.perf_counter()
@@ -544,8 +631,8 @@ def generate_site(
                 path = render(output_dir, nav, **kwargs)
                 results.append(PageResult(name, relpath, path, ok=True))
             except Exception as exc:  # noqa: BLE001 — isolation is the point
-                if name == "headline":
-                    log.error("headline page failed — there is no site without it")
+                if name in FATAL_PAGES:
+                    log.error("%s page failed — there is no site without it", name)
                     raise
                 detail = "".join(traceback.format_exception_only(type(exc), exc)).strip()
                 log.error("%s failed: %s", name, detail, exc_info=True)
@@ -598,12 +685,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--only",
         metavar="PAGE",
-        help="render one page only: headline, players, or a market slug",
+        help="render one page only: world, scan, players, origins, workstation, "
+        "opportunities, or a market slug",
     )
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR))
+    parser.add_argument(
+        "--world-bundle",
+        metavar="DIR",
+        help="the globe's data: a world bundle with data/world.json "
+        "(default $MIRROR_WORLD_BUNDLE, else world/out). Required for a full run.",
+    )
+    parser.add_argument(
+        "--without-world",
+        action="store_true",
+        help="every page but the globe, no bundle needed: the data check a deploy runs when "
+        "the bundle is missing. Never a publishable candidate.",
+    )
     args = parser.parse_args(argv)
 
-    results = generate_site(output_dir=args.output_dir, only=args.only)
+    results = generate_site(
+        output_dir=args.output_dir, only=args.only, world_bundle=args.world_bundle,
+        without_world=args.without_world,
+    )
 
     # Tombstones diagnose page failures inside the private candidate; the
     # promotion contract prevents them reaching Pages.

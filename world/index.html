@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="mods/cyclones.css">
 <link rel="stylesheet" href="mods/spreads.css">
 <link rel="stylesheet" href="mods/landed.css">
-<link rel="stylesheet" href="mods/intraday.css">
+<link rel="stylesheet" href="mods/intraday.css" data-standalone>
 <link rel="stylesheet" href="mods/options.css">
 <link rel="stylesheet" href="mods/news.css">
 <link rel="stylesheet" href="mods/chinaimport.css">
@@ -43,12 +43,18 @@
     <span class="mark">Mirror <b>World</b></span>
     <span class="mast__stamp" id="stamp">Loading the edition…</span>
   </div>
-  <!-- mod:intraday --><div class="mod" id="mod-intraday" data-mod="intraday"></div><!-- /mod:intraday -->
-  <form class="finder finder--mast" role="search" data-finder>
-    <label class="vh" for="finder-top">Enter a country</label>
-    <input id="finder-top" list="country-list" placeholder="Enter a country" autocomplete="off">
-    <button type="submit">Enter</button>
-  </form>
+  <!-- mod:intraday --><div class="mod" id="mod-intraday" data-mod="intraday" data-standalone></div><!-- /mod:intraday -->
+  <div class="mast__end">
+    <nav class="mast__site" id="mast-site" aria-label="Site and view" hidden></nav>
+    <div class="mast__find">
+      <form class="finder finder--mast" role="search" data-finder>
+        <label class="vh" for="finder-top">Enter a country</label>
+        <input id="finder-top" list="country-list" placeholder="Enter a country or EU" autocomplete="off">
+        <button type="submit">Enter</button>
+      </form>
+      <p class="finder__msg" id="finder-msg" role="status" hidden></p>
+    </div>
+  </div>
 </header>
 
 <nav class="route" aria-label="Route through the edition">
@@ -160,7 +166,7 @@
       <h3>How old is every number</h3>
       <p class="fine" id="trust-line"></p>
       <ul class="trust" id="trust"></ul>
-      <details id="how-to-read">
+      <details id="world-key">
         <summary>How to read this edition</summary>
         <ul>
           <li><b>Daily, not live.</b> Built from the last completed session. Dates only: the stack stores no time of day.</li>
@@ -177,6 +183,7 @@
 <div class="tide" id="tide" hidden>
   <div class="tide__head"><span class="tide__label" id="tide-label"></span><span class="tide__hint">Drag or use arrow keys</span></div>
   <div class="tide__bars" id="tide-bars" aria-hidden="true"></div>
+  <p class="tide__note" id="tide-note" hidden></p>
   <label class="vh" for="tide-range">Week of US export inspections</label>
   <input type="range" id="tide-range" min="0" max="0" step="1" value="0">
 </div>
@@ -200,7 +207,7 @@
 <script src="mods/cyclones.js"></script>
 <script src="mods/spreads.js"></script>
 <script src="mods/landed.js"></script>
-<script src="mods/intraday.js"></script>
+<script src="mods/intraday.js" data-standalone></script>
 <script src="mods/options.js"></script>
 <script src="mods/news.js"></script>
 <script src="mods/chinaimport.js"></script>

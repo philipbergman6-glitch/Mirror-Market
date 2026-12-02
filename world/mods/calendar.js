@@ -79,10 +79,11 @@
     const unconfirmed = (C.unconfirmed || []).map(u => `${esc(u.name)}, ${esc(u.agency)}: ${esc(u.reason)}${u.context ? ` (${esc(u.context)})` : ''}`);
     const present = [...new Set(events.map(e => e.confidence))];
     // Layers the exporter refreshed for the "our newest data" check. A failure, or a file that
-    // does not record the refresh at all, is an n/a line with its reason, never silence.
+    // does not record the refresh at all, is an n/a line with its reason, never silence. ok null
+    // is "not asked" (a --no-refresh build): nothing failed, the dates are the edition DB's own.
     const refreshNa = !Array.isArray(C.refresh)
       ? [withheldLine({ reason: 'this calendar file does not record whether its observation layers were refreshed' })]
-      : C.refresh.filter(r => !r.ok).map(r => withheldLine({ reason: `the refresh of ${r.layer} failed on this export (${r.reason || 'no reason recorded'}), so its observation dates and stale flags are from the older snapshot` }));
+      : C.refresh.filter(r => r.ok === false).map(r => withheldLine({ reason: `the refresh of ${r.layer} failed on this export (${r.reason || 'no reason recorded'}), so its observation dates and stale flags are from the older snapshot` }));
     const legend = present.filter(c => C.legend?.[c]).map(c => `${chip(conf(c))} ${tidy(C.legend[c])}`).join(' ');
 
     el.innerHTML = `

@@ -1,0 +1,4 @@
+{#- E2 S3: a market page's way back to its room on the globe. Market.room_code is the
+    country the globe pins it to, or its region's code (Europe -> EU); world/app.js opens
+    the room from the hash, and trust/site_promotion checks the code is a known room. -#}
+<div><a href="{{ root }}index.html#country={{ market.room_code }}">{{ market.name }} on the globe &rarr;</a></div>

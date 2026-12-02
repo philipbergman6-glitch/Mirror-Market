@@ -10,11 +10,11 @@ drift between them again.
 - A **private** layer (``config.PRIVATE_LAYERS``) shows its status and
   nothing else — no observation, stamp, age or row count — the same rule the
   run record applies (``pipeline.layer_runs.rows_for_run``). With no row,
-  which is CI's shape (the layer runs only where ``MATIF_PRIVATE_FETCH`` is
-  set), the status is the record's own word for it, ``skipped_unconfigured``:
-  CI was not configured to ask, which is neither late nor failed
-  (invariant 1). A private layer is never held against the public edition's
-  on-schedule tally.
+  which is CI's shape (a private layer runs only on the desk), the status
+  is the record's own word for it, ``skipped_unconfigured``: CI was not
+  configured to ask, which is neither late nor failed (invariant 1). A
+  private layer is never held against the public edition's on-schedule
+  tally.
 """
 
 from __future__ import annotations
@@ -41,12 +41,12 @@ DATED_FRESHNESS_COLUMNS: tuple[str, ...] = (
 class PrivateLayerLeak(RuntimeError):
     """A publishing surface holds a dated freshness row for a private layer.
 
-    A private layer runs only where its switch is set (``MATIF_PRIVATE_FETCH``:
-    the desk, never CI). Its dated row in a database the history export or the
-    MCP reads means the switch reached a publishing machine — a breach to
-    report, never a row to blank (owner decision on #567, 2026-11-25). The
-    history export raises it only inside GitHub Actions (``check_history_export``);
-    the MCP everywhere, since its image is built in CI.
+    A private layer runs only where its switch is set (the desk, never CI).
+    Its dated row in a database the history export or the MCP reads means
+    the switch reached a publishing machine — a breach to report, never a
+    row to blank (owner decision on #567, 2026-11-25). The history export
+    raises it only inside GitHub Actions (``check_history_export``); the MCP
+    everywhere, since its image is built in CI.
     """
 
 
@@ -72,7 +72,7 @@ def _leak_message(where: str, leaked: list[str]) -> str:
     return (
         f"{where}: data_freshness holds a dated row for private layer(s) {leaked} "
         f"(config.PRIVATE_LAYERS={config.PRIVATE_LAYERS}). A private layer runs only on the "
-        f"desk ({config.MATIF_FETCH_ENV}); its dates must not reach a public surface (#567)."
+        "desk; its dates must not reach a public surface (#567)."
     )
 
 

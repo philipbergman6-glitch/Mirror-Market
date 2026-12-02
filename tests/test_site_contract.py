@@ -469,18 +469,18 @@ def test_generation_error_reason_is_available_to_builders():
 # Rendering — the four M8 assertions
 # ---------------------------------------------------------------------------
 @pytest.fixture
-def rendered(site_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def rendered(site_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, world_bundle: Path):
     """Render every market page against the fixture DB.
 
-    The headline and players pages are stubbed out: they pull the whole
+    The scan and players pages are stubbed out: they pull the whole
     analysis stack and are covered by their own tests. What this fixture
     exercises is the market half of the page list.
     """
     _seed_cbot_page(site_db)
     out = tmp_path / "docs"
-    monkeypatch.setattr(generate_site, "_render_headline", lambda d, nav, **k: _stub_page(d / "index.html"))
+    monkeypatch.setattr(generate_site, "_render_scan", lambda d, nav, **k: _stub_page(d / "scan.html"))
     monkeypatch.setattr(generate_site, "_render_players", lambda d, nav, **k: _stub_page(d / "players.html"))
-    results = generate_site.generate_site(output_dir=out)
+    results = generate_site.generate_site(output_dir=out, world_bundle=world_bundle)
     return out, results
 
 
@@ -546,7 +546,7 @@ def test_every_market_page_is_under_the_tighter_market_budget(rendered):
 
 def test_url_is_stable_across_tier_changes(site_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A brief is different contents at the same address, never a 404 (M8 c3)."""
-    monkeypatch.setattr(generate_site, "_render_headline", lambda d, nav, **k: _stub_page(d / "index.html"))
+    monkeypatch.setattr(generate_site, "_render_scan", lambda d, nav, **k: _stub_page(d / "scan.html"))
     monkeypatch.setattr(generate_site, "_render_players", lambda d, nav, **k: _stub_page(d / "players.html"))
     out = tmp_path / "docs"
 
@@ -588,7 +588,7 @@ def test_a_failed_page_is_replaced_by_a_tombstone_not_left_stale(
     site_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Pages ships the whole docs/ dir, so yesterday's file is the #157 shape."""
-    monkeypatch.setattr(generate_site, "_render_headline", lambda d, nav, **k: _stub_page(d / "index.html"))
+    monkeypatch.setattr(generate_site, "_render_scan", lambda d, nav, **k: _stub_page(d / "scan.html"))
     monkeypatch.setattr(generate_site, "_render_players", lambda d, nav, **k: _stub_page(d / "players.html"))
     out = tmp_path / "docs"
     stale = out / "markets" / "cbot.html"
@@ -609,20 +609,21 @@ def test_a_failed_page_is_replaced_by_a_tombstone_not_left_stale(
 
 
 def test_a_tombstone_reds_the_run(site_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(generate_site, "_render_headline", lambda d, nav, **k: _stub_page(d / "index.html"))
+    monkeypatch.setattr(generate_site, "_render_scan", lambda d, nav, **k: _stub_page(d / "scan.html"))
     monkeypatch.setattr(generate_site, "_render_players", lambda d, nav, **k: _stub_page(d / "players.html"))
     monkeypatch.setattr(generate_site, "_render_market", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("nope")))
     assert generate_site.main(["--only", "cbot", "--output-dir", str(tmp_path / "docs")]) == 1
 
 
-def test_a_failed_headline_fails_the_run(site_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """There is no product without the headline — no tombstone, no green run."""
+def test_a_failed_scan_fails_the_run(site_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """There is no product without the headline (scan.html since W2) — no
+    tombstone, no green run."""
     def _boom(*a, **k):
         raise RuntimeError("analysts down")
 
-    monkeypatch.setattr(generate_site, "_render_headline", _boom)
+    monkeypatch.setattr(generate_site, "_render_scan", _boom)
     with pytest.raises(RuntimeError, match="analysts down"):
-        generate_site.generate_site(output_dir=tmp_path / "docs", only="headline")
+        generate_site.generate_site(output_dir=tmp_path / "docs", only="scan")
 
 
 def test_only_rejects_an_unknown_page(site_db, tmp_path: Path):

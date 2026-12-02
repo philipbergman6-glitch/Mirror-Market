@@ -22,6 +22,7 @@
     <div class="day">{{ day_line }}</div>
     <div>Generated {{ generated_at }}</div>
     <div>{{ market.venue }} · all prices USD/MT</div>
+    {% include '_globe_back.html.j2' %}
 {% endblock %}
 
 {% block subnav %}
@@ -46,7 +47,7 @@
   market anatomy. The address does not change when it does — this page becomes the full nine-block
   layout at the same URL. All prices USD/MT. Not financial advice.
   <br><br>
-  <a href="{{ root }}index.html">&larr; Daily read</a> ·
+  <a href="{{ root }}scan.html">&larr; Morning Scan</a> ·
   <a href="{{ root }}players.html">Players</a>
 </div>
 {% endblock %}

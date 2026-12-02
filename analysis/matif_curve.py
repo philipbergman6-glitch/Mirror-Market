@@ -1,4 +1,4 @@
-"""The latest MATIF rapeseed (ECO) curve off Layer 37 — PRIVATE desk read.
+"""The latest MATIF rapeseed (ECO) curve off Layer 37.
 
 What a buyer asks of the Euronext board, answered from the newest stored
 session per contract month:
@@ -13,15 +13,17 @@ session per contract month:
 
 What it does not do:
 
-* It never prints USD/MT. No USD/EUR series is stored (Layer 7 carries no
-  EUR pair; the ECB cross fetcher uses USD/EUR as a leg and stores only the
-  CNY cross), and invariant 7 forbids a second conversion site. The print
-  says EUR/t and says why.
+* It prints USD/MT only at the ECB EUR/USD reference rate of the month's own
+  session (Layer 7 stores it since QA M10, 2026-12-01), never another day's:
+  no rate for that date, no USD figure, with the reason. The arithmetic is
+  ``pipeline.units.home_per_mt_to_usd_mt`` (invariant 7). Same day is not
+  simultaneous: the ECB fixes at ~14:10 CET, the last trade prints later.
 * It never calls anything a settlement: ``last`` is the last on-book trade
   (``board_last_traded``). The DSP is not fetched.
-* It never writes under ``docs/``: ``--write`` goes to ``data/workspace/``
-  through ``assert_private_path``, the guard the private workstation and
-  opportunity editions use. ``config.MATIF_PUBLISH`` is False and enforced.
+* It answers only while ``config.MATIF_PUBLISH`` is True (public since the
+  owner decision of 2026-12-01) and withholds if the flag is flipped back.
+* ``--write`` is a local print: it goes to ``data/workspace/`` through
+  ``assert_private_path``, never under ``docs/`` (the site builders own that).
 
 Read it locally: ``python -m analysis.matif_curve`` (``--write`` for a
 Markdown copy in data/workspace/matif_curve.md).
@@ -37,28 +39,28 @@ from typing import Any
 
 import config
 from analysis.futures.privacy import assert_private_path, private_output_dir
+from pipeline.units import home_per_mt_to_usd_mt
 
 STATE_OK = "ok"
 STATE_EMPTY = "empty"
 STATE_WITHHELD = "withheld"
 
 _LAYER = "matif"
-_ATTRIBUTION = "Euronext delayed trade data (MiFIR Art. 13), internal use only; ESMA FIRDS for the instrument map"
-_UNIT_NOTE = "EUR/t as quoted on Euronext; no USD/EUR series is stored, so no USD/MT is printed (invariant 7)"
+_ATTRIBUTION = "Euronext delayed trade data (MiFIR Art. 13); ESMA FIRDS for the instrument map"
+_UNIT_NOTE = ("EUR/t as quoted on Euronext; USD/MT at the ECB EUR/USD reference rate of the same day only, "
+              "same day but not simultaneous (the ECB fixes at ~14:10 CET)")
+_EUR_USD = "EUR/USD"
+_FX_SOURCE = "ECB reference rate"
 
 
 def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, Any]:
     """``{state, reason, data}`` — the newest session per contract month."""
     if conn is None:
         return {"state": STATE_WITHHELD, "reason": "no database connection", "data": None}
-    if config.MATIF_PUBLISH:
-        # The read itself is fine; the *default* audience of every reader in
-        # this repo is public, and this one may only ever be private. A True
-        # flag is an owner decision that has to arrive with a licence, not
-        # by someone flipping a constant — refuse until the gate says so.
+    if not config.MATIF_PUBLISH:
         return {
             "state": STATE_WITHHELD,
-            "reason": "config.MATIF_PUBLISH is True: this reader is private-only",
+            "reason": "config.MATIF_PUBLISH is False: Layer 37 is withheld",
             "data": None,
         }
     try:
@@ -72,9 +74,27 @@ def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, A
     if not rows:
         return {
             "state": STATE_EMPTY,
-            "reason": "no ECO session stored — run the pipeline with MATIF_PRIVATE_FETCH set",
+            "reason": "no ECO session stored — Layer 37 has not run on this database",
             "data": None,
         }
+
+    try:
+        eur_usd = dict(conn.execute("SELECT Date, Close FROM currencies WHERE pair = ?", (_EUR_USD,)).fetchall())
+        fx_missing = None
+    except sqlite3.OperationalError as exc:
+        eur_usd, fx_missing = {}, f"the currencies table is unreadable ({exc})"
+
+    def usd(session: date, last: float | None) -> dict[str, Any]:
+        rate = eur_usd.get(session.isoformat())
+        if last is None:
+            return {"usd_mt": None, "eur_usd": None, "usd_reason": "no last trade to convert"}
+        if rate is None:
+            why = fx_missing or f"no ECB EUR/USD reference rate is stored for {session.isoformat()}"
+            return {"usd_mt": None, "eur_usd": None,
+                    "usd_reason": f"{why}; another day's rate is never used (invariant 7)"}
+        return {"usd_mt": home_per_mt_to_usd_mt(float(last), float(rate)),
+                "eur_usd": {"usd_per_eur": float(rate), "observed_on": session.isoformat(), "source": _FX_SOURCE},
+                "usd_reason": None}
 
     newest_by_month: dict[str, tuple] = {}
     for row in rows:
@@ -94,6 +114,7 @@ def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, A
             "lots": r[10], "trade_count": r[11], "last_trade_at": r[12],
             "off_book_trades": r[13],
             "quote_kind": r[14],
+            **usd(session, r[8]),
         })
     same_session = [m for m in months if not m["stale"]]
     spreads = [
@@ -129,17 +150,18 @@ def render_markdown(envelope: dict[str, Any]) -> str:
     lines = [
         f"# MATIF {d['contract']} rapeseed — last traded, session {d['curve_session']} ({d['age_days']} days ago)",
         "",
-        f"PRIVATE — {d['attribution']}. Not a settlement: every price is the last on-book trade.",
+        f"{d['attribution']}. Not a settlement: every price is the last on-book trade.",
         f"Unit: {d['unit_note']}.",
         "",
-        "| Delivery | Session | Last | VWAP | Low–High | Lots | Trades | Last print (UTC) | Note |",
-        "|---|---|---:|---:|---|---:|---:|---|---|",
+        "| Delivery | Session | Last | USD/MT | VWAP | Low–High | Lots | Trades | Last print (UTC) | Note |",
+        "|---|---|---:|---:|---:|---|---:|---:|---|---|",
     ]
     for m in d["months"]:
-        note = "stale: older session" if m["stale"] else ""
+        note = "; ".join(n for n in ("stale: older session" if m["stale"] else "", m["usd_reason"] or "") if n)
         vwap = f"{m['vwap']:.2f}" if m["vwap"] is not None else "—"
+        usd_mt = f"{m['usd_mt']:.2f}" if m["usd_mt"] is not None else "—"
         lines.append(
-            f"| {m['contract_month']} | {m['session']} | {m['last']:.2f} | {vwap} | "
+            f"| {m['contract_month']} | {m['session']} | {m['last']:.2f} | {usd_mt} | {vwap} | "
             f"{m['low']:.2f}–{m['high']:.2f} | {m['lots']:.0f} | {m['trade_count']} | {m['last_trade_at']} | {note} |"
         )
     if d["calendar_spreads"]:
@@ -148,11 +170,11 @@ def render_markdown(envelope: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def private_curve_target(directory: str | Path | None = None) -> Path:
+def curve_print_target(directory: str | Path | None = None) -> Path:
     """Where ``--write`` lands: data/workspace/matif_curve.md, proven outside docs/."""
     root = Path(directory) if directory is not None else private_output_dir()
-    assert_private_path(root, where="private MATIF curve")
-    return assert_private_path(root / "matif_curve.md", where="private MATIF curve")
+    assert_private_path(root, where="MATIF curve print")
+    return assert_private_path(root / "matif_curve.md", where="MATIF curve print")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -167,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     text = render_markdown(envelope)
     print(text, end="")
     if args.write:
-        target = private_curve_target()
+        target = curve_print_target()
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
         print(f"written: {target}")

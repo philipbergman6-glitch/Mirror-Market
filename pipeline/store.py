@@ -21,7 +21,7 @@ from config import (
     EC_OILSEEDS_CADENCE,
     EC_OILSEEDS_QUOTE_KIND,
     FORWARD_CURVE_REPAIR_LOOKBACK_DAYS,
-    FX_ECB_CROSS_PAIRS,
+    FX_REFERENCE_PAIRS,
     FX_SESSION_WEEKDAYS,
     GTR_OCEAN_ATTRIBUTION,
     GTR_OCEAN_CADENCE,
@@ -773,10 +773,11 @@ def save_currency_data(pair: str, df: pd.DataFrame):
     off_days = ", ".join("?" * len(_FX_OFF_DAYS_SQLITE))
     where = f"strftime('%w', Date) IN ({off_days})"
     params: tuple = (pair, *_FX_OFF_DAYS_SQLITE)
-    if pair in FX_ECB_CROSS_PAIRS:
-        # B25 (#495): the ECB is this pair's publisher of record, so inside the
-        # incoming window a stored date it did not publish (a TARGET holiday
-        # Yahoo printed on) is a leftover D-1-suspect rate, not history.
+    if pair in FX_REFERENCE_PAIRS:
+        # B25 (#495) ECB pairs, #701 PTAX pairs: an official reference is the
+        # publisher of record, so inside the incoming window a stored date it
+        # did not publish (a TARGET or Brazilian holiday Yahoo printed on) is
+        # a leftover feed snapshot, not history.
         published = sorted(set(df["Date"]))
         where += f" OR (Date >= ? AND Date NOT IN ({', '.join('?' * len(published))}))"
         params = (*params, published[0], *published)
@@ -1668,12 +1669,12 @@ _MATIF_COLUMNS = [
 
 
 def save_matif_futures(contract: str, df: pd.DataFrame):
-    """Write Layer 37 ECO session rows (EUR/t, last traded) → 'matif_futures'. PRIVATE.
+    """Write Layer 37 ECO session rows (EUR/t, last traded) → 'matif_futures'.
 
     A plain upsert on (Date, contract_month): a session re-read from the
-    PREVIOUS_TRADING_DAY file next run carries the same prints. The table is
-    deliberately absent from pipeline.history.HISTORY_TABLES — exporting it
-    would publish Euronext data (config.MATIF_PUBLISH).
+    PREVIOUS_TRADING_DAY file next run carries the same prints. Exported to
+    data/history/ through pipeline.history.HISTORY_TABLES while
+    config.MATIF_PUBLISH is True.
     """
     if df.empty:
         return

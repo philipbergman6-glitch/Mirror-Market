@@ -931,16 +931,18 @@ def test_the_numeraire_has_no_currency_block(seeded, registry):
 # Rendered pages
 # ---------------------------------------------------------------------------
 def test_a_full_page_renders_real_numbers_not_a_placeholder(
-    seeded, registry, tmp_path, monkeypatch
+    seeded, registry, tmp_path, monkeypatch, world_bundle
 ):
     from scripts import generate_site
 
-    monkeypatch.setattr(generate_site, "_render_headline", lambda *a, **k: tmp_path / "index.html")
+    monkeypatch.setattr(generate_site, "_render_world", lambda *a, **k: tmp_path / "index.html")
+    monkeypatch.setattr(generate_site, "_render_scan", lambda *a, **k: tmp_path / "scan.html")
     monkeypatch.setattr(generate_site, "_render_players", lambda *a, **k: tmp_path / "players.html")
     (tmp_path / "index.html").write_text("x")
+    (tmp_path / "scan.html").write_text("x")
     (tmp_path / "players.html").write_text("x")
 
-    results = generate_site.generate_site(output_dir=tmp_path)
+    results = generate_site.generate_site(output_dir=tmp_path, world_bundle=world_bundle)
     assert all(result.ok for result in results)
     html = (tmp_path / "markets" / "cbot.html").read_text(encoding="utf-8")
     assert "builder not built yet" not in html   # M17's placeholder is gone
@@ -1566,18 +1568,23 @@ def test_every_standing_gate_names_a_production_layer_and_an_issue():
 
 
 def test_europe_currency_reason_does_not_call_eur_the_numeraire(seeded, registry):
-    """QA: 'Europe quotes in EUR, the site numeraire' — the site displays USD/MT."""
+    """QA: 'Europe quotes in EUR, the site numeraire' — the site displays USD/MT.
+
+    Since QA M10 (2026-12-01) Europe's block 05 is the ECB EUR/USD; with no row stored it is
+    empty and names the pair, never a numeraire."""
+    assert registry["europe"].currency_pair == "EUR/USD"
     fx = _block(_build("europe", seeded, registry), "currency")
-    assert fx.state == "absent"
+    assert fx.state == "empty"
     assert "numeraire" not in fx.reason
-    assert "USD/MT" in fx.reason
+    assert "EUR/USD" in fx.reason
     # CBOT really is in the numeraire, and still says so.
     cbot = _block(_build("cbot", seeded, registry), "currency")
     assert "quotes in USD, the site numeraire" in cbot.reason
 
 
 def test_a_pairless_non_usd_market_without_a_reason_fails_at_load():
-    raw = {k: v for k, v in config.MARKETS["europe"].items() if k != "currency_absent_reason"}
+    raw = {**{k: v for k, v in config.MARKETS["europe"].items() if k != "currency_absent_reason"},
+           "currency_pair": None}
     with pytest.raises(ValueError, match="currency_absent_reason"):
         markets_mod._market("europe", raw)
 

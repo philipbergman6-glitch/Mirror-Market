@@ -36,7 +36,7 @@ import yfinance as yf  # noqa: E402
 from analysis.futures.privacy import assert_no_client_records  # noqa: E402
 
 log = logging.getLogger("intraday_feed")
-OUT = E.BUILD / "data" / "intraday.json"
+OUT = E.DATA / "intraday.json"
 DELAY_LOG = E.BUILD / ".cache" / "intraday_delay.log"
 EVERY_S = 300
 INTERVAL = "15m"

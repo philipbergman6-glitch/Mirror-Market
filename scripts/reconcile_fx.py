@@ -27,7 +27,7 @@ Usage:
     python scripts/reconcile_fx.py --pair BRL/USD --output report.json
 
 Pairs in ``trust.read_path.V1_SOURCE_DIFFERS`` (CNY, since v1 reads the ECB
-cross) are run and reported under ``not_compared`` but never graded (#239).
+cross; BRL, since v1 reads the BCB PTAX, #701) are run and reported under ``not_compared`` but never graded (#239).
 
 Exit codes:
     0  reconciled, or no session published for any pair
@@ -55,7 +55,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import fetchers.yfinance as yfinance_fetcher  # noqa: E402
-from config import FX_ECB_CROSS_LABEL  # noqa: E402
+from config import FX_REFERENCE_PAIRS  # noqa: E402
 from fetchers._settlement import FX_SESSION, drop_unsettled_session  # noqa: E402
 from trust.fx_ingestion import (  # noqa: E402
     DEFAULT_PERIOD,
@@ -90,8 +90,8 @@ NOT_COMPARED_V1_SOURCE_DIFFERS = "not compared: v1 source differs"
 def is_graded(pair: str) -> bool:
     """False for a pair whose v1 publisher is no longer the trusted contract's.
 
-    Since B25 (#495) v1 converts at the ECB cross for these pairs while the
-    trusted contract still ingests Yahoo, so a "reconciled" would compare
+    Since B25 (#495) v1 converts at the ECB cross for CNY, and since #701 at
+    the BCB PTAX for BRL, while the trusted contracts still ingest Yahoo, so a "reconciled" would compare
     Yahoo with Yahoo and claim a v1 parity that does not exist. The set is
     ``trust.read_path.V1_SOURCE_DIFFERS`` — the rule that already refuses
     their cutover — never a second list.
@@ -200,10 +200,10 @@ class ReconciliationRun:
                 {"pair": pair, "session": session.isoformat()} for pair, session in self.unfinished_sessions
             ],
             "pairs": [item.to_dict() for item in self.pairs],
-            # B25 (#495): these pairs' bars still prove guard and adapter agree,
-            # but v1 no longer converts at them — "reconciled" is not v1 parity.
+            # B25 (#495), #701: these pairs' bars still prove guard and adapter
+            # agree, but v1 no longer converts at them — "reconciled" is not v1 parity.
             "v1_source_differs": [
-                {"pair": item.pair, "v1_source": FX_ECB_CROSS_LABEL}
+                {"pair": item.pair, "v1_source": FX_REFERENCE_PAIRS[item.pair]}
                 for item in self.pairs
                 if not is_graded(item.pair)
             ],

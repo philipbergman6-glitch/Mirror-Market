@@ -76,16 +76,44 @@ def na(reason: str, **extra) -> dict:
     return {"state": "n/a", "reason": reason, **extra}
 
 
-def get(url: str, params: dict | None = None, accept: str | None = None, tries: int = 8) -> requests.Response | str:
+# Time budgets (E1, 2026-12-01). world.build kills a mod at 900 s (world/build.py DEFAULT_TIMEOUT), and a
+# killed mod loses every section, the healthy ones too. So each section gets its own budget: an attempt
+# starts only with MIN_ATTEMPT_S left, its timeout and any backoff are capped at what is left, and a
+# spent budget is the section's n/a with the source's own failure. Worst case, every source dead and
+# every request costing its full timeout: 90 + 150 + 180 + 90 = 510 s, 390 s inside the 900 s
+# (pinned by world/tests/test_eu_budget.py). The timeout is requests' connect/read timeout, so a source
+# trickling bytes slower than it could still overrun; world.build's 900 s stays the backstop.
+BUDGET_S = {"fx": 90, "prices": 150, "imports": 180, "eudr": 90}
+MIN_ATTEMPT_S = 10
+TIMEOUT_S = 45
+# TAXUD's weekly import query returned 1.3 MB in 36 s when it answered on 1 Dec: a 45 s read timeout cut
+# off answers that were coming.
+TAXUD_TIMEOUT_S = 60
+
+
+def deadline(section: str) -> float:
+    """The monotonic time by which `section` must stop starting requests."""
+    return time.monotonic() + BUDGET_S[section]
+
+
+def get(url: str, params: dict | None = None, accept: str | None = None, tries: int = 8, *,
+        until: float, timeout: float = TIMEOUT_S) -> requests.Response | str:
     """The response on HTTP 200; the last failure as a string after retries on a transport error or 5xx
     (the caller marks the section n/a), or on 404 (the EC's "No results found"). Any other 4xx means the
-    request no longer fits the source, and raises (429, a quota throttle, is retried like a 5xx)."""
+    request no longer fits the source, and raises (429, a quota throttle, is retried like a 5xx).
+
+    `until` is the section's deadline (deadline()): no attempt starts with less than MIN_ATTEMPT_S left,
+    and the failure string then says the budget ran out."""
     # CELLAR answers 400 without a language preference (probe policy_eudr.py sends "eng").
     headers = {**UA, **({"Accept": accept, "Accept-Language": "eng"} if accept else {})}
     last = ""
     for attempt in range(1, tries + 1):
+        left = until - time.monotonic()
+        if left < MIN_ATTEMPT_S:
+            spent = f"the section's time budget ran out after {attempt - 1} attempt(s)"
+            return f"{last}; {spent}" if last else spent
         try:
-            r = requests.get(url, params=params, headers=headers, timeout=45)
+            r = requests.get(url, params=params, headers=headers, timeout=min(timeout, left))
         except requests.RequestException as exc:
             last = f"{type(exc).__name__}: {exc}"
         else:
@@ -96,16 +124,16 @@ def get(url: str, params: dict | None = None, accept: str | None = None, tries: 
                 return last
             if 400 <= r.status_code < 500 and r.status_code != 429:  # 429: the gateway's quota, retry then n/a
                 raise ShapeError(f"{url}: {last}")
-        time.sleep(min(2 * attempt, 8))
+        if attempt < tries:
+            time.sleep(max(0.0, min(2 * attempt, 8, until - time.monotonic())))
     return last
 
 
-# ── 1. ECB EUR/USD ────────────────────────────────────────────────────────────
 def ecb_rates() -> tuple[dict, list[tuple[date, float]]]:
     """The payload block and the (date, USD per EUR) closes align_fx reads."""
     url = config.ECB_EXR_URL.format(series="USD")
     params = {"format": "csvdata", "detail": "dataonly", "startPeriod": (TODAY - timedelta(days=75)).isoformat()}
-    r = get(url, params, accept="text/csv", tries=config.MAX_RETRIES + 2)
+    r = get(url, params, accept="text/csv", tries=config.MAX_RETRIES + 2, until=deadline("fx"))
     if isinstance(r, str):
         return na(f"the ECB data API did not answer ({r})", url=url), []
     raw = pd.read_csv(io.StringIO(r.text))
@@ -149,7 +177,8 @@ PRICE = re.compile(r"^€(\d+(?:\.\d+)?)$")
 
 
 def ec_prices(rates: list[tuple[date, float]]) -> dict:
-    p = get(EC_PRODUCTS)
+    until = deadline("prices")
+    p = get(EC_PRODUCTS, until=until)
     if isinstance(p, str):
         return na(f"the EC agri-food API did not answer ({p})", url=EC_PRODUCTS)
     catalogue = p.json()
@@ -159,7 +188,7 @@ def ec_prices(rates: list[tuple[date, float]]) -> dict:
     begin, end = TODAY - timedelta(days=63), TODAY
     fetched, rows_by_product = now(), {}
     for product in sorted({s[1] for s in SERIES}):
-        r = get(EC_PRICES, {"products": product, "beginDate": begin.strftime("%d/%m/%Y"), "endDate": end.strftime("%d/%m/%Y")})
+        r = get(EC_PRICES, {"products": product, "beginDate": begin.strftime("%d/%m/%Y"), "endDate": end.strftime("%d/%m/%Y")}, until=until)
         rows_by_product[product] = r if isinstance(r, str) else r.json()
     out = []
     for sid, product, ms, stage, market, label in SERIES:
@@ -229,8 +258,8 @@ def week_end(my: str, n: int) -> date:
     return d + timedelta(days=(6 - d.weekday())) + timedelta(days=7 * (n - 1))
 
 
-def taxud_rows(product: str, my: str) -> list | str:
-    r = get(TAXUD, {"products": product, "marketingYears": my}, tries=6)
+def taxud_rows(product: str, my: str, until: float) -> list | str:
+    r = get(TAXUD, {"products": product, "marketingYears": my}, tries=4, until=until, timeout=TAXUD_TIMEOUT_S)
     if isinstance(r, str):
         return r
     rows = r.json()
@@ -262,22 +291,23 @@ LOG_KEEP = 12  # pulls kept per product to measure revisions against an earlier 
 
 
 def imports(previous: dict | None) -> dict:
+    """Season-to-date imports, with revisions measured against the pull log in `previous`
+    (the prior edition's state, E.read_state("eu"); None on a first edition)."""
     my = my_label(TODAY)
     prev_my = f"{int(my[:4]) - 1}/{int(my[:4])}"
     fetched, out, logs = now(), [], {}
+    until = deadline("imports")
     for pid, product, label in (("beans", "Soya beans", "Soybeans"), ("meal", "Soya meal", "Soybean meal")):
-        cur, ly = taxud_rows(product, my), taxud_rows(product, prev_my)
+        cur = taxud_rows(product, my, until)
+        # No last-year query once this year's failed: the series is n/a either way, and its time is
+        # the next product's.
+        ly = taxud_rows(product, prev_my, until) if not isinstance(cur, str) else ""
         if isinstance(cur, str) or isinstance(ly, str):
             logs[pid] = ((previous or {}).get("pull_log") or {}).get(pid, [])  # keep the log through an outage
             failure = f"EC TAXUD, {product}: {cur if isinstance(cur, str) else ly}"
-            # The last successful pull stays, with its own retrieval time and the failure that kept it.
-            old = next((x for x in (previous or {}).get("series", []) if x.get("id") == pid and x.get("state") == "ok"), None)
-            if old and old.get("marketing_year") == my:
-                out.append({**old, "why": old.get("why") or {}, "revision": None, "carried": True,
-                            "carried_reason": failure, "checked_at": fetched,
-                            "age_days": (TODAY - date.fromisoformat(old["week_end"])).days})
-            else:
-                out.append({"id": pid, "label": label, **na(failure), "checked_at": fetched})
+            # n/a with the failure. The prior edition's state is a pull log for revisions, never a
+            # series to show again.
+            out.append({"id": pid, "label": label, **na(failure), "checked_at": fetched})
             continue
         through = max(x["week"] for x in cur)
         top_row = max((x for x in cur if x["week"] == through), key=lambda x: float(x["kgEquivalent"] or 0))
@@ -335,8 +365,9 @@ def text(h: str) -> str:
 
 
 def eudr() -> dict:
-    page = get(EUDR_PAGE, accept="text/html", tries=4)
-    reg = get(EUDR_REG, accept="application/xhtml+xml", tries=4)
+    until = deadline("eudr")
+    page = get(EUDR_PAGE, accept="text/html", tries=4, until=until)
+    reg = get(EUDR_REG, accept="application/xhtml+xml", tries=4, until=until)
     if isinstance(page, str) or isinstance(reg, str):
         return na(f"the EUDR sources did not answer ({page if isinstance(page, str) else reg})", url=EUDR_PAGE)
     page.encoding = reg.encoding = "utf-8"
@@ -365,11 +396,12 @@ def eudr() -> dict:
 
 
 def main() -> None:
-    prior_path = E.BUILD / "data" / "eu.json"
-    previous = json.loads(prior_path.read_text()).get("imports") if prior_path.exists() else None
+    previous = E.read_state("eu")  # {"pull_log": ...} from the prior edition, or None
     fx, rates = ecb_rates()
-    payload = {"edition": TODAY, "fx": fx, "prices": ec_prices(rates), "imports": imports(previous), "eudr": eudr()}
+    payload = {"edition": TODAY, "fx": fx, "prices": ec_prices(rates), "imports": imports(previous), "eudr": eudr(),
+               "prior": E.prior_note("eu", previous)}
     E.write("eu", payload)
+    E.write_state("eu", {"pull_log": payload["imports"]["pull_log"]})
 
 
 if __name__ == "__main__":

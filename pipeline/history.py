@@ -37,7 +37,7 @@ import os
 import sqlite3
 from dataclasses import dataclass
 
-from config import AFEX_PUBLISH_RAW, HISTORY_DIR, SEA_PUBLISH, SOPA_PUBLISH
+from config import AFEX_PUBLISH_RAW, HISTORY_DIR, MATIF_PUBLISH, SEA_PUBLISH, SOPA_PUBLISH
 from pipeline.connection import get_connection, managed_connection
 from pipeline.public_view import check_history_export
 
@@ -91,10 +91,10 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
     # revision once the day passes.
     **({"sea_india_rates": ("Date", "series")} if SEA_PUBLISH else {}),
     **({"sopa_crop_estimates": ("crop_year", "state", "fetched_date")} if SOPA_PUBLISH else {}),
-    # `matif_futures` (Layer 37) is deliberately NOT here, and no flag adds
-    # it: this CSV round-trip is a publication, and Euronext delayed data is
-    # free for internal use only (config.MATIF_PUBLISH; tests/test_matif_private_gate.py).
-    # Its history accumulates in the desk's own database.
+    # Layer 37, public by owner decision 2026-12-01. Euronext keeps each
+    # delayed trade file "at least 24 hours" and nothing older, so this CSV is
+    # the only copy of every past session; the flag withholds it.
+    **({"matif_futures": ("Date", "contract_month")} if MATIF_PUBLISH else {}),
     # Layer 36, published by owner decision 2026-11-05 on the same stance.
     # AFEX re-serves its full history every run, so this CSV is a publication
     # and a fallback record, not the only copy; the flag withholds it.

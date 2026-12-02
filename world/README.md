@@ -4,19 +4,28 @@ Mirror World is the soy complex drawn on a globe: one page that walks a reader f
 CBOT board to the origins, freight, crush, policy and players, country by country. It is a
 **daily edition**, built from this repo's own public layers and builders. It is not a live feed.
 
-Today it is built on the owner's Mac and deployed to Vercel. This folder is a copy of that
-build's code, kept here as a backup and as the starting point for moving it into the repo.
+It is the GitHub Pages site's front page (`index.html`; the old headline is `scan.html`),
+to be built each weekday morning by CI (`.github/workflows/world-edition.yml`). Until CI has
+built three clean days, the owner's Mac build and its Vercel copy keep running alongside.
+What is deployed and verified is tracked only in `ARCHITECTURE.md`'s capability-status table;
+the table below is this folder's migration plan.
 
 ## Status
 
 | Step | What | State |
 |---|---|---|
-| 1 | Code lives in the repo (`world/`) | this folder |
-| 2 | Wired into the GitHub Pages site | **not yet** |
-| 3 | Built by CI instead of the Mac (issue #701) | **not yet** |
+| 1 | Code lives in the repo (`world/`) | done (PR #702) |
+| 2 | Wired into the GitHub Pages site | done: `generate_site --world-bundle DIR` renders this page as `index.html` (`app/world_page.py`, `app/templates/world.html.j2`), files under `<site>/world/` |
+| 3 | Built by CI instead of the Mac (issue #701) | written: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. Never run yet; the Mac and Vercel retire after three clean CI days, with the owner's OK |
 
-Until step 2, nothing here touches `docs/` or the Pages deploy, and `ruff` skips `world/`
-(`pyproject.toml`, temporary).
+`ruff` still skips `world/` (`pyproject.toml`): the Mac code carries ~370 findings, mostly
+line length. `world/tests` runs in CI's check job under `world/pytest.ini`.
+
+On the hosted site no intraday feed runs, so `world.build` skips the intraday step and the
+front page does not load the strip at all: `index.html` marks its stylesheet, slot and script
+`data-standalone`, and `app/world_page.read_source` drops them, so nothing there requests
+`data/intraday.json`. Run standalone beside `mods/intraday_feed.py`, the strip polls the feed
+as before.
 
 ## What is here
 
@@ -42,7 +51,32 @@ Until step 2, nothing here touches `docs/` or the Pages deploy, and `ruff` skips
 ## How to run
 
 The exporters run **from a Mirror-Market clone's root**, with its venv, so they import the
-repo's own `config.py` and builders:
+repo's own `config.py` and builders. One edition, as CI builds it:
+
+```bash
+python -m world.build --db <edition DB> --out world/out [--no-refresh] [--books <dir>] [--prev <dir>] [--only a,b]
+```
+
+- `--db` is the build's working copy (the R2 seed plus the board), written in place: history
+  CSVs, the briefing row and any layer refresh land in it. Never pass the repo's own DB.
+- `--out` gets `data/world.json`, `data/<mod>.json` and `edition.json` (each step's state,
+  reason and seconds). Its previous edition is removed first: nothing carries over. A dir
+  holding anything else is refused.
+- `--no-refresh`: no exporter re-fetches a layer into the DB.
+- `--books`: the option books (`sessions/<date>/`) for `export_options`.
+- `--prev`: the previous edition bundle. Exporters that compare against the last edition (EU
+  import revisions, policy change flags) read only its `state/<mod>.json` and write their new
+  state to `<out>/state/`; a failed exporter keeps its prior state. State is history for
+  comparison, never data shown again. Without `--prev` they record "no prior edition".
+- Exit 0 when `world.json` is ok, even if some mods failed (each is recorded with its reason);
+  exit 1 when it is not.
+
+Each exporter is its own process with a timeout (world 30 min, briefing and mods 15 min), in
+`build.ORDER`, and is not run when a step it reads (`build.DEPS`) failed. `world/tests`
+covers the runner: `pytest -q world/tests` (it has its own `pytest.ini`, outside the repo's
+coverage gate).
+
+Run one exporter alone the Mac way (no `MW_*` environment):
 
 ```bash
 cd <Mirror-Market clone>
@@ -50,7 +84,8 @@ cd <Mirror-Market clone>
 .venv/bin/python world/mods/export_<name>.py
 ```
 
-They copy the DB into `world/.cache/` and never write the repo's DB or `data/history/`.
+That copies the DB into `world/.cache/` and writes `world/data/`. The repo's DB and
+`data/history/` are never written.
 
 `world/refresh.sh` runs the whole edition: a clean repo clone, the verified DB seed, every
 exporter in order, a browser smoke check, then a Vercel deploy. `./refresh.sh --no-deploy`
@@ -60,16 +95,20 @@ deploy, a linked Vercel project.
 `refresh/com.mirrorworld.refresh.plist` (the daily refresh) and
 `refresh/com.mirrorworld.options.plist` (the evening option-book read) are launchd templates.
 Both fire hourly; the scripts decide whether that hour has work.
-Copy one to `~/Library/LaunchAgents/` and load it with `launchctl`.
+They carry the placeholders `__MIRROR_WORLD_DIR__` and `__HOME__`: substitute both with
+`sed` while copying to `~/Library/LaunchAgents/` (each plist's header has the one-line
+install), then load it with `launchctl`.
 
 ## Paths that still point at the Mac build
 
 This copy changes no behaviour, so some paths still assume the original build folder
 (`~/Documents/Coding_Projects/scrollcraft/builds/mirror-world`):
 
-- the launchd plists use absolute paths to that folder;
+- the launchd plists name that folder as `__MIRROR_WORLD_DIR__`, filled in at install;
 - `refresh.sh` defaults the owner repo to `~/Documents/Coding_Projects/Mirror-Market`;
-- `mods/_edition.py` and `export_world.py` take `BUILD` from their own location, so run from
-  here they write to `world/.cache/` and `world/data/` (both gitignored).
+- `mods/_edition.py` and `export_world.py` default to `BUILD` (their own location), so run
+  directly they write to `world/.cache/` and `world/data/` (both gitignored). Under
+  `world.build` they take `MW_DB`, `MW_OUT` and `MW_WORK` instead (`mods/_edition.py`).
 
-Changing these is part of steps 2 and 3.
+The plists, `refresh.sh` and `vercel.json` retire with the Mac after CI has built three
+clean days and the owner agrees.

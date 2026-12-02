@@ -7,6 +7,7 @@ the workflow promotes that directory only when this verdict is green.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import PurePosixPath
@@ -15,6 +16,8 @@ from urllib.parse import urlsplit
 from bs4 import BeautifulSoup
 
 from app.markets import load_markets
+from app.world_page import WORLD_URL_PREFIX
+from app.world_page import published_assets as world_published_assets
 from config import LAYER_MAX_DATA_AGE_DAYS, PRODUCTION_LAYERS
 from pricing.policy import scan
 
@@ -38,12 +41,45 @@ PUBLISHED_ASSETS = (
     # Apache-2.0 redistribution keeps the licence text alongside.
     "assets/lightweight-charts.standalone.production.js",
     "assets/LICENSE.lightweight-charts",
+    # The headline's chart renderer (M15, 2026-12-02): Plotly's MIT "finance"
+    # partial bundle, self-hosted instead of the full 4.6 MB build from
+    # cdn.plot.ly. scan.html draws its 15 figures with it; without it every
+    # figure is a blank div, so its absence fails promotion. Market pages draw
+    # no Plotly figure and load none.
+    # The bundle is npm plotly.js-finance-dist-min@2.35.0 byte for byte, plus one trailing
+    # comment on its last line (a pragma for a local secret scanner that misreads
+    # `mapboxAccessToken=y.mapboxAccessToken` as a credential).
+    "assets/plotly-finance-2.35.0.min.js",
+    "assets/LICENSE.plotly",
+    # The globe's share card (og:image / twitter:image, 2026-12-02): an
+    # absolute URL a chat app fetches, not an a[href] the crawl sees.
+    "assets/og-globe.png",
+    # The globe front page (W2, 2026-12-01): its stylesheets, scripts, vendor
+    # bundle with licences and credits, and the edition's world.json. None is
+    # an a[href] target, so the link crawl below never sees them, and a
+    # candidate that lost one would publish a blank front page. The list is
+    # read from world/index.html plus app.world_page's vendor list, so a mod
+    # added to the page is gated without an edit here.
+    *world_published_assets(),
 )
 
 
-def expected_site_paths() -> tuple[str, ...]:
+def expected_site_paths(*, with_world: bool = True) -> tuple[str, ...]:
+    """Every page a promotable candidate carries.
+
+    ``with_world=False`` drops the globe (index.html): the deploy workflows
+    gate the *data pages* that way when the world bundle is missing, so the
+    DB seed and history are still saved from a verified run while the site
+    itself is not published (E1, 2026-12-01). Never a publishable candidate.
+    """
     return (
-        "index.html",
+        # The globe (W2, 2026-12-01): the front page since the owner's
+        # decision of 2026-12-01. Its numbers load from world/data/ at view
+        # time, so it carries none of the headline rules below.
+        *(("index.html",) if with_world else ()),
+        # The headline, moved off index.html by the globe. It keeps every
+        # rule the front page used to carry (layer table, benchmarks, crush).
+        "scan.html",
         # The full briefing text (wayfinding pass, 2026-10-07): moved off the
         # headline onto its own page. In the contract because the masthead and
         # headline section 11 both link to it, and because the "daily briefing
@@ -96,12 +132,29 @@ def _local_target(source: str, href: str) -> str | None:
     return "/".join(parts) or "index.html"
 
 
+# The globe's room route (world/app.js parseHash): `index.html#country=XX` opens a room. It is a
+# route, not an element id, so it is checked against the rooms the registry knows instead.
+_GLOBE_PAGE = "index.html"
+_GLOBE_ROOM = re.compile(r"^country=([A-Za-z]{2})$")
+
+
+def _globe_rooms() -> frozenset[str]:
+    """Every room a link may open: each market's country and room code, and each region member."""
+    rooms: set[str] = set()
+    for market in load_markets().values():
+        rooms.update((market.map_country, market.room_code))
+        if market.region is not None:
+            rooms.update(market.region.members)
+    return frozenset(rooms)
+
+
 def verify_site_candidate(
     pages: dict[str, str],
     *,
     today: date | None = None,
     now: datetime | None = None,
     assets: set[str] | None = None,
+    with_world: bool = True,
 ) -> SitePromotionVerdict:
     """Verify a complete generated-site mapping keyed by relative URL.
 
@@ -111,21 +164,29 @@ def verify_site_candidate(
     their exact behaviour. Passing a set turns the link allow-list into a
     real check: an asset that is linked but absent is a 404 on a live page,
     which the allow-list would otherwise hide.
+
+    ``with_world=False`` verifies the data pages alone (``expected_site_paths``):
+    the globe page and its ``world/`` files are not required, and links to
+    them are not counted broken. Only the seed/history path uses it; nothing
+    verified that way is ever published.
     """
     now = now or datetime.now(timezone.utc)
     today = today or now.date()
     failures: list[str] = []
-    expected = expected_site_paths()
+    expected = expected_site_paths(with_world=with_world)
+    globe = () if with_world else ("index.html", WORLD_URL_PREFIX)
+    required_assets = tuple(a for a in PUBLISHED_ASSETS if not a.startswith(globe))
     missing = [path for path in expected if path not in pages]
     failures.extend(f"missing expected URL: {path}" for path in missing)
     if assets is not None:
         failures.extend(
             f"missing published asset: {asset}"
-            for asset in PUBLISHED_ASSETS
+            for asset in required_assets
             if asset not in assets
         )
 
     parsed_pages: dict[str, BeautifulSoup] = {}
+    globe_rooms: frozenset[str] | None = None
     generated_values: list[datetime] = []
     for path in expected:
         html = pages.get(path)
@@ -167,7 +228,8 @@ def verify_site_candidate(
         for link in soup.select("a[href]"):
             href = str(link.get("href", ""))
             target = _local_target(path, href)
-            if target is not None and target not in pages and target not in PUBLISHED_ASSETS:
+            if (target is not None and target not in pages and target not in PUBLISHED_ASSETS
+                    and not target.startswith(globe)):
                 failures.append(f"broken internal link: {path} -> {target}")
             elif target in pages:
                 # A cross-page anchor (the headline's "Deeper" lines point at
@@ -176,7 +238,13 @@ def verify_site_candidate(
                 # file-exists check cannot see that. Same-page `#…` hrefs are
                 # not reached here (`_local_target` returns None for them).
                 fragment = urlsplit(href).fragment
-                if fragment:
+                room = _GLOBE_ROOM.match(fragment) if target == _GLOBE_PAGE else None
+                if room:
+                    if globe_rooms is None:
+                        globe_rooms = _globe_rooms()
+                    if room.group(1).upper() not in globe_rooms:
+                        failures.append(f"dead globe room: {path} -> {target}#{fragment}")
+                elif fragment:
                     target_soup = parsed_pages.get(target) or BeautifulSoup(pages[target], "html.parser")
                     parsed_pages.setdefault(target, target_soup)
                     if target_soup.find(id=fragment) is None:
@@ -190,20 +258,37 @@ def verify_site_candidate(
         if "No briefing data" in briefing_page.get_text(" "):
             failures.append("daily briefing fallback is visible")
 
-    index = parsed_pages.get("index.html")
-    if index is not None:
+    # The globe's edition date, rendered by the server from the bundle's
+    # edition.json: the one statement of which day the front page shows. A
+    # carried-forward bundle is allowed (its older date is the honest state);
+    # an undated one is not.
+    world_page_soup = parsed_pages.get("index.html")
+    if world_page_soup is not None:
+        stamp_el = world_page_soup.select_one("[data-world-edition]")
+        raw_edition = str(stamp_el.get("data-world-edition", "")) if stamp_el else ""
+        try:
+            date.fromisoformat(raw_edition)
+        except ValueError:
+            failures.append("globe edition date is not rendered: index.html")
+
+    # The headline's rules, on the headline: scan.html since the globe took
+    # index.html (W2). The globe draws from world/data/ in the browser, so
+    # its static HTML has no layer table or benchmark to check; its data is
+    # gated as a published asset instead (PUBLISHED_ASSETS).
+    scan_page = parsed_pages.get("scan.html")
+    if scan_page is not None:
         # The headline's section 11 is now a pointer at briefing.html; the
-        # fallback sentence must not leak onto the front page either.
-        if "No briefing data" in index.get_text(" "):
+        # fallback sentence must not leak onto the scan page either.
+        if "No briefing data" in scan_page.get_text(" "):
             failures.append("daily briefing fallback is visible")
 
         expected_count = len(PRODUCTION_LAYERS)
-        count_meta = index.select_one('meta[name="mirror-market-layer-count"]')
+        count_meta = scan_page.select_one('meta[name="mirror-market-layer-count"]')
         try:
             rendered_count = int(count_meta.get("content", "")) if count_meta else -1
         except ValueError:
             rendered_count = -1
-        freshness_count = len(index.select("tr[data-layer]"))
+        freshness_count = len(scan_page.select("tr[data-layer]"))
         if rendered_count != expected_count or freshness_count != expected_count:
             failures.append(
                 "source/layer count mismatch: "
@@ -212,7 +297,7 @@ def verify_site_candidate(
 
         benchmark_dates: dict[str, date] = {}
         for name in CORE_BENCHMARKS:
-            card = index.select_one(f'[data-benchmark="{name}"]')
+            card = scan_page.select_one(f'[data-benchmark="{name}"]')
             raw = card.get("data-as-of", "") if card else ""
             try:
                 observed = date.fromisoformat(raw)
@@ -223,7 +308,7 @@ def verify_site_candidate(
             except (TypeError, ValueError):
                 failures.append(f"benchmark observation timestamp missing: {name}")
 
-        crush = index.select_one('[data-derived="crush"]')
+        crush = scan_page.select_one('[data-derived="crush"]')
         crush_date = crush.get("data-as-of", "") if crush else ""
         if crush is None or crush.get("data-aligned") != "true":
             failures.append("required crush calculation lacks aligned eligible inputs")
@@ -276,6 +361,8 @@ _UNUSABLE_STATUSES = frozenset({"not-run", "failed"})
 def verify_refresh_is_not_a_regression(
     candidate: dict | None,
     public: dict | None,
+    *,
+    with_world: bool = True,
 ) -> RefreshVerdict:
     """Compare two edition manifests (``app.manifest``); refuse a regression.
 
@@ -294,6 +381,10 @@ def verify_refresh_is_not_a_regression(
        loudest form of it.
 
     3. **No page may go missing or tombstone** that the public edition had.
+
+    ``with_world=False`` (a data check run without the world bundle, never
+    published) does not count the globe page (index.html) as lost; every
+    layer and every other page is held to the same rules.
 
     Note what is *not* checked: that the candidate is newer. A rebuild of the
     same data is a legitimate promotion (a template fix, a rendering change),
@@ -359,7 +450,7 @@ def verify_refresh_is_not_a_regression(
 
     cand_pages, pub_pages = _pages(candidate), _pages(public)
     for url, was_ok in pub_pages.items():
-        if not was_ok:
+        if not was_ok or (not with_world and url == "index.html"):
             continue
         if url not in cand_pages:
             regressions.append(f"{url}: published edition has this page, this candidate does not")

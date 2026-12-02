@@ -41,8 +41,9 @@ python main.py --doctor                  # every API key set/missing + the layer
 
 python -m analysis.briefing              # daily market briefing
 
-python scripts/generate_site.py          # whole static site → docs/
-python scripts/generate_site.py --only cbot   # one page (headline | players |
+python scripts/generate_site.py --world-bundle DIR   # whole static site → docs/;
+                                         # DIR = world bundle (default $MIRROR_WORLD_BUNDLE, else world/out)
+python scripts/generate_site.py --only cbot   # one page (world | scan | players |
                                          # origins | workstation | opportunities | <slug>)
 ```
 

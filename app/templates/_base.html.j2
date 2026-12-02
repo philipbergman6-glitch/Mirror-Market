@@ -21,6 +21,7 @@
     subnav      the page's own section-anchor bar, under the market nav
     content     the page body inside .page
     scripts     page-specific <script> tags before </body>
+    body_attrs  attributes on <body> (the globe's data-wp, W2)
 
   `root` is the relative prefix back to docs/ ("" for docs/index.html, "../"
   for docs/markets/<slug>.html). Pages sit at two depths and the nav is
@@ -36,6 +37,56 @@
 <meta name="mirror-market-layer-count" content="{{ production_layers|default([])|length }}">
 <meta name="qa-overflow" content="pending">
 <title>{% block title %}Mirror Market{% endblock %}</title>
+{#- E2 audit M14 (2026-12-01): a link pasted into a buyer's chat showed a bare
+    URL, and every browser asked for /favicon.ico and got a 404. One
+    description per page, the same text on the share card, the globe's
+    included (world.html.j2 writes none of its own). The favicon is inline SVG: no file
+    to ship, no extra request. A page with a share card sets `share_image`
+    (a path under the site root) and gets og:image / twitter:image, absolute
+    through config.SITE_URL, and the large-image Twitter card. Today only the
+    globe has one (app/assets/og-globe.png, scripts/render_og_card.py): a
+    real-Earth render with no number and no date, so it never goes stale. -#}
+{%- set _page_descriptions = {
+  'world': "The soy complex on one globe: every venue's price in USD/MT, real trade flows week by week, and a room for every country. Daily edition.",
+  'scan': "The Morning Scan: CBOT beans, oil and meal in USD/MT, who has repriced, the crush board, relative value, supply & demand and risk. Daily edition, never live.",
+  'briefing': "The full daily soy briefing as text: prices, spreads, crush, origins, weather and supply & demand, each with its date. Daily edition.",
+  'origins': "Origin comparison: Brazil, Argentina and the US Gulf FOB and landed in USD/MT, each with its session and price type. Daily edition.",
+  'workstation': "Futures workstation: the CBOT, Dalian and other soy contract rows, spreads and the board crush in USD/MT. Delayed closes, never live.",
+  'opportunities': "Opportunities: ranked soy trade leads and market signals from public data, each with its evidence and date. Daily edition.",
+  'players': "Players: the crushers, traders and buyers across the soy complex, mapped by country and role.",
+} %}
+{#- A market page's description follows its tier: a stub renders no blocks
+    and a brief a subset, so only a full page may name the nine. -#}
+{%- if current_page == 'market' and market is defined and market.name is defined %}
+{%- set _tier = tier.tier if tier is defined and tier.tier is defined else none %}
+{%- if _tier == 'page' %}
+{%- set _page_description = market.name ~ " soy prices in USD/MT beside the CBOT board: the price, the propagation ledger, crush, basis, currency, weather and supply & demand, each with its date. Daily edition, never live." %}
+{%- elif _tier == 'stub' %}
+{%- set _page_description = market.name ~ " on Mirror Market: not yet covered by a daily price — what is missing for this market, and why." %}
+{%- else %}
+{%- set _page_description = market.name ~ " on Mirror Market: what is priced for this market, in USD/MT, each number with its date and price type. Daily edition, never live." %}
+{%- endif %}
+{%- else %}
+{%- set _page_description = _page_descriptions.get(current_page|default(none), "Public-data soy intelligence for physical buyers: the soy complex priced in USD/MT across every venue that matters to a cargo. Daily edition, never live.") %}
+{%- endif %}
+<meta name="description" content="{{ _page_description }}">
+<meta property="og:site_name" content="Mirror Market">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ _page_description }}">
+<meta name="twitter:card" content="{{ 'summary_large_image' if share_image is defined and share_image else 'summary' }}">
+<meta name="twitter:title" content="{{ self.title() }}">
+<meta name="twitter:description" content="{{ _page_description }}">
+{%- if share_image is defined and share_image %}
+<meta property="og:image" content="{{ site_url }}{{ share_image.path }}">
+<meta property="og:image:type" content="{{ share_image.type }}">
+<meta property="og:image:width" content="{{ share_image.width }}">
+<meta property="og:image:height" content="{{ share_image.height }}">
+<meta property="og:image:alt" content="{{ share_image.alt }}">
+<meta name="twitter:image" content="{{ site_url }}{{ share_image.path }}">
+<meta name="twitter:image:alt" content="{{ share_image.alt }}">
+{%- endif %}
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23FAFAF7'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%232D6A4F' stroke-width='2.5'/%3E%3Cpath d='M5 16h22M16 5c-4 3-6 7-6 11s2 8 6 11c4-3 6-7 6-11s-2-8-6-11z' fill='none' stroke='%232D6A4F' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -51,10 +102,10 @@
   --green-light: #2D6A4F;
   --text: #191C1A;
   --text-muted: #5D6660;
-  --text-dim: #9BA39E;
+  --text-dim: #69716C;
   --bullish: #1F7A3D;
   --bearish: #C23B2E;
-  --warning: #A8730A;
+  --warning: #8A5E08;
   --info: #2F5D8F;
   --soybean: #8B6914;
   --soy-oil: #B05E10;
@@ -95,21 +146,33 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
    declaration M2's headline ledger reads, so nav and ledger cannot disagree.
    Stubs are dimmed; pages and briefs render identically. Every market appears
    in every tier, or the reader cannot tell the market exists. */
-.market-nav { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 9px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; align-items: baseline; }
+.market-nav { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 9px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; align-items: baseline; }
 .market-nav .mn-label { font-family: var(--display); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); }
 .market-nav > * { flex: 0 0 auto; }
 .market-nav a { text-decoration: none; color: var(--text-muted); font-size: 12px; font-weight: 500; transition: color 0.1s; }
 .market-nav a:hover { color: var(--ink); }
 .market-nav a.current { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--green); padding-bottom: 2px; }
-.market-nav a.stub { color: var(--text-dim); }
-.market-nav .mn-end { margin-left: auto; color: var(--green); font-weight: 500; }
+/* E2 audit M9 follow-up (2026-12-01): the AA dim sits one step below muted, so
+   colour alone no longer tells a stub from a page. A stub also carries a dotted
+   underline (the "not yet" mark) and a title naming why. */
+.market-nav a.stub { color: var(--text-dim); text-decoration: underline dotted 1px; text-underline-offset: 4px; }
 /* Wayfinding pass (2026-10-07): the bar is two labelled groups — places
-   (Headline + markets) and desk tools — separated by a short vertical rule,
+   (Globe, Scan + markets) and desk tools — separated by a short vertical rule,
    so four task pages stop reading as four more markets. Same bar, same
    family, still no sidebar. The utilities at the right end (Briefing, How to
    read) are reading aids, not places, hence dim. */
-.market-nav .mn-group { display: inline-flex; gap: 16px; align-items: baseline; }
-.market-nav .mn-sep { width: 1px; height: 14px; background: var(--rule-heavy); opacity: 0.35; align-self: center; }
+.market-nav .mn-group { display: inline-flex; gap: 14px; align-items: baseline; }
+/* E2 audit M7 (2026-12-01): the groups wrap whole, never item by item, and the
+   utilities travel as one unit at the right end — "How to read" fell alone
+   onto a second line, and a separator element left a dangling "|" at the end
+   of a wrapped row. The groups are told apart by the gap and their own
+   MARKETS / DESK labels, so there is no separator to strand. */
+/* Coordinator 2026-12-01: below ~1,110px the utilities fell onto a row of
+   their own. Desk and the utilities share one unit (`.mn-tail`), so the fold
+   puts places on the first row and tools on the second, utilities still at
+   the right end. */
+.market-nav > .mn-tail { flex: 1 0 auto; display: flex; gap: 8px 28px; align-items: baseline; }
+.market-nav .mn-utils { margin-left: auto; }
 .market-nav .mn-util { color: var(--text-dim); font-size: 12px; }
 .market-nav .mn-util:hover { color: var(--ink); }
 
@@ -160,6 +223,12 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .index-nav a { flex: 0 0 auto; text-decoration: none; color: var(--text-muted); font-size: 12px; transition: color 0.1s; }
 .index-nav a:hover { color: var(--ink); }
 .index-nav a .no { font-family: var(--mono); font-size: 11px; color: var(--green); margin-right: 4px; }
+/* E2 audit m8: an index nav wider than its page clipped its last item
+   ("10 Desk lin…") with nothing to say there was more. The script marks an
+   overflowing bar; it fades at whichever edge still has links behind it. */
+.index-nav.scrolls { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+.index-nav.scrolls.at-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 48px); mask-image: linear-gradient(to right, transparent, #000 48px); }
+.index-nav.scrolls.mid { -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
 
 /* ---- footer ---- */
 .footer { padding-top: 24px; font-size: 12px; color: var(--text-muted); }
@@ -182,6 +251,9 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .mc-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 4px; }
 .mc-val { font-family: var(--display); font-weight: 700; font-size: 26px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.2; }
 .mc-delta { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 2px; }
+/* A card value's unit (m5 / S1, 2026-12-01): small and muted, the same
+   treatment as the price legs' "USD/MT" — the number keeps its unit. */
+.mc-val .mc-unit { font-family: var(--font); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); }
 
 .sig { display: flex; gap: 14px; padding: 8px 0; border-bottom: 1px dotted var(--rule); align-items: baseline; font-size: 14px; }
 .sig:last-child { border-bottom: none; }
@@ -197,9 +269,12 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .divider { border: none; border-top: 1px dotted var(--rule); margin: 20px 0; }
 .caption { font-size: 12px; color: var(--text-muted); margin-top: 4px; margin-bottom: 12px; }
 
-.alert { padding: 10px 16px; border-radius: 4px; font-size: 13px; margin-bottom: 12px; border-left: 3px solid; }
+/* :where() keeps this at zero specificity: the globe's own `.alert` (world.css,
+   loaded in head_extra, so *before* this sheet) must win on the front page. The
+   variants below still apply everywhere else. */
+:where(.alert) { padding: 10px 16px; border-radius: 4px; font-size: 13px; margin-bottom: 12px; border-left: 3px solid; }
 .alert-ok { background: rgba(31,122,61,0.07); border-color: var(--bullish); color: var(--bullish); }
-.alert-warn { background: rgba(168,115,10,0.08); border-color: var(--warning); color: var(--warning); }
+.alert-warn { background: rgba(138,94,8,0.08); border-color: var(--warning); color: var(--warning); }
 .alert-err { background: rgba(194,59,46,0.07); border-color: var(--bearish); color: var(--bearish); }
 .alert-info { background: rgba(47,93,143,0.07); border-color: var(--info); color: var(--info); }
 
@@ -271,14 +346,36 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
   .masthead h1 { font-size: clamp(32px, 11vw, 42px); }
   .mast-meta { margin-left: 0; text-align: left; }
   .market-nav { flex-wrap: nowrap; overflow-x: auto; }
-  .market-nav .mn-end { margin-left: 0; }
+  .market-nav .mn-utils { margin-left: 0; }
+  .market-nav > .mn-tail { flex: 0 0 auto; }
   .how-to-read .htr-body { grid-template-columns: 1fr; }
   .how-to-read .htr-row { grid-template-columns: 1fr; gap: 2px; }
+}
+/* ---- print (E2 audit m9, 2026-12-01) ----
+   A desk prints the scan for the morning meeting. The navigation, the key and
+   anything interactive are dropped; chips and pills keep an outline because
+   most printers drop background fills, and a pill that loses its fill must
+   still read as a pill. Cards and table rows do not split across pages. */
+@media print {
+  @page { margin: 14mm 12mm; }
+  html { scroll-behavior: auto; }
+  body { background: #fff; font-size: 11px; }
+  .page { max-width: none; padding: 0; }
+  .market-nav, .how-to-read, .index-nav, .drill-toggle, .drill-row, .chart-toolbar, .modebar { display: none !important; }
+  .masthead { border-bottom-width: 2px; padding-bottom: 8px; }
+  .masthead h1 { font-size: 26px; }
+  .mc, .chart-box, .empty-state, .alert, .sig, tr, .deeper { break-inside: avoid; }
+  section, .block { break-inside: auto; }
+  h2, .subhdr, .sec-head, .block-head { break-after: avoid; }
+  .kind, .pill, .badge, .hz-chip, .rule-tag, .fx-tag, .tier-pill { border: 1px solid currentColor; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .table-scroll { overflow: visible; }
+  .table-scroll > .dtable { min-width: 0; }
+  a { color: inherit; text-decoration: none; }
 }
 {% block page_css %}{% endblock %}
 </style>
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
 <div class="page">
 
 <header class="masthead">
@@ -292,17 +389,20 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 <nav class="market-nav">
   <span class="mn-group">
   <span class="mn-label">Markets</span>
-  <a href="{{ root }}index.html"{% if current_page == 'headline' %} class="current"{% endif %}>Headline</a>
+  {# The globe is the front page (W2, 2026-12-01); the headline it replaced
+     is the Scan, one link along. #}
+  <a href="{{ root }}index.html"{% if current_page == 'world' %} class="current"{% endif %}>Globe</a>
+  <a href="{{ root }}scan.html"{% if current_page == 'scan' %} class="current"{% endif %}>Scan</a>
   {% for m in market_nav %}
   {%- set cls = ('current' if current_market == m.slug else '') ~ (' stub' if m.tier == 'stub' else '') %}
-  <a href="{{ m.href }}"{% if cls.strip() %} class="{{ cls.strip() }}"{% endif %}>{{ m.name }}</a>
+  <a href="{{ m.href }}"{% if cls.strip() %} class="{{ cls.strip() }}"{% endif %}{% if m.tier == 'stub' %} title="{{ m.name }}: stub — not yet covered by a daily price"{% endif %}>{{ m.name }}</a>
   {% endfor %}
   </span>
-  <span class="mn-sep" aria-hidden="true"></span>
   {# Origins, Workstation, Opportunities and Players are tasks, not places:
      cross-market surfaces a buyer opens to *do* something. Labelled as a
      second group (wayfinding pass) so they stop reading as four more
      markets. #}
+  <span class="mn-tail">
   <span class="mn-group">
   <span class="mn-label">Desk</span>
   <a href="{{ root }}origins.html"{% if current_page == 'origins' %} class="current"{% endif %}>Origins</a>
@@ -310,9 +410,12 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
   <a href="{{ root }}opportunities.html"{% if current_page == 'opportunities' %} class="current"{% endif %}>Opportunities</a>
   <a href="{{ root }}players.html"{% if current_page == 'players' %} class="current"{% endif %}>Players</a>
   </span>
-  {# Reading aids, pushed right: the full text report and the key. #}
-  <a href="{{ root }}briefing.html" class="mn-end mn-util{% if current_page == 'briefing' %} current{% endif %}">Briefing</a>
+  {# Reading aids, pushed right as one unit: the full text report and the key. #}
+  <span class="mn-group mn-utils">
+  <a href="{{ root }}briefing.html" class="mn-util{% if current_page == 'briefing' %} current{% endif %}">Briefing</a>
   <a href="#how-to-read" class="mn-util" data-open-key>How to read</a>
+  </span>
+  </span>
 </nav>
 {# The key renders on every page. `how_to_read` is a global installed by
    app.templating.site_environment; every production renderer goes through
@@ -335,6 +438,20 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
     a.addEventListener('click', () => { if (key) key.open = true; });
   }
   if (key && location.hash === '#how-to-read') key.open = true;
+  // m8: an index nav wider than the page says so, at whichever edge hides links.
+  for (const bar of document.querySelectorAll('.index-nav')) {
+    const mark = () => {
+      const more = bar.scrollWidth - bar.clientWidth > 1;
+      const left = bar.scrollLeft > 1;
+      const right = bar.scrollLeft < bar.scrollWidth - bar.clientWidth - 1;
+      bar.classList.toggle('scrolls', more);
+      bar.classList.toggle('at-end', more && left && !right);
+      bar.classList.toggle('mid', more && left && right);
+    };
+    bar.addEventListener('scroll', mark, { passive: true });
+    window.addEventListener('resize', mark);
+    mark();
+  }
   const report = () => {
     const root = document.documentElement;
     const meta = document.querySelector('meta[name="qa-overflow"]');

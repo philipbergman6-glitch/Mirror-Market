@@ -603,7 +603,7 @@ def _flow_like_detections(
             table=table,
             key=f"{commodity}/{country}",
             detail=f"week ending {latest.isoformat()}",
-            href="index.html",
+            href="scan.html",
         )
         evidence = (
             Evidence(
@@ -792,7 +792,7 @@ def supply_deficit_detections(conn, *, today: date) -> list[Detection]:
             table="psd",
             key=f"Soybeans/{country_name}",
             detail=f"marketing year {int(latest['year'])}",
-            href="index.html",
+            href="scan.html",
         )
         evidence = (
             Evidence(

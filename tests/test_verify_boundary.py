@@ -15,8 +15,7 @@ Two checks, because each misses what the other catches (#684):
   package, no ``tests`` (its helpers load product code), no LLM SDK. This sees
   what an import-time evasion actually loaded, however it was spelled.
 
-Prior art: tests/test_connection.py (forbids Turso symbols) and
-tests/test_matif_private_gate.py.
+Prior art: tests/test_connection.py (forbids Turso symbols).
 
 The repo's packages are read from the repo root rather than listed by hand, so
 a new top-level package is forbidden the day it appears.

@@ -1,0 +1,39 @@
+Mirror World — third-party files served with the globe page
+============================================================
+
+globe.gl.min.js
+  globe.gl by Vasco Asturiano. MIT License: see LICENSE.globe.gl.
+
+topojson-client.min.js
+  topojson-client v3.1.0 by Mike Bostock. ISC License: see LICENSE.topojson-client.
+
+countries-110m.json
+  Country outlines at 1:110m, TopoJSON: world-atlas 2.0.2 by Mike Bostock,
+  https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json
+  ISC License: see LICENSE.world-atlas. world-atlas is a redistribution of
+  Natural Earth vector data v4.1.0 (Admin 0 country boundaries), which Natural
+  Earth places in the public domain.
+  Provenance confirmed 2026-12-01: the Mac build fetched it from that URL
+  (curl in its session log, 2026-11-29), and the file is byte-identical to it
+  today (sha256 2516c915…94eee8).
+
+earth/blue-marble.webp
+  Blue Marble imagery: NASA Earth Observatory / NASA Visible Earth.
+  NASA imagery is not copyrighted; credit "NASA" is requested.
+  Re-encoded 2026-12-02 (QA M17) from the 4096x2048 blue-marble.jpg first
+  committed in f40bb23 (still in git history): cwebp -q 82 -m 6 -sharp_yuv,
+  same pixel size, 1.46 MB -> 0.67 MB.
+
+earth/topology.webp
+  Relief (bump) texture used by the "?earth=real" view: the example image
+  earth-topology.png shipped in the npm package three-globe 2.41.12 by Vasco
+  Asturiano,
+  https://cdn.jsdelivr.net/npm/three-globe@2.41.12/example/img/earth-topology.png
+  The package is MIT-licensed (see LICENSE.three-globe) and its published
+  files include example/. The image's own upstream source is not stated in
+  that package; this file records only where this copy came from.
+  Provenance confirmed 2026-12-01 the same way (curl in the Mac build's
+  session log, 2026-11-29; byte-identical, sha256 839b12da…9a0e12).
+  Re-encoded 2026-12-02 (QA M17) from that 2048x1024 PNG (the hash above is
+  the PNG's, still in git history): cwebp -q 90 -m 6, same pixel size,
+  0.38 MB -> 0.07 MB.

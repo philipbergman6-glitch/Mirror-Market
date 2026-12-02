@@ -14,6 +14,11 @@
 
 {% macro pct(value, places=1) %}{% if value is none %}<span class="muted">—</span>{% elif value|round(places) == 0 %}<span class="muted">{{ '{:.{}f}'.format(0, places) }}%</span>{% else %}<span class="{{ 'up' if value > 0 else 'down' }}">{{ '{:+.{}f}'.format(value, places) }}%</span>{% endif %}{% endmacro %}
 
+{#- A rate at fixed places loses itself when the currency is small: NGN at
+    0.0007 USD is a fifth off 0.000737 (E2 audit m12). At least `min_places`,
+    and as many more as keep `figures` significant figures. -#}
+{% macro sig(value, figures=4, min_places=4) %}{% if value is none %}<span class="muted">n/a</span>{% else %}{% set ns = namespace(p=min_places) %}{% for _ in range(12) %}{% if value != 0 and value|abs < 10 ** (figures - 1 - ns.p) %}{% set ns.p = ns.p + 1 %}{% endif %}{% endfor %}{{ '{:,.{}f}'.format(value, ns.p) }}{% endif %}{% endmacro %}
+
 {% macro num(value, places=0) %}{% if value is none %}<span class="muted">n/a</span>{% else %}{{ '{:,.{}f}'.format(value, places) }}{% endif %}{% endmacro %}
 
 {#- A print's own date, plus how stale it is. M4 #146: dates only, never a

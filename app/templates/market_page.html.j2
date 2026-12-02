@@ -8,10 +8,6 @@
 #}
 {% block title %}Mirror Market — {{ market.name }}{% endblock %}
 
-{% block head_extra %}
-<script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
-{% endblock %}
-
 {% block page_css %}
 {% include '_market_css.html.j2' %}
 {% endblock %}
@@ -22,6 +18,7 @@
     <div class="day">{{ day_line }}</div>
     <div>Generated {{ generated_at }}</div>
     <div>{{ market.venue }} · all prices USD/MT</div>
+    {% include '_globe_back.html.j2' %}
 {% endblock %}
 
 {% block subnav %}
@@ -50,7 +47,7 @@
      EC workbook publish USD/MT, and "quotes in ARS" was simply false. #}
   {% if market.quote_unit %}{{ market.venue }} quotes in {{ market.quote_unit }}. {% endif %}Data delayed and provided as-is; not financial advice.
   <br><br>
-  <a href="{{ root }}index.html">&larr; Daily read</a> ·
+  <a href="{{ root }}scan.html">&larr; Morning Scan</a> ·
   <a href="{{ root }}players.html">Players</a> ·
   <a href="https://github.com/philipbergman6-glitch/Mirror-Market" target="_blank" rel="noopener">View source on GitHub</a>
 </div>

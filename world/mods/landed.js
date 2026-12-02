@@ -22,8 +22,6 @@
     };
     const SHORT = { us_gulf: 'US Gulf', us_pnw: 'US PNW', br_paranagua: 'Paranaguá', ar_up_river: 'Up-River', ua: 'Ukraine' };
     const nm = k => SHORT[k] || k;
-    // The globe's label typeface has ASCII glyphs only, so globe labels use plain place names.
-    const GLOBE_NAME = { us_gulf: 'US Gulf', us_pnw: 'US PNW', br_paranagua: 'Brazil', ar_up_river: 'Argentina' };
     const f2 = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const fp = v => (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 }); // as published
     const NA = '<span class="withheld"><b>n/a</b></span>';
@@ -107,12 +105,28 @@
     }
 
     // ---- the headline ----------------------------------------------------------------------------
+    // Why a row is not ranked, in a few words (the panel's reason line says it in full).
+    const outWhy = row => row.same_basis_block === 'missing_input' ? (freightLeg(row)?.step ? 'an input is missing' : 'no freight rate')
+      : row.same_basis_block === 'stale' ? 'FOB quote past its age budget' : 'not on one basis';
+    // No route can be costed: the stop still answers, on FOB alone. Every FOB leg is the same EC weekly
+    // file, so the order is one basis; it is the exporter's numbers in ascending order, nothing added.
+    function fobOnly(B) {
+      const dest = place(B.destination_name);
+      const why = B.rows.map(r => `${nm(r.origin)}: ${outWhy(r)}`);
+      let fob = B.rows.filter(r => ok(r.fob_leg?.usd_mt)).sort((a, b) => a.fob_leg.usd_mt - b.fob_leg.usd_mt);
+      if (new Set(fob.map(r => r.fob_leg.observed)).size > 1) fob = []; // not one week: no order is drawn
+      const lead = `<p class="mod-landed-lead">Landed cost to ${esc(dest)} is withheld today: ${esc(why.join('; ') || 'no route can be costed')}.${fob.length > 1 ? ` On FOB alone, before freight, <b>${esc(nm(fob[0].origin))}</b> is cheapest at ${usdmt(fob[0].fob_leg.usd_mt, 2)}.` : ''}</p>`;
+      if (fob.length < 2) return lead;
+      return `${lead}<p class="mod-landed-basis">FOB vessel, European Commission (EC) file ${chip(fob[0].fob_leg.kind_label)} of ${dShort(fob[0].fob_leg.observed)}. Freight decides the landed order, so this is not a landed ranking.</p>
+        <ol class="mod-landed-fob">${fob.map(r => `<li><span class="mod-landed-name">${esc(nm(r.origin))}</span><span class="num">${f2(r.fob_leg.usd_mt)}</span><span class="unit">USD/MT FOB</span></li>`).join('')}</ol>`;
+    }
     function headline(B) {
       const dest = place(B.destination_name);
       const w = B.rows.find(r => r.origin === B.winner), r2 = B.rows.find(r => r.origin === B.runner_up);
       if (!(B.decisive && w && r2)) {
         const one = B.rows.find(r => r.rank === 1);
-        return `<p class="mod-landed-lead">No winner named today. ${one ? `Only <b>${esc(nm(one.origin))}</b> can be costed to ${esc(dest)} on one basis (${usdmt(one.cfr_usd_mt)} CFR), and a ranking of one is not a ranking.` : `No origin can be costed to ${esc(dest)} on one basis.`}</p>`;
+        if (!one) return fobOnly(B);
+        return `<p class="mod-landed-lead">No winner named today. Only <b>${esc(nm(one.origin))}</b> can be costed to ${esc(dest)} on one basis (${usdmt(one.cfr_usd_mt)} CFR), and a ranking of one is not a ranking.</p>`;
       }
       const holds = B.robust && B.robust.origin === w.origin && B.robust.order_holds
         ? ` It still leads at the top of the up-river freight range (${n1(B.robust.cfr_high, 'no high-range CFR')} USD/MT CFR).` : '';
@@ -231,16 +245,66 @@
       <p class="fine">${tidy(L.cfr_note)} Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}. Edition of ${dLong(ED)}.</p>`;
     MW.remeasure();
 
-    // ---- globe labels: one CFR figure at each American origin, only on this stop ---------------
-    const labels = lead.rows.concat(lead.unavailable.map(u => ({ origin: u.origin, cfr_usd_mt: null, rank: null })))
+    // ---- globe tags: each American origin's ranked CFR, or why it is not ranked, only on this stop ----------
+    // HTML tags on core's mod layer (MW.globe.setHtml), not 3D text: 3D text scaled with the globe and read
+    // about 6 px on a phone, and it ran under the stop list at 1024 px. A tag keeps 11-12 px type at every
+    // width and sits on whichever side of its dot is clear (placeTags() below); with no clear side it fades.
+    const anyRanked = lead.rows.some(r => r.rank);
+    const tagText = r => {
+      const n = esc(nm(r.origin)); // the panel's own row name, so a tag and its row read alike
+      if (r.rank && ok(r.cfr_usd_mt)) return [`${r.rank}. ${n}`, `<span class="num">${f1(r.cfr_usd_mt)}</span> USD/MT CFR · ${dShort(EC.week)}`];
+      if (!r.fob_leg) return [n, 'not ranked: no FOB quote'];
+      // Nothing ranked: the stop reads on FOB, so the tag carries the same FOB figure the panel orders.
+      if (!anyRanked && ok(r.fob_leg.usd_mt)) return [n, `<span class="num">${f2(r.fob_leg.usd_mt)}</span> USD/MT FOB · ${dShort(r.fob_leg.observed)}`];
+      return [n, `not ranked: ${esc(outWhy(r))}`];
+    };
+    // Ranked origins are placed first, in rank order: a ranked figure never gives up its side to an unranked note.
+    const tags = lead.rows.concat(lead.unavailable.map(u => ({ origin: u.origin, cfr_usd_mt: null, rank: null })))
       .filter(r => SPOT[r.origin])
-      .map(r => ({ ...SPOT[r.origin], text: `${GLOBE_NAME[r.origin] || r.origin} ${ok(r.cfr_usd_mt) ? `${f1(r.cfr_usd_mt)} USD/MT CFR` : 'n/a'}`, best: lead.winner === r.origin, ranked: !!r.rank }));
-    const G = MW.G;
-    const ink = d => MW.REAL ? (d.best ? 'rgba(170,255,205,1)' : d.ranked ? 'rgba(255,248,225,0.95)' : 'rgba(255,248,225,0.6)') : (d.best ? '#2D6A4F' : d.ranked ? '#191C1A' : '#5D6660');
-    G.labelLat('lat').labelLng('lng').labelText('text').labelColor(ink)
-      .labelSize(() => (MW.narrow ? 2.6 : 1.9)).labelDotRadius(() => (MW.narrow ? 0.8 : 0.6)).labelAltitude(0.013)
-      .labelResolution(2).labelsTransitionDuration(MW.RM ? 0 : 400);
-    const sync = () => G.labelsData(MW.wp === 'landed' && !MW.room ? labels : []);
+      .sort((a, b) => (a.rank || 99) - (b.rank || 99))
+      .map(r => {
+        const [head, line] = tagText(r);
+        const el = document.createElement('div');
+        el.className = `mod-landed-tag${lead.winner === r.origin ? ' is-best' : ''}${r.rank ? '' : ' is-out'}`;
+        el.innerHTML = `<i class="mod-landed-tag__dot"></i><span class="mod-landed-tag__box"><b>${head}</b><small>${line}</small></span>`;
+        el.setAttribute('aria-hidden', 'true'); // the panel carries the same words
+        return { ...SPOT[r.origin], el, alt: 0.012 };
+      });
+    const globeApi = MW.globe && typeof MW.globe.setHtml === 'function' ? MW.globe : null;
+    if (!globeApi) return;
+    // Each tag takes the first side whose box clears the screen edge, the stop list, the text card, the
+    // masthead, the phone's sheet handle and the tags placed before it. East first: the text card is west.
+    const SIDES = ['e', 'w', 'ne', 'se', 'nw', 'sw', 'n', 's'];
+    const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    function placeTags() {
+      const block = ['.route', '.wp.is-on', '.mast', '.sheet-handle.is-on', '.more-cue.is-on']
+        .map(q => document.querySelector(q)?.getBoundingClientRect()).filter(r => r && r.width && r.height);
+      const done = [];
+      for (const t of tags) {
+        const box = t.el.querySelector('.mod-landed-tag__box');
+        if (!t.el.isConnected) continue;
+        let fit = null;
+        for (const s of SIDES) {
+          t.el.dataset.side = s;
+          const r = box.getBoundingClientRect();
+          if (!r.width) break; // far side of the globe: nothing to place
+          const clear = r.left >= 4 && r.top >= 4 && r.right <= innerWidth - 4 && r.bottom <= innerHeight - 4 && !block.some(b => hit(r, b)) && !done.some(b => hit(r, b));
+          if (clear) { fit = r; break; }
+        }
+        if (!fit) t.el.dataset.side = SIDES[0];
+        t.el.classList.toggle('is-hid', !fit);
+        if (fit) done.push(fit);
+      }
+    }
+    let timer = 0, on = false;
+    const sync = () => {
+      const want = MW.wp === 'landed' && !MW.room;
+      if (want === on) return;
+      on = want;
+      globeApi.setHtml('landed', want ? tags : []);
+      clearInterval(timer);
+      if (want) { tags.forEach(t => t.el.classList.add('is-hid')); timer = setInterval(placeTags, 150); }
+    };
     MW.on('wp', sync); MW.on('room', sync); sync();
   },
 });

@@ -302,11 +302,6 @@ def push(
                 closing(sqlite3.connect(staged)) as backup,
             ):
                 source.backup(backup)
-                private_table = backup.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'matif_futures' COLLATE NOCASE"
-                ).fetchone()
-                if private_table and backup.execute("SELECT 1 FROM matif_futures LIMIT 1").fetchone():
-                    raise SnapshotError("refusing to upload a snapshot containing private matif_futures rows")
         except sqlite3.DatabaseError as exc:
             raise SnapshotError(f"{db_path}: cannot create SQLite snapshot ({exc})") from exc
         verify_sqlite(staged)

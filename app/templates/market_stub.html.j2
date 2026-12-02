@@ -25,6 +25,7 @@
     <div class="day">{{ day_line }}</div>
     <div>Generated {{ generated_at }}</div>
     <div>{{ market.venue }}</div>
+    {% include '_globe_back.html.j2' %}
 {% endblock %}
 
 {% block subnav %}
@@ -57,7 +58,7 @@
 <div class="footer">
   Nothing on this page is inferred or filled in from a neighbouring market. Not financial advice.
   <br><br>
-  <a href="{{ root }}index.html">&larr; Daily read</a> ·
+  <a href="{{ root }}scan.html">&larr; Morning Scan</a> ·
   <a href="{{ root }}players.html">Players</a>
 </div>
 {% endblock %}

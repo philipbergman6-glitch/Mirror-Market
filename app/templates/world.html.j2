@@ -1,0 +1,160 @@
+{% extends "_base.html.j2" %}
+{#
+  The globe: the site's front page (W2, owner decision 2026-12-01).
+
+  The page's markup is NOT here. world/index.html stays its one source,
+  because the mods' contract (world/mods/README.md) gives each mod the text
+  between its markers in that file. app.world_page.read_source lifts the
+  body, stylesheets and scripts out of it; this template puts them inside
+  the site's chrome (masthead, nav, the "How to read" key, the generation
+  stamp and the overflow probe every page carries).
+
+  `world.body_html` is a committed file from this repo, not fetched text, so
+  it passes through `| safe` here, at the one spot it is embedded (#313).
+  Every number on the page is drawn by the browser from world/data/*.json,
+  the world bundle this run published beside it.
+
+  `asset_root` prefixes every file the page loads ("world/"); app.js resolves
+  its own fetches against the folder it was loaded from.
+
+  The world is a stack of fixed layers (globe stage, copy, its own masthead,
+  route, room) under a 1200vh spacer. The site chrome scrolls away above it:
+  the script below keeps --site-top at the chrome's visible bottom edge, and
+  every fixed layer starts there, so nothing of the world hides under the nav
+  and the nav is never under the globe.
+#}
+{% block title %}Mirror Market — The Soy World on One Globe{% endblock %}
+
+{#- The share card (_base.html.j2 writes the tags): a real-Earth render of this
+    globe beside the page's headline, no number and no date in it. Rendered by
+    scripts/render_og_card.py, committed under app/assets/, gated as a
+    published asset (trust.site_promotion.PUBLISHED_ASSETS). -#}
+{% set share_image = {"path": "assets/og-globe.png", "type": "image/png", "width": 1200, "height": 630,
+    "alt": "The Earth from space, centred on the Atlantic, beside the words: Mirror Market. The soy world, this morning."} %}
+
+{% block head_extra %}
+{# qa-globe: world/app.js writes drawn / failed: <reason>; scripts/smoke_site.py requires drawn. #}
+<meta name="qa-globe" content="pending">
+{# Real Earth is the main view (owner, 2026-12-01); ?earth=drawn keeps the drawn
+   globe. Set before first paint so the page never flashes the other ground;
+   world/app.js reads the same query and keeps the class. The real view's
+   colour map is preloaded from here (M17), so it downloads beside globe.gl
+   instead of after it; crossorigin matches three.js's TextureLoader request,
+   so the preload is the one download. The drawn view asks for no texture. #}
+<script>(function () { var drawn = /[?&]earth=(drawn|flat)\b/.test(location.search); document.documentElement.classList.add(drawn ? 'earth-drawn' : 'earth-real'); if (drawn) return; var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.crossOrigin = 'anonymous'; l.href = '{{ asset_root }}vendor/earth/blue-marble.webp'; document.head.appendChild(l); })();</script>
+{% for href in world.styles %}<link rel="stylesheet" href="{{ asset_root }}{{ href }}">
+{% endfor %}
+{% endblock %}
+
+{% block body_attrs %} class="world-front"{% for name, value in world.body_attrs.items() %} {{ name }}="{{ value }}"{% endfor %}{% endblock %}
+
+{# One h1 on the page, the world's own ("The soy world, this morning."): the
+   site's wordmark is a paragraph here (M16). #}
+{% block brand %}<p class="site-brand">Mirror <em>Market</em></p>{% endblock %}
+
+{% block mast_meta %}
+    <div class="day">{{ day_line }}</div>
+    {# The bundle's own date, never the render's: a bundle carried forward when
+       the morning build failed shows its older date here, on purpose. The
+       promotion gate reads data-world-edition. #}
+    <div class="world-edition">Globe edition <b data-world-edition="{{ edition.edition_date.isoformat() }}">{{ edition.edition_date.strftime("%a %d %b %Y") }}</b>{% if edition.session %} · CBOT session {{ edition.session.strftime("%a %d %b") }}{% endif %}</div>
+    <div>Page generated {{ generated_at }} · globe built {{ edition.generated_at.strftime("%Y-%m-%d %H:%M UTC") }}</div>
+    <div>Soy complex on one globe · all prices USD/MT · daily, not live · <a href="{{ root }}scan.html">the morning scan &rarr;</a></div>
+{% endblock %}
+
+{% block page_css %}
+/* ---- the globe front page (W2) ---- */
+/* app.js chooses smooth or instant per jump; a global smooth would animate
+   every programmatic scroll the waypoints make. */
+html { scroll-behavior: auto; }
+/* The base reset zeroes every UA margin and padding; the globe was drawn
+   against the UA defaults. Zero specificity, so world.css's own rules win. */
+:where(#world-front) :where(*) { margin: revert; padding: revert; }
+
+/* The chrome: one paper band across the top, above the world's layers. */
+.world-front .page { max-width: none; padding: 0; }
+.world-front .masthead,
+.world-front .market-nav,
+.world-front .how-to-read { position: relative; z-index: 25; background: var(--paper); padding-left: var(--gutter); padding-right: var(--gutter); }
+.world-front .masthead { padding-top: 14px; padding-bottom: 10px; border-bottom-width: 2px; align-items: center; }
+.world-front .masthead .site-brand { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: -0.03em; line-height: 1; margin: 0; }
+.world-front .masthead .site-brand em { font-style: normal; color: var(--green); }
+.world-front .mast-meta { font-size: 11.5px; }
+.world-front .mast-meta .day { font-size: 12px; }
+
+/* The world starts where the chrome ends (--site-top, kept by the script).
+   The globe's stage stays the whole viewport under the chrome: app.js sizes
+   and centres the globe in the band below it (M5), so nothing is cut off. */
+.world-front .copy,
+.world-front .mast { top: var(--site-top, 0px); }
+.world-front .room { top: var(--site-top, 0px); }
+@media (min-width: 861px) {
+  .world-front .route { top: calc(50% + var(--site-top, 0px) / 2); }
+}
+@media (max-width: 860px) {
+  .world-front .room { top: max(12vh, var(--site-top, 0px)); }
+}
+/* One brand, one edition line (M5): the site's masthead carries both, so the
+   world's own wordmark and stamp stand down here. A failed load still shows. */
+.world-front .mast__mark { display: none; }
+.world-front .mast__mark:has(.is-error) { display: flex; }
+.world-front .mast { justify-content: flex-end; }
+/* The site links in the world's masthead appear once the site's nav has
+   scrolled away; the view switch is always there. */
+html:not(.chrome-gone) .world-front .mast__site [data-site] { display: none; }
+/* Real Earth, the main view: the chrome band takes the night ground, so the
+   page reads as one dark world instead of a paper strip with a hard edge
+   (M5, m2). Only the band's tokens change; the key, once opened, reads on
+   paper so its swatches show exactly as they do on every other page. */
+html.earth-real .world-front .masthead,
+html.earth-real .world-front .market-nav,
+html.earth-real .world-front .how-to-read {
+  --paper: #0E161B; --card: #15212A; --ink: #F2F1EA; --text: #F2F1EA;
+  --text-muted: #B3BDB9; --text-dim: #93A09B; --rule: rgba(255, 255, 255, 0.13);
+  --rule-heavy: rgba(242, 241, 234, 0.7); --green: #8FD9AE; --green-light: #8FD9AE;
+  color: var(--ink);
+}
+html.earth-real .world-front .how-to-read .htr-body {
+  --paper: #FAFAF7; --card: #FFFFFF; --ink: #191C1A; --text: #191C1A;
+  --text-muted: #5D6660; --text-dim: #69716C; --rule: #D8DCD8;
+  --rule-heavy: #191C1A; --green: #2D6A4F; --green-light: #2D6A4F;
+  color: var(--ink); background: var(--paper);
+  margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter);
+}
+@media (max-width: 768px) {
+  .world-front .masthead { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .world-front .masthead .site-brand { font-size: 22px; }
+  .world-front .mast-meta { margin-left: auto; text-align: right; }
+  .world-front .mast-meta > div:not(.day):not(.world-edition) { display: none; }
+}
+{% endblock %}
+
+{% block content %}
+{# The site's market pages and the scan, from the same registry the nav is
+   built from (market_nav), so a room links only to a page that exists. #}
+<div id="world-front" data-market-pages='{{ market_nav | tojson }}' data-scan-href="{{ root }}scan.html">
+{{ world.body_html | safe }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  // --site-top: where the site chrome's visible bottom edge is now (0 once it
+  // has scrolled away). The globe's fixed layers start there.
+  const root = document.documentElement;
+  const world = document.getElementById('world-front');
+  const set = () => {
+    const top = Math.max(0, Math.round(world.getBoundingClientRect().top));
+    root.style.setProperty('--site-top', `${top}px`);
+    root.classList.toggle('chrome-gone', top <= 0);
+  };
+  set();
+  addEventListener('scroll', set, { passive: true });
+  addEventListener('resize', set);
+  document.getElementById('how-to-read')?.addEventListener('toggle', set);
+})();
+</script>
+{% for src in world.scripts %}<script src="{{ asset_root }}{{ src }}"></script>
+{% endfor %}
+{% endblock %}

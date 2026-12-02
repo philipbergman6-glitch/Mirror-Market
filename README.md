@@ -23,7 +23,7 @@ It is three things stacked on top of each other:
 
 1. **A data collector** — a Python script that runs 41 operational data layers (37 numbered source groups plus four independently graded sub-layers) every weekday and saves everything into one database.
 2. **An analysis engine** — code that turns that raw data into plain conclusions: "prices are overbought," "Brazil is undercutting US beans," "funds are crowded into this trade."
-3. **A morning site** — a headline page plus one page per market, rebuilt daily and published free on GitHub Pages, presented in the order a trader would scan it.
+3. **A morning site** — the soy world on one globe as the front page, a headline scan page, plus one page per market, rebuilt daily and published free on GitHub Pages, presented in the order a trader would scan it.
 
 The focus is the **soy complex** — soybeans and the two products they're crushed into, soybean oil and soybean meal — plus the crops that compete with them (corn, palm oil, wheat). All prices are converted to **US dollars per metric ton** so a Chicago price, a Brazilian price, and a South African price can sit on the same chart.
 
@@ -91,7 +91,9 @@ Much of this code was written with AI coding agents (Claude Code) working under 
 
 ## The Site
 
-**The headline page**, in the order you'd scan it each morning:
+**The globe** (`index.html`, the front page) — every venue's price in USD/MT on one globe, real trade flows week by week, and a room for every country. Its numbers are a daily *world bundle* (`world/`, built by `python -m world.build`) drawn in the browser.
+
+**The scan** (`scan.html`, the headline page), in the order you'd scan it each morning:
 
 **01 The Complex Overnight** — what prices did · **02 What Fired** — anything unusual, ranked by urgency · **03 Propagation** — who has repriced, and who has not printed · **04 Crush Board** — is processing beans profitable · **05 Relative Value** — how soy compares to rivals · **06 Supply & Demand** — how much the world is growing, buying, and holding · **07 Risk Monitor** — currencies, fund positioning, weather · **08 Forward Curves** — what future months cost vs today · **09 Seasonal** — how this year compares to a normal year · **10 Technicals** — deep charts · **11 The Full Briefing** — the whole text report · **12 About the Data** — every source, its age, and whether it printed
 
@@ -114,7 +116,7 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 4 | CFTC | What big speculators are betting (published weekly) |
 | 5 | Open-Meteo | Weather in 19 growing regions across 6 continents |
 | 6 | USDA PSD | Global supply and demand, 10 commodities × 28 countries |
-| 7 | Yahoo Finance; ECB (CNY) | 10 currency pairs (a weak Brazilian real makes Brazilian beans cheaper) |
+| 7 | Yahoo Finance; ECB (CNY, EUR); BCB PTAX (BRL) | 11 currency pairs (a weak Brazilian real makes Brazilian beans cheaper) |
 | 8 | World Bank | Monthly benchmark prices (palm oil, rapeseed oil) |
 | 9 | AKShare | Chinese futures prices — what the biggest soy buyer is paying |
 | 10 | USDA FAS* | Weekly US export sales and who bought |
@@ -147,12 +149,12 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 34 | NOAA NHC | Tropical-cyclone forecast tracks — Atlantic and East Pacific ports |
 | 35 | JTWC | Tropical-cyclone forecast tracks — West Pacific, Indian Ocean, Southern Hemisphere ports |
 | 36 | AFEX (Africa Exchange)‡ | Nigeria's daily soybean reference price — not a settlement |
-| 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month — private desk layer, never published |
+| 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month, EUR/t |
 
-\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **34 of 41 operational layers need no key at all** (Layer 37 needs a desk flag, not a key); `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
+\* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **35 of 41 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
 † stored and analysed, but the raw table is never published: the publisher's terms allow use, not redistribution. Only derived readings (a year-on-year change, a state share) render.
 ‡ published by owner decision (2026-11-05) although the exchange's terms reserve redistribution; `config.AFEX_PUBLISH_RAW` withdraws it in one flip.
-§ private by owner decision (2026-11-05): Euronext delayed data is free for internal use and licensed for redistribution, so `config.MATIF_PUBLISH` is False and enforced — the table never leaves the desk's database, and the layer runs only where `MATIF_PRIVATE_FETCH` is set (never in CI). Not a settlement: the rows are last on-book trades.
+§ public by owner decision (2026-12-01; a private desk layer from 2026-11-05): runs in CI like every layer and its table is in the history export (`config.MATIF_PUBLISH`). Stored in EUR/t; USD/MT is printed only at the ECB EUR/USD rate of the same session (Layer 7 stores it since 2026-12-01), never another day's. Not a settlement: the rows are last on-book trades.
 
 `config.PRODUCTION_LAYERS` is the one roster; this table is checked against it in CI.
 
@@ -176,7 +178,7 @@ pip install -r requirements.txt
 
 python main.py                      # run all 41 operational layers
 python main.py --doctor             # which API keys are set, and what a missing one skips (no fetch)
-python scripts/generate_site.py     # build the whole site → docs/
+python scripts/generate_site.py --world-bundle DIR   # build the whole site → docs/ (DIR holds data/world.json)
 python scripts/generate_site.py --only india    # or one page, for the dev loop
 python -c "from analysis.briefing import generate_briefing; print(generate_briefing())"   # print today's briefing
 ```
@@ -190,7 +192,7 @@ Free public data fails in quiet ways. Most of the engineering here is about refu
 - **Unsettled prices are dropped, not stored.** A run landing mid-session would otherwise save an unfinished bar as the day's close. The site prints a gap rather than a wrong close.
 - **Our outage never reads as the market's silence.** When a page is thin because *our* ingest broke, it says so, with the date of the last good run.
 - **A basis says whether trade can actually close it.** India's bean trades ~+66% over Chicago and nothing arbitrages it — GM imports are banned behind a tariff wall — so it renders as a labelled policy spread, never as a tradeable one.
-- **A failure is isolated three ways**: a broken block renders an empty state with its reason, a broken page becomes a diagnostic tombstone only inside the private candidate, and a broken headline fails the candidate. A candidate with a tombstone never replaces the last trustworthy public edition.
+- **A failure is isolated three ways**: a broken block renders an empty state with its reason, a broken page becomes a diagnostic tombstone only inside the private candidate, and a broken globe or headline scan — or a missing world bundle — fails the candidate. A candidate with a tombstone never replaces the last trustworthy public edition.
 
 ## Deployment
 

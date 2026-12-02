@@ -82,4 +82,11 @@ def test_cny_cannot_cut_over_to_a_trusted_series_v1_no_longer_reads() -> None:
     publisher of record back to the D-1-suspect print."""
     with pytest.raises(TrustedReadSwitchError, match="fx-cny-usd"):
         load_trusted_read_switch({TRUSTED_READ_ENV_VAR: "fx-cny-usd"})
-    assert load_trusted_read_switch({TRUSTED_READ_ENV_VAR: "fx-brl-usd"}).enabled_for("fx-brl-usd")
+    assert load_trusted_read_switch({TRUSTED_READ_ENV_VAR: "fx-zar-usd"}).enabled_for("fx-zar-usd")
+
+
+def test_brl_cannot_cut_over_to_the_yahoo_series_v1_replaced_with_ptax() -> None:
+    """#701: v1 reads BRL from the BCB PTAX closing rate; the trusted
+    fx-brl-usd contract still ingests Yahoo BRLUSD=X."""
+    with pytest.raises(TrustedReadSwitchError, match="fx-brl-usd.*BCB PTAX"):
+        load_trusted_read_switch({TRUSTED_READ_ENV_VAR: "fx-brl-usd"})

@@ -21,7 +21,9 @@ EDITION_META = "mirror-market-generated-at"
 _NUMBER = re.compile(r"^-?\d{1,3}(?:,\d{3})*(?:\.(\d+))?$|^-?\d+(?:\.(\d+))?$")
 _PER = re.compile(r"\b([A-Z]{3}) per ([A-Z]{3})\b")
 _AS_OF = re.compile(r"\bas of (\d{4}-\d{2}-\d{2})\b")
-_HOME_PRINT = re.compile(r"(-?\d[\d,]*(?:\.\d+)?) ([A-Z]{3})/MT\b")
+# A home print is the venue's own currency per MT. "N USD/MT" is the struck
+# USD price a leg card also states (E2 m5), never the print an FX rate moves.
+_HOME_PRINT = re.compile(r"(-?\d[\d,]*(?:\.\d+)?) (?!USD/)([A-Z]{3})/MT\b")
 
 
 class PageReadError(ValueError):

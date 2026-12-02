@@ -6,14 +6,14 @@
      Without that API the mod draws nothing on the globe and touches no MW.G layer; the room list still renders.
    Dots never carry the class "pin", so core's guardPins neither hides them nor makes room for them.
    Data: data/facilities.json, written by mods/export_facilities.py from mods/facilities_register.yaml.
-   No unit is converted: capacity is the source's own phrase, in quotes. */
+   No unit is converted: capacity is the source's own phrase, in quotes.
+   On demand (QA M17): the file is fetched the first time a reader can see what it feeds (the stop before Origins,
+   or any room), and a country's dots are built the first time that country is shown, never all up front. */
 (window.MW_MODS = window.MW_MODS || []).push({
   name: 'facilities',
   async init(MW) {
     const { esc, tidy, dShort, chip } = MW.h;
-    let F;
-    try { F = await MW.json('facilities'); } catch (e) { F = { error: e.message }; }
-    const rows = F.facilities || [];
+    let F = null, rows = [], loading = null;
     const ORIGINS = ['US', 'BR', 'AR'];
     const TYPE_ORDER = ['terminal', 'crush', 'refinery'];
     const PLURAL = { terminal: 'Export terminals', crush: 'Crush plants', refinery: 'Refineries' };
@@ -22,6 +22,14 @@
     const safe = u => (/^https?:\/\//.test(String(u || '')) ? esc(u) : '#');
     const glyph = t => `<i class="mod-facilities-g mod-facilities-g--${esc(t)}" aria-hidden="true"></i>`;
     const placed = r => (r.precision === 'site' ? 'site' : r.precision === 'port-level' ? 'port' : 'city');
+    // The reader's citation is the OpenStreetMap map at the stored point; the geocoder query that found
+    // it (a Nominatim API URL, coords_source) is provenance, kept in the link's tooltip, never shown as a source.
+    const mapLink = r => {
+      if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return '<span class="withheld"><b>n/a</b> <span class="fine">(no stored point)</span></span>';
+      const la = r.lat.toFixed(4), lo = r.lon.toFixed(4);
+      const how = r.coords_source ? ` title="Placed by an OpenStreetMap Nominatim search for this ${placed(r) === 'site' ? 'site' : 'town'}"` : '';
+      return `<a href="https://www.openstreetmap.org/?mlat=${la}&amp;mlon=${lo}#map=12/${la}/${lo}" target="_blank" rel="noopener"${how}>OpenStreetMap</a>`;
+    };
     const globeApi = MW.globe && typeof MW.globe.setHtml === 'function' ? MW.globe : null;
 
     // ── room list ───────────────────────────────────────────────────────────────────────────────
@@ -31,11 +39,12 @@
         <div class="mod-facilities-p">${tidy(r.player_label)}${r.status ? ` · <span class="mod-facilities-st">${tidy(r.status)}</span>` : ''}</div>
         <details class="mod-facilities-src"><summary>Source</summary><dl class="facts">${cap}
           <dt>Source</dt><dd>"${tidy(r.snippet)}" <a href="${safe(r.source_url)}" target="_blank" rel="noopener">${host(r.source_url)}</a>, checked ${dShort(r.checked)}</dd>
-          <dt>On the map</dt><dd>${placed(r)} level: ${tidy(r.coords_match)} <a href="${safe(r.coords_source)}" target="_blank" rel="noopener">OpenStreetMap lookup</a></dd></dl></details></div></li>`;
+          <dt>On the map</dt><dd>${placed(r)} level: ${tidy(r.coords_match)} ${mapLink(r)}</dd></dl></details></div></li>`;
     }
     function roomSection(iso) {
       const sec = document.createElement('section');
       sec.className = 'mod-facilities-room';
+      if (!F) return null;
       if (F.error) { sec.innerHTML = `<h3>Footprint on the map</h3><p class="reason">n/a: the facility register did not load (${esc(F.error)}).</p>`; return sec; }
       const mine = rows.filter(r => r.country === iso);
       const held = (F.withheld || []).filter(w => w.country === iso);
@@ -62,38 +71,42 @@
       const players = [...body.querySelectorAll(':scope > section')].find(s => /^\s*Players\b/.test(s.querySelector('h3')?.textContent || ''));
       if (players) players.after(sec); else body.append(sec);
     }
-    MW.on('room', placeRoom);
-    if (MW.room) placeRoom(MW.room);
 
     // ── Origins sub-panels: one line that says what the dots are ────────────────────────────────
-    if (globeApi) for (const iso of ORIGINS) {
-      const n = rows.filter(r => r.country === iso);
-      const host = document.getElementById(`slot-${iso.toLowerCase()}`);
-      if (!host || !n.length) continue;
-      const t = TYPE_ORDER.map(k => [k, n.filter(r => r.type === k).length]).filter(([, c]) => c);
-      const el = document.createElement('div');
-      el.className = `mod-facilities-${iso.toLowerCase()} mod-facilities-blk`;
-      el.innerHTML = `<p class="fine">${t.map(([k, c]) => `${glyph(k)}${c} ${esc(c === 1 ? ONE[k] : PLURAL[k].toLowerCase())}`).join(' · ')} of the major players on the map. <button type="button" class="mod-facilities-open" data-room="${iso}">List and sources</button></p>`;
-      host.append(el);
+    function originLines() {
+      if (!globeApi) return;
+      for (const iso of ORIGINS) {
+        const n = rows.filter(r => r.country === iso);
+        const host = document.getElementById(`slot-${iso.toLowerCase()}`);
+        if (!host || !n.length) continue;
+        const t = TYPE_ORDER.map(k => [k, n.filter(r => r.type === k).length]).filter(([, c]) => c);
+        const el = document.createElement('div');
+        el.className = `mod-facilities-${iso.toLowerCase()} mod-facilities-blk`;
+        el.innerHTML = `<p class="fine">${t.map(([k, c]) => `${glyph(k)}${c} ${esc(c === 1 ? ONE[k] : PLURAL[k].toLowerCase())}`).join(' · ')} of the major players on the map. <button type="button" class="mod-facilities-open" data-room="${iso}">List and sources</button></p>`;
+        host.append(el);
+      }
+      MW.remeasure();
     }
-    MW.remeasure();
 
     // ── globe dots ──────────────────────────────────────────────────────────────────────────────
-    if (!globeApi) return;
     // One dot per place and type; facilities sharing a city share a dot, its tooltip names them all.
     const dots = new Map();
-    for (const r of rows) {
-      const key = `${r.country}|${r.lat.toFixed(3)}|${r.lon.toFixed(3)}|${r.type}`;
-      if (!dots.has(key)) dots.set(key, { key, country: r.country, lat: r.lat, lng: r.lon, type: r.type, city: r.city, list: [] });
-      dots.get(key).list.push(r);
+    function indexDots() {
+      for (const r of rows) {
+        const key = `${r.country}|${r.lat.toFixed(3)}|${r.lon.toFixed(3)}|${r.type}`;
+        if (!dots.has(key)) dots.set(key, { key, country: r.country, lat: r.lat, lng: r.lon, type: r.type, city: r.city, list: [] });
+        dots.get(key).list.push(r);
+      }
+      // Types at one place sit side by side, never on top of each other.
+      const atPlace = {};
+      for (const d of dots.values()) {
+        const pk = d.key.split('|').slice(0, 3).join('|');
+        d.slot = (atPlace[pk] = (atPlace[pk] ?? -1) + 1);
+      }
     }
-    // Types at one place sit side by side, never on top of each other.
-    const atPlace = {};
-    for (const d of dots.values()) {
-      const pk = d.key.split('|').slice(0, 3).join('|');
-      d.slot = (atPlace[pk] = (atPlace[pk] ?? -1) + 1);
-    }
-    for (const d of dots.values()) {
+    // A dot's element is made the first time its country is shown, then kept for the next time.
+    function itemOf(d) {
+      if (d.item) return d.item;
       const wrap = document.createElement('div');
       wrap.className = 'mod-facilities-mk';
       const dot = document.createElement('span');
@@ -102,19 +115,34 @@
       dot.title = `${d.city}: ${d.list.map(r => `${r.name} (${r.player_label})`).join('; ')}`;
       dot.setAttribute('aria-hidden', 'true');
       wrap.append(dot);
-      d.item = { lat: d.lat, lng: d.lng, el: wrap, alt: 0.004 };
+      return (d.item = { lat: d.lat, lng: d.lng, el: wrap, alt: 0.004 });
     }
     let shown = '';
     function sync() {
+      if (!globeApi || !F) return;
       const iso = MW.room;
       const want = iso ? [iso] : MW.wp === 'origins' ? ORIGINS : [];
       const sig = want.join(',');
       if (sig === shown) return;
       shown = sig;
-      globeApi.setHtml('facilities', [...dots.values()].filter(d => want.includes(d.country)).map(d => d.item));
+      globeApi.setHtml('facilities', [...dots.values()].filter(d => want.includes(d.country)).map(itemOf));
     }
-    MW.on('wp', sync);
-    MW.on('room', sync);
-    sync();
+
+    // ── on demand ───────────────────────────────────────────────────────────────────────────────
+    // From the stop before Origins on (its slot lines arrive while the reader is a screen away), or any room.
+    const FROM = MW.WPS.findIndex(w => w.id === 'flow');
+    const near = () => !!MW.room || (FROM >= 0 && MW.WPS.findIndex(w => w.id === MW.wp) >= FROM);
+    function load() {
+      if (!loading) loading = MW.json('facilities').catch(e => ({ error: e.message })).then(j => {
+        F = j; rows = F.facilities || [];
+        indexDots(); originLines();
+        if (MW.room) placeRoom(MW.room);
+        sync();
+      });
+      return loading;
+    }
+    MW.on('wp', () => { if (F) sync(); else if (near()) load(); });
+    MW.on('room', iso => { if (F) { placeRoom(iso); sync(); } else if (near()) load(); });
+    if (near()) load();
   },
 });

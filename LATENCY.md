@@ -100,6 +100,8 @@ and ~6 seconds at 1mo.
 | DCE backstop | `0 8 * * 1-5` | 13:15–16:38 UTC (+5h15 to +8h38, seven runs 2026-09-21 to 09-29) — past the 13:00 UTC deadline every time, which is why it is only a backstop |
 | Fast refresh | `7 20 * * 1-5` | 22:01–23:42 UTC expected, from the +1h54 to +3h35 delay this slot showed over thirteen runs, 2026-09-11 to 09-29, while it was still `30 21`. Before the London FX close in GMT always, in BST mostly: carries D−1 FX and, since B47 #622, D−1 CBOT; its latency gate covers nothing — the board is proven on the `board` slot |
 | Catch-up refresh | `30 23 * * 1-5` | 01:11–02:38 UTC; past the London FX close in both seasons, so **the slot where FX day D first arrives** and the one whose gate covers FX. For CBOT it still lands before New York midnight on nearly every run (3 of 46 evening refreshes since 10-26 landed after it) |
+| Mirror World edition | `30 6 * * 1-5` (`world-edition.yml`) | not yet measured. Rebuilds the globe bundle on the seed + the board and publishes the whole site; the nightly build and every refresh after it carry that bundle unchanged, so the globe's data edition is this run's, whatever the page's render stamp says |
+| Mirror World option book | `35 20-23 * * 1-5`, `35 0 * * 2-6` (`world-options.yml`) | not yet measured. Reads the CBOT option book in the close-to-reopen window and stores it in R2 for the next morning's edition; deploys nothing |
 
 ---
 

@@ -24,8 +24,11 @@ and for FOB: AMS Gulf CIF barge, MAGyP official FOB, FAEP/CMA Paranaguá premium
 
 Units: EC and freight publish USD/t (= USD/MT). The only conversion is cents/bu to USD/MT for the
 cross-checks, done by the repo's `pipeline.units.to_metric_tons`. No factor is written here.
-Freight entries are written in the repo's assumption shape to `mods/landed_assumptions/private/`
-(the loader only reads desk components from a `private/` folder; nothing there is a client record).
+Freight entries are written in the repo's assumption shape to `<E.WORK>/landed_assumptions/private/`
+(the loader only reads desk components from a `private/` folder; nothing there is a client record),
+and the register with this run's fetched rows to `<E.WORK>/landed_register.yml`. E.WORK is
+`mods/` on the Mac build and the build's scratch dir under `world.build`, so a CI run never
+rewrites the tracked `mods/landed_register.yml`.
 """
 from __future__ import annotations
 
@@ -65,14 +68,17 @@ from pricing.semantics import quote_kind_label  # noqa: E402
 
 logging.disable(logging.WARNING)  # pypdf "rotated text" noise; failures below raise instead
 
-ASSUMPTIONS = E.BUILD / "mods" / "landed_assumptions"
+# Generated each run, so they live in the build's scratch (E.WORK): the freight entries this run
+# fetched, and the register rewritten with them. The hand-kept register is only read (REGISTER).
+ASSUMPTIONS = E.WORK / "landed_assumptions"
 FREIGHT_YML = ASSUMPTIONS / "private" / "ocean_freight.yml"
 REGISTER = E.BUILD / "mods" / "landed_register.yml"
+REGISTER_OUT = E.WORK / "landed_register.yml"
 CFR_STACK = ("ocean_freight",)
 # Context line only (never the ranking basis): the repo's own stack order up to duty, minus marine insurance,
 # which no source covers. The engine applies the duty rung to the running total, so the base is CFR, not CIF.
 DUTY_STACK = ("ocean_freight", "import_duty")
-CHINAIMPORT_JSON = E.BUILD / "data" / "chinaimport.json"
+CHINAIMPORT_JSON = E.DATA / "chinaimport.json"
 TODAY = date.today()
 NOW = datetime.now(timezone.utc).isoformat(timespec="seconds")
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -928,7 +934,8 @@ def write_register(doc: dict, fetched: list[dict]) -> None:
         "# `assumption_id` links a fetched row to its entry in landed_assumptions/private/ocean_freight.yml.\n"
     )
     keep = {k: doc[k] for k in ("destinations", "manual_checks", "unsourced")}
-    REGISTER.write_text(head + yaml.dump({**keep, "fetched": fetched}, Dumper=_NoAlias, sort_keys=False, allow_unicode=True, width=110),
+    REGISTER_OUT.parent.mkdir(parents=True, exist_ok=True)
+    REGISTER_OUT.write_text(head + yaml.dump({**keep, "fetched": fetched}, Dumper=_NoAlias, sort_keys=False, allow_unicode=True, width=110),
                         encoding="utf-8")
 
 
@@ -967,7 +974,12 @@ def main() -> None:
 
     reg_rows = fetched + [{**m, "assumption_id": None} for m in reg["manual_checks"]]
     conn = sqlite3.connect(E.DB)
-    boards = [same_basis_board(d, window, ec, assumptions, proxy_set, reg_by_id, unsourced, reg_rows)
+    # The same-basis board prices loading in the freight table's own window (QA M2, 1 Dec 2026). Its EC
+    # FOB names no month, so the only dated leg is the freight; asking it for the first whole forward
+    # month instead (`window`) missed every route whenever the newest issue's 15-30-day window still sat
+    # in the current month (19 Nov issue -> 4-19 Dec loading, asked for Jan 2027: no CFR at all).
+    board_window = parsed["window"]
+    boards = [same_basis_board(d, board_window, ec, assumptions, proxy_set, reg_by_id, unsourced, reg_rows)
               for d in reg["destinations"]]
     C.compute_landed_cost = partial(compute_landed_cost, stack=CFR_STACK)  # in-process: CFR for build_ranking
     dated = dated_board(conn, "cn_north", window, assumptions, reg_by_id, unsourced)
@@ -979,6 +991,10 @@ def main() -> None:
                      "financing are in it."),
         "requested_window": {"label": window.describe(), "start": window.start, "end": window.end,
                              "why": "the first whole forward month (analysis.origins.comparison.default_window)"},
+        "board_window": {"label": board_window.describe(), "start": board_window.start, "end": board_window.end,
+                         "why": ("the same-basis board's loading window: the freight table's own forward period. "
+                                 "The EC FOB names no month; the dated board below keeps the first whole "
+                                 "forward month.")},
         "ec": {k: v for k, v in ec.items()},
         "freight": {"publisher": "World Perspectives, Inc.", "title": "Transportation Perspectives, Grain Vessel Market Indications",
                     "issue_date": issue["date"], "url": issue["url"], "retrieved_at": issue["retrieved_at"],
@@ -995,7 +1011,7 @@ def main() -> None:
         "unsourced": reg["unsourced"],
         "comex_china": comex_china(conn),
         "duty_cn": duty_context(),
-        "duty_paid": duty_paid(ec, assumptions, window, boards[0]),
+        "duty_paid": duty_paid(ec, assumptions, board_window, boards[0]),
         "china_cnf_check": china_cnf_check(conn),
     }
     E.write("landed", payload)
@@ -1008,7 +1024,7 @@ def derive() -> None:
     the published run date so every lookup sees what the full run saw. generated_at (the fetch time) is kept,
     derived_at records this pass."""
     global TODAY
-    out = E.BUILD / "data" / "landed.json"
+    out = E.DATA / "landed.json"
     L = json.loads(out.read_text(encoding="utf-8"))
     TODAY = date.fromisoformat(L["edition_date"])
     for key, d in EXTRA_ORIGINS.items():
@@ -1021,7 +1037,9 @@ def derive() -> None:
         raise SystemExit(f"--derive: published window {L['requested_window']} is not default_window({TODAY})")
     assumptions = load_assumptions(ASSUMPTIONS, audience="private")
     board = next(b for b in L["boards"] if b["destination"] == "cn_north")
-    L["duty_paid"] = duty_paid(ec, assumptions, window, board)
+    bw = L["board_window"]
+    board_window = ShipmentWindow(date.fromisoformat(bw["start"]), date.fromisoformat(bw["end"]), label=bw["label"])
+    L["duty_paid"] = duty_paid(ec, assumptions, board_window, board)
     L["china_cnf_check"] = china_cnf_check(sqlite3.connect(E.DB))
     L["derived_at"] = NOW
     E.write("landed", L)

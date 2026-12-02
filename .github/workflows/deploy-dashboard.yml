@@ -52,6 +52,9 @@ on:
       - 'data/reference/assumptions/**'
       - 'config.py'
       - 'main.py'
+      # The globe's page and exporters: the front page renders world/'s
+      # static files around the R2 bundle, so a change there must rebuild.
+      - 'world/**'
 
 permissions:
   # write: the pipeline commits data/history/*.csv back to the repo — the
@@ -231,6 +234,7 @@ jobs:
       promotion_outcome: ${{ steps.smoke_candidate.outcome }}
       deployment_outcome: ${{ steps.deployment_status.outputs.outcome }}
       postdeploy_outcome: ${{ steps.smoke_public.outcome }}
+      world_bundle_outcome: ${{ steps.world_bundle.outcome }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}
@@ -352,13 +356,36 @@ jobs:
           if-no-files-found: ignore
           retention-days: 2
 
+      # The globe the front page draws: the morning world-edition.yml run's
+      # bundle (world/edition.tar.gz, scripts/world_bundle.py), not rebuilt
+      # here (its exporters take ~22 min). generate_site reads it from
+      # MIRROR_WORLD_BUNDLE. The front page is never a tombstone and never
+      # published without its globe, so a failed pull is a refused edition:
+      # the live site stays up and the run goes red (Enforce publication
+      # outcome). But the data never depends on the front page (E1,
+      # 2026-12-01): continue-on-error, and the steps below then render and
+      # gate every page but the globe (--without-world), so the briefing is
+      # written, the history committed and the verified seed saved as on any
+      # night; only the Pages upload and deploy wait for a bundle.
+      - name: Pull Mirror World bundle
+        id: world_bundle
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          echo "MIRROR_WORLD_BUNDLE=$RUNNER_TEMP/world-bundle" >> "$GITHUB_ENV"
+          python scripts/world_bundle.py pull --dir "$RUNNER_TEMP/world-bundle"
+
       # Render privately. Tombstones remain useful diagnostics inside the
       # candidate, but an incomplete candidate is never promoted over the
       # last trustworthy public edition.
       - name: Generate static site
         id: generate_site
         continue-on-error: true
-        run: python scripts/generate_site.py --output-dir "$RUNNER_TEMP/mirror-market-candidate"
+        run: python scripts/generate_site.py --output-dir "$RUNNER_TEMP/mirror-market-candidate" ${{ steps.world_bundle.outcome == 'failure' && '--without-world' || '' }}
 
       # main.py already exported history, but the briefing is written to the
       # DB by generate_html.py (main.py never generates one) — so today's row
@@ -507,7 +534,7 @@ jobs:
         id: smoke_candidate
         if: ${{ !cancelled() && steps.generate_site.outcome == 'success' }}
         continue-on-error: true
-        run: python scripts/smoke_site.py --root "$RUNNER_TEMP/mirror-market-candidate" --browser
+        run: python scripts/smoke_site.py --root "$RUNNER_TEMP/mirror-market-candidate" --browser ${{ steps.world_bundle.outcome == 'failure' && '--without-world' || '' }}
 
       # The *verified seed* (#453), kept in R2: a dated archive
       # (daily/YYYY-MM-DD/run-<id>.db.gz, never overwritten) and then
@@ -523,7 +550,10 @@ jobs:
       # Written only when the candidate passed the promotion contract, under
       # the same condition that admits the Pages upload below: the seed is
       # the database of an edition this run would publish, never of one it
-      # refused. A failed smoke leaves the previous seed as `latest`.
+      # refused. A failed smoke leaves the previous seed as `latest`. With no
+      # world bundle the candidate is the data pages alone (--without-world),
+      # held to the same contract and smoke: the globe is the bundle's, not
+      # the database's, so its absence says nothing about this seed.
       - name: Save the verified DB to R2
         id: db_push
         if: ${{ github.ref == 'refs/heads/main' && steps.generate_site.outcome == 'success' && steps.smoke_candidate.outcome == 'success' }}
@@ -540,7 +570,7 @@ jobs:
         run: echo "::error title=DB snapshot not saved::This run's verified database is not in R2; the next daily build starts from the previous seed. See the Save the verified DB to R2 step."
 
       - name: Upload Pages artifact
-        if: ${{ steps.generate_site.outcome == 'success' && steps.smoke_candidate.outcome == 'success' }}
+        if: ${{ steps.world_bundle.outcome == 'success' && steps.generate_site.outcome == 'success' && steps.smoke_candidate.outcome == 'success' }}
         uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/mirror-market-candidate/
@@ -550,7 +580,7 @@ jobs:
       # job fails and the deploy-alert job raises an issue.
       - name: Deploy to GitHub Pages
         id: deployment
-        if: ${{ steps.generate_site.outcome == 'success' && steps.smoke_candidate.outcome == 'success' }}
+        if: ${{ steps.world_bundle.outcome == 'success' && steps.generate_site.outcome == 'success' && steps.smoke_candidate.outcome == 'success' }}
         uses: actions/deploy-pages@v4
         continue-on-error: true
 
@@ -669,9 +699,14 @@ jobs:
         run: python scripts/ci_dead_source.py --history-dir "$RUNNER_TEMP/layer-runs-record/data/history"
 
       - name: Enforce publication outcome
-        if: ${{ !cancelled() && (steps.generate_site.outcome == 'failure' || steps.smoke_candidate.outcome == 'failure' || steps.smoke_public.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.world_bundle.outcome == 'failure' || steps.generate_site.outcome == 'failure' || steps.smoke_candidate.outcome == 'failure' || steps.smoke_public.outcome == 'failure') }}
+        env:
+          WORLD_BUNDLE: ${{ steps.world_bundle.outcome }}
         run: |
-          echo "::error::Candidate generation, promotion, or post-deploy smoke failed. The candidate was not silently accepted."
+          if [[ "$WORLD_BUNDLE" == "failure" ]]; then
+            echo "::error title=Not published: no world bundle::the front page is never published without its globe. The data pages were gated and, if they passed, the seed and history were saved. Dispatch world-edition.yml."
+          fi
+          echo "::error::Candidate generation, promotion, or post-deploy smoke failed, or the world bundle was missing. The candidate was not silently accepted."
           exit 1
 
   # Deploy failures must be loud, not buried in a red run nobody opens:
@@ -698,3 +733,4 @@ jobs:
           "${{ needs.build-deploy.outputs.promotion_outcome }}"
           "${{ needs.build-deploy.outputs.deployment_outcome }}"
           "${{ needs.build-deploy.outputs.postdeploy_outcome }}"
+          "${{ needs.build-deploy.outputs.world_bundle_outcome }}"

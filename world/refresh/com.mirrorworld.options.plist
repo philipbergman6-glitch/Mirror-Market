@@ -2,7 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   Mirror World evening option-book read (refresh/options_fetch.sh) on the owner's Mac.
-  Install:  cp refresh/com.mirrorworld.options.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.options.plist
+  Install (from the build folder; the sed fills in the placeholders below):
+            sed -e "s#__MIRROR_WORLD_DIR__#$PWD#g" -e "s#__HOME__#$HOME#g" refresh/com.mirrorworld.options.plist > ~/Library/LaunchAgents/com.mirrorworld.options.plist && ! grep -qE "__(MIRROR_WORLD_DIR|HOME)__" ~/Library/LaunchAgents/com.mirrorworld.options.plist && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mirrorworld.options.plist
   Run now:  launchctl kickstart gui/$(id -u)/com.mirrorworld.options
   Remove:   launchctl bootout gui/$(id -u)/com.mirrorworld.options && rm ~/Library/LaunchAgents/com.mirrorworld.options.plist
 
@@ -10,6 +11,9 @@
   20:00 to 01:00 UTC in winter) and only once per session, so whatever zone the Mac is in, five
   firings land inside each weekday window. A Mac asleep through the whole window misses that
   session: the morning edition then keeps the previous book, with its date and age on the page.
+
+  Placeholders: __MIRROR_WORLD_DIR__ (the build folder) and __HOME__ (your home folder). Never copy
+  this file as is: substitute both, as the install line does (it refuses to load a file with one left).
 -->
 <plist version="1.0">
 <dict>
@@ -18,10 +22,10 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/refresh/options_fetch.sh</string>
+    <string>__MIRROR_WORLD_DIR__/refresh/options_fetch.sh</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world</string>
+  <string>__MIRROR_WORLD_DIR__</string>
   <key>StartCalendarInterval</key>
   <dict>
     <key>Minute</key>
@@ -30,12 +34,12 @@
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>/opt/homebrew/bin:/usr/local/bin:/Users/philipbergman/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>/opt/homebrew/bin:/usr/local/bin:__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StandardOutPath</key>
-  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/options-fetch.log</string>
+  <string>__MIRROR_WORLD_DIR__/.cache/refresh-logs/options-fetch.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/philipbergman/Documents/Coding_Projects/scrollcraft/builds/mirror-world/.cache/refresh-logs/options-fetch.log</string>
+  <string>__MIRROR_WORLD_DIR__/.cache/refresh-logs/options-fetch.log</string>
   <key>RunAtLoad</key>
   <false/>
   <key>ProcessType</key>

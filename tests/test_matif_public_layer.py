@@ -1,14 +1,15 @@
-"""Layer 37 licence gate: Euronext delayed data is free for internal use only.
+"""Layer 37 is a public layer (owner decision 2026-12-01).
 
-config.MATIF_PUBLISH is False and every clause of the gate is pinned here:
-the table never round-trips through data/history/, no site builder reads it,
-the private print can only land outside docs/, the layer runs only where the
-desk flag is set, and the MCP server refuses a database holding its rows.
+MATIF rapeseed (ECO) runs in CI like every other layer, with no desk
+switch; its table round-trips through data/history/ like the others; the
+MCP serves it; and the curve reader answers while config.MATIF_PUBLISH is
+True and withholds if it is ever flipped back. PRIVATE_LAYERS stays as a
+mechanism (tests/test_private_layer_policy.py exercises it with a synthetic
+member) and no longer names this layer.
 """
 
 from __future__ import annotations
 
-import re
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -27,78 +28,81 @@ from pipeline.results import FetchResult
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = "matif_futures"
-READERS = ("read_matif_futures", "read_matif_instruments", TABLE)
 
 
-def test_the_flag_is_off():
-    assert config.MATIF_PUBLISH is False
-
-
-def test_the_table_is_not_in_the_history_export():
-    assert TABLE not in history.HISTORY_TABLES
-    assert TABLE in {
-        re.search(r"CREATE TABLE IF NOT EXISTS (\w+)", ddl).group(1)  # type: ignore[union-attr]
-        for ddl in schema.ALL_SCHEMAS
-    }
-
-
-def _source_files() -> list[Path]:
-    files = sorted((ROOT / "app").rglob("*.py"))
-    files += [ROOT / "scripts" / "generate_site.py", ROOT / "scripts" / "generate_html.py"]
-    files += sorted((ROOT / "analysis").rglob("*.py"))
-    return [f for f in files if f.exists() and f.name != "matif_curve.py"]
-
-
-def test_no_site_builder_or_analysis_reads_the_table():
-    offenders = [
-        f.relative_to(ROOT).as_posix()
-        for f in _source_files()
-        if any(reader in f.read_text(encoding="utf-8") for reader in READERS)
-    ]
-    assert not offenders, f"MATIF_PUBLISH is False but these read Layer 37: {offenders}"
-
-
-def test_the_layer_is_private_and_desk_gated():
+def test_the_layer_is_public():
+    assert config.MATIF_PUBLISH is True
+    assert "matif" not in config.PRIVATE_LAYERS
     desc = {row[0]: row[-1] for row in config.PRODUCTION_LAYERS}["matif"]
-    assert "(private)" in desc
-    assert "matif" in config.PRIVATE_LAYERS
-    assert config.API_KEY_CATALOG[config.MATIF_FETCH_ENV].skips == ("matif",)
-    assert config.API_KEY_CATALOG[config.MATIF_FETCH_ENV].required_in_ci is False
-    assert main.SCRAPER_LAYER_RUN_IF["matif"].__module__ == "fetchers.matif"
+    assert "(private)" not in desc
 
 
-def test_the_mcp_never_serves_it_and_refuses_a_database_holding_rows(tmp_db, tmp_path):
+def test_the_table_is_in_the_history_export_keyed_on_session_and_month():
+    assert history.HISTORY_TABLES[TABLE] == ("Date", "contract_month")
+
+
+def test_no_switch_gates_the_layer():
+    """CI runs it: no catalog entry skips it and no run_if is registered for it."""
+    assert not [spec.name for spec in config.API_KEY_CATALOG.values() if "matif" in spec.skips]
+    assert "matif" not in main.SCRAPER_LAYER_RUN_IF
+    assert not hasattr(config, "MATIF_FETCH_ENV")
+
+
+def test_the_pipeline_fetches_it_with_no_environment_set(monkeypatch):
+    """main.py's own Layer 37 call fetches, whatever the environment says."""
+    monkeypatch.delenv("MATIF_PRIVATE_FETCH", raising=False)
+    called: list[int] = []
+    monkeypatch.setattr(main, "fetch_matif_trades", lambda **_: called.append(1) or FetchResult.empty())
+    seen: dict[str, dict] = {}
+
+    def run(key, label, desc, *, fetch, **kwargs):
+        seen[key] = kwargs
+        if key == "matif":
+            fetch()
+        return True
+
+    monkeypatch.setattr(main, "_run_scraper_layer", run)
+    monkeypatch.setattr(main, "read_matif_instruments", lambda: {})
+    main._run_custom_layers({})
+    assert called == [1]
+    assert seen["matif"].get("run_if") is None, "Layer 37 must not be gated"
+
+
+def test_the_mcp_serves_it_and_starts_on_a_database_holding_rows(tmp_db):
     from mirror_mcp import db
 
-    assert db.PRIVATE_LAYER_TABLES["matif"] == TABLE
-    assert TABLE not in db.servable_tables()
-    db.assert_public_roster(tmp_db)  # the empty, schema-created table is DDL, not a leak
+    assert TABLE in db.servable_tables()
     tmp_db.execute(
         f"INSERT INTO {TABLE}(Date, contract_month, isin, firds_name, last) VALUES ('2026-11-04','2027-02','X','Y',470)"
     )
     tmp_db.commit()
-    with pytest.raises(db.PrivacyRefusal, match=TABLE):
-        db.assert_public_roster(tmp_db)
+    db.assert_public_roster(tmp_db)  # no PrivacyRefusal
 
 
-def test_the_private_print_refuses_docs(tmp_path):
-    target = matif_curve.private_curve_target(tmp_path / "workspace")
+def test_a_ci_history_export_carries_its_rows_and_its_dated_freshness_row(patched_db, tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setattr("pipeline.history.get_connection", lambda: sqlite3.connect(str(patched_db)))
+    with sqlite3.connect(str(patched_db)) as conn:
+        conn.execute(
+            "INSERT INTO data_freshness(layer_name,last_success,last_attempt,rows_fetched,status,observed_at) "
+            "VALUES ('matif','2026-11-25 20:05:00','2026-11-25 20:05:00',3,'success','2026-11-25')"
+        )
+    store.save_matif_futures("ECO", clean_matif(_rows()))
+    assert history.export_history() > 0  # no PrivateLayerLeak
+    exported = pd.read_csv(tmp_path / "history" / f"{TABLE}.csv")
+    assert set(exported["contract_month"]) == {"2027-02", "2027-05", "2027-08"}
+    assert "matif" in (tmp_path / "history" / "data_freshness.csv").read_text()
+
+
+def test_the_curve_print_still_refuses_docs(tmp_path):
+    target = matif_curve.curve_print_target(tmp_path / "workspace")
     assert target.name == "matif_curve.md" and "docs" not in target.parts
     with pytest.raises(ClientDataLeak):
-        matif_curve.private_curve_target(ROOT / "docs")
+        matif_curve.curve_print_target(ROOT / "docs")
 
 
-def test_the_scraper_gate_skips_without_the_flag(monkeypatch, freshness_calls):
-    monkeypatch.delenv(config.MATIF_FETCH_ENV, raising=False)
-    called = []
-    ok = main._run_scraper_layer(
-        "matif", "Layer 37", "x", fetch=lambda: called.append(1) or FetchResult.empty(),
-        save=lambda n, d: None, run_if=main.SCRAPER_LAYER_RUN_IF["matif"], skip_msg="skipped",
-    )
-    assert ok is False and not called and not freshness_calls
-
-
-# ── store, query, clean, curve: the private path works end to end ─────────
+# ── store, query, clean, curve: the layer works end to end ───────────────
 
 
 def _rows() -> pd.DataFrame:
@@ -170,7 +174,7 @@ def test_latest_curve_is_one_session_and_flags_the_older_month(patched_store):
     assert env["state"] == "ok"
     data = env["data"]
     assert data["curve_session"] == "2026-11-04" and data["age_days"] == 2
-    assert data["unit"] == "EUR/t" and "USD" in data["unit_note"]
+    assert data["unit"] == "EUR/t" and "same day" in data["unit_note"]
     by_month = {m["contract_month"]: m for m in data["months"]}
     assert not by_month["2027-02"]["stale"] and by_month["2027-08"]["stale"]
     assert data["calendar_spreads"] == [
@@ -178,7 +182,38 @@ def test_latest_curve_is_one_session_and_flags_the_older_month(patched_store):
     ]
     text = matif_curve.render_markdown(env)
     assert "last on-book trade" in text and "settlement" not in text.lower().replace("not a settlement", "")
-    assert "PRIVATE" in text
+    assert "PRIVATE" not in text and "internal use" not in text
+
+
+def _eur_usd(db_path, *rows):
+    conn = sqlite3.connect(str(db_path))
+    conn.executemany("INSERT INTO currencies (pair, Date, Open, High, Low, Close) VALUES ('EUR/USD', ?, ?, ?, ?, ?)",
+                     [(d, c, c, c, c) for d, c in rows])
+    conn.commit()
+    return conn
+
+
+def test_a_month_gets_usd_mt_only_at_the_ecb_rate_of_its_own_session(patched_store):
+    """QA M10 (1 Dec 2026): EUR/USD is stored now, so MATIF prints USD/MT — at the same day's ECB
+    rate, never another day's (invariant 7). 473.00 EUR/t x 1.1102 USD/EUR = 525.12 USD/MT."""
+    store.save_matif_futures("ECO", clean_matif(_rows()))
+    conn = _eur_usd(patched_store, ("2026-11-03", 1.1050), ("2026-11-04", 1.1102))
+    data = matif_curve.latest_curve(conn, today=date(2026, 11, 6))["data"]
+    by_month = {m["contract_month"]: m for m in data["months"]}
+    feb = by_month["2027-02"]
+    assert feb["usd_mt"] == pytest.approx(525.1246)
+    assert feb["eur_usd"] == {"usd_per_eur": 1.1102, "observed_on": "2026-11-04", "source": "ECB reference rate"}
+    assert feb["usd_reason"] is None
+    # The stale month traded on 3 Nov converts at 3 Nov's rate, its own session's.
+    assert by_month["2027-08"]["usd_mt"] == pytest.approx(480.5 * 1.1050)
+
+
+def test_a_session_with_no_same_day_ecb_rate_prints_no_usd(patched_store):
+    store.save_matif_futures("ECO", clean_matif(_rows()))
+    conn = _eur_usd(patched_store, ("2026-11-03", 1.1050))  # the ECB has not published 4 Nov
+    feb = {m["contract_month"]: m for m in matif_curve.latest_curve(conn, today=date(2026, 11, 6))["data"]["months"]}["2027-02"]
+    assert feb["usd_mt"] is None and feb["eur_usd"] is None
+    assert "2026-11-04" in feb["usd_reason"] and "another day" in feb["usd_reason"]
 
 
 def test_latest_curve_withholds_on_an_empty_table(patched_store):
@@ -187,13 +222,13 @@ def test_latest_curve_withholds_on_an_empty_table(patched_store):
     assert matif_curve.render_markdown(env).startswith("MATIF ECO: withheld")
 
 
-def test_latest_curve_refuses_to_run_if_the_flag_were_flipped(monkeypatch, patched_store):
-    monkeypatch.setattr(config, "MATIF_PUBLISH", True)
+def test_latest_curve_withholds_if_the_flag_is_flipped_back(monkeypatch, patched_store):
+    monkeypatch.setattr(config, "MATIF_PUBLISH", False)
     env = matif_curve.latest_curve(sqlite3.connect(str(patched_store)), today=date(2026, 11, 6))
     assert env["state"] == "withheld" and "MATIF_PUBLISH" in env["reason"]
 
 
-def test_main_writes_the_private_markdown(patched_store, tmp_path, monkeypatch, capsys):
+def test_main_writes_the_markdown_print(patched_store, tmp_path, monkeypatch, capsys):
     store.save_matif_futures("ECO", clean_matif(_rows()))
     monkeypatch.setattr(matif_curve, "private_output_dir", lambda: tmp_path / "workspace")
     assert matif_curve.main(["--write"]) == 0
