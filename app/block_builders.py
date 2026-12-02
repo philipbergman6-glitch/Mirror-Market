@@ -3747,9 +3747,9 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
 def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
     """The publisher's monthly export projection beside what shipped, as a sub-envelope.
 
-    One row per month, newest first: the newest ``months`` projected months,
-    and every month after the newest projection up to today's, drawn as
-    *missing* with the reason (never a 0). A projected month shows the
+    One row per calendar month, newest first, from the oldest of the newest
+    ``months`` projected months to today's; a month with no projection is
+    drawn *missing* with the reason (never a 0, never skipped). A projected month shows the
     newest issue's figures — later report week, then later lastmod — with
     that issue's week and line-up. Beside it, what shipped:
 
@@ -3786,12 +3786,15 @@ def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
     commodities = list(spec["commodities"])
     newest_month = max(issues)
     newest = issues[newest_month]
-    shown = sorted(issues, reverse=True)[: proj["months"]]
+    # Every calendar month from the oldest of the newest projected months to
+    # today's: a month in between with no projection is drawn missing, never
+    # skipped.
+    oldest = sorted(issues, reverse=True)[: proj["months"]][-1]
     current = date(ctx.today.year, ctx.today.month, 1)
-    missing = []
-    m = _next_month(newest_month)
-    while m <= current:
-        missing.append(m)
+    months = []
+    m = oldest
+    while m <= max(current, newest_month):
+        months.append(m)
         m = _next_month(m)
     cells = _port_flow_cells(ctx, spec["table"])
     later = sorted({
@@ -3829,17 +3832,19 @@ def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
         }
 
     rows = []
-    for month in sorted([*missing, *shown], reverse=True):
+    for month in sorted(months, reverse=True):
         base = {"month": f"{month:%Y-%m}", "month_label": f"{month:%b %Y}", **shipped(month)}
         issue = issues.get(month)
         if issue is None:
-            reason = (
-                f"no {publisher} issue we hold projects {month:%b %Y}; the newest projection is "
-                f"{newest_month:%b %Y}, from week {newest['week']}/{newest['year']}"
-            )
-            if later:
-                named = ", ".join(f"week {w}/{y}" for y, w in later)
-                reason += f"; the issues since ({named}) print no monthly page"
+            reason = f"no {publisher} issue we hold projects {month:%b %Y}"
+            if month > newest_month:
+                reason += (
+                    f"; the newest projection is {newest_month:%b %Y}, "
+                    f"from week {newest['week']}/{newest['year']}"
+                )
+                if later:
+                    named = ", ".join(f"week {w}/{y}" for y, w in later)
+                    reason += f"; the issues since ({named}) print no monthly page"
             rows.append({
                 **base, "state": "missing", "as_of": None, "lineup": None,
                 "projected": [None] * len(commodities), "reason": reason,
@@ -3861,7 +3866,10 @@ def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
         "rows": rows,
         "projection_note": proj["projection_note"],
         "shipped_note": proj["shipped_note"],
-        "unit_note": "Tonnes as ANEC prints them; a dash is a figure ANEC did not print or we do not hold.",
+        "unit_note": (
+            f"Tonnes as {publisher} prints them; a dash is a figure {publisher} did not print "
+            "or we do not hold."
+        ),
         "attribution": spec["attribution"],
     }
     return {"state": STATE_OK, "reason": "", "data": data}

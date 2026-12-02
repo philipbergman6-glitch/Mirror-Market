@@ -43,6 +43,7 @@ from config import (
     missing_api_keys,
     setup_logging,
 )
+from fetchers import anec
 from fetchers.afex import fetch_afex
 from fetchers.agrural import fetch_agrural
 from fetchers.akshare import fetch_dce_crush_months, fetch_dce_futures
@@ -1333,14 +1334,14 @@ def _save_anec(name: str, df: pd.DataFrame) -> None:
     """Layer 38's three frames to their three tables: the port flows (shipped
     and scheduled), the monthly projections (a forecast, never shipments) and
     ANEC's shipped month totals."""
-    if name == "port_flows":
-        save_brazil_port_flows(name, df)
-    elif name == "export_projections":
-        save_brazil_export_projections(name, df)
-    elif name == "monthly_shipments":
-        save_brazil_monthly_shipments(name, df)
-    else:
+    savers = {
+        anec.FRAME: save_brazil_port_flows,
+        anec.PROJECTION_FRAME: save_brazil_export_projections,
+        anec.SHIPMENT_FRAME: save_brazil_monthly_shipments,
+    }
+    if name not in savers:
         raise ValueError(f"Layer 38: no table for frame {name!r}")
+    savers[name](name, df)
 
 
 # Scraper layers gated like the key-gated DictLayers: the doctor catalog's

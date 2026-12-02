@@ -104,6 +104,8 @@ PROJECTION_COLUMNS = (
     "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
 )
 SHIPMENT_FRAME = "monthly_shipments"
+# Stamped on every row by _report_frames, after parsing.
+_PROVENANCE = ("article_url", "article_lastmod", "pdf_url", "pdf_sha256")
 SHIPMENT_KEY = PROJECTION_KEY
 SHIPMENT_COLUMNS = (
     "month", "commodity", "mt", "report_year", "report_week",
@@ -451,7 +453,7 @@ class _MonthlyPage:
     year: int
     week: int
     month: date                            # the starred month
-    cells: dict[str, int]                  # its commodity → tonnes, printed cells only
+    projected: dict[str, int]              # its commodity → tonnes, printed cells only
     shipped: dict[date, dict[str, int]]    # each earlier month's printed cells
 
 
@@ -606,7 +608,7 @@ def _monthly_frames(
                 f"ANEC: week {page.week}/{page.year} prints a monthly projection but no port table to date it"
             )
         issue = {"report_year": page.year, "report_week": page.week}
-        for commodity, mt in page.cells.items():
+        for commodity, mt in page.projected.items():
             projected.append({
                 "month": page.month.isoformat(), "commodity": commodity, "mt": mt, **issue,
                 "lineup_start": window[0].isoformat(), "lineup_end": window[1].isoformat(),
@@ -615,8 +617,8 @@ def _monthly_frames(
             for commodity, mt in cells.items():
                 shipped.append({"month": month.isoformat(), "commodity": commodity, "mt": mt, **issue})
     return (
-        pd.DataFrame(projected, columns=list(PROJECTION_COLUMNS[:7])),
-        pd.DataFrame(shipped, columns=list(SHIPMENT_COLUMNS[:5])),
+        pd.DataFrame(projected, columns=[c for c in PROJECTION_COLUMNS if c not in _PROVENANCE]),
+        pd.DataFrame(shipped, columns=[c for c in SHIPMENT_COLUMNS if c not in _PROVENANCE]),
     )
 
 
@@ -705,6 +707,12 @@ def fetch_anec_port_flows(
         else pd.DataFrame(columns=SHIPMENT_COLUMNS)
     )
     projections_known = not stored_projections.empty
+    if not stored.empty and not projections_known:
+        # Once after the monthly parser lands. Should ANEC drop the monthly
+        # page from every issue, this repeats each run — loud, not silent.
+        logger.warning(
+            "ANEC: no monthly projection stored — re-reading every listed PDF for its monthly page",
+        )
     try:
         articles = parse_listing(get(config.ANEC_LISTING_URL).decode("utf-8", "replace"))
         lastmods = parse_sitemap(get(config.ANEC_SITEMAP_URL).decode("utf-8", "replace"))

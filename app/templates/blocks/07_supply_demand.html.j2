@@ -144,7 +144,7 @@
       <td>{% if r.state == 'projected' %}{{ r.as_of }} <span class="muted">(line-up {{ r.lineup }})</span>{% else %}<span class="muted">no projection</span>{% endif %}</td>
       {% for i in range(xp.commodities|length) %}
       {% set pv = r.projected[i] %}{% set sv = r.shipped[i] %}
-      <td class="num">{% if pv is none %}<span class="muted">—</span>{% else %}<strong>{{ '{:,}'.format(pv) }}</strong>{% endif %}</td>
+      <td class="num">{% if pv is none %}<span class="muted">—</span>{% else %}{{ '{:,}'.format(pv) }}{% endif %}</td>
       <td class="num">{% if sv is none %}<span class="muted">—</span>{% else %}{{ '{:,}'.format(sv) }}{% endif %}</td>
       {% endfor %}
       <td>{% if r.shipped_basis == 'month_total' %}month total, {{ r.shipped_as_of }}{% elif r.shipped_windows %}so far: {{ r.shipped_windows|join(', ') }} <span class="muted">({{ r.shipped_days }} of {{ r.month_days }} days)</span>{% else %}<span class="muted">so far: no whole week held</span>{% endif %}</td>

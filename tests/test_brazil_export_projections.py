@@ -295,3 +295,18 @@ def test_the_layer_routes_each_frame_to_its_own_table(patched_db):
     assert len(read_brazil_export_projections()) == 1    # never into the forecast table
     with pytest.raises(ValueError, match="no table"):
         main._save_anec("projected_port_flows", pd.DataFrame({"a": [1]}))
+
+
+def test_a_gap_between_projected_months_is_drawn_missing_not_skipped(ctx):
+    _seed(ctx.conn)
+    # Drop week 41's October projection: September and November remain.
+    ctx.conn.execute("DELETE FROM brazil_export_projections WHERE month = '2026-10-01'")
+    ctx.conn.commit()
+    _, env = _block(ctx)
+    data = env["data"]
+    assert [r["month"] for r in data["rows"]] == ["2026-12", "2026-11", "2026-10", "2026-09"]
+    october = _row(data, "2026-10")
+    assert october["state"] == "missing" and october["projected"] == [None, None, None]
+    assert "Oct 2026" in october["reason"]
+    # Its shipped total still shows: ANEC closed October in week 45.
+    assert _value(data, october, "shipped", "Soybeans") == 6_003_836
