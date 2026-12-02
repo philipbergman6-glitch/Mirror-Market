@@ -187,7 +187,8 @@ def ec_prices(rates: list[tuple[date, float]]) -> dict:
     begin, end = TODAY - timedelta(days=63), TODAY
     fetched, rows_by_product = now(), {}
     for product in sorted({s[1] for s in SERIES}):
-        r = get(EC_PRICES, {"products": product, "beginDate": begin.strftime("%d/%m/%Y"), "endDate": end.strftime("%d/%m/%Y")}, until=until)
+        r = get(EC_PRICES, {"products": product, "beginDate": begin.strftime("%d/%m/%Y"),
+                            "endDate": end.strftime("%d/%m/%Y")}, until=until)
         rows_by_product[product] = r if isinstance(r, str) else r.json()
     out = []
     for sid, product, ms, stage, market, label in SERIES:
@@ -197,7 +198,8 @@ def ec_prices(rates: list[tuple[date, float]]) -> dict:
             continue
         if not isinstance(rows, list):
             raise ShapeError(f"EC prices {product}: expected a list, got {type(rows).__name__}")
-        hits = [x for x in rows if x.get("memberStateCode") == ms and x.get("marketStage") == stage and x.get("market") == market]
+        hits = [x for x in rows
+                if x.get("memberStateCode") == ms and x.get("marketStage") == stage and x.get("market") == market]
         if not hits:
             others = sorted({x.get("memberStateCode") for x in rows})
             out.append({"id": sid, "label": label, **na(
@@ -207,7 +209,8 @@ def ec_prices(rates: list[tuple[date, float]]) -> dict:
         pts = []
         for x in hits:
             if x.get("unit") != "national currency/ton" or ms not in EURO_AREA:
-                raise ShapeError(f"EC prices {sid}: unit {x.get('unit')!r} for {ms}, expected EUR national currency/ton")
+                raise ShapeError(
+                    f"EC prices {sid}: unit {x.get('unit')!r} for {ms}, expected EUR national currency/ton")
             m = PRICE.match(str(x.get("price", "")).strip())
             if not m:
                 raise ShapeError(f"EC prices {sid}: price {x.get('price')!r} is not '€<number>'")
@@ -223,17 +226,23 @@ def ec_prices(rates: list[tuple[date, float]]) -> dict:
         if rates:
             res = align_fx(PAIR, rates, last["end"]).to_dict()
             usd = EUR_LEG.to_usd_mt(last["eur_t"], sid, res.get("usd_per_unit"))
-            conv = ({"state": "ok", "usd_mt": usd, "usd_per_eur": res["usd_per_unit"], "fx_observed_on": res["observed_on"],
+            conv = ({"state": "ok", "usd_mt": usd, "usd_per_eur": res["usd_per_unit"],
+                     "fx_observed_on": res["observed_on"],
                      "fx_price_date": res["price_date"], "gap_days": res["gap_days"]}
-                    if usd is not None else {"state": "n/a", "reason": f"no ECB rate within {config.FX_ALIGNMENT_MAX_GAP_DAYS} days before {last['end']} ({res['reason']})"})
+                    if usd is not None else {"state": "n/a",
+                                             "reason": f"no ECB rate within {config.FX_ALIGNMENT_MAX_GAP_DAYS} days "
+                                                       f"before {last['end']} ({res['reason']})"})
         out.append({
             "id": sid, "label": label, "state": "ok", "product": product, "member_state": ms,
             "market_stage": stage, "market": market, "product_type": last["raw"].get("productType"),
-            "unit": "EUR/t", "week_begin": last["begin"], "week_end": last["end"], "week_number": last["raw"].get("weekNumber"),
+            "unit": "EUR/t", "week_begin": last["begin"], "week_end": last["end"],
+            "week_number": last["raw"].get("weekNumber"),
             "eur_t": last["eur_t"], "prev": {"week_end": prev["end"], "eur_t": prev["eur_t"]} if prev else None,
             "chg_eur_t": (last["eur_t"] - prev["eur_t"]) if prev else None,
             "age_days": (TODAY - last["end"]).days, "usd": conv,
-            "snippet": json.dumps({k: last["raw"][k] for k in ("memberStateCode", "beginDate", "endDate", "price", "unit", "product", "marketStage", "market")}, ensure_ascii=False),
+            "snippet": json.dumps({k: last["raw"][k] for k in ("memberStateCode", "beginDate", "endDate", "price",
+                                                                "unit", "product", "marketStage", "market")},
+                                  ensure_ascii=False),
         })
     return {"state": "ok", "kind": KINDS["price"], "series": out,
             "source": {"publisher": "European Commission, agri-food data portal (member-state weekly prices)",
@@ -252,7 +261,9 @@ def my_label(d: date) -> str:
 
 
 def week_end(my: str, n: int) -> date:
-    """MY week n's last day: week 1 runs 1 Jul to the first Sunday (probe br_eu_ec_taxud, verified on Reuters reprints)."""
+    """MY week n's last day: week 1 runs 1 Jul to the first Sunday.
+
+    Probe br_eu_ec_taxud, verified on Reuters reprints."""
     d = date(int(my[:4]), 7, 1)
     return d + timedelta(days=(6 - d.weekday())) + timedelta(days=7 * (n - 1))
 
@@ -314,7 +325,8 @@ def imports(previous: dict | None) -> dict:
         mt, ly_mt = kg_to_million_metric_tons(a["kg"]), kg_to_million_metric_tons(b["kg"])
 
         def origins(s: dict, top: int = 6) -> list:
-            return [{"code": c, "name": n, "mt": kg_to_million_metric_tons(v), "share_pct": 100 * v / s["kg"] if s["kg"] > 0 else None}
+            return [{"code": c, "name": n, "mt": kg_to_million_metric_tons(v),
+                     "share_pct": 100 * v / s["kg"] if s["kg"] > 0 else None}
                     for (c, n), v in s["by"].most_common(top)]
 
         def share(s: dict, code: str):
@@ -334,11 +346,13 @@ def imports(previous: dict | None) -> dict:
             revision = {"through_week": base["through_week"], "week_end": week_end(my, base["through_week"]),
                         "pulled_at": base["pulled_at"], "was_kg": base["kg"], "now_kg": then["kg"],
                         "delta_t": kg_to_metric_tons(then["kg"] - base["kg"])}
-        logs[pid] = (log + [{"marketing_year": my, "pulled_at": fetched, "through_week": through, "kg": a["kg"]}])[-LOG_KEEP:]
+        logs[pid] = (log + [{"marketing_year": my, "pulled_at": fetched, "through_week": through,
+                             "kg": a["kg"]}])[-LOG_KEEP:]
         out.append({
             "id": pid, "label": label, "state": "ok", "product": product, "unit": "Mt", "marketing_year": my,
             "through_week": through, "week_end": week_end(my, through), "retrieved_at": fetched,
-            "kg": a["kg"], "mt": mt, "ly": {"marketing_year": prev_my, "mt": ly_mt, "week_end": week_end(prev_my, through)},
+            "kg": a["kg"], "mt": mt,
+            "ly": {"marketing_year": prev_my, "mt": ly_mt, "week_end": week_end(prev_my, through)},
             "yoy_pct": 100 * (mt / ly_mt - 1) if ly_mt > 0 else None,
             "why": {"yoy_pct": no_ly, "share_ly": no_ly} if ly_mt <= 0 else {},
             "shares": {c: {"now": share(a, c), "ly": share(b, c)} for c in ("US", "BR", "AR", "UA", "CA")},
@@ -348,7 +362,9 @@ def imports(previous: dict | None) -> dict:
             "snippet": json.dumps({k: top_row[k] for k in TAXUD_FIELDS}, ensure_ascii=False),
         })
     return {"state": "ok", "kind": KINDS["imports"], "series": out, "pull_log": logs,
-            "note": "Marketing year starts 1 Jul. Weekly import licences and customs surveillance, all EU member states, all customs procedures; the latest weeks are revised as declarations arrive.",
+            "note": "Marketing year starts 1 Jul. Weekly import licences and customs surveillance, "
+                    "all EU member states, all customs procedures; "
+                    "the latest weeks are revised as declarations arrive.",
             "source": {"publisher": "European Commission, DG AGRI agri-food data portal (TAXUD surveillance)",
                        "url": f"{TAXUD}?products=<product>&marketingYears={my}", "retrieved_at": fetched}}
 
@@ -375,9 +391,13 @@ def eudr() -> dict:
     sme = re.search(r"micro & small enterprises \(SMEs\), (\d{1,2} \w+ 20\d\d)", ec)
     legal = re.search(r"\b(Legally produced)\s*,", ec)
     scope = re.search(r"The Regulation covers the seven commodities[^.]*?soy[^.]*\.", ec)
-    dd = re.search(r"Due diligence requirement: (Economic operators that place a relevant product on the EU market[^:]*?must conduct due diligence)[^;]*?(deforested after \d{1,2} \w+ 20\d\d)", ec)
+    dd = re.search(r"Due diligence requirement: "
+                   r"(Economic operators that place a relevant product on the EU market"
+                   r"[^:]*?must conduct due diligence)"
+                   r"[^;]*?(deforested after \d{1,2} \w+ 20\d\d)", ec)
     hdr = re.search(r"REGULATION \(EU\) 2025/2650 OF THE EUROPEAN PARLIAMENT AND OF THE COUNCIL of \d+ \w+ 2025", rg)
-    art = re.search(r"Articles 3 to 13, Articles 16 to 24 and Articles 26, 31 and 32 shall apply from (\d{1,2} \w+ 20\d\d)", rg)
+    art = re.search(r"Articles 3 to 13, Articles 16 to 24 and Articles 26, 31 and 32 shall apply from "
+                    r"(\d{1,2} \w+ 20\d\d)", rg)
     if not (large and sme and scope and dd and legal and hdr and art):
         raise ShapeError("EUDR: application-date box, product scope or 2025/2650 Art. 38 sentence not found")
     day = lambda m: datetime.strptime(m.group(1), "%d %B %Y").date()  # noqa: E731
@@ -388,7 +408,8 @@ def eudr() -> dict:
         "state": "ok", "kind": KINDS["policy"], "regulation": "Regulation (EU) 2023/1115",
         "amended_by": "Regulation (EU) 2025/2650", "large_operators_from": d_large,
         "sme_from": day(sme),
-        "scope_quote": scope.group(0), "duty_quote": dd.group(1), "cutoff": dd.group(2), "legal_quote": legal.group(1), "article_quote": art.group(0), "page_quote": large.group(0),
+        "scope_quote": scope.group(0), "duty_quote": dd.group(1), "cutoff": dd.group(2),
+        "legal_quote": legal.group(1), "article_quote": art.group(0), "page_quote": large.group(0),
         "source": {"publisher": "European Commission (DG ENV) and the EU Publications Office (CELLAR)",
                    "url": EUDR_PAGE, "regulation_url": EUDR_REG, "retrieved_at": now()},
     }

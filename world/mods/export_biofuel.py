@@ -113,7 +113,8 @@ def feedstock() -> dict:
         "state": "ok", "kind": "official statistic", "month": latest, "year_ago_month": ya,
         "age_days": (EDITION - month_end(latest)).days, "budget_days": FEED_BUDGET_DAYS,
         "series": out,
-        "history": [[m, by["total"][m], by["total"][m] * 1e6 / POUNDS_PER_MT] for m in sorted(by["total"]) if m >= ym_shift(latest, -12)],
+        "history": [[m, by["total"][m], by["total"][m] * 1e6 / POUNDS_PER_MT] for m in sorted(by["total"])
+                    if m >= ym_shift(latest, -12)],
         "source": {"name": "EIA, Monthly Biofuels Capacity and Feedstocks Update (API v2, petroleum/pnp/feedbiofuel)",
                    "url": EIA_PAGE, "api_route": EIA_ROUTE, "retrieved_at": NOW,
                    "snippet": f"{EIA_SERIES['total']} | {desc.get('total')} | {latest} | {by['total'][latest]:g}"},
@@ -141,9 +142,11 @@ def rin_and_pace() -> tuple[dict, dict]:
                 "budget_days": RIN_PRICE_BUDGET_DAYS, "d4": p["d4"], "d6": p["d6"], "spread": p["spread"],
                 "d4_chg": p["d4_chg"], "lookback_weeks": p["lookback_weeks"], "unit": "USD per RIN",
                 "series": [[d.strftime("%Y-%m-%d"), round(float(v), 4)] for d, v in p["series"]["D4"].tail(52).items()],
-                "note": "Weekly volume-weighted average price of separated RINs (EPA's own chart measure), Monday-dated "
-                        "transfer weeks. EPA reloads the app about monthly, so the newest week is weeks old on arrival.",
-                "source": {"name": "US EPA, RFS public data, RIN prices (EMTS, Qlik app)", "url": f"{config.EPA_RFS_QLIK_BASE}/",
+                "note": "Weekly volume-weighted average price of separated RINs (EPA's own chart measure), "
+                        "Monday-dated transfer weeks. EPA reloads the app about monthly, so the newest week is "
+                        "weeks old on arrival.",
+                "source": {"name": "US EPA, RFS public data, RIN prices (EMTS, Qlik app)",
+                           "url": f"{config.EPA_RFS_QLIK_BASE}/",
                            "via": "Layer 29 rin_prices, analysis.rfs.rfs_policy_analysis"},
             }
     if g is None:
@@ -156,13 +159,16 @@ def rin_and_pace() -> tuple[dict, dict]:
         else:
             pace = {"state": "ok" if g["pace_pct"] is not None else "withheld", "reason": g["pace_reason"],
                     "kind": "official statistic", **{k: g[k] for k in ("year", "through", "months", "latest_month_rins",
-                    "latest_month_yoy_pct", "latest_preliminary", "ytd_rins", "obligation_rins", "pace_rins", "pace_pct", "citation")},
-                    "rule": "our straight-line yardstick (obligation x months / 12), not EPA's; RINs are not generated evenly"}
+                    "latest_month_yoy_pct", "latest_preliminary", "ytd_rins", "obligation_rins", "pace_rins",
+                    "pace_pct", "citation")},
+                    "rule": ("our straight-line yardstick (obligation x months / 12), not EPA's; "
+                             "RINs are not generated evenly")}
     return price, {"pace": pace, "rows": a.get("rvo", [])}
 
 
 # ── 3. RVO status ────────────────────────────────────────────────────────────
-VOLUME_RULE = re.compile(r"standards for 20\d\d|reallocation|volume|set 2|renewable fuel standard \(rfs\) program", re.I)
+VOLUME_RULE = re.compile(r"standards for 20\d\d|reallocation|volume|set 2|renewable fuel standard \(rfs\) program",
+                         re.I)
 
 
 def rvo(rows: list[dict], pace: dict) -> dict:
@@ -170,30 +176,37 @@ def rvo(rows: list[dict], pace: dict) -> dict:
     r = requests.get(FR_API, params={
         "conditions[agencies][]": "environmental-protection-agency", "conditions[term]": '"renewable fuel standard"',
         "order": "newest", "per_page": 20,
-        "fields[]": ["title", "type", "publication_date", "citation", "comments_close_on", "html_url", "effective_on"]}, timeout=40)
+        "fields[]": ["title", "type", "publication_date", "citation", "comments_close_on", "html_url",
+                     "effective_on"]}, timeout=40)
     if r.status_code != 200:
-        return na(f"Federal Register API answered HTTP {r.status_code}, so the RVO status cannot be confirmed", rows=rows, pace=pace)
+        return na(f"Federal Register API answered HTTP {r.status_code}, so the RVO status cannot be confirmed",
+                  rows=rows, pace=pace)
     docs = r.json().get("results", [])
     after = [d for d in docs if d["publication_date"] > rule["published"]]
     newer_final = [d for d in after if d["type"] == "Rule" and VOLUME_RULE.search(d["title"])
                    and not re.search(r"deadline|extension", d["title"], re.I)]
     pending = [d for d in after if d["type"] == "Proposed Rule"]
     bbd = {x["year"]: x for x in rows if x["category"] == "Biomass-based diesel"}
-    pick = lambda d: {k: d.get(k) for k in ("title", "type", "publication_date", "citation", "comments_close_on", "html_url")}  # noqa: E731
+    pick = lambda d: {k: d.get(k) for k in ("title", "type", "publication_date", "citation",  # noqa: E731
+                                            "comments_close_on", "html_url")}
     if newer_final:
-        return na(f"a newer final EPA RFS rule ({newer_final[0]['citation']}, {newer_final[0]['publication_date']}) postdates "
+        return na(f"a newer final EPA RFS rule ({newer_final[0]['citation']}, "
+                  f"{newer_final[0]['publication_date']}) postdates "
                   f"the stored {rule['citation']}; the obligation is withheld until the repo enters it",
                   newer=[pick(d) for d in newer_final], rows=rows, pace=pace)
     return {
         "state": "ok", "kind": "official text",
         "rule": {**rule, "url": "https://www.federalregister.gov/citation/91-FR-16388"},
-        "bbd": {y: {"total_bn": v["total_bn"], "base_bn": v["base_bn"], "realloc_bn": v["realloc_bn"]} for y, v in sorted(bbd.items())},
+        "bbd": {y: {"total_bn": v["total_bn"], "base_bn": v["base_bn"], "realloc_bn": v["realloc_bn"]}
+                for y, v in sorted(bbd.items())},
         "pending": [pick(d) for d in pending],
         "checked_at": NOW,
         "budget_days": FR_BUDGET_DAYS,
-        "source": {"name": "Federal Register API, EPA documents with the term \"renewable fuel standard\"", "url": FR_API,
+        "source": {"name": "Federal Register API, EPA documents with the term \"renewable fuel standard\"",
+                   "url": FR_API,
                    "retrieved_at": NOW,
-                   "snippet": " | ".join(f"{d['type']} {d['citation']} {d['publication_date']}: {d['title']}" for d in docs[:3])},
+                   "snippet": " | ".join(f"{d['type']} {d['citation']} {d['publication_date']}: {d['title']}"
+                                          for d in docs[:3])},
         "rows": rows, "pace": pace,
     }
 

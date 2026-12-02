@@ -60,26 +60,33 @@ def gnews(q: str, hl: str, gl: str, ceid: str) -> str:
 SOURCES = [
     # United States
     dict(key="usda", name="USDA newsroom", kind="rss", home="US", url="https://www.usda.gov/rss/latest-releases.xml"),
-    dict(key="fas", name="USDA FAS news", kind="rss", home="US", url="https://www.fas.usda.gov/rss/news-and-events.xml"),
+    dict(key="fas", name="USDA FAS news", kind="rss", home="US",
+         url="https://www.fas.usda.gov/rss/news-and-events.xml"),
     dict(key="ams", name="USDA AMS news", kind="rss", home="US", url="https://www.ams.usda.gov/rss.xml"),
     dict(key="farmdoc", name="farmdoc daily", kind="rss", home="US", url="https://farmdocdaily.illinois.edu/feed"),
     dict(key="farmprogress", name="Farm Progress", kind="rss", home="US", url="https://www.farmprogress.com/rss.xml"),
     dict(key="sf", name="Successful Farming", kind="rss", home="US", url="https://www.agriculture.com/rss"),
-    dict(key="reuters", name="Reuters (direct)", kind="rss", home=None, url="https://www.reuters.com/arc/outboundfeeds/news-sitemap/?outputType=xml"),
+    dict(key="reuters", name="Reuters (direct)", kind="rss", home=None,
+         url="https://www.reuters.com/arc/outboundfeeds/news-sitemap/?outputType=xml"),
     # Global trade press
     dict(key="worldgrain", name="World Grain", kind="rss", home=None, url="https://www.world-grain.com/rss/articles"),
-    dict(key="bloomberg", name="Bloomberg Markets", kind="rss", home=None, url="https://feeds.bloomberg.com/markets/news.rss"),
-    dict(key="hellenic", name="Hellenic Shipping News", kind="rss", home=None, url="https://www.hellenicshippingnews.com/feed/"),
+    dict(key="bloomberg", name="Bloomberg Markets", kind="rss", home=None,
+         url="https://feeds.bloomberg.com/markets/news.rss"),
+    dict(key="hellenic", name="Hellenic Shipping News", kind="rss", home=None,
+         url="https://www.hellenicshippingnews.com/feed/"),
     # Brazil
-    dict(key="na", name="Notícias Agrícolas RSS", kind="rss", home="BR", url="https://www.noticiasagricolas.com.br/rss/"),
+    dict(key="na", name="Notícias Agrícolas RSS", kind="rss", home="BR",
+         url="https://www.noticiasagricolas.com.br/rss/"),
     dict(key="canalrural", name="Canal Rural", kind="rss", home="BR", url="https://www.canalrural.com.br/feed/"),
     # Argentina
     dict(key="bcr", name="Bolsa de Comercio de Rosario", kind="html:bcr", home="AR",
          url="https://www.bcr.com.ar/es/mercados/investigacion-y-desarrollo/informativo-semanal"),
     dict(key="magyp", name="Argentina, Secretaría de Agricultura", kind="html:argob", home="AR",
          url="https://www.argentina.gob.ar/economia/agricultura/noticias"),
-    dict(key="bcba", name="Bolsa de Cereales de Buenos Aires", kind="rss", home="AR", url="https://www.bolsadecereales.com/rss"),
-    dict(key="lanacion", name="La Nación Campo", kind="rss", home="AR", url="https://www.lanacion.com.ar/arc/outboundfeeds/rss/category/economia/campo/"),
+    dict(key="bcba", name="Bolsa de Cereales de Buenos Aires", kind="rss", home="AR",
+         url="https://www.bolsadecereales.com/rss"),
+    dict(key="lanacion", name="La Nación Campo", kind="rss", home="AR",
+         url="https://www.lanacion.com.ar/arc/outboundfeeds/rss/category/economia/campo/"),
     dict(key="clarin", name="Clarín Rural", kind="rss", home="AR", url="https://www.clarin.com/rss/rural/"),
     # European Union
     dict(key="ecpress", name="European Commission press corner", kind="rss", home=None,
@@ -87,7 +94,8 @@ SOURCES = [
     dict(key="ecenv", name="European Commission, Environment news", kind="html:ecenv", home=None,
          url="https://environment.ec.europa.eu/news_en"),
     # China
-    dict(key="mofcom", name="China MOFCOM (English)", kind="html:mofcom", home="CN", url="https://english.mofcom.gov.cn/News/"),
+    dict(key="mofcom", name="China MOFCOM (English)", kind="html:mofcom", home="CN",
+         url="https://english.mofcom.gov.cn/News/"),
     # India
     dict(key="sea", name="Solvent Extractors' Association of India", kind="wp", home="IN",
          url="https://seaofindia.com/wp-json/wp/v2/posts?per_page=30&_fields=date_gmt,link,title"),
@@ -100,20 +108,33 @@ SOURCES = [
          url="https://grainsa.co.za/wp-json/wp/v2/press-release?per_page=20&_fields=date_gmt,link,title"),
     # Aggregator queries: the publisher comes from each item's <source>. Local-language national
     # editions carry home=...; English topic queries do not (only title words tag them).
-    dict(key="gn_us", name="Google News: soybeans (US)", kind="gnews", home=None, url=gnews("soybeans", "en-US", "US", "US:en")),
-    dict(key="gn_br", name="Google News: soja (Brasil)", kind="gnews", home="BR", url=gnews("soja", "pt-BR", "BR", "BR:pt-419")),
-    dict(key="gn_ar", name="Google News: soja (Argentina)", kind="gnews", home="AR", url=gnews("soja", "es-419", "AR", "AR:es-419")),
-    dict(key="gn_ar_tax", name="Google News: retenciones soja", kind="gnews", home="AR", url=gnews("retenciones soja", "es-419", "AR", "AR:es-419")),
-    dict(key="gn_cn", name="Google News: China soybean", kind="gnews", home=None, url=gnews("China soybean", "en-US", "US", "US:en")),
+    dict(key="gn_us", name="Google News: soybeans (US)", kind="gnews", home=None, url=gnews("soybeans", "en-US", "US",
+                                                                                            "US:en")),
+    dict(key="gn_br", name="Google News: soja (Brasil)", kind="gnews", home="BR", url=gnews("soja", "pt-BR", "BR",
+                                                                                            "BR:pt-419")),
+    dict(key="gn_ar", name="Google News: soja (Argentina)", kind="gnews", home="AR", url=gnews("soja", "es-419", "AR",
+                                                                                               "AR:es-419")),
+    dict(key="gn_ar_tax", name="Google News: retenciones soja", kind="gnews", home="AR", url=gnews("retenciones soja",
+                                                                                                   "es-419", "AR",
+                                                                                                   "AR:es-419")),
+    dict(key="gn_cn", name="Google News: China soybean", kind="gnews", home=None, url=gnews("China soybean", "en-US",
+                                                                                            "US", "US:en")),
     dict(key="gn_cn_gacc", name="Google News: China soybean imports, customs", kind="gnews", home=None,
          url=gnews('China "soybean imports" OR GACC soybean', "en-US", "US", "US:en")),
-    dict(key="gn_in", name="Google News: soybean India", kind="gnews", home=None, url=gnews("soybean OR soymeal India", "en-IN", "IN", "IN:en")),
-    dict(key="gn_eudr", name="Google News: EUDR", kind="gnews", home=None, url=gnews("EUDR OR \"deforestation regulation\"", "en-GB", "GB", "GB:en")),
-    dict(key="gn_eu", name="Google News: soy Europe", kind="gnews", home=None, url=gnews("soy OR soybean OR soymeal Europe OR EU", "en-GB", "GB", "GB:en")),
-    dict(key="gn_nl", name="Google News: soja (Nederland)", kind="gnews", home="NL", url=gnews("soja", "nl", "NL", "NL:nl")),
-    dict(key="gn_eg", name="Google News: Egypt soybean", kind="gnews", home=None, url=gnews("Egypt soybean OR soybeans OR soymeal", "en-US", "US", "US:en")),
-    dict(key="gn_za", name="Google News: soybean South Africa", kind="gnews", home=None, url=gnews("soybean South Africa", "en-ZA", "ZA", "ZA:en")),
-    dict(key="gn_ng", name="Google News: soybean Nigeria", kind="gnews", home=None, url=gnews("soybean Nigeria", "en-NG", "NG", "NG:en")),
+    dict(key="gn_in", name="Google News: soybean India", kind="gnews", home=None, url=gnews("soybean OR soymeal India",
+                                                                                            "en-IN", "IN", "IN:en")),
+    dict(key="gn_eudr", name="Google News: EUDR", kind="gnews", home=None,
+         url=gnews("EUDR OR \"deforestation regulation\"", "en-GB", "GB", "GB:en")),
+    dict(key="gn_eu", name="Google News: soy Europe", kind="gnews", home=None,
+         url=gnews("soy OR soybean OR soymeal Europe OR EU", "en-GB", "GB", "GB:en")),
+    dict(key="gn_nl", name="Google News: soja (Nederland)", kind="gnews", home="NL", url=gnews("soja", "nl", "NL",
+                                                                                               "NL:nl")),
+    dict(key="gn_eg", name="Google News: Egypt soybean", kind="gnews", home=None,
+         url=gnews("Egypt soybean OR soybeans OR soymeal", "en-US", "US", "US:en")),
+    dict(key="gn_za", name="Google News: soybean South Africa", kind="gnews", home=None,
+         url=gnews("soybean South Africa", "en-ZA", "ZA", "ZA:en")),
+    dict(key="gn_ng", name="Google News: soybean Nigeria", kind="gnews", home=None, url=gnews("soybean Nigeria",
+                                                                                              "en-NG", "NG", "NG:en")),
     dict(key="gn_policy", name="Google News: soybean tariff, export tax", kind="gnews", home=None,
          url=gnews('soybean tariff OR "export tax" OR "import duty"', "en-US", "US", "US:en")),
 ]
@@ -137,17 +158,25 @@ AGRI = re.compile(r"grain|granos|grãos|cereal|\bagro|farm|crop|cosecha|safra|ca
 # Country words. "(?-i:...)" marks a case-sensitive acronym. EU-wide items get "EU"; every EU
 # member's room shows them (the page decides membership with MW.marketFor, the core's own rule).
 COUNTRY = {
-    "US": r"(?-i:\bU\.S\.|\bUS\b(?!\$)|\bUSA\b|\bEE\.? ?UU\b|\bEUA\b|USDA|CBOT|NOLA)|United States|(?<!South )(?<!Latin )\bAmerican|"
-          r"Estados Unidos|Washington|Trump|Illinois|Iowa|Mississippi|Chicago|Midwest|Corn Belt|Nebraska|Minnesota|Indiana|Ohio|Kansas|Dakota",
-    "BR": r"Brazil|Brasil|brasileñ|brasileir|Mato Grosso|Paranaguá|Goiás|Rio Grande do Sul|Matopiba|Bahia|(?-i:\bConab\b|\bCONAB\b|\bCepea\b|\bAbiove\b|\bAnec\b|\bIbama\b)|\bLula\b",
-    "AR": r"Argentin|Rosario|Buenos Aires|Milei|retenciones|derechos de exportaci|(?-i:\bBCR\b|\bBCBA\b|\bSenasa\b)|Bolsa de Cereales|Entre Ríos|Santa Fe\b|Córdoba",
+    "US": r"(?-i:\bU\.S\.|\bUS\b(?!\$)|\bUSA\b|\bEE\.? ?UU\b|\bEUA\b|USDA|CBOT|NOLA)|United States|(?<!South "
+          r")(?<!Latin )\bAmerican|"
+          r"Estados Unidos|Washington|Trump|Illinois|Iowa|Mississippi|Chicago|Midwest|Corn Belt|Nebraska|Minnesota|"
+          r"Indiana|Ohio|Kansas|Dakota",
+    "BR": r"Brazil|Brasil|brasileñ|brasileir|Mato Grosso|Paranaguá|Goiás|Rio Grande do Sul|Matopiba|Bahia|"
+          r"(?-i:\bConab\b|\bCONAB\b|\bCepea\b|\bAbiove\b|\bAnec\b|\bIbama\b)|\bLula\b",
+    "AR": r"Argentin|Rosario|Buenos Aires|Milei|retenciones|derechos de exportaci|(?-i:\bBCR\b|\bBCBA\b|\bSenasa\b)|"
+          r"Bolsa de Cereales|Entre Ríos|Santa Fe\b|Córdoba",
     "PY": r"Paragua[yi]", "UY": r"Urugua[yi]", "BO": r"Bolivia",
-    "CN": r"China|Chinese|chin[aeê]s|Beijing|Pequim|Pekín|Dalian|Sinograin|COFCO|(?-i:MOFCOM|GACC)|Heilongjiang|Qingdao|Xi Jinping",
-    "IN": r"\bIndia\b|\bIndian\b|Solvent Extractors|(?-i:\bSEA\b|NCDEX)|Madhya Pradesh|Maharashtra|Rajasthan|Indore|kharif|\brabi\b|New Delhi",
+    "CN": r"China|Chinese|chin[aeê]s|Beijing|Pequim|Pekín|Dalian|Sinograin|COFCO|(?-i:MOFCOM|GACC)|Heilongjiang|"
+          r"Qingdao|Xi Jinping",
+    "IN": r"\bIndia\b|\bIndian\b|Solvent Extractors|(?-i:\bSEA\b|NCDEX)|Madhya Pradesh|Maharashtra|Rajasthan|Indore|"
+          r"kharif|\brabi\b|New Delhi",
     "NL": r"Netherlands|Dutch|Rotterdam|Amsterdam|Nederland|Holanda|Países Bajos|Paises Bajos|Holland",
     "DE": r"German|Alemania|Alemanha|Deutschland|Hamburg", "FR": r"\bFrance\b|French|Francia|França",
-    "ES": r"\bSpain\b|Spanish|España|Espanha", "IT": r"\bItaly\b|Italian|Italia|Itália", "PL": r"Poland|Polish|Polonia|Polônia",
-    "EU": r"(?-i:\bEU\b|\bUE\b|EUDR)|European|\bEurope\b|\bEuropa\b|Brussels|Bruselas|Bruxelas|deforestation regulation",
+    "ES": r"\bSpain\b|Spanish|España|Espanha", "IT": r"\bItaly\b|Italian|Italia|Itália",
+           "PL": r"Poland|Polish|Polonia|Polônia",
+    "EU": r"(?-i:\bEU\b|\bUE\b|EUDR)|European|\bEurope\b|\bEuropa\b|Brussels|Bruselas|Bruxelas|deforestation "
+          r"regulation",
     "GB": r"(?-i:\bUK\b)|Britain|British|Reino Unido",
     "EG": r"Egypt|Egito|Egipto|Cairo|(?-i:\bGASC\b|Mostakbal Misr)",
     "ZA": r"South Africa|Sudáfrica|África do Sul|Grain SA|(?-i:SAFEX|\bJSE\b)|Free State|Mpumalanga",
@@ -155,30 +184,45 @@ COUNTRY = {
     "CA": r"Canada|Canadian|canola", "MX": r"Mexic|México", "CO": r"Colombia",
     "ID": r"Indonesia", "MY": r"Malaysia", "TH": r"Thailand|Thai\b", "VN": r"Vietnam|Viet Nam", "PH": r"Philippin",
     "JP": r"Japan", "KR": r"South Korea|\bKorea", "TW": r"Taiwan", "BD": r"Bangladesh", "PK": r"Pakistan",
-    "TR": r"Turkey|Türkiye|Turkish", "IR": r"\bIran", "SA": r"Saudi", "RU": r"Russia|Rusia|Rússia", "UA": r"Ukrain|Ucrania|Ucrânia",
+    "TR": r"Turkey|Türkiye|Turkish", "IR": r"\bIran", "SA": r"Saudi", "RU": r"Russia|Rusia|Rússia",
+           "UA": r"Ukrain|Ucrania|Ucrânia",
     "AU": r"Australia", "NZ": r"New Zealand",
 }
 MERCOSUR = re.compile(r"Mercosu[lr]", re.I)  # tags AR BR PY UY
 
 TOPIC = {
-    "price": r"price|futures|rall(?:y|ies)|slump|slide|plunge|surge|jump|\bgains?\b|\blower\b|\bhigher\b|\bbull|\bbear|\bbasis\b|premium|"
-             r"cota[çc]|preço|precio|cotiz|\balta\b|\bbaja\b|queda|\bsube|\bcae\b|\bcaen\b|bushel|US\$|¢|valoriza|desvaloriza|prijs|duurder|\bhoger\b|\blager\b|\bcents?\b|"
+    "price": r"price|futures|rall(?:y|ies)|slump|slide|plunge|surge|jump|\bgains?\b|\blower\b|\bhigher\b|\bbull|\bbear|"
+             r"\bbasis\b|premium|"
+             r"cota[çc]|preço|precio|cotiz|\balta\b|\bbaja\b|queda|\bsube|\bcae\b|\bcaen\b|bushel|US\$|¢|valoriza|"
+             r"desvaloriza|prijs|duurder|\bhoger\b|\blager\b|\bcents?\b|"
              r"\bsub(?:e|i[óo]|en|ieron)\b|\balza\b|\bca(?:e|en|y[óo]|íd)|mejora|baja",
-    "crop": r"\bcrop|harvest|planting|\bplant(?:ed|s)\b|yield|acre|production|output|estimat|forecast|WASDE|safra|colheita|plantio|"
-            r"semeadura|produtividade|cosecha|siembra|campaña|rinde|producci|kharif|\bseed|semilla|semente|transg|genétic|genetic",
-    "weather": r"weather|drought|\brains?\b|\bdry|heat|frost|flood|El Niño|La Niña|\bclima|\bseca\b|chuva|lluvia|sequía|helada|geada|"
+    "crop": r"\bcrop|harvest|planting|\bplant(?:ed|s)\b|yield|acre|production|output|estimat|forecast|WASDE|safra|"
+            r"colheita|plantio|"
+            r"semeadura|produtividade|cosecha|siembra|campaña|rinde|producci|kharif|\bseed|semilla|semente|transg|"
+            r"genétic|genetic",
+    "weather": r"weather|drought|\brains?\b|\bdry|heat|frost|flood|El Niño|La Niña|\bclima|\bseca\b|chuva|lluvia|"
+               r"sequía|helada|geada|"
                r"\bcalor|storm|monsoon|cyclone|tormenta|tempestade",
-    "policy": r"tariff|\btax|\bdut(?:y|ies)\b|retenci|derechos de exportaci|imposto|impuesto|arancel|tarifa|EUDR|regulat|regulaci|"
-              r"regulament|\blaw\b|\bley\b|\blei\b|\bban\b|\bbans\b|banned|quota|\bcupo|\bcota\b|approv|autoriz|aprob|aprov|sanction|"
-              r"trade (?:deal|war|truce|talks)|agreement|acuerdo|acordo|policy|polític|government|gobierno|governo|minist|"
-              r"biofuel mandate|\bRVO\b|\b45Z\b|\bRFS\b|(?-i:\bEPA\b)|Congress|Farm Bill|embargo|protocol|(?-i:MOFCOM|GACC)|"
-              r"Commission|Comisi[oó]n|Comiss[aã]o|(?-i:Ibama|Senasa)|deforest|desmatamento|subsid|subsíd|\bblend|mandat|"
+    "policy": r"tariff|\btax|\bdut(?:y|ies)\b|retenci|derechos de exportaci|imposto|impuesto|arancel|tarifa|EUDR|"
+              r"regulat|regulaci|"
+              r"regulament|\blaw\b|\bley\b|\blei\b|\bban\b|\bbans\b|banned|quota|\bcupo|\bcota\b|approv|autoriz|aprob|"
+              r"aprov|sanction|"
+              r"trade (?:deal|war|truce|talks)|agreement|acuerdo|acordo|policy|polític|government|gobierno|governo|"
+              r"minist|"
+              r"biofuel mandate|\bRVO\b|\b45Z\b|\bRFS\b|(?-i:\bEPA\b)|Congress|Farm Bill|embargo|protocol|(?-i:MOFCOM|"
+              r"GACC)|"
+              r"Commission|Comisi[oó]n|Comiss[aã]o|(?-i:Ibama|Senasa)|deforest|desmatamento|subsid|subsíd|\bblend|"
+              r"mandat|"
               r"customs|aduana|alfândega|white house|casa blanca",
-    "logistics": r"\bports?\b|\bporto|puerto|freight|frete|flete|barge|barcaza|\briver|\brio\b|río|shipping|\bships?\b|vessel|navio|"
-                 r"buque|\bstrike|greve|huelga|\brail|ferrovi|truck|caminh|camión|log[ií]stic|Hidrov|Panama Canal|line-?up|congestion|"
+    "logistics": r"\bports?\b|\bporto|puerto|freight|frete|flete|barge|barcaza|\briver|\brio\b|río|shipping|\bships?\b|"
+                 r"vessel|navio|"
+                 r"buque|\bstrike|greve|huelga|\brail|ferrovi|truck|caminh|camión|log[ií]stic|Hidrov|Panama Canal|"
+                 r"line-?up|congestion|"
                  r"warehouse|storage|armazen|almacen|\bsilo",
-    "demand": r"export|import|purchas|\bbuy|bought|compra|demand|demanda|\bsales\b|\bsale\b|venda|venta|\bcrush|esmagamento|molienda|"
-              r"processing|processamento|consum|\bfeed\b|ração|biodiesel|biofuel|renewable diesel|booking|cargo|shipment|embarque",
+    "demand": r"export|import|purchas|\bbuy|bought|compra|demand|demanda|\bsales\b|\bsale\b|venda|venta|\bcrush|"
+              r"esmagamento|molienda|"
+              r"processing|processamento|consum|\bfeed\b|ração|biodiesel|biofuel|renewable diesel|booking|cargo|"
+              r"shipment|embarque",
 }
 COUNTRY_RE = {k: re.compile(v, re.I) for k, v in COUNTRY.items()}
 TOPIC_RE = {k: re.compile(v, re.I) for k, v in TOPIC.items()}
@@ -374,8 +418,10 @@ def run(src: dict) -> tuple[dict, list[dict]]:
     except Failed as exc:
         return dict(key=src["key"], name=src["name"], url=src["url"], ok=False, reason=str(exc)), []
     except (etree.LxmlError, KeyError, ValueError) as exc:
-        return dict(key=src["key"], name=src["name"], url=src["url"], ok=False, reason=f"unreadable page ({type(exc).__name__})"), []
-    st = dict(key=src["key"], name=src["name"], url=src["url"], ok=True, read=len(rows), undated=0, old=0, off_topic=0, kept=0,
+        return dict(key=src["key"], name=src["name"], url=src["url"], ok=False,
+                    reason=f"unreadable page ({type(exc).__name__})"), []
+    st = dict(key=src["key"], name=src["name"], url=src["url"], ok=True, read=len(rows), undated=0, old=0, off_topic=0,
+              kept=0,
               not_reached=0)
     unreached = [r["unreached"] for r in rows if r.get("unreached")]
     if unreached:
@@ -442,7 +488,8 @@ def main() -> None:
             by_country.setdefault(c, []).append(it["id"])
     policy = [it["id"] for it in items if "policy" in it["topics"]][:12]
     payload = dict(
-        window_days=WINDOW_DAYS, since=SINCE.isoformat(timespec="minutes"), fetched_at=NOW.isoformat(timespec="minutes"),
+        window_days=WINDOW_DAYS, since=SINCE.isoformat(timespec="minutes"),
+                   fetched_at=NOW.isoformat(timespec="minutes"),
         method=("Headlines as published: titles, links and dates only, no summaries and no translation. "
                 "Countries come from words in the title, plus the home country of national press. "
                 "Keyword maps live in mods/export_news.py."),
@@ -451,9 +498,13 @@ def main() -> None:
                                   for s in sources if not s["ok"] or s.get("partial")],
     )
     E.write("news", payload)
-    print(f"{len(items)} items, {len(held)} held back, {sum(s['ok'] for s in sources)}/{len(sources)} sources answered", file=sys.stderr)
+    print(f"{len(items)} items, {len(held)} held back, {sum(s['ok'] for s in sources)}/{len(sources)} sources answered",
+          file=sys.stderr)
     for s in sources:
-        print(("  ok   " if s["ok"] else "  FAIL ") + s["name"] + (f": read {s['read']} kept {s['kept']} (old {s['old']}, undated {s['undated']}, off-topic {s['off_topic']}, not reached {s['not_reached']})" if s["ok"] else f": {s['reason']}"), file=sys.stderr)
+        print(("  ok   " if s["ok"] else "  FAIL ") + s["name"]
+              + (f": read {s['read']} kept {s['kept']} (old {s['old']}, undated {s['undated']}, "
+                 f"off-topic {s['off_topic']}, not reached {s['not_reached']})"
+                 if s["ok"] else f": {s['reason']}"), file=sys.stderr)
     for c in ["US", "BR", "AR", "CN", "IN", "NL", "EU", "EG", "ZA", "NG"]:
         print(f"  {c}: {len(by_country.get(c, []))}", file=sys.stderr)
 

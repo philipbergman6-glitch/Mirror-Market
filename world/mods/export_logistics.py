@@ -186,7 +186,9 @@ def paranagua() -> dict:
         if len(rows) >= 2 and len(rows[0]) == 1:
             hdr = rows[1]
             odd = [x for x in rows[2:] if len(x) != len(hdr)]
-            need(not odd, f"APPA {rows[0][0]}: {len(odd)} rows with {len(odd[0]) if odd else 0} cells, header has {len(hdr)}")
+            need(not odd,
+                 f"APPA {rows[0][0]}: {len(odd)} rows with {len(odd[0]) if odd else 0} cells, "
+                 f"header has {len(hdr)}")
             sections[rows[0][0]] = [{**dict(zip(hdr, x, strict=False)), "_raw": " ".join(x)} for x in rows[2:]]
             if sections[rows[0][0]] or len(rows) > 2:
                 need({"EMBARCAÇÃO", "PRODUTOS", "TONS PREV"} <= set(hdr), f"APPA {rows[0][0]}: header {hdr}")
@@ -231,7 +233,8 @@ def paranagua() -> dict:
         "sailed_72h": tally([v for v in vessels if v["stage"] == "sailed"]),
         "wait": {"vessels_with_arrival": len(waiting), "max_days": max(waiting) if waiting else None,
                  "median_days": round(statistics.median(waiting), 1) if waiting else None, "derived": True,
-                 "how": "report issue time minus the vessel's CHEGADA (arrival) field, vessels arrived and not yet berthed"},
+                 "how": "report issue time minus the vessel's CHEGADA (arrival) field, "
+                        "vessels arrived and not yet berthed"},
         "china": {"state": "n/a", "reason": "the APPA line-up has no destination column"},
         "sections": {t: len(rows) for t, rows in sections.items()},
         "vessels": [{k: v for k, v in x.items() if k != "_raw"} for x in vessels],
@@ -286,11 +289,13 @@ def santos() -> dict:
     snip = first["_raw"] if first else "no soy loading row; groups: " + ", ".join(f"{g} {n}" for g, n in groups.items())
     return {
         "port": "Santos", "report": "Navios esperados (expected vessels), loading (EMB) rows",
-        "as_of": at, "as_of_note": "the page prints no timestamp; dated by retrieval", "age_days": 0, "age_budget_days": 1,
+        "as_of": at, "as_of_note": "the page prints no timestamp; dated by retrieval", "age_days": 0,
+        "age_budget_days": 1,
         "source": source(SANTOS, snip, at),
         "expected": tally(vessels),
         "arrival_passed": sum(1 for v in vessels if v["arrival_passed"]),
-        "wait": {"state": "n/a", "reason": "the page lists expected arrivals with no berthing time, and vessels already "
+        "wait": {"state": "n/a", "reason": "the page lists expected arrivals with no berthing time, "
+                                           "and vessels already "
                                            "arrived stay listed, so a waiting time cannot be read from it"},
         "china": {"state": "n/a", "reason": "the Santos expected-vessel list has no destination column"},
         "vessels": [{k: v for k, v in x.items() if k != "_raw"} for x in vessels],
@@ -300,7 +305,8 @@ def santos() -> dict:
 
 # ── Brazil: ANEC weekly shipments (all ports, tonnes) ─────────────────────────────────────────
 ANEC_IDX = "https://anec.com.br/estatisticas/"
-MONTHS = {m: i for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}
+MONTHS = {m: i for i, m in enumerate(
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}
 
 
 def anec_period(s: str, year: int) -> dict:
@@ -316,10 +322,12 @@ def anec_period(s: str, year: int) -> dict:
 
 def anec() -> dict:
     if not shutil.which("pdftotext"):
-        raise NotHere("poppler's pdftotext is not installed on this machine, and pypdf reads blank tables from this PDF")
+        raise NotHere("poppler's pdftotext is not installed on this machine, "
+                      "and pypdf reads blank tables from this PDF")
     at = stamp()
     idx = get(ANEC_IDX)
-    weeks = sorted({(int(y), int(w)) for w, y in re.findall(r"biblioteca/estatisticas-semana-(\d+)-(\d{4})/", idx.text)})
+    weeks = sorted({(int(y), int(w))
+                    for w, y in re.findall(r"biblioteca/estatisticas-semana-(\d+)-(\d{4})/", idx.text)})
     need(bool(weeks), "ANEC: no weekly statistics link on the index")
     y, w = weeks[-1]
     page = get(f"https://anec.com.br/biblioteca/estatisticas-semana-{w}-{y}/")
@@ -369,13 +377,15 @@ NABSA_PRODUCT = {"SOYA BEAN": "beans", "SOYA BEANS": "beans", "SOYBEANS": "beans
                  "SOYBEAN OIL": "oil", "SOYA OIL": "oil", "SOYA BEAN OIL": "oil",
                  "NEUTRALIZED SOYBEAN OIL": "oil", "CRUDE SOYBEAN OIL": "oil", "DEGUMMED SOYBEAN OIL": "oil"}
 NABSA_OTHER_SOY = {"SOYA HULL PELLETS", "SOYBEAN HULL PELLETS", "SOYA HULLS"}  # a by-product; counted apart
-NABSA_UNCONFIRMED_SOY = {"SOYA BEAN OIL (BLEND)"}  # new label 1 Dec 2026; not counted as soybean oil until confirmed, counted apart
+# new label 1 Dec 2026; not counted as soybean oil until confirmed, counted apart
+NABSA_UNCONFIRMED_SOY = {"SOYA BEAN OIL (BLEND)"}
 UP_RIVER = {"SAN LORENZO", "ROSARIO", "SAN NICOLAS", "RAMALLO", "VILLA CONSTITUCION", "ARROYO SECO", "TIMBUES"}
 URUGUAY = re.compile(r"\(R\.O\.U\.?\)")
 OPS = re.compile(r"^(load|discharge)\b")
 REST = re.compile(r"^(?P<ops>load|discharge)\s+(?P<tons>\S+)\s+(?P<comm>\S.*?)(?:\s{2,}(?P<dest>\S.*?))?"
                   r"(?:\s{2,}(?P<origin>\S.*?))?(?:\s{2,}(?P<chart>\S.*?))?\s*$")
-STATUS = re.compile(r"^(?:(?P<kind>ETA|AT|ETB|ETF)(?:\s+(?P<where>[A-Z. ]+?))?(?:\s+(?P<d>\d{1,2}/\d{1,2}))?|(?P<word>BERTHED|\(REJECTED\)))$")
+STATUS = re.compile(r"^(?:(?P<kind>ETA|AT|ETB|ETF)(?:\s+(?P<where>[A-Z. ]+?))?(?:\s+(?P<d>\d{1,2}/\d{1,2}))?"
+                    r"|(?P<word>BERTHED|\(REJECTED\)))$")
 
 
 def nabsa_date(dm: str | None, circ: date) -> date | None:
@@ -487,7 +497,8 @@ def nabsa() -> dict:
                     st["at_where"] = (s["where"] or "").strip() or None
         state = nabsa_state(st, circ)
         comm = m["comm"].strip()
-        if "SOY" in comm and comm not in NABSA_PRODUCT and comm not in NABSA_OTHER_SOY and comm not in NABSA_UNCONFIRMED_SOY:
+        if ("SOY" in comm and comm not in NABSA_PRODUCT and comm not in NABSA_OTHER_SOY
+                and comm not in NABSA_UNCONFIRMED_SOY):
             unknown.add(comm)
         rows.append({"_raw": line.strip(), "port": f[0], "terminal": f[1], "vessel": f[2], "ops": m["ops"],
                      "tonnes": float(m["tons"].replace(".", "")), "commodity": comm,
@@ -551,9 +562,11 @@ def nabsa() -> dict:
                                   "tonnes": x["tonnes"], "etf": x["etf"]} for x in gone]},
         "other_ports": tally_ports(other_ar),
         "vessels": [{k: v for k, v in x.items() if k != "_raw"}
-                    for x in sorted(soy, key=lambda x: (x["port"] not in UP_RIVER, x["product"], x["state"], x["vessel"]))],
+                    for x in sorted(soy, key=lambda x: (x["port"] not in UP_RIVER, x["product"],
+                                                        x["state"], x["vessel"]))],
         "parse": {"rows": len(rows), "unparsed": len(unparsed), "unparsed_sample": unparsed[:3]},
-        "hulls_rows": sum(1 for x in rows if x["commodity"] in NABSA_OTHER_SOY), "unconfirmed_soy_rows": sum(1 for x in rows if x["commodity"] in NABSA_UNCONFIRMED_SOY),
+        "hulls_rows": sum(1 for x in rows if x["commodity"] in NABSA_OTHER_SOY),
+        "unconfirmed_soy_rows": sum(1 for x in rows if x["commodity"] in NABSA_UNCONFIRMED_SOY),
         "unit": "t", "unit_note": "Tons as printed by NABSA (dot is the thousands separator)",
         "year_note": "the PDF prints dd/mm only; the year is the one nearest the circular date",
     }
@@ -572,7 +585,8 @@ def tally_ports(rows: list[dict]) -> list[dict]:
 # ── US: barge rates (AgTransport Socrata) ────────────────────────────────────────────────────
 SOC = "https://agtransport.usda.gov/resource/{}.json"
 BARGE_SETS = {"spot": "deqi-uken", "fwd1m": "svms-9yya", "fwd3m": "uuhv-5etw", "per_ton": "7spn-fbua"}
-BARGE_ORDER = ["Twin Cities", "Mid-Mississippi", "Lower Illinois", "St. Louis", "Cincinnati", "Lower Ohio", "Cairo-Memphis"]
+BARGE_ORDER = ["Twin Cities", "Mid-Mississippi", "Lower Illinois", "St. Louis", "Cincinnati", "Lower Ohio",
+               "Cairo-Memphis"]
 # 7spn-fbua's own description: "(4) St. Louis, from Grafton, IL, to Cape Girardeau, MO" -> its one segment.
 STL_SEGMENT = "Cape Girardeau –Grafton"
 EMPTY_RATE = "no rate record for that week at that location (the source: \"Empty cells indicate no rate record\")"
@@ -595,7 +609,8 @@ def barge() -> dict:
         dates = sorted({r["date"][:10] for r in data}, reverse=True)
         cur = [r for r in data if r["date"][:10] == dates[0]]
         prev = [r for r in data if len(dates) > 1 and r["date"][:10] == dates[1]]
-        out[key] = {"week_ending": dates[0], "rows": cur, "prev_week": dates[1] if len(dates) > 1 else None, "prev": prev}
+        out[key] = {"week_ending": dates[0], "rows": cur, "prev_week": dates[1] if len(dates) > 1 else None,
+                    "prev": prev}
     spot = out["spot"]
     locs = {r["location"] for r in spot["rows"]}
     need("St. Louis" in locs and locs <= set(BARGE_ORDER), f"barge spot locations {sorted(locs)}")
@@ -635,12 +650,14 @@ def barge() -> dict:
         "age_days": (TODAY - date.fromisoformat(spot["week_ending"])).days, "age_budget_days": 8,
         "source": source(srcs["spot"], snip, at), "sources": srcs,
         "locations": table, "st_louis": {**stl_row, "usd_per_ton": stl["usd_per_ton"] if stl else None,
-                                          "usd_per_ton_why": None if stl else f"segment {STL_SEGMENT!r} not in the per-ton rows",
+                                          "usd_per_ton_why": (None if stl
+                                                              else f"segment {STL_SEGMENT!r} not in the per-ton rows"),
                                           "segment": STL_SEGMENT},
         "segments": segs,
         "unit_pct": "% of the 1976 tariff benchmark (the source's unit)",
-        "unit_ton": "USD/ton", "unit_ton_note": ("USD per ton as AgTransport prints it (benchmark × percent of tariff). "
-                                                 "The source does not name the ton, so no USD/MT figure is derived here."),
+        "unit_ton": "USD/ton", "unit_ton_note": (
+            "USD per ton as AgTransport prints it (benchmark × percent of tariff). "
+            "The source does not name the ton, so no USD/MT figure is derived here."),
         "week_note": "the dataset's 'Week ending date'",
     }
 
@@ -691,7 +708,8 @@ def locks() -> dict:
                        "flag": flagged(notes)}
                 rows.append(row)
                 if row["flag"]:
-                    alerts.append({"river": rv["riverName"].title(), "lock": row["lock"], "note": " ".join(row["flag"])})
+                    alerts.append({"river": rv["riverName"].title(), "lock": row["lock"],
+                                   "note": " ".join(row["flag"])})
             worst = max((x for x in rows if x["delay_min"]), key=lambda x: x["delay_min"], default=None)
             reads = sorted(x["read_at"] for x in rows if x["read_at"])
             rivers.append({"river": rv["riverName"].title(), "code": code, "url": url, "locks": len(rows),
@@ -710,7 +728,8 @@ def locks() -> dict:
             "age_days": age, "age_budget_days": 1,
             "source": source(LPMS.format("MI"), snip, at), "rivers": rivers,
             "alert": bool(alerts), "alerts": alerts,
-            "flag_rule": ("a sentence in a lock note stating a closure, stoppage or restriction in force; conditional standing "
+            "flag_rule": ("a sentence in a lock note stating a closure, stoppage or restriction in force; "
+                          "conditional standing "
                           "instructions (when, if, at stage) are not flagged"),
             "unit_delay": "min", "unit_note": "average delay of the past 24 hours, minutes (LPMS)"}
 
@@ -763,7 +782,8 @@ def panama() -> dict:
                          " | ".join(proj.text[proj.text.index("projected_date"):].splitlines()[:2]), at),
         "lake": {"date": last_d.isoformat(), "ft": last_v, "ago_date": ago[0].isoformat() if ago else None,
                  "ago_ft": ago[1] if ago else None,
-                 "chg_ft": round(last_v - ago[1], 2) if ago else None, "url": H2O + "Download_Gatun_Lake_Water_Level_History.csv"},
+                 "chg_ft": round(last_v - ago[1], 2) if ago else None,
+                 "url": H2O + "Download_Gatun_Lake_Water_Level_History.csv"},
         "projection": {"first": pr[0], "low": low, "first_cut": first_cut, "last": pr[-1], "rows": len(pr),
                        "disclaimer": disclaimer},
         "notices": notices[:6], "notices_why": notices_why,

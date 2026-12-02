@@ -134,10 +134,12 @@ def fetch(inst: dict, now: datetime) -> dict:
             df2 = tk2.history(period="5d", interval=INTERVAL, prepost=True, auto_adjust=False)
             m2 = tk2.history_metadata or {}
             df2 = df2[df2["Close"].notna()] if not df2.empty else df2
-            if not df2.empty and m2.get("dataGranularity") == INTERVAL and contract_from_name(m2.get("shortName")) == month:
+            if (not df2.empty and m2.get("dataGranularity") == INTERVAL
+                    and contract_from_name(m2.get("shortName")) == month):
                 df, meta, bars_ticker = df2, m2, named
             else:
-                range_reason = f"no {INTERVAL} bars for the named contract {named}; {inst['ticker']} bars may mix contracts"
+                range_reason = (f"no {INTERVAL} bars for the named contract {named}; "
+                                f"{inst['ticker']} bars may mix contracts")
         else:
             range_reason = (f"contract behind {inst['ticker']} not resolved to a stored contract ticker; "
                             "its bars may mix contracts across a roll")
@@ -215,10 +217,12 @@ def futures_change(inst: dict, row: dict) -> dict:
     prior = [h for h in hist if h["date"] < row["session"]["date"]]
     if not prior:
         return {"contract": con, "base": None, "change": None,
-                "change_reason": f"no change shown: no stored daily close for {con['yahoo_front']} before this session."}
+                "change_reason": f"no change shown: no stored daily close for {con['yahoo_front']} "
+                                 "before this session."}
     b = prior[0]
     edition_close = next((x for x in inst["closes"] if x["date"] == b["date"]), None)
-    is_leg = bool(con["same_as_edition_leg"]) and edition_close is not None and abs(edition_close["close"] - b["close"]) < 1e-6
+    is_leg = (bool(con["same_as_edition_leg"]) and edition_close is not None
+              and abs(edition_close["close"] - b["close"]) < 1e-6)
     base_leg = None  # which contract the edition's continuous close was on the base date (roll check)
     if edition_close is not None and not is_leg:
         with X.ro() as c:
@@ -278,7 +282,8 @@ def cycle() -> dict:
     DELAY_LOG.parent.mkdir(exist_ok=True)
     with DELAY_LOG.open("a") as f:
         f.write(json.dumps({"fetched_utc": payload["generated_at"], **{
-            r["ticker"]: {"state": r["state"], "as_at": r.get("as_at_utc"), "lag_s": r.get("lag_s")} for r in rows}}) + "\n")
+            r["ticker"]: {"state": r["state"], "as_at": r.get("as_at_utc"), "lag_s": r.get("lag_s")}
+            for r in rows}}) + "\n")
     log.info("wrote %s: %s", OUT.name, ", ".join(f"{r['short']}={r['state']}" for r in rows))
     return payload
 

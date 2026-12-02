@@ -17,8 +17,8 @@ is skipped with its reason in the payload and on stderr; no usable book at all i
 Sources
   * Option book: TradingView's public scanner JSON (options/scan2), delayed bid/ask per strike
     for CBOT soybean (OZS, front three expiries), meal (OZM) and oil (OZL) options (front
-    expiry), chosen from CME's product file each session so the rows roll by themselves. No settlement premium is published
-    there, so the premium fed to the repo is the bid/ask mid, said so on the page.
+    expiry), chosen from CME's product file each session so the rows roll by themselves. No settlement
+    premium is published there, so the premium fed to the repo is the bid/ask mid, said so on the page.
   * Expiry dates and an independent delta check: CME Group's anonymous FTP product reference
     file (fprf/csv/cmeg.cbt.opt.prf.<date>.csv.zip): SeriesLastTrdDt, UndlyMMY, InstrmtPxDelta.
   * Underlying: the snapshot DB's contract_bars close for the named contract, same session.
@@ -195,7 +195,8 @@ def fetch(now: datetime | None = None) -> Path:
         w.writerows(r for r in rows if (r["SeriesSym"], r["SeriesMMY"]) in keep)
     files = {prf_name: {"source_url": url, "retrieved_at": prf_at, "inner_file": inner,
                         "zip_sha256": hashlib.sha256(blob).hexdigest(),
-                        "note": "rows for the shown OZS/OZM/OZL series and columns PRF_KEEP only; the full file is the source"}}
+                        "note": "rows for the shown OZS/OZM/OZL series and columns PRF_KEEP only; "
+                                "the full file is the source"}}
 
     for tv in sorted({x["tv"] for x in series}):
         body = {"columns": TV_COLUMNS, "filter": [{"left": "type", "operation": "equal", "right": "option"}],
@@ -329,7 +330,8 @@ def build_series(con, commodity, root, und, tv_sym, mmy, prf, session, retrieved
     forward = _close_on(con, f"{und}.CBT", session)
     if forward is None:
         return {**base, "state": "withheld", "expiry": expiry.isoformat(),
-                "reason": f"{und} has no bar on {session.isoformat()} (last {_last_bar(con, f'{und}.CBT')}), so no same-session forward"}
+                "reason": f"{und} has no bar on {session.isoformat()} (last {_last_bar(con, f'{und}.CBT')}), "
+                          "so no same-session forward"}
     tv = json.loads((book_dir / f"tv_options_{tv_sym.split(':')[1]}.json").read_text())
     rows, book = _book_rows(tv, root, expiry)
     if len(rows) < 6:
@@ -443,7 +445,8 @@ def build_series(con, commodity, root, und, tv_sym, mmy, prf, session, retrieved
             "skew_25d": skew,
             "one_day_move": {"value": straddle, "unit": UNIT[commodity],
                              "usd_per_contract": spec.spec.value_usd(straddle),
-                             "how": "Black-76 value of an at-the-forward straddle with one calendar day to run, at the ATM vol"},
+                             "how": "Black-76 value of an at-the-forward straddle with one calendar day to run, "
+                                    "at the ATM vol"},
             "one_day_sigma": {"value": sigma_1d, "unit": UNIT[commodity],
                               "usd_per_contract": spec.spec.value_usd(sigma_1d),
                               "trading_days": BUSINESS_DAYS_PER_YEAR,
@@ -453,7 +456,8 @@ def build_series(con, commodity, root, und, tv_sym, mmy, prf, session, retrieved
             "checks": {
                 "parity_forward": parity_forward, "parity_gap": parity_forward - forward,
                 "cme_delta_max_abs_diff": diffs[-1] if diffs else None,
-                "cme_delta_median_abs_diff": diffs[len(diffs) // 2] if diffs else None, "cme_delta_compared": len(diffs),
+                "cme_delta_median_abs_diff": diffs[len(diffs) // 2] if diffs else None,
+                "cme_delta_compared": len(diffs),
                 "cme_delta_biz_date": meta["biz_date"],
                 "tv_iv_at_atm": c["tv_iv"],
                 "blend_vs_parity_ref_max_pts": max(ref_gaps) if ref_gaps else None,
@@ -489,7 +493,8 @@ def build_session(con, book_dir: Path, rate: dict) -> dict:
         half_tick = parse_symbol(und).spec.tick_size / 2  # the stored bar is float32 noise around the tick
         cross[und] = {"db_close": close, "tv_close": row["d"][0], "match": abs(close - row["d"][0]) < half_tick}
         if not cross[und]["match"]:
-            raise Unusable(f"{und}: TradingView close {row['d'][0]} != edition DB close {close} on {session}: not one session")
+            raise Unusable(f"{und}: TradingView close {row['d'][0]} != edition DB close {close} on {session}: "
+                           "not one session")
 
     series = [build_series(con, x["commodity"], x["root"], x["underlying"], x["tv"], x["mmy"], prf=prf,
                            session=session, retrieved_at=retrieved_at, rate=rate, book_dir=book_dir)
@@ -506,7 +511,8 @@ def build_session(con, book_dir: Path, rate: dict) -> dict:
         "iv_none_reason": ("no implied vol: the premium is outside Black-76's arbitrage bounds "
                            "(below intrinsic value or above the forward), so the repo returns none"),
         "model": "black76",
-        "premium_basis": "bid/ask mid of the delayed TradingView book, read after the session closed and before the next opened",
+        "premium_basis": "bid/ask mid of the delayed TradingView book, read after the session closed "
+                         "and before the next opened",
         "series": series,
         "rate": rate,
         "futures_cross_check": cross,

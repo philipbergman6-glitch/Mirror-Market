@@ -99,7 +99,8 @@ def test_a_reference_fix_keeps_its_one_session_move_and_names_whose_fix_it_is():
     q = currency_quote(BRL_BLOCK, reference=PTAX)
     assert q["home_move_1"] == "BRL stronger against USD"
     assert q["rate_kind"] == "BCB PTAX closing rate (venda)" and "chg_1_withheld" not in q
-    cny = currency_quote({**BRL_BLOCK, "pair": "CNY/USD", "home_currency": "CNY"}, reference="ECB reference cross (EUR legs)")
+    cny = currency_quote({**BRL_BLOCK, "pair": "CNY/USD", "home_currency": "CNY"},
+                         reference="ECB reference cross (EUR legs)")
     assert cny["rate_kind"] == "ECB reference cross (EUR legs)"
 
 

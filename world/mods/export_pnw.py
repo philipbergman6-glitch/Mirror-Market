@@ -42,7 +42,9 @@ class FormatChanged(RuntimeError):
 
 
 def long(iso: str) -> str:
-    """'2020-11-20' -> '20 Nov 2020'. The page's tidy() drops the year from ISO dates in prose; a 2020 date must keep it."""
+    """'2020-11-20' -> '20 Nov 2020'.
+
+    The page's tidy() drops the year from ISO dates in prose; a 2020 date must keep it."""
     return date.fromisoformat(iso).strftime("%-d %b %Y")
 
 
@@ -99,7 +101,8 @@ def main() -> None:
             "state": "withheld",
             "reason": (f"USDA publishes no PNW soybean bid: the Portland daily report (AMS 3148) quotes "
                        f"{', '.join(sorted(ams['commodities']))} and no soybeans in its {ams['issues']} issues "
-                       f"{long(ams['window'][0])} to {long(ams['window'][1])}, and USDA's grain-basis series last carries a "
+                       f"{long(ams['window'][0])} to {long(ams['window'][1])}, and USDA's grain-basis series "
+                       "last carries a "
                        f"Portland soybean bid on {long(last) if last else 'no date (none at all)'}."),
             "ams": ams, "agtransport": agt,
             "gtr_map": {"url": "https://www.ams.usda.gov/sites/default/files/media/GTR11262026.pdf",

@@ -167,7 +167,8 @@ def gmo() -> dict:
                 if ev and val:
                     records.append((ev.group(1), no,
                                     f"{val.group(1)}-{int(val.group(2)):02d}-{int(val.group(3)):02d}",
-                                    f"{val.group(5)}-{int(val.group(6)):02d}-{int(val.group(7)):02d}", d, t, GMO_COL + u))
+                                    f"{val.group(5)}-{int(val.group(6)):02d}-{int(val.group(7)):02d}",
+                                    d, t, GMO_COL + u))
     if flat2021 is None:
         fail("the 2021 import list (202112/…) is no longer on MARA column page 1")
     flat, page21, pdf21, posted21, title21 = flat2021
@@ -181,7 +182,8 @@ def gmo() -> dict:
     renewals = [r for r in records if r[0] in lapsing and r[3] > "2026-12-16"]
     renewed = sorted({r[0] for r in renewals})
     newest = items[0]
-    gts = next((rec for rec in re.split(r"(?=农基安证字（\d{4}）第\d+号)", flat) if "GTS40-3-2" in rec and GMO_VALID in rec), None)
+    gts = next((rec for rec in re.split(r"(?=农基安证字（\d{4}）第\d+号)", flat)
+                if "GTS40-3-2" in rec and GMO_VALID in rec), None)
     if gts is None:
         fail("the 2021 import list has no GTS40-3-2 record valid " + GMO_VALID)
     snippet = gts[: gts.index(GMO_VALID) + len(GMO_VALID)]
@@ -211,7 +213,8 @@ def gmo() -> dict:
         "line": f"{len(certs)} soybean import safety certificates on China's 2021 list are valid to 16 Dec 2026, "
                 f"including {named}.",
         "status": status,
-        "context": f"In 2021 the list was posted on {hd(posted21)}, {gap21} {'day' if gap21 == 1 else 'days'} after the "
+        "context": f"In 2021 the list was posted on {hd(posted21)}, {gap21} {'day' if gap21 == 1 else 'days'} "
+                   "after the "
                    f"certificates' start date of {hd(start21.isoformat())}, so a renewal posted after the expiry date "
                    "has precedent.",
         "context_gap_days": gap21, "context_derived": "list posting date minus the certificates' start date",
@@ -299,7 +302,8 @@ def tariff_and_mfn() -> list[dict]:
     tariff = {
         "id": "tariff", "countries": ["CN", "US"], "event": "ends", "kind": KINDS["derived"],
         "date": "2027-01-10" if same else None, "time_note": "13:01 China time" if same else None,
-        "date_why": None if same else f"the newest US-origin notice is now {num.group(0)} ({d}); read it before relying on a date",
+        "date_why": None if same else (f"the newest US-origin notice is now {num.group(0)} ({d}); "
+                                       "read it before relying on a date"),
         "title": "China's tariff hold on US soybeans ends",
         "line": (f"{TARIFF_NOTICE} keeps the 24% suspended and the 10% in place for two months from 10 Nov 2026 13:01, "
                  "so to 10 Jan 2027 13:01 China time.") if same else
@@ -312,7 +316,8 @@ def tariff_and_mfn() -> list[dict]:
         "list": list_status,
         "notice": {"number": num.group(0), "date": d, "url": u, "title": t},
         "sources": [src("MOF Customs Tariff Dept, 税委会 notice", u, at, rate.group(0), "zh"),
-                    src("Mirror Market repo, china_import_policy.yml", "data/reference/assumptions/china_import_policy.yml",
+                    src("Mirror Market repo, china_import_policy.yml",
+                        "data/reference/assumptions/china_import_policy.yml",
                         at, f"{us_rate.id}: value {us_rate.value} {us_rate.unit}, expires_on {us_rate.expires_on}")],
         "why": "The additional tariff is the gap between a US and a Brazil cargo's duty into China.",
         "watch": f"MOF list {MOF}zhengcefabu/ page 1, hashed",
@@ -334,17 +339,21 @@ def tariff_and_mfn() -> list[dict]:
         "id": "mfn", "countries": ["CN"], "event": "lapses", "kind": KINDS["repo_rate"],
         "date": mfn.expires_on.isoformat(), "time_note": None,
         "title": "China's 2026 tariff schedule runs out",
-        "line": f"The MFN duty on soybeans, {pct_of(mfn):g}% of CIF value, is the 2026 schedule's rate; the repo holds it to "
+        "line": f"The MFN duty on soybeans, {pct_of(mfn):g}% of CIF value, is the 2026 schedule's "
+                "rate; the repo holds it to "
                 f"{hd(mfn.expires_on.isoformat())} and needs the 2027 schedule, normally published in late December.",
         "rate": {"pct": pct_of(mfn), "unit": "% of CIF value", "id": mfn.id, "kind": KINDS["repo_rate"],
                  "expires_on": mfn.expires_on.isoformat()},
         "canada": canada if canada and canada["until"] == mfn.expires_on.isoformat() else None,
         "status": {"state": "no_change", "checked_at": at},
-        "sources": [src("Mirror Market repo, china_import_policy.yml", "data/reference/assumptions/china_import_policy.yml",
+        "sources": [src("Mirror Market repo, china_import_policy.yml",
+                        "data/reference/assumptions/china_import_policy.yml",
                         at, f"{mfn.id}: value {mfn.value} {mfn.unit}, expires_on {mfn.expires_on}"),
-                    *([src("MOF Customs Tariff Dept, 税委会 notice (Canada)", canada["url"], at, canada["snippet"], "zh")]
+                    *([src("MOF Customs Tariff Dept, 税委会 notice (Canada)", canada["url"], at,
+                           canada["snippet"], "zh")]
                       if canada else [])],
-        "why": "Every origin's duty into China rests on this rate; the repo withholds it from 1 Jan until the 2027 schedule is entered.",
+        "why": "Every origin's duty into China rests on this rate; the repo withholds it from 1 Jan "
+               "until the 2027 schedule is entered.",
         "watch": f"MOF list {MOF}zhengcefabu/ for the 2027 税则",
     }
     return [tariff, mfn_item]
@@ -386,7 +395,8 @@ def rfs() -> dict:
         "title": "US RFS comments close on the SRE reallocation",
         "line": f"EPA's proposal to reallocate additional 2025 small refinery exemptions ({sre['citation']}, "
                 f"published {hd(sre['publication_date'])}) takes comments to {hd(close)}.",
-        "why": "Reallocated exemptions raise what other refiners must blend; biomass-based diesel is where soy oil enters.",
+        "why": "Reallocated exemptions raise what other refiners must blend; "
+               "biomass-based diesel is where soy oil enters.",
         "status": {"state": "newer_action" if newer else "no_change", "checked_at": at, "newer": newer},
         "sources": [src("Federal Register API", sre.get("html_url") or FR, at,
                         f"{sre['type']} | {sre['citation']} | comments close {close} | {sre['title']}")],
@@ -444,14 +454,16 @@ def deal() -> dict:
         "progress": {"kind": KINDS["usda"], "unit": "MT", "shipped_mt": shipped, "weeks": int(len(cy)),
                      "first_week": first_w, "last_week": last_w,
                      "outstanding_mt": out, "outstanding_week": last["week_ending"].date().isoformat(),
-                     "why": {} if shipped is not None else {"shipped_mt": "a China week in 2026 has no weekly_exports figure"},
+                     "why": ({} if shipped is not None
+                             else {"shipped_mt": "a China week in 2026 has no weekly_exports figure"}),
                      "note": f"The first week, ending {hd(first_w)}, is mostly December 2025 shipments. "
                              "The pledge says purchase and does not define shipped versus sold."},
         "status": {"state": "no_change", "checked_at": at, "china_sheets": china[:4], "feed_newest": newest_feed},
         "sources": [src("White House fact sheet, 2025-11-01", WH_FS, at, m.group(0)),
                     src("USDA FAS weekly export sales (edition DB, export_sales)", "fetchers/export_sales.py", at,
                         f"CHINA soybeans, {len(cy)} weeks {first_w} to {last_w}")],
-        "why": "The pledge is the stated floor under China's US buying; the year-end tally is the first test of the 2026 figure.",
+        "why": "The pledge is the stated floor under China's US buying; "
+               "the year-end tally is the first test of the 2026 figure.",
         "watch": f"White House fact-sheet feed {WH_FEED}",
     }
 
@@ -506,9 +518,11 @@ def ar_dex() -> dict:
     try:
         il = text(get(INFOLEG, encoding=None).text)
         if "no es complementada ni modificada" in il:
-            modified = {"state": "not_modified", "snippet": re.search(r"Esta norma no es complementada ni modificada[^.]*", il).group(0)}
+            modified = {"state": "not_modified",
+                        "snippet": re.search(r"Esta norma no es complementada ni modificada[^.]*", il).group(0)}
         elif re.search(r"modificad|complementad", il, re.I):
-            modified = {"state": "modified", "snippet": re.search(r".{0,80}(?:modificad|complementad).{0,120}", il, re.I).group(0)}
+            modified = {"state": "modified",
+                        "snippet": re.search(r".{0,80}(?:modificad|complementad).{0,120}", il, re.I).group(0)}
         else:
             fail("InfoLEG 426351: no modification status line")
     except Unreachable as e:
@@ -518,7 +532,8 @@ def ar_dex() -> dict:
         "id": "ar_dex", "countries": ["AR"], "event": "steps down", "kind": KINDS["official"],
         "date": "2027-01-01", "time_note": "by DJVE shipment start date",
         "title": "Argentina's export tax takes its first monthly step down",
-        "line": f"Decreto 423/2026 rates in force: beans {pct(beans27[0]):g}%, meal and crude oil {pct(meal27[0]):g}% of FOB. "
+        "line": f"Decreto 423/2026 rates in force: beans {pct(beans27[0]):g}%, "
+                f"meal and crude oil {pct(meal27[0]):g}% of FOB. "
                 f"For DJVE shipments from 1 Jan 2027: beans {pct(beans27[1]):g}%, meal and oil {pct(meal27[1]):g}%.",
         "rates": {"unit": "% of FOB", "beans_now": pct(beans27[0]), "meal_oil_now": pct(meal27[0]),
                   "beans_jan27": pct(beans27[1]), "meal_oil_jan27": pct(meal27[1]),
@@ -528,7 +543,8 @@ def ar_dex() -> dict:
         "status": {"state": "no_change" if (modified or {}).get("state") != "modified" else "new_notice",
                    "checked_at": at, "annex_from": annex_from, "annex_retrieved": annex_at, "annex_note": annex_note},
         "sources": [src("Boletín Oficial, Decreto 423/2026 Anexo II", DEC_URL, annex_at, snippet, "es"),
-                    *([src("InfoLEG norma 426351", INFOLEG, at, modified["snippet"], "es")] if modified and modified.get("snippet") else [])],
+                    *([src("InfoLEG norma 426351", INFOLEG, at, modified["snippet"], "es")]
+                      if modified and modified.get("snippet") else [])],
         "why": "The export tax sits between the FOB price and what an Argentine farmer is paid.",
         "watch": "InfoLEG modification status of norma 426351",
     }
@@ -625,7 +641,8 @@ def policy_state(items: list[dict]) -> dict[str, dict]:
         if g.get("state") == "ok":
             st = g.get("status") or {}
             state[g["id"]] = {"list": g.get("list"),
-                              "status": {"last_change": st.get("last_change"), "key_dates_hash": st.get("key_dates_hash")}}
+                              "status": {"last_change": st.get("last_change"),
+                                         "key_dates_hash": st.get("key_dates_hash")}}
     return state
 
 

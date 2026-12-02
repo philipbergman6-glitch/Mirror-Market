@@ -65,7 +65,8 @@ def stamp() -> str:
 
 
 def soc(ds: str, where: str, n: int = 40) -> tuple[list[dict], str]:
-    r = requests.get(SOC.format(ds), params={"$where": where, "$order": "date DESC", "$limit": n}, headers=UA, timeout=60)
+    r = requests.get(SOC.format(ds), params={"$where": where, "$order": "date DESC", "$limit": n}, headers=UA,
+                     timeout=60)
     r.raise_for_status()
     data = r.json()
     need(isinstance(data, list) and bool(data) and "date" in data[0], f"Socrata {ds}: empty or no date")
@@ -118,7 +119,8 @@ def build() -> dict:
         out.append({
             "location": loc, "label": label, "segment": seg,
             "pct": cur, "pct_why": None if cur is not None else "no rate record for that week at that location",
-            "pct_avg4": avg, "pct_avg4_why": None if avg is not None else f"no record for the week(s) {', '.join(missing)}",
+            "pct_avg4": avg,
+            "pct_avg4_why": None if avg is not None else f"no record for the week(s) {', '.join(missing)}",
             "pct_vs_avg4": round(cur - avg, 4) if cur is not None and avg is not None else None,
             "usd_short_ton": tcur, "usd_short_ton_avg4": round(tavg, 4) if tavg is not None else None,
             "usd_mt": round(usd_per_short_ton_to_usd_mt(tcur), 4) if tcur is not None else None,
@@ -145,8 +147,10 @@ def build() -> dict:
                 "USD/MT through the repo's pipeline.units.usd_per_short_ton_to_usd_mt."),
     }
     if age > AGE_BUDGET_DAYS:
-        return {"state": "stale", "week_ending": latest.isoformat(), "age_days": age, "age_budget_days": AGE_BUDGET_DAYS,
-                "reason": f"the newest week ({latest.isoformat()}) is {age} days old, past the {AGE_BUDGET_DAYS}-day budget",
+        return {"state": "stale", "week_ending": latest.isoformat(), "age_days": age,
+                "age_budget_days": AGE_BUDGET_DAYS,
+                "reason": (f"the newest week ({latest.isoformat()}) is {age} days old, "
+                           f"past the {AGE_BUDGET_DAYS}-day budget"),
                 "source": payload["source"]}
     return payload
 

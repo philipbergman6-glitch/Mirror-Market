@@ -33,7 +33,8 @@ def label_ym(year: int, month: int) -> str:
 
 def cbot(con, leg):
     rows = con.execute(
-        "SELECT ticker, contract_month FROM contract_bars WHERE commodity = ? AND substr(Date, 1, 10) = ? AND Close = ?",
+        "SELECT ticker, contract_month FROM contract_bars WHERE commodity = ? AND substr(Date, 1, 10) = ? "
+        "AND Close = ?",
         (leg["key"], leg["as_of"], leg["home_value"]),
     ).fetchall()
     return [{"code": t.split(".")[0], "label": label_ym(int(m[:4]), int(m[5:7])), "month": m[:7]} for t, m in rows]
@@ -41,7 +42,8 @@ def cbot(con, leg):
 
 def dce(con, leg):
     rows = con.execute(
-        "SELECT contract, delivery_month FROM dce_contract_bars WHERE commodity = ? AND substr(Date, 1, 10) = ? AND Close = ?",
+        "SELECT contract, delivery_month FROM dce_contract_bars WHERE commodity = ? AND substr(Date, 1, 10) = ? "
+        "AND Close = ?",
         (leg["key"], leg["as_of"], leg["home_value"]),
     ).fetchall()
     return [{"code": c, "label": label_ym(int(m[:4]), int(m[5:7])), "month": m[:7]} for c, m in rows]
@@ -85,7 +87,8 @@ def main() -> None:
             if table not in have:
                 raise SystemExit(f"edition DB has no {table} table")
             if leg.get("home_value") is None or not leg.get("as_of"):
-                per[key] = {"status": "unmatched", "contract": None, "reason": "leg has no home close or no date to match"}
+                per[key] = {"status": "unmatched", "contract": None,
+                            "reason": "leg has no home close or no date to match"}
                 continue
             hits = find(con, leg)
             base = {"table": table, "as_of": leg["as_of"], "close": leg["home_value"]}
@@ -104,7 +107,8 @@ def main() -> None:
     con.close()
     E.write("contracts", {
         "edition_generated_at": world["generated_at"],
-        "rule": "A leg names a contract only when exactly one listed contract printed that exact close on the leg's own date.",
+        "rule": "A leg names a contract only when exactly one listed contract printed that exact close "
+                "on the leg's own date.",
         "markets": legs_out,
     })
 

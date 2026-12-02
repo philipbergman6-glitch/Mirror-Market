@@ -245,7 +245,8 @@ def wp_issue() -> dict:
 
 def wp_routes(issue: dict) -> dict:
     t = issue["text"]
-    i, j = t.find("Grain Vessel Market Indications"), t.find("Source: World Perspectives", t.find("Grain Vessel Market Indications"))
+    i, j = t.find("Grain Vessel Market Indications"), t.find("Source: World Perspectives",
+                                                             t.find("Grain Vessel Market Indications"))
     if i < 0 or j < 0:
         raise SystemExit(f"{issue['url']}: 'Grain Vessel Market Indications' table not found (format changed)")
     table = t[i:j]
@@ -273,7 +274,8 @@ def wp_routes(issue: dict) -> dict:
             top = re.search(r"Upriver with Top-off,.*?\+\$(\d+\.\d{2})-(\d+\.\d{2})", nxt, re.S)
             if not top:
                 raise SystemExit(f"{issue['url']}: up-river top-off range missing (format changed)")
-            extra = {"deep_draft": float(m.group(1)), "topoff_low": float(top.group(1)), "topoff_high": float(top.group(2))}
+            extra = {"deep_draft": float(m.group(1)), "topoff_low": float(top.group(1)),
+                     "topoff_high": float(top.group(2))}
         out[(origin, dest)] = {"value": float(m.group(1)), "verbatim": verbatim, "extra": extra}
     lo, hi = int(w.group(1)), int(w.group(2))
     window = ShipmentWindow(issue["date"] + timedelta(days=lo), issue["date"] + timedelta(days=hi),
@@ -296,8 +298,10 @@ ROUTE_NAMES = {
     ("br_paranagua", "eu_rotterdam"): "North Brazil to Rotterdam, 60,000 t",
 }
 CAVEATS = {
-    ("ar_up_river", "cn_north"): "Up-river with top-off is published as deep draft {d:.2f} plus {l:.2f} to {h:.2f} top-off, "
-                                 "so {lo:.2f} to {hi:.2f} USD/MT. The low end, {lo:.2f}, is used; the high end adds {gap:.2f}.",
+    ("ar_up_river",
+     "cn_north"): "Up-river with top-off is published as deep draft {d:.2f} plus {l:.2f} to {h:.2f} top-off, "
+                                 "so {lo:.2f} to {hi:.2f} USD/MT. The low end, {lo:.2f}, is used; the high end adds "
+                                 "{gap:.2f}.",
     ("ar_up_river", "eu_rotterdam"): "The source row says \"Argentina\", not Rosario; read as the up-river range.",
     ("ua", "eu_rotterdam"): "The source row says \"Ukraine\" and names no port; the EC quote names none either.",
 }
@@ -331,7 +335,8 @@ def freight_entries(issue: dict, parsed: dict) -> tuple[list[dict], list[dict]]:
             "not_applied_why": None if applied else (
                 f"the newest issue is {age} days old, past the {FREIGHT_MAX_ISSUE_AGE_DAYS}-day limit" if stale
                 else "no FOB quote on the same basis for this port" if origin == "us_pnw"
-                else ("a Santos rate, not a Paranaguá rate" if dest == "cn_north" else "a North Brazil rate, not a Paranaguá rate")
+                else ("a Santos rate, not a Paranaguá rate" if dest == "cn_north" else "a North Brazil rate, not a "
+                                                                                       "Paranaguá rate")
                 if origin == "br_paranagua"
                 else "not a ranked route"),
         })
@@ -340,8 +345,10 @@ def freight_entries(issue: dict, parsed: dict) -> tuple[list[dict], list[dict]]:
         entries.append({
             "id": aid, "component": "ocean_freight", "value": value, "unit": "usd_per_mt",
             "origin": origin, "destination": dest,
-            "window": {"start": w.start, "end": w.end, "label": f"{w.start.strftime('%-d')}-{w.end.strftime('%-d %b %Y')} ({w.describe()})"},
-            "basis": f"World Perspectives Grain Vessel Market Indications, {issue['date'].isoformat()}: \"{r['verbatim']}\". "
+            "window": {"start": w.start, "end": w.end,
+                       "label": f"{w.start.strftime('%-d')}-{w.end.strftime('%-d %b %Y')} ({w.describe()})"},
+            "basis": f"World Perspectives Grain Vessel Market Indications, {issue['date'].isoformat()}: "
+                     f"\"{r['verbatim']}\". "
                      f"{parsed['window_sentence']}",
             "source": f"World Perspectives, Inc., Transportation Perspectives, {issue['date'].strftime('%-d %b %Y')}",
             "entered_by": "mirror-world landed exporter, fetched from a public source",
@@ -406,7 +413,8 @@ def usgc_check(issue_date: date, wp: dict) -> dict:
         m = re.search(r"\$(\d+\.\d{2})", line or "")
         wpv = wp["routes"].get((origin, dest), {}).get("extra", {}) or {}
         wpval = wpv.get("deep_draft") or wp["routes"].get((origin, dest), {}).get("value")
-        same.append({"origin": origin, "destination": dest, "label": USGC_LABELS[origin], "usgc": float(m.group(1)) if m else None,
+        same.append({"origin": origin, "destination": dest, "label": USGC_LABELS[origin],
+                     "usgc": float(m.group(1)) if m else None,
                      "wp": wpval, "agree": (m is not None and wpval is not None and float(m.group(1)) == wpval),
                      "quote": _squash(line) if line else None})
     # Every expected route must be found on both sides. With a route line gone, zero matches would make
@@ -432,7 +440,8 @@ def usgc_check(issue_date: date, wp: dict) -> dict:
             "baltic_quote": _squash(bline.group(0)) if bline else None}
 
 
-GTR_ROW = re.compile(r"^\s*(U\.S\. Gulf|PNW|Brazil|River Plate|Argentina)\s{2,}(.+?)\s{2,}(Heavy grain|[A-Za-z ]+?)\s{2,}"
+GTR_ROW = re.compile(r"^\s*(U\.S\. Gulf|PNW|Brazil|River Plate|Argentina)\s{2,}(.+?)\s{2,}(Heavy grain|[A-Za-z "
+                     r"]+?)\s{2,}"
                      r"(\w+\.? \d+, \d{4})\s{2,}(.+?)\s{2,}([\d,]+)\s{2,}([\d.]+)\s*$")
 
 
@@ -502,7 +511,8 @@ def bpi_check() -> dict:
                                 "bpi": float(m.group(1).replace(",", "")), "quote": sm.group(0).strip()})
                     break
             else:
-                out.append({"publisher": name, "state": "n/a", "reason": f"no Panamax index sentence in {len(links)} articles"})
+                out.append({"publisher": name, "state": "n/a",
+                            "reason": f"no Panamax index sentence in {len(links)} articles"})
         except requests.RequestException as exc:
             out.append({"publisher": name, "state": "n/a", "reason": f"unreachable ({type(exc).__name__})"})
     return {"retrieved_at": NOW, "reprints": out}
@@ -524,7 +534,9 @@ def faep_premiums() -> dict:
     cma = next((s for s in obj["symbols"] if (s.get("title") or "").strip().upper() == "CMA"), None)
     if cma is None:
         raise SystemExit(f"{url}: CMA block missing (format changed)")
-    prem = next((sg for sg in cma["groups"]["soybeans"]["subgroups"] if "mio soja paranagu" in (sg.get("title") or "").lower()), None)
+    prem = next((sg for sg in cma["groups"]["soybeans"]["subgroups"] if "mio soja "
+                                                                        "paranagu" in (sg.get("title") or "").lower()),
+                None)
     if prem is None or prem.get("unitTitle") != "cent US$/bushel":
         raise SystemExit(f"{url}: Paranaguá premium block or its unit changed ({prem and prem.get('unitTitle')!r})")
     months = []
@@ -535,7 +547,8 @@ def faep_premiums() -> dict:
                        "prev_cents_bu": float(v["prev"]), "prev_date": v["prevDate"],
                        "description": v["description"].strip()})
     return {"state": "ok", "url": url, "retrieved_at": NOW, "page_stamp": obj.get("date"),
-            "publisher": "CMA via Sistema FAEP", "unit": "US cents/bu over CBOT (board month not named)", "months": months}
+            "publisher": "CMA via Sistema FAEP", "unit": "US cents/bu over CBOT (board month not named)",
+            "months": months}
 
 
 def cbot_close(conn, contract_month: str, on: date) -> float | None:
@@ -556,7 +569,8 @@ def fob_checks(conn, ec: dict, window: ShipmentWindow) -> list[dict]:
         out.append({"origin": "us_gulf", "state": "n/a", "reason": "no AMS Gulf bid or no EC Gulf quote this week"})
     elif q.observation_date != week:
         out.append({"origin": "us_gulf", "state": "n/a",
-                    "reason": f"the newest AMS Gulf bid ({q.observation_date.isoformat()}) is not from the EC Wednesday; no cross-day comparison"})
+                    "reason": f"the newest AMS Gulf bid ({q.observation_date.isoformat()}) "
+                              "is not from the EC Wednesday; no cross-day comparison"})
     else:
         gap = round(g - q.price.amount, 2)
         out.append({"origin": "us_gulf", "ec_usd_t": g, "ec_week": week,
@@ -565,9 +579,12 @@ def fob_checks(conn, ec: dict, window: ShipmentWindow) -> list[dict]:
                     "check_window": q.shipment_window.describe() if q.shipment_window else None,
                     "same_day": q.observation_date == week, "gap_usd_mt": gap,
                     "agree": gap >= 0,
-                    "reading": (f"EC FOB vessel sits {abs(gap):.1f} USD/MT {'above' if gap >= 0 else 'below'} the CIF barge bid. "
-                                + ("FOB vessel should sit above CIF barge by the elevation margin, so the two agree in direction."
-                                   if gap >= 0 else "FOB vessel below CIF barge cannot both be right: they disagree."))})
+                    "reading": (f"EC FOB vessel sits {abs(gap):.1f} USD/MT {'above' if gap >= 0 else 'below'} "
+                                "the CIF barge bid. "
+                                + ("FOB vessel should sit above CIF barge by the elevation margin, so the two agree in "
+                                   "direction."
+                                   if gap >= 0 else "FOB vessel below CIF barge cannot both be right: they "
+                                                    "disagree."))})
     # Argentina: MAGyP official FOB on the EC week's own date, the band covering the requested month.
     leg, _, src = _descriptor("ar_up_river")
     a = ec["by_origin"]["ar_up_river"]["usd_t"]
@@ -586,14 +603,17 @@ def fob_checks(conn, ec: dict, window: ShipmentWindow) -> list[dict]:
                     "check": "MAGyP official FOB (administered minimum), the repo's Up-River leg",
                     "check_usd_mt": band[0], "check_date": week, "check_window": band[1].describe(), "same_day": True,
                     "gap_usd_mt": gap, "agree": abs(gap) <= 2.0,
-                    "reading": (f"EC Up River is {abs(gap):.2f} USD/MT {'above' if gap >= 0 else 'below'} the MAGyP band of the same day"
-                                + (", so the EC figure tracks the official FOB." if abs(gap) <= 2.0 else ": they disagree."))})
+                    "reading": (f"EC Up River is {abs(gap):.2f} USD/MT {'above' if gap >= 0 else 'below'} "
+                                "the MAGyP band of the same day"
+                                + (", so the EC figure tracks the official "
+                                   "FOB." if abs(gap) <= 2.0 else ": they disagree."))})
     # Paranaguá: EC minus CBOT Jan on the EC day = implied premium; FAEP/CMA premiums by month.
     p = ec["by_origin"]["br_paranagua"]["usd_t"]
     faep = faep_premiums()
     # The first CBOT contract after the requested loading month, on the EC Wednesday itself.
     nxt = conn.execute(
-        "SELECT MIN(contract_month) FROM forward_curve WHERE commodity='Soybeans' AND observation_date=? AND contract_month>?",
+        "SELECT MIN(contract_month) FROM forward_curve WHERE commodity='Soybeans' AND observation_date=? AND "
+        "contract_month>?",
         (week.isoformat(), window.end.isoformat())).fetchone()
     jan = nxt[0] if nxt and nxt[0] else None
     board = cbot_close(conn, jan, week) if jan else None
@@ -615,12 +635,17 @@ def fob_checks(conn, ec: dict, window: ShipmentWindow) -> list[dict]:
             "months": near, "closest_month": best["month"], "requested_month": dec,
             # Agreement: the EC-implied premium sits nearer the requested month's CMA premium than any other month's.
             "agree": bool(dec and best["month"] == dec["month"]),
-            "reading": (f"EC Paranaguá minus CBOT {datetime.strptime(jan, '%Y-%m-%d').strftime('%b %Y')} on {week.strftime('%-d %b')} "
+            "reading": (f"EC Paranaguá minus CBOT {datetime.strptime(jan, '%Y-%m-%d').strftime('%b %Y')} "
+                        f"on {week.strftime('%-d %b')} "
                         f"is {implied:+.2f} USD/MT. CMA's premiums ({dec['prev_date'] if dec else 'n/a'}): "
-                        + ", ".join([f"{datetime.strptime(m['month'] + '-01', '%Y-%m-%d').strftime('%b %Y')} {m['prev_usd_mt']:+.2f} USD/MT"
-                                     for m in near if m["month"] >= f"{window.start.year}-{window.start.month:02d}"][:3])
-                        + f". The EC level matches the {datetime.strptime(best['month'] + '-01', '%Y-%m-%d').strftime('%b %Y')} premium closest."),
-            "caveat": (f"CMA does not name the board month; read here against the next CBOT contract after {window.describe()} loading. "
+                        + ", ".join([f"{datetime.strptime(m['month'] + '-01', '%Y-%m-%d').strftime('%b %Y')} "
+                                     f"{m['prev_usd_mt']:+.2f} USD/MT"
+                                     for m in near
+                                     if m["month"] >= f"{window.start.year}-{window.start.month:02d}"][:3])
+                        + ". The EC level matches the "
+                          f"{datetime.strptime(best['month'] + '-01', '%Y-%m-%d').strftime('%b %Y')} premium closest."),
+            "caveat": (f"CMA does not name the board month; read here against the next CBOT contract after "
+                       f"{window.describe()} loading. "
                        "CMA's premiums are from a later day than the EC Wednesday (prev and last shown)."),
         })
     else:
@@ -648,7 +673,8 @@ def _legs(lc, assumptions, reg_by_id, unsourced) -> list[dict]:
                                    window=lc.requested_window, on=TODAY)
         src = miss = None
         if isinstance(found, AssumptionMiss):
-            why = unsourced.get(f"{comp.value}:{q.origin.key}:{lc.destination.key}") or unsourced.get(f"{comp.value}:{q.origin.key}:*")
+            why = (unsourced.get(f"{comp.value}:{q.origin.key}:{lc.destination.key}")
+                   or unsourced.get(f"{comp.value}:{q.origin.key}:*"))
             miss = {"code": found.code, "engine_reason": found.reason, "why": why}
         else:
             r = reg_by_id.get(found.id)
@@ -671,7 +697,8 @@ def _row(lc, assumptions, reg_by_id, unsourced, fob_label: str) -> dict:
         "fob_leg": {
             "label": fob_label, "usd_mt": q.price.amount, "native": q.native_price, "native_unit": q.native_unit,
             "native_currency": q.native_currency,
-            "fx": ({"pair": q.fx.pair, "usd_per_unit": q.fx.usd_per_unit, "observed_on": q.fx.observed_on} if q.fx else None),
+            "fx": ({"pair": q.fx.pair, "usd_per_unit": q.fx.usd_per_unit,
+                    "observed_on": q.fx.observed_on} if q.fx else None),
             "incoterm": q.incoterm.value, "carrier": q.carrier.value, "quote_kind": q.quote_kind.value,
             "kind_label": quote_kind_label(q.quote_kind.value), "observed": q.observation_date,
             "published": q.publication_date, "age_days": q.age_days(TODAY), "max_age_days": q.max_age_days,
@@ -720,7 +747,8 @@ def same_basis_board(dest: str, window, ec, assumptions, proxy_set, reg_by_id, u
         row["same_basis_block"] = _same_basis_ok(lc)
         # The engine's own verdict against the named month stays on the row, under an unambiguous name.
         row["engine_rankable_for_month"] = row.pop("rankable")
-        row["cross_checks"] = [r for r in reg_rows if r["origin"] == origin and r["destination"] == dest and not r.get("assumption_id")]
+        row["cross_checks"] = [r for r in reg_rows
+                               if r["origin"] == origin and r["destination"] == dest and not r.get("assumption_id")]
         by_origin[origin] = (q, lc)
         rows.append(row)
     # Rank: rows whose only non-comparable verdict is the shared, unnamed EC window.
@@ -744,18 +772,22 @@ def same_basis_board(dest: str, window, ec, assumptions, proxy_set, reg_by_id, u
     adv = round(ok_rows[1]["cfr_usd_mt"] - ok_rows[0]["cfr_usd_mt"], 2) if decisive else None
     # Robustness: up-river freight at the high end of its published range (engine override, same identity).
     robust = None
-    reg_up = next((r for r in reg_rows if r["origin"] == "ar_up_river" and r["destination"] == dest and r.get("range")), None)
+    reg_up = next((r for r in reg_rows if r["origin"] == "ar_up_river" and r["destination"] == dest and r.get("range")),
+                  None)
     if reg_up and "ar_up_river" in by_origin and by_origin["ar_up_river"][1].landed is not None:
         hi = compute_landed_cost(by_origin["ar_up_river"][0], destination, window, assumptions, today=TODAY,
                                  stack=CFR_STACK, overrides={CostComponent.OCEAN_FREIGHT: reg_up["range"][1]})
         others = [r for r in ok_rows if r["origin"] != "ar_up_river"]
-        robust = {"origin": "ar_up_river", "freight_high": reg_up["range"][1], "cfr_high": hi.landed.amount if hi.landed else None,
-                  "order_holds": bool(hi.landed and winner and (winner["origin"] != "ar_up_river" or
-                                                                 all(hi.landed.amount < o["cfr_usd_mt"] for o in others)))}
+        robust = {"origin": "ar_up_river", "freight_high": reg_up["range"][1],
+                  "cfr_high": hi.landed.amount if hi.landed else None,
+                  "order_holds": bool(hi.landed and winner and (
+                      winner["origin"] != "ar_up_river"
+                      or all(hi.landed.amount < o["cfr_usd_mt"] for o in others)))}
     # What-if: Paranaguá at the Santos rate (a different port). Engine run on a separate set; never ranked.
     what_if = None
     if dest == "cn_north" and proxy_set is not None and "br_paranagua" in by_origin:
-        lc = compute_landed_cost(by_origin["br_paranagua"][0], destination, window, proxy_set, today=TODAY, stack=CFR_STACK)
+        lc = compute_landed_cost(by_origin["br_paranagua"][0], destination, window, proxy_set, today=TODAY,
+                                 stack=CFR_STACK)
         if lc.landed is not None:
             place = 1 + sum(1 for r in ok_rows if r["cfr_usd_mt"] < lc.landed.amount)
             what_if = {"origin": "br_paranagua", "freight_route": "Brazil, Santos to China, 54-59,000 t",
@@ -804,7 +836,8 @@ def comex_china(conn) -> dict:
     ).fetchall()
     if not rows:
         return {"state": "empty", "reason": "no Comex Stat Brazil to China soybean rows in the edition"}
-    trend = [{"month_end": m, "unit_value_usd_mt": _unit_value({"kg": int(kg), "fob_usd": int(fob)})} for m, kg, fob in rows]
+    trend = [{"month_end": m, "unit_value_usd_mt": _unit_value({"kg": int(kg), "fob_usd": int(fob)})} for m, kg,
+             fob in rows]
     latest = trend[0]
     return {
         "state": "ok", "focus": spec["focus_destination"], "publisher": spec["publisher"],
@@ -902,12 +935,14 @@ def china_cnf_check(conn) -> dict:
         return {"state": "n/a", "reason": f"the Brazil premium on {P['as_of']} is a range, not one figure"}
     day, ship, prem = P["as_of"], row["ship_month"], float(row["cents_bu_lo"])
     hit = conn.execute(
-        "SELECT MIN(contract_month) FROM forward_curve WHERE commodity='Soybeans' AND observation_date=? AND contract_month>=?",
+        "SELECT MIN(contract_month) FROM forward_curve WHERE commodity='Soybeans' AND observation_date=? AND "
+        "contract_month>=?",
         (day, f"{ship}-01")).fetchone()
     contract = hit[0] if hit and hit[0] else None
     board = cbot_close(conn, contract, date.fromisoformat(day)) if contract else None
     if board is None:
-        return {"state": "n/a", "reason": f"no CBOT soybean close stored for {day}, the premium's date: not one session"}
+        return {"state": "n/a",
+                "reason": f"no CBOT soybean close stored for {day}, the premium's date: not one session"}
     cnf = to_metric_tons(board + prem, "Soybeans")
     if cnf is None:
         raise SystemExit("pipeline.units.to_metric_tons has no Soybeans factor")
@@ -917,7 +952,8 @@ def china_cnf_check(conn) -> dict:
             "verbatim": row["verbatim"], "source": P["source"]["name"], "url": P["source"]["url"],
             "board_rule": (f"The source names no board month; read against CBOT {_ym(contract)}, the first contract at "
                            f"or after {_ym(ship)} loading."),
-            "basis_note": (f"CFR China (CNF) for {_ym(ship)} loading: a quoted premium on a named shipment month, plus the "
+            "basis_note": (f"CFR China (CNF) for {_ym(ship)} loading: a quoted premium on a named shipment month, "
+                           "plus the "
                            "same-day CBOT close. Not the same basis as the CFR board (EC weekly FOB, no month named, "
                            "plus freight).")}
 
@@ -953,7 +989,8 @@ def write_register(doc: dict, fetched: list[dict]) -> None:
     )
     keep = {k: doc[k] for k in ("destinations", "manual_checks", "unsourced")}
     REGISTER_OUT.parent.mkdir(parents=True, exist_ok=True)
-    REGISTER_OUT.write_text(head + yaml.dump({**keep, "fetched": fetched}, Dumper=_NoAlias, sort_keys=False, allow_unicode=True, width=110),
+    REGISTER_OUT.write_text(head + yaml.dump({**keep, "fetched": fetched}, Dumper=_NoAlias, sort_keys=False,
+                                             allow_unicode=True, width=110),
                         encoding="utf-8")
 
 
@@ -984,7 +1021,9 @@ def main() -> None:
     proxy_set = None
     if santos and entries:
         e0 = next(e for e in entries if e["destination"] == "cn_north")
-        proxy = parse_assumption({**e0, "id": f"ocean_freight.br_paranagua.cn_north.santos-stand-in-{issue['date'].isoformat()}",
+        proxy = parse_assumption({**e0,
+                                  "id": ("ocean_freight.br_paranagua.cn_north."
+                                         f"santos-stand-in-{issue['date'].isoformat()}"),
                                   "origin": "br_paranagua", "value": santos["value"], "confidence": "provisional",
                                   "basis": f"Santos rate standing in for Paranaguá: \"{santos['verbatim']}\"",
                                   "caveat": "Santos is not Paranaguá. What-if only, never ranked."}, where="what-if")
@@ -1014,7 +1053,8 @@ def main() -> None:
                                  "The EC FOB names no month; the dated board below keeps the first whole "
                                  "forward month.")},
         "ec": {k: v for k, v in ec.items()},
-        "freight": {"publisher": "World Perspectives, Inc.", "title": "Transportation Perspectives, Grain Vessel Market Indications",
+        "freight": {"publisher": "World Perspectives, Inc.",
+                    "title": "Transportation Perspectives, Grain Vessel Market Indications",
                     "issue_date": issue["date"], "url": issue["url"], "retrieved_at": issue["retrieved_at"],
                     "window": parsed["window"].describe(), "window_start": parsed["window"].start,
                     "window_end": parsed["window"].end, "window_sentence": parsed["window_sentence"],
@@ -1051,7 +1091,8 @@ def derive() -> None:
         config.DESTINATION_PORTS.setdefault(key, d)
     ec = {**L["ec"], "week": date.fromisoformat(L["ec"]["week"]), "update": date.fromisoformat(L["ec"]["update"])}
     window = C.default_window(TODAY)
-    if (window.start.isoformat(), window.end.isoformat()) != (L["requested_window"]["start"], L["requested_window"]["end"]):
+    if (window.start.isoformat(), window.end.isoformat()) != (L["requested_window"]["start"],
+                                                              L["requested_window"]["end"]):
         raise SystemExit(f"--derive: published window {L['requested_window']} is not default_window({TODAY})")
     assumptions = load_assumptions(ASSUMPTIONS, audience="private")
     board = next(b for b in L["boards"] if b["destination"] == "cn_north")

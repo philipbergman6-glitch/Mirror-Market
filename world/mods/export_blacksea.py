@@ -96,7 +96,8 @@ def build() -> dict:
            "publisher": "European Commission, Oilseeds Market Observatory, World oilseed prices (FOB)"}
     if age > BUDGET_DAYS:
         return {"state": "stale", "week": week.isoformat(), "age_days": age, "age_budget_days": BUDGET_DAYS,
-                "reason": f"the newest EC week ({week.isoformat()}) is {age} days old, past the {BUDGET_DAYS}-day budget",
+                "reason": f"the newest EC week ({week.isoformat()}) is {age} days old, "
+                          f"past the {BUDGET_DAYS}-day budget",
                 "source": src}
     return {
         "state": "ok", "week": week.isoformat(), "published": update.isoformat(),

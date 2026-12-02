@@ -14,8 +14,8 @@ Every number comes from a repo builder; this file only selects and labels.
   soy/corn ratio     relative_value_analysis()["bean_corn_ratio"] (same-date join inside the builder);
                      new-crop named pair checked on the stored curve
   MATIF rapeseed     analysis.matif_curve.latest_curve (Layer 37, refreshed into this copy through
-                     E.refresh("matif"), which runs main._run_scraper_layer with main.py's own arguments; EUR/t only, the builder
-                     prints no USD/MT)
+                     E.refresh("matif"), which runs main._run_scraper_layer with main.py's own arguments;
+                     EUR/t only, the builder prints no USD/MT)
   dollar index       pipeline.query.read_economic() "US Dollar Index" (FRED DTWEXBGS), change
                      as in analysis.briefing.sections.market_drivers._dollar_driver
 No unit is converted here. A spread or ratio is only published when every leg shares one session.
@@ -301,7 +301,8 @@ def soy_corn(provider, rv: dict) -> dict:
         bl = _named_leg("Soybeans", front["as_of"], None, unit_mt=False)
         cl = _named_leg("Corn", front["as_of"], None, unit_mt=False)
         if abs(bl["close"] / cl["close"] - front["current"]) > 1e-9:
-            raise SystemExit(f"soy/corn: {bl['close']}/{cl['close']} does not reproduce the builder's {front['current']}")
+            raise SystemExit(f"soy/corn: {bl['close']}/{cl['close']} does not reproduce the builder's "
+                             f"{front['current']}")
         front_d = {
             "state": "ok", "ratio": front["current"], "session": front["as_of"],
             "min_1y": front["min_1y"], "max_1y": front["max_1y"], "avg_1y": front["avg_1y"],
@@ -318,7 +319,8 @@ def _freshness(layer: str) -> dict | None:
     with managed_connection(get_connection()) as conn:
         row = conn.execute("SELECT last_success, last_attempt, status, observed_at FROM data_freshness "
                            "WHERE layer_name = ?", (layer,)).fetchone()
-    return None if row is None else dict(zip(("last_success", "last_attempt", "status", "observed_at"), row, strict=False))
+    return None if row is None else dict(
+        zip(("last_success", "last_attempt", "status", "observed_at"), row, strict=False))
 
 
 def dollar(refresh: dict) -> dict:

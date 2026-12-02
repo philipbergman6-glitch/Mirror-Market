@@ -114,7 +114,8 @@ ORIGINS = {"墨西哥湾": ("us_gulf", "US Gulf"), "美国西岸": ("us_west", "
            "巴西港口": ("brazil", "Brazil ports"), "阿根廷": ("argentina", "Argentina")}
 PORTS = {"天津港": "Tianjin", "日照港": "Rizhao", "黄埔港": "Huangpu", "大连港": "Dalian", "青岛港": "Qingdao",
          "张家港": "Zhangjiagang", "南通港": "Nantong", "防城港": "Fangchenggang", "湛江港": "Zhanjiang"}
-PREMIUM_RE = re.compile(r"(墨西哥湾|巴西港口|美国西岸|阿根廷\S*?)\((\d{1,2})月船期\)\s*[：:]?\s*升贴水报价\s*(-?\d+)(?:\s*-\s*(-?\d+))?\s*美分/蒲式耳")
+PREMIUM_RE = re.compile(r"(墨西哥湾|巴西港口|美国西岸|阿根廷\S*?)\((\d{1,2})月船期\)\s*[：:]?\s*升贴水报价"
+                        r"\s*(-?\d+)(?:\s*-\s*(-?\d+))?\s*美分/蒲式耳")
 
 
 def ft_session() -> requests.Session:
@@ -179,7 +180,8 @@ def parse_distribution(conn, t: str, day: date) -> list[dict]:
     rows = []
     for m in re.finditer(r"(\S+?港)\s*[：:]\s*交货价格\s*(\d+)\s*元/吨", t):
         port = need(PORTS.get(m.group(1)), f"unknown distribution port {m.group(1)!r}")
-        rows.append({"port": port, "port_cn": m.group(1), "date": day.isoformat(), **cny_leg(conn, float(m.group(2)), day),
+        rows.append({"port": port, "port_cn": m.group(1), "date": day.isoformat(),
+                     **cny_leg(conn, float(m.group(2)), day),
                      "verbatim": m.group(0)})
     need(rows, f"no distribution rows parsed for {day}")
     need(t.count("交货价格") == len(rows), f"{t.count('交货价格')} distribution quotes, {len(rows)} parsed")
@@ -283,7 +285,8 @@ def jq(path: str, **params):
 
 
 def jq_day(s: str) -> date:
-    return date.fromisoformat(need(re.match(r"\d{4}[.-]\d{2}[.-]\d{2}", s), f"bad 10jqka date {s!r}").group(0).replace(".", "-"))
+    return date.fromisoformat(
+        need(re.match(r"\d{4}[.-]\d{2}[.-]\d{2}", s), f"bad 10jqka date {s!r}").group(0).replace(".", "-"))
 
 
 def port_spot(conn) -> dict:
@@ -310,13 +313,15 @@ def port_spot(conn) -> dict:
          "10jqka bean row no longer reads spot - close = basis")
     bday = jq_day(b["tranDate"])
     bean = {"place": "Zhangjiagang", "name_cn": b["spotIndexName"], "date": bday, "updated_local": b["spotUpdTime"],
-            **cny_leg(conn, float(b["futuresPrice"]), bday), "verbatim": f"{b['spotIndexName']} {b['futuresPrice']} {b['tranDate']}"}
+            **cny_leg(conn, float(b["futuresPrice"]), bday),
+            "verbatim": f"{b['spotIndexName']} {b['futuresPrice']} {b['tranDate']}"}
     # The bean level moves in steps: say when it last changed (from the same series' history).
     need(isinstance(trend, list) and trend and "futuresPrice" in trend[-1], "10jqka bean trend shape changed")
     t_day = jq_day(trend[-1]["tranDate"])
     need(t_day <= bday, "10jqka bean trend runs past the basis row")
     if t_day == bday:  # during China's trading day the trend lags the basis row by one day
-        need(float(trend[-1]["futuresPrice"]) == float(b["futuresPrice"]), "10jqka bean trend's last row disagrees with the basis row")
+        need(float(trend[-1]["futuresPrice"]) == float(b["futuresPrice"]),
+             "10jqka bean trend's last row disagrees with the basis row")
     steps = [(jq_day(n["tranDate"]), float(p["futuresPrice"]), float(n["futuresPrice"]))
              for p, n in zip(trend, trend[1:], strict=False) if p["futuresPrice"] != n["futuresPrice"]]
     if steps:
@@ -329,7 +334,8 @@ def port_spot(conn) -> dict:
         r = need(next((x for x in oil_rows if x.get("spotIndexName") == name), None), f"10jqka has no {name!r} row")
         d = jq_day(r["tranDate"])
         oils.append({"place": place, "name_cn": name, "date": d, "updated_local": r["spotUpdTime"],
-                     **cny_leg(conn, float(r["futuresPrice"]), d), "verbatim": f"{name} {r['futuresPrice']} {r['tranDate']}"})
+                     **cny_leg(conn, float(r["futuresPrice"]), d),
+                     "verbatim": f"{name} {r['futuresPrice']} {r['tranDate']}"})
 
     need(isinstance(meal_map, dict) and isinstance(meal_map.get("spot_detail"), list), "10jqka meal map shape changed")
     meals = []
@@ -340,13 +346,15 @@ def port_spot(conn) -> dict:
         dd = need(c.get("day_datas"), f"10jqka meal {c['city_name']} has no day_datas")[0]
         d = date.fromisoformat(dd["date"])
         meals.append({"place": place, "name_cn": f"{c['city_name']}豆粕", "date": d,
-                      **cny_leg(conn, float(dd["value"]), d), "chg_cny_t": float(dd["diff"]) if dd.get("diff") not in (None, "") else None,
+                      **cny_leg(conn, float(dd["value"]), d),
+                      "chg_cny_t": float(dd["diff"]) if dd.get("diff") not in (None, "") else None,
                       "verbatim": f"{c['city_name']} {dd['date']} {dd['value']}"})
     need(len(meals) == len(MEAL_CITIES), f"10jqka meal map is missing cities: {[m['place'] for m in meals]}")
     nat = basis_row(mealn_rows, "国内豆粕")
     nd = jq_day(nat["tranDate"])
     national_meal = {"place": "China average", "name_cn": "国内豆粕", "date": nd, "updated_local": nat["spotUpdTime"],
-                     **cny_leg(conn, float(nat["futuresPrice"]), nd), "verbatim": f"国内豆粕 {nat['futuresPrice']} {nat['tranDate']}"}
+                     **cny_leg(conn, float(nat["futuresPrice"]), nd),
+                     "verbatim": f"国内豆粕 {nat['futuresPrice']} {nat['tranDate']}"}
 
     # One port, one session: bean, meal and oil at Zhangjiagang side by side. No margin is derived.
     zj = {"bean": bean, "meal": next(m for m in meals if m["place"] == "Zhangjiagang"),
@@ -356,9 +364,11 @@ def port_spot(conn) -> dict:
         "state": "ok", "unit": "CNY/t", "as_of": bday, "age_days": (EDITION - bday).days,
         "bean": bean, "meal": meals, "national_meal": national_meal, "oil": oils,
         "zhangjiagang": {"legs": zj, "one_session": len(set(zj_days.values())) == 1, "dates": zj_days},
-        "source": {"name": "10jqka 期货通 (iFinD data): basis lists b9999 / y9999 / m9999, meal spot map, bean basis trend",
+        "source": {"name": "10jqka 期货通 (iFinD data): basis lists b9999 / y9999 / m9999, "
+                           "meal spot map, bean basis trend",
                    "urls": [bean_url, oil_url, mealn_url, meal_url, trend_url], "retrieved_at": got,
-                   "snippet": f"{b['spotIndexName']} spot {b['futuresPrice']} | {b['name']} close {b['closePrice']} | basis {b['closeBasisValue']} | tranDate {b['tranDate']} spotUpd {b['spotUpdTime']}"},
+                   "snippet": f"{b['spotIndexName']} spot {b['futuresPrice']} | {b['name']} close {b['closePrice']} | "
+                              f"basis {b['closeBasisValue']} | tranDate {b['tranDate']} spotUpd {b['spotUpdTime']}"},
     }
 
 
@@ -439,14 +449,17 @@ def gacc_page(url: str) -> dict:
     r.raise_for_status()
     r.encoding = "utf-8"
     c = cells(r.text)
-    title = need(next((x for x in c if re.match(r"\(6\) China's Major Imports by Quantity and Value, \w{3} \d{4} \(in USD\)", x)), None),
+    title = need(next((x for x in c
+                       if re.match(r"\(6\) China's Major Imports by Quantity and Value, \w{3} \d{4} \(in USD\)", x)),
+                      None),
                  f"GACC table title changed at {url}")
     mon, yr = re.search(r"Value, (\w{3}) (\d{4})", title).groups()
     m = MON.index(mon) + 1
     posted = next((x for x in c if re.fullmatch(r"\d{4}/\d{2}/\d{2}", x)), None)
     hdr = c.index("Commodity")
     span = f"1-{m}" if m > 1 else "1"
-    expect = ["Commodity", "QTY Unit", str(m), f"{span} Total", f"{span} Total, {int(yr) - 1}", f"{span} Total Year-On-Year(%)"]
+    expect = ["Commodity", "QTY Unit", str(m), f"{span} Total", f"{span} Total, {int(yr) - 1}",
+              f"{span} Total Year-On-Year(%)"]
     # Jan-Feb is released combined: its month column is "1-2", not "2".
     if c[hdr + 2] != str(m):
         expect[2] = c[hdr + 2]
@@ -489,7 +502,8 @@ def gacc() -> dict:
     return {
         "state": "ok", "unit": "10,000 t", "unit_source": "10,000 Tons", "unit_note":
             "Shown in the source's own unit: the repo has no 10,000-tonne converter (pipeline/units.py).",
-        "latest": latest, "months": [{k: m[k] for k in ("month", "month_col", "qty", "ytd_qty", "posted")} for m in months],
+        "latest": latest,
+        "months": [{k: m[k] for k in ("month", "month_col", "qty", "ytd_qty", "posted")} for m in months],
         "monthly_yoy": na("GACC's preliminary table publishes the month and the year-to-date with a year-to-date "
                           "y/y only; no same-month y/y is printed"),
         "next": {"month": nxt, "expected": f"about 7 {MON[(mo + 1) % 12]}",
@@ -497,7 +511,8 @@ def gacc() -> dict:
                           f"this year's postings came {min(gap_days) if gap_days else 'n/a'} to "
                           f"{max(gap_days) if gap_days else 'n/a'} days after the month's last day"},
         "posting_lag_days": gap_days,
-        "source": {"name": "GACC English site, Preliminary Release, table (6) Major Imports by Quantity and Value (USD)",
+        "source": {"name": "GACC English site, Preliminary Release, table (6) Major Imports by Quantity and "
+                           "Value (USD)",
                    "url": latest["url"], "index_url": GACC_INDEX, "retrieved_at": got, "snippet": latest["verbatim"]},
     }
 
@@ -533,12 +548,14 @@ def fas_item(path: str, first: date) -> dict:
         dest = m.group(2).strip()
         sales.append({"tonnes": int(m.group(1).replace(",", "")), "destination": dest,
                       "marketing_year": m.group(3),
-                      "flag": "china" if dest.lower() == "china" else "unknown" if dest.lower() == "unknown destinations" else None,
+                      "flag": ("china" if dest.lower() == "china"
+                               else "unknown" if dest.lower() == "unknown destinations" else None),
                       "verbatim": m.group(0)})
     need(len(SOY_ANY.findall(body)) == len(sales), f"soybean clauses changed on {path}: {body[:400]!r}")
     related = sorted(set(re.findall(r'href="(/newsroom/export-sales[^"#?]*)"', page)) - {path})
     return {"path": path, "url": FAS + path, "released": stamp, "date": stamp[:10],
-            "esr": f"FAS-ESR-{esr.group(1)}-{esr.group(2)}", "esr_seq": int(esr.group(1)), "esr_year": int(esr.group(2)),
+            "esr": f"FAS-ESR-{esr.group(1)}-{esr.group(2)}", "esr_seq": int(esr.group(1)),
+            "esr_year": int(esr.group(2)),
             "sales": sales, "text": body, "related": related}
 
 
@@ -577,7 +594,8 @@ def flash() -> dict:
     inwin = sorted(items.values(), key=lambda x: x["released"])
     # Completeness: FAS-ESR ids run in sequence. A missing id inside the window is named, never skipped.
     seqs = sorted({(i["esr_year"], i["esr_seq"]) for i in inwin})
-    missing = [f"FAS-ESR-{s}-{y}" for (y, lo), (y2, hi) in zip(seqs, seqs[1:], strict=False) if y == y2 for s in range(lo + 1, hi)]
+    missing = [f"FAS-ESR-{s}-{y}"
+               for (y, lo), (y2, hi) in zip(seqs, seqs[1:], strict=False) if y == y2 for s in range(lo + 1, hi)]
     days = []
     for day in window:
         its = [i for i in inwin if i["date"] == day.isoformat()]
@@ -599,7 +617,8 @@ def flash() -> dict:
         "calendar_note": "Business days on the CME US holiday calendar (analysis.futures.domain), ending at the last "
                          "US business day whose 10:00 ET has passed.",
         "holidays_skipped": [first + timedelta(days=k) for k in range((window[-1] - first).days + 1)
-                             if (first + timedelta(days=k)).weekday() < 5 and not is_business_day(first + timedelta(days=k))],
+                             if (first + timedelta(days=k)).weekday() < 5
+                             and not is_business_day(first + timedelta(days=k))],
         "source": {"name": "USDA FAS newsroom, Export Sales Announcement (news_type 10106), Azure origin",
                    "url": FAS_LIST, "retrieved_at": got,
                    "snippet": inwin[-1]["text"][:240] if inwin else None},
