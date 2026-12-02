@@ -3410,10 +3410,16 @@ def supply_demand_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str
     rows = _psd_rows(ctx, market.psd_country)
     flows = _flows(market, ctx)
     exports = _customs_exports(market, ctx)
-    if not rows and not flows and (exports is None or exports["state"] != STATE_OK):
+    ports = _port_flows(market, ctx)
+    if (
+        not rows and not flows
+        and (exports is None or exports["state"] != STATE_OK)
+        and (ports is None or ports["state"] != STATE_OK)
+    ):
+        extra = {k: v for k, v in (("exports", exports), ("port_flows", ports)) if v}
         return STATE_EMPTY, (
             f"the PSD layer holds no soybean balance sheet for {market.psd_country}"
-        ), ({"exports": exports} if exports else {})
+        ), extra
 
     lines = []
     if rows:
@@ -3441,6 +3447,7 @@ def supply_demand_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str
         "cadence_note": "USDA PSD, annual marketing years — this does not move daily",
         "flows": flows,
         "exports": exports,
+        "port_flows": ports,
     }
 
 
@@ -3613,6 +3620,167 @@ def _customs_exports(market: Market, ctx: SiteContext) -> dict | None:
         "contract that cleared in the month, struck weeks earlier — not a price."
     )
     return {"state": STATE_OK, "reason": "", "data": data}
+
+
+def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
+    """The newest shipped week and the line-up after it, by port, as a sub-envelope.
+
+    Weekly, so it sits in block 07 beside the monthly customs exports and is
+    stamped weekly (M10 #151). Two windows, never merged: the newest week
+    with *shipped* cells, and the newest *scheduled* (line-up) week after
+    it. A line-up for a window that has since shipped is superseded by the
+    shipped cells and never drawn. Printed cells only: a port with no cell
+    in a column renders a dash, never a 0.
+
+    Past the layer's age budget (counted from the newest window's last day)
+    the block withholds and names that window, so a quiet publisher reads as
+    "the last week we hold is …", not as a fresh read.
+    """
+    if market.port_flows is None:
+        return None
+    spec = config.PORT_FLOWS[market.port_flows]
+    layer, publisher = spec["layer"], spec["publisher"]
+    withheld = {"label": spec["label"], "attribution": spec["attribution"]}
+    # Our own ingest first: a failed fetch also leaves the rows old, and
+    # reading that as the publisher's silence would blame ANEC for our
+    # failure (the customs-exports precedent, #632).
+    ingest = (
+        _ingest_status(ctx.conn, layer, unless_recovered=True) if ctx.conn is not None else None
+    )
+    if ingest:
+        return {"state": STATE_EMPTY, "reason": ingest, "data": withheld}
+    cells = _port_flow_cells(ctx, spec["table"])
+    if not cells:
+        return {
+            "state": STATE_EMPTY,
+            "reason": f"the {layer} layer holds no {publisher} port rows",
+            "data": withheld,
+        }
+
+    shipped_starts = sorted({c["week_start"] for c in cells if c["basis"] == "shipped"})
+    shipped_start = shipped_starts[-1] if shipped_starts else None
+    lineup_starts = sorted({
+        c["week_start"] for c in cells
+        if c["basis"] == "scheduled" and (shipped_start is None or c["week_start"] > shipped_start)
+    })
+    lineup_start = lineup_starts[-1] if lineup_starts else None
+    chosen = {("shipped", shipped_start), ("scheduled", lineup_start)}
+    shown = [c for c in cells if (c["basis"], c["week_start"]) in chosen]
+
+    def window(basis: str, start: date | None) -> dict | None:
+        if start is None:
+            return None
+        end = next(c["week_end"] for c in shown if c["basis"] == basis)
+        return {
+            "basis": basis,
+            "label": spec["basis_labels"][basis],
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "span": _week_span(start, end),
+        }
+
+    windows = [w for w in (window("shipped", shipped_start), window("scheduled", lineup_start)) if w]
+    newest = max(date.fromisoformat(w["end"]) for w in windows)
+    age_days = _age_days(ctx.today, newest)
+    budget = config.LAYER_MAX_DATA_AGE_DAYS[layer]
+    if age_days is not None and age_days > budget:
+        last = windows[-1]
+        return {
+            "state": STATE_EMPTY,
+            "reason": (
+                f"the newest {publisher} week we hold is {last['start']} to {last['end']} "
+                f"({last['span']}, {last['label']}), {age_days} days past its end — past the "
+                f"layer's {budget}-day budget; {publisher} has published nothing newer"
+            ),
+            "data": {**withheld, "last_window": last},
+        }
+
+    keys = [(commodity, w["basis"]) for commodity in spec["commodities"] for w in windows]
+    labels = {w["basis"]: w["label"] for w in windows}
+    by_port: dict[str, dict[tuple[str, str], int]] = {}
+    for c in shown:
+        key = (c["commodity"], c["basis"])
+        if key in keys:
+            by_port.setdefault(c["port"], {})[key] = c["mt"]
+    ports = sorted(by_port.items(), key=lambda item: (-sum(item[1].values()), item[0]))
+    reports = sorted({(c["report_year"], c["report_week"]) for c in shown})
+    year, week = reports[-1]
+    data: dict[str, Any] = {
+        "label": spec["label"],
+        "publisher": publisher,
+        "cadence": "weekly",
+        "report": f"week {week}/{year}",
+        "windows": windows,
+        "shipped": windows[0] if windows[0]["basis"] == "shipped" else None,
+        "scheduled": next((w for w in windows if w["basis"] == "scheduled"), None),
+        "commodities": list(spec["commodities"]),
+        # Lists aligned on ``columns``, so the envelope stays JSON. None is a
+        # cell ANEC left blank — never 0.
+        "columns": [
+            {"commodity": commodity, "basis": basis, "label": labels[basis]}
+            for commodity, basis in keys
+        ],
+        "rows": [
+            {"port": port, "cells": [values.get(key) for key in keys]} for port, values in ports
+        ],
+        # A column no port printed sums to None (a dash), never a 0 nobody printed.
+        "totals": [
+            sum(printed) if (printed := [v[key] for _, v in ports if key in v]) else None
+            for key in keys
+        ],
+        "as_of": newest.isoformat(),
+        "age_days": age_days,
+        "attribution": spec["attribution"],
+        "revision_note": spec["revision_note"],
+        "unit_note": "Tonnes as ANEC prints them; a dash is a cell ANEC left blank.",
+    }
+    return {"state": STATE_OK, "reason": "", "data": data}
+
+
+def _week_span(start: date, end: date) -> str:
+    """"08–14 Nov 2026", or "30 Aug–05 Sep 2026" across a month."""
+    if start.month == end.month:
+        return f"{start:%d}–{end:%d %b %Y}"
+    if start.year == end.year:
+        return f"{start:%d %b}–{end:%d %b %Y}"
+    return f"{start:%d %b %Y}–{end:%d %b %Y}"
+
+
+def _port_flow_cells(ctx: SiteContext, table: str) -> list[dict]:
+    """The current issue's port cells, dates parsed; [] when the table is absent.
+
+    The table keeps every issue of a window (a weekly article and the
+    compilation that re-prints it). Only the newest issue of each
+    (window, basis) is returned — later sitemap lastmod, then later report
+    week — and whole: a cell only the older issue printed is not drawn
+    beside the revision.
+    """
+    def build():
+        if ctx.conn is None:
+            return []
+        try:
+            fetched = ctx.conn.execute(
+                f"SELECT week_start, week_end, basis, port, commodity, mt, report_year, report_week "  # noqa: S608 — table comes from the registry
+                f"FROM {table} AS f WHERE f.article_url = ("
+                f"  SELECT g.article_url FROM {table} AS g"
+                f"  WHERE g.week_start = f.week_start AND g.basis = f.basis"
+                f"  ORDER BY g.article_lastmod DESC, g.report_week DESC, g.article_url DESC LIMIT 1)",
+            ).fetchall()
+        except Exception as exc:  # noqa: BLE001 — a missing table is data, not a crash
+            log.debug("block read: %s unavailable (%s)", table, exc)
+            return []
+        out = []
+        for start, end, basis, port, commodity, mt, year, week in fetched:
+            s, e = _parse_date(start), _parse_date(end)
+            if s is None or e is None:
+                continue
+            out.append({
+                "week_start": s, "week_end": e, "basis": str(basis), "port": str(port),
+                "commodity": str(commodity), "mt": int(mt),
+                "report_year": int(year), "report_week": int(week),
+            })
+        return out
+    return ctx.cached(("port_flows", table), build)
 
 
 def _month_index(when: date) -> int:

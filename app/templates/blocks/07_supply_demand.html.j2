@@ -73,3 +73,45 @@
 <div class="caption muted">Withheld: {{ x.reason }}</div>
 {% endif %}
 {% endif %}
+{% if d.port_flows %}
+{# Weekly port shipments and line-up (Layer 38, #707) — weekly and stamped
+   weekly, beside the monthly customs exports. "scheduled (line-up)" is what
+   ANEC's schedule says will load; it is never called shipments. #}
+{% set p = d.port_flows %}
+{% if p.state == 'ok' %}
+{% set pd = p.data %}
+<div class="subhdr">{{ pd.label }} — {{ pd.cadence }} · <span class="muted">{{ pd.publisher }} {{ pd.report }}</span></div>
+<div class="table-scroll">
+<table class="dtable">
+  <thead>
+    <tr>
+      <th rowspan="2">Port</th>
+      {% for commodity in pd.commodities %}<th class="num" colspan="{{ pd.windows|length }}">{{ commodity }}, t</th>{% endfor %}
+    </tr>
+    <tr>
+      {% for col in pd.columns %}<th class="num">{{ col.label }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in pd.rows %}
+    <tr>
+      <td>{{ r.port }}</td>
+      {% for v in r.cells %}<td class="num">{% if v is none %}<span class="muted">—</span>{% else %}{{ '{:,}'.format(v) }}{% endif %}</td>{% endfor %}
+    </tr>
+    {% endfor %}
+    <tr>
+      <td><strong>Sum of ports</strong></td>
+      {% for v in pd.totals %}<td class="num">{% if v is none %}<span class="muted">—</span>{% else %}<strong>{{ '{:,}'.format(v) }}</strong>{% endif %}</td>{% endfor %}
+    </tr>
+  </tbody>
+</table>
+</div>
+{{ f.asof(pd.as_of, pd.age_days) }}
+<div class="caption">{% for w in pd.windows %}{{ w.label|capitalize }}: {{ w.span }}{% if not loop.last %} · {% endif %}{% endfor %}. {{ pd.unit_note }} {{ pd.revision_note }}</div>
+<div class="caption">{{ pd.attribution }}</div>
+{% else %}
+<div class="subhdr">{{ p.data.label }} — weekly</div>
+<div class="caption muted">Withheld: {{ p.reason }}</div>
+<div class="caption">{{ p.data.attribution }}</div>
+{% endif %}
+{% endif %}

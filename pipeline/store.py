@@ -857,6 +857,50 @@ def save_brazil_exports(product: str, df: pd.DataFrame):
     )
 
 
+_BRAZIL_PORT_FLOW_COLUMNS = [
+    "week_start", "week_end", "basis", "port", "commodity", "mt",
+    "report_year", "report_week", "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
+]
+
+
+def save_brazil_port_flows(name: str, df: pd.DataFrame):
+    """Write ANEC weekly port flows → 'brazil_port_flows' (Layer 38).
+
+    Keyed per article, and not a plain upsert: a re-read article (its sitemap
+    lastmod moved) can drop a cell — a port the re-issue no longer prints —
+    and an upsert would keep that cell beside the revision. So every article
+    the frame carries has its rows cleared and rewritten whole, in one
+    transaction. Other articles' rows are untouched, including an article the
+    run failed to read: its last good issue stays, and no other issue
+    overwrites it. Choosing between two issues of one window is the reader's
+    job (newer lastmod wins), never the writer's.
+    """
+    del name
+    if df.empty:
+        return
+    missing = [c for c in _BRAZIL_PORT_FLOW_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"save_brazil_port_flows: frame missing columns {missing}")
+    df = df[_BRAZIL_PORT_FLOW_COLUMNS].copy()
+    for col in ("week_start", "week_end"):
+        df[col] = _date(df[col])
+    if df[["week_start", "week_end"]].isna().any().any():
+        raise ValueError("save_brazil_port_flows: undatable window")
+    key = ["week_start", "basis", "port", "commodity", "article_url"]
+    if df[key + ["article_lastmod"]].isna().any().any() or (df["article_lastmod"] == "").any():
+        raise ValueError("save_brazil_port_flows: a row with no article or no lastmod")
+    if df.duplicated(key).any():
+        raise ValueError("save_brazil_port_flows: duplicate (window, basis, port, commodity, article)")
+    articles = sorted(set(df["article_url"]))
+    _save(
+        "brazil_port_flows", df, key, "anec/port_flows",
+        clear=(
+            f"DELETE FROM brazil_port_flows WHERE article_url IN ({','.join('?' * len(articles))})",  # noqa: S608 — placeholders only
+            tuple(articles),
+        ),
+    )
+
+
 def save_sea_india_rates(series: str, df: pd.DataFrame):
     """Write SEA weekly comparative rates → 'sea_india_rates' (Layer 32).
 
