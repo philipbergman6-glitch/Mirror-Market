@@ -27,7 +27,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import requests  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
 
@@ -133,7 +132,8 @@ COLS = {"basis": (11, 17), "us": (34, 41), "cad_bu": (41, 47), "cad_mt": (47, 54
 
 def parse_soy(text: str, report_date: date) -> dict:
     hdr = re.search(r"COMMODITY REPORT FOR \w{3}, (\w+) (\d{1,2})", text)
-    need(hdr is not None and MONTHS.index(hdr.group(1)) + 1 == report_date.month and int(hdr.group(2)) == report_date.day,
+    need(hdr is not None and MONTHS.index(hdr.group(1)) + 1 == report_date.month
+         and int(hdr.group(2)) == report_date.day,
          "GFO: report header date does not match the file name")
     i = text.find("Chicago soybeans closed")
     need(i > 0, "GFO: no soybean section")
@@ -148,7 +148,8 @@ def parse_soy(text: str, report_date: date) -> dict:
     need("Location    Basis  1mt   2mt   3mt  U.S.  $/bu   $/mt" in sec, "GFO soy: column header changed")
     need(re.search(r"ELEVATORS\s+\+([A-Z]{3}\d\d)", sec) is not None, "GFO soy: no basis contract line")
     basis_ctr = re.search(r"ELEVATORS\s+\+([A-Z]{3}\d\d)", sec).group(1)
-    need(basis_ctr == f"{fut.group(1)}{fut.group(2)}", f"GFO soy: basis contract {basis_ctr} is not the old-crop block {fut.group(1)}{fut.group(2)}")
+    need(basis_ctr == f"{fut.group(1)}{fut.group(2)}",
+         f"GFO soy: basis contract {basis_ctr} is not the old-crop block {fut.group(1)}{fut.group(2)}")
     rows = []
     for name, place, what in ROWS:
         line = next((ln for ln in sec.splitlines() if ln.startswith(name)), None)
@@ -157,7 +158,8 @@ def parse_soy(text: str, report_date: date) -> dict:
             continue
         cells = {k: line[max(a, len(name)):b].strip() for k, (a, b) in COLS.items()}
         if cells["basis"] == "N/A":
-            rows.append({"name": place, "what": what, "state": "n/a", "reason": "the report prints N/A for old crop", "raw": line.strip()})
+            rows.append({"name": place, "what": what, "state": "n/a",
+                         "reason": "the report prints N/A for old crop", "raw": line.strip()})
             continue
         for k, v in cells.items():
             need(v == "" or v == "N/A" or re.fullmatch(NUM, v) is not None, f"GFO soy row {name!r} {k}={v!r}: {line!r}")
@@ -168,8 +170,11 @@ def parse_soy(text: str, report_date: date) -> dict:
         rows.append({"name": place, "what": what, "state": "ok", "basis_cad_bu": basis, "cad_bu": cad_bu,
                      "cad_mt": cad_mt, "us_basis_usd_bu": us_basis, "raw": line.strip()})
     return {"contract": f"{fut.group(1)}{fut.group(2)}", "contract_code": f"ZS{CME[fut.group(1)]}{fut.group(2)}",
-            "contract_label": f"CBOT {fut.group(1).title()} 20{fut.group(2)} soybeans", "futures_close_usd_bu": fut_close,
-            "close_line": re.sub(r"\s+", " ", sec[sec.rfind("\n", 0, close.start()) + 1:sec.find("\n", close.end())]).strip(), "report_fx_cad_per_usd": float(fx_line.group(1)) if fx_line else None,
+            "contract_label": f"CBOT {fut.group(1).title()} 20{fut.group(2)} soybeans",
+            "futures_close_usd_bu": fut_close,
+            "close_line": re.sub(r"\s+", " ",
+                                 sec[sec.rfind("\n", 0, close.start()) + 1:sec.find("\n", close.end())]).strip(),
+            "report_fx_cad_per_usd": float(fx_line.group(1)) if fx_line else None,
             "rows": rows}
 
 

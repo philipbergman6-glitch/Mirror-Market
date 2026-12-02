@@ -37,14 +37,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import requests  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
 
 import config  # noqa: E402
-from app.block_builders import SiteContext, _fx_fields  # noqa: E402
 from analysis.futures.domain import MONTH_ABBR  # noqa: E402
 from analysis.futures.providers import open_provider  # noqa: E402
+from app.block_builders import SiteContext, _fx_fields  # noqa: E402
 from app.markets import load_markets  # noqa: E402
 from fetchers import agrural as AG  # noqa: E402
 from fetchers.cepea import _parse_brl_price  # noqa: E402
@@ -121,7 +120,8 @@ def premiums() -> dict:
     if len(prem) != 1:
         raise SystemExit("FAEP: 'Prêmio Soja Paranaguá-PR' subgroup missing or duplicated")
     prem = prem[0]
-    # Unit trap (sources/markets.md §3): the rendered table says R$, the JSON says cents/bu. Trust the JSON, hard-fail on change.
+    # Unit trap (sources/markets.md §3): the rendered table says R$, the JSON says cents/bu.
+    # Trust the JSON, hard-fail on change.
     if prem.get("unitTitle") != PREMIUM_UNIT_TITLE or prem.get("unit") != PREMIUM_UNIT_ID:
         raise SystemExit(f"FAEP: premium unit changed to {prem.get('unitTitle')!r}/{prem.get('unit')!r}")
     months = []
@@ -150,7 +150,8 @@ def premiums() -> dict:
     forward = [m for m in months if m["shipment"] > this_month][:6]
     newest = max(m["as_of"] for m in months)
     return {
-        "state": "ok", "kind": KINDS["premium"], "age_budget_days": 4, "unit": "cents/bu", "unit_source": PREMIUM_UNIT_TITLE,
+        "state": "ok", "kind": KINDS["premium"], "age_budget_days": 4, "unit": "cents/bu",
+        "unit_source": PREMIUM_UNIT_TITLE,
         "basis": "FOB Paranaguá, over CBOT soybeans",
         "as_of": newest, "age_days": days_old(newest),
         "months": months, "forward": [m["shipment"] for m in forward],
@@ -165,7 +166,7 @@ def premiums() -> dict:
                    "retrieved_at": at, "page_stamp": obj.get("date"),
                    "probe": "sources/probes/markets/n03_brazil_faep_cma_premiums.py",
                    "snippet": f"{prem['title']} [{prem['unitTitle']}] · "
-                              f"{next((m['snippet'] for m in months if m['shipment'] in [f['shipment'] for f in forward]), '')}"},
+                    f"{next((m['snippet'] for m in months if m['shipment'] in [f['shipment'] for f in forward]), '')}"},
     }
 
 
@@ -271,7 +272,8 @@ def port_bids(ctx: SiteContext, markets) -> dict:
                               (src.keys[0], as_of)).fetchone() if ctx.conn else None
     if stored is not None and abs(stored[0] - pgua["brl_mt"]) > 0.01:
         raise SystemExit(f"AgRural Paranaguá {pgua['brl_mt']} BRL/MT on {as_of} disagrees with the stored {stored[0]}")
-    why_usd = None if fx.rate else f"no BRL rate within {config.FX_ALIGNMENT_MAX_GAP_DAYS} days before {as_of}: {fx.reason}"
+    why_usd = None if fx.rate else (f"no BRL rate within {config.FX_ALIGNMENT_MAX_GAP_DAYS} days "
+                                    f"before {as_of}: {fx.reason}")
     order = {AG._strip_accents(n): i for i, n in enumerate(HEADLINE_PORTS)}
     out.sort(key=lambda p: order.get(AG._strip_accents(p["port"]), 9))
     return {
@@ -281,9 +283,11 @@ def port_bids(ctx: SiteContext, markets) -> dict:
                    "level. Unloading, elevation and the terminal's margin still sit between it and a loaded vessel."),
         "repo_label": leg["label"], "stored_paranagua_matches": stored is not None,
         "board_usd_mt": board, "board_contract": board_c,
-        "board_label": (f"CBOT soybeans {board_c}, {'same session' if strike else 'no basis struck'} ({BOARD_KIND})" if board_c
+        "board_label": (f"CBOT soybeans {board_c}, {'same session' if strike else 'no basis struck'} ({BOARD_KIND})"
+                        if board_c
                         else f"CBOT soybeans, no named contract ({BOARD_KIND})"),
-        "board_rule": "the nearest-expiry CBOT soybean contract on the stored named curve, closed on the bid's own session",
+        "board_rule": "the nearest-expiry CBOT soybean contract on the stored named curve, "
+                      "closed on the bid's own session",
         "why_board": why_basis, "why_board_leg": why_board, "basis_struck": strike,
         "why_usd": why_usd, **_fx_fields(src, fx),
         "rows": out,
@@ -316,7 +320,8 @@ def conab() -> dict:
 
     page = get(CONAB_LIST).text
     # Folder hrefs are doubled (<slug>/<slug>) and one links a wrong inner slug: sort by the first slug.
-    folders = sorted(set(re.findall(r'href="([^"]*/progresso-de-safra/acompanhamento-das-lavouras-[^"/]+/[^"]+)"', page)),
+    folders = sorted(set(re.findall(r'href="([^"]*/progresso-de-safra/acompanhamento-das-lavouras-[^"/]+/[^"]+)"',
+                                    page)),
                      key=_folder_end)
     if not folders:
         raise SystemExit("CONAB: no acompanhamento-das-lavouras folders on the listing page")
@@ -348,11 +353,12 @@ def conab() -> dict:
         start = next(i for i, x in enumerate(rows) if isinstance(x[0], str) and x[0].startswith("Soja - Safra"))
     except StopIteration:
         raise SystemExit("CONAB: no 'Soja - Safra' block in the progress sheet") from None
-    end = next((i for i in range(start + 1, len(rows)) if isinstance(rows[i][0], str) and " - Safra" in rows[i][0]), len(rows))
+    end = next((i for i in range(start + 1, len(rows)) if isinstance(rows[i][0], str) and " - Safra" in rows[i][0]),
+               len(rows))
     block = rows[start:end]
     crop = block[0][0].replace("Soja - Safra", "").strip()
     stages, cur = [], None
-    for i, x in enumerate(block):
+    for x in block:
         if isinstance(x[0], str) and x[0].strip().rstrip("*") in ("Semeadura", "Colheita") and _blank_after(x, 1):
             cur = {"stage": "planted" if x[0].strip().rstrip("*") == "Semeadura" else "harvested",
                    "stage_pt": x[0].strip(), "footnoted": x[0].strip().endswith("*"),
@@ -383,7 +389,8 @@ def conab() -> dict:
                 raise SystemExit(f"CONAB: {x[0]} carries a value above 1.0; the sheet's fraction format changed: {x!r}")
             vals = [None if c is None else round(float(c) * 100, 1) for c in x[1:]]
             rec = {"name": x[0], "year_ago": vals[0], "prior_week": vals[1], "this_week": vals[2], "avg5": vals[3],
-                   "blank": [k for k, v in zip(("year_ago", "prior_week", "this_week", "avg5"), vals) if v is None],
+                   "blank": [k for k, v in zip(("year_ago", "prior_week", "this_week", "avg5"), vals, strict=False)
+                             if v is None],
                    "snippet": repr([x[0]] + vals)}
             if re.match(r"^\d+ estados$", x[0]):
                 if rec["blank"]:
@@ -395,7 +402,8 @@ def conab() -> dict:
         if cur is not None and isinstance(x[0], str) and _blank_after(x, 1):
             continue  # a title or footnote line inside the block
         raise SystemExit(f"CONAB: unrecognised row in the soy block: {x!r}")
-    cover_pt = next((x[0].strip("()") for x in block if isinstance(x[0], str) and x[0].startswith("(") and "estados" in x[0]), None)
+    cover_pt = next((x[0].strip("()") for x in block if isinstance(x[0], str) and x[0].startswith("(")
+                     and "estados" in x[0]), None)
     mc = re.search(r"(\d+) estados correspondem a (\d+)% da área", cover_pt or "")
     cover = f"{mc[1]} states, {mc[2]}% of the planted area" if mc else None
     for s in stages:
@@ -406,7 +414,8 @@ def conab() -> dict:
         raise SystemExit("CONAB: soy block has no Semeadura/Colheita stage")
     live = stages[-1]
     return {
-        "state": "ok", "kind": KINDS["conab"], "age_budget_days": CONAB_BUDGET_DAYS, "crop_year": crop, "coverage": cover,
+        "state": "ok", "kind": KINDS["conab"], "age_budget_days": CONAB_BUDGET_DAYS, "crop_year": crop,
+        "coverage": cover,
         "coverage_pt": cover_pt, "unit": "% of area", "sheet_notes_pt": notes,
         "stages": stages, "as_of": live["dates"]["this_week"], "age_days": days_old(live["dates"]["this_week"]),
         "source": {"name": "CONAB, Progresso de safra", "url": xl[0], "listing": CONAB_LIST, "folder": folder,
@@ -460,7 +469,8 @@ def agrural_progress() -> dict:
             continue
         data_day = _day_before(pub, int(m[4]))
         return {
-            "state": "ok", "kind": KINDS["agrural"], "age_budget_days": 10, "stage": "planted" if m[1] == "plantio" else "harvested",
+            "state": "ok", "kind": KINDS["agrural"], "age_budget_days": 10,
+            "stage": "planted" if m[1] == "plantio" else "harvested",
             "crop_year": m[2], "unit": "% of projected area", "this_week": float(m[5]), "prior_week": float(m[6]),
             "year_ago": float(m[7]), "as_of": data_day.isoformat(), "age_days": days_old(data_day),
             "weekday_pt": m[3], "posted": pub.isoformat(), "title": title,
@@ -482,8 +492,10 @@ ABIOVE_WANT = {("1. Soja", "Processamento"): "crush", ("1. Soja", "Exportação"
 
 
 def _pbi_query(K: str, MID, frm, cols, measures):
-    src_sel = [{"Column": {"Expression": {"SourceRef": {"Source": s}}, "Property": p}, "Name": f"{s}.{p}"} for s, p in cols]
-    src_sel += [{"Measure": {"Expression": {"SourceRef": {"Source": s}}, "Property": p}, "Name": f"{s}.{p}"} for s, p in measures]
+    src_sel = [{"Column": {"Expression": {"SourceRef": {"Source": s}}, "Property": p}, "Name": f"{s}.{p}"} for s,
+               p in cols]
+    src_sel += [{"Measure": {"Expression": {"SourceRef": {"Source": s}}, "Property": p}, "Name": f"{s}.{p}"} for s,
+                p in measures]
     query = {"Version": 2, "From": [{"Name": n, "Entity": e, "Type": 0} for n, e in frm], "Select": src_sel}
     body = {"version": "1.0.0", "queries": [{"Query": {"Commands": [{"SemanticQueryDataShapeCommand": {
         "Query": query, "Binding": {"Primary": {"Groupings": [{"Projections": list(range(len(src_sel)))}]},
@@ -545,8 +557,10 @@ def abiove() -> dict:
         mxj = json.loads(gzip.decompress(mx.content))
     model = mxj["models"][0]
     rows = _pbi_query(K, model["id"],
-                      [("f", "Fato - Balanço anual Brasil"), ("i", "Dim - Indicadores - correção"), ("c", "Dim - Calendário")],
-                      [("c", "Ano"), ("i", "Produto do Indicador - correção"), ("i", "Descrição do Indicador - correção")],
+                      [("f", "Fato - Balanço anual Brasil"), ("i", "Dim - Indicadores - correção"),
+                       ("c", "Dim - Calendário")],
+                      [("c", "Ano"), ("i", "Produto do Indicador - correção"),
+                       ("i", "Descrição do Indicador - correção")],
                       [("f", "Medida - Valor do balanço anual no Brasil")])
     at = stamp()
     years: dict[int, dict] = {}
@@ -571,7 +585,8 @@ def abiove() -> dict:
         if not 30e6 <= years[y]["crush"] <= 120e6:
             raise SystemExit(f"ABIOVE: {y} crush {years[y]['crush']} t outside the 30..120 Mt band (unit changed?)")
     return {
-        "state": "ok", "kind": KINDS["abiove"], "age_budget_days": 45, "kind_actual": KINDS["abiove_actual"], "unit_source": "1,000 t",
+        "state": "ok", "kind": KINDS["abiove"], "age_budget_days": 45, "kind_actual": KINDS["abiove_actual"],
+        "unit_source": "1,000 t",
         "years": {str(y): years[y] for y in sorted(years)}, "outlook_years": sorted(need),
         "refreshed": model.get("LastRefreshTime"), "as_of": (model.get("LastRefreshTime") or "")[:10] or None,
         "age_days": days_old((model.get("LastRefreshTime") or "")[:10] or None),
@@ -591,7 +606,8 @@ ANEC_IDX = "https://anec.com.br/estatisticas/"
 ANEC_SITEMAP = "https://anec.com.br/wp-sitemap-posts-cpt_biblioteca-1.xml"
 ANEC_POST = re.compile(r"https://anec\.com\.br/biblioteca/estatisticas-semana-(\d{1,2})-(\d{4})/")
 ANEC_BUDGET_DAYS = 7
-ANEC_MONTHS = {m: i for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}
+ANEC_MONTHS = {m: i for i,
+               m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], 1)}
 ANEC_COLS = ["Soybean", "Soybean meal", "Maize", "Wheat", "DDGS", "Sorghum"]
 ANEC_KEEP = {"Soybean": "beans", "Soybean meal": "meal", "Maize": "corn"}
 
@@ -628,7 +644,8 @@ def anec() -> dict:
         except Unreachable as exc:
             seen_in[name] = f"n/a ({exc})"
             continue
-        hits = {(int(y), int(w)): f"https://anec.com.br/biblioteca/estatisticas-semana-{w}-{y}/" for w, y in ANEC_POST.findall(txt)}
+        hits = {(int(y), int(w)): f"https://anec.com.br/biblioteca/estatisticas-semana-{w}-{y}/" for w,
+                y in ANEC_POST.findall(txt)}
         seen_in[name] = ", ".join(f"week {w}/{y}" for y, w in sorted(hits)) or "no weekly post"
         posts.update(hits)
     if not posts:
@@ -644,7 +661,8 @@ def anec() -> dict:
     if not pdf.content.startswith(b"%PDF"):
         raise SystemExit("ANEC: weekly link is not a PDF")
     posted = pdf.headers.get("Last-Modified")
-    txt = subprocess.run(["pdftotext", "-layout", "-", "-"], input=pdf.content, capture_output=True, check=True).stdout.decode("utf-8", "replace")
+    txt = subprocess.run(["pdftotext", "-layout", "-", "-"], input=pdf.content, capture_output=True,
+                         check=True).stdout.decode("utf-8", "replace")
     pages = txt.split("\f")
     if len(pages) < 4 or f"Week {w}/{y}" not in pages[0]:
         raise SystemExit(f"ANEC: cover does not say Week {w}/{y}")
@@ -661,7 +679,7 @@ def anec() -> dict:
     if "*Based on shipment schedule" not in p1:
         raise SystemExit("ANEC: current-week footnote missing")
     vals = [_anec_num(t) for t in toks]
-    last, cur = dict(zip(ANEC_COLS, vals[:6])), dict(zip(ANEC_COLS, vals[6:]))
+    last, cur = dict(zip(ANEC_COLS, vals[:6], strict=False)), dict(zip(ANEC_COLS, vals[6:], strict=False))
     if not re.search(r"Monthly shipments\s+" + str(y), p2) or "Total Products" not in p2:
         raise SystemExit("ANEC: monthly table header changed")
     mrow = re.search(r"^\s*([A-Z][a-z]+)\*\s+(.+)$", p2, re.M)
@@ -670,7 +688,7 @@ def anec() -> dict:
     mt = mrow.group(2).split()
     if len(mt) != 7:
         raise SystemExit(f"ANEC: month row has {len(mt)} cells, expected 7 (6 products + total): {mt}")
-    month = dict(zip(ANEC_COLS + ["Total"], [_anec_num(t) for t in mt]))
+    month = dict(zip(ANEC_COLS + ["Total"], [_anec_num(t) for t in mt], strict=False))
     # Same month a year earlier, from ANEC's own 2025 x 2026 comparison page (soy and maize left, meal and wheat below).
     mname = mrow.group(1)
     # Pairs in page order: soybeans, maize (top row), soybean meal, wheat (bottom row); each is 2025 then 2026.
@@ -690,14 +708,18 @@ def anec() -> dict:
         "report": f"ANEC weekly statistics, week {w}/{y}", "week": w, "year": y,
         "as_of": as_of, "age_days": days_old(as_of), "pdf_last_modified": posted,
         "last_week": {"period": periods[0], "t": pick(last)},
-        "current_week": {"period": periods[1], "t": pick(cur), "note": "Based on shipment schedule (ANEC's own footnote)"},
+        "current_week": {"period": periods[1], "t": pick(cur),
+                         "note": "Based on shipment schedule (ANEC's own footnote)"},
         "month": {"name": mname, "t": pick(month), "total_all_products_t": month["Total"],
                   "year_ago_t": {k: ya[k]["year_ago_t"] for k in ya},
-                  "note": "Monthly total based on shipment schedule (ANEC's own footnote): shipped plus scheduled for the whole month"},
+                  "note": "Monthly total based on shipment schedule (ANEC's own footnote): "
+                          "shipped plus scheduled for the whole month"},
         "unit": "t", "listings": seen_in,
-        "source": {"name": "ANEC weekly statistics (Cargonave)", "url": pm.group(0), "listing": ANEC_IDX, "sitemap": ANEC_SITEMAP,
+        "source": {"name": "ANEC weekly statistics (Cargonave)", "url": pm.group(0), "listing": ANEC_IDX,
+                   "sitemap": ANEC_SITEMAP,
                    "post": post, "retrieved_at": at,
-                   "snippet": re.sub(r"\s+", " ", f"Week {w}/{y} · TOTAL {tot.group(1)} · {mname}* {mrow.group(2)}").strip()[:400]},
+                   "snippet": re.sub(r"\s+", " ",
+                                     f"Week {w}/{y} · TOTAL {tot.group(1)} · {mname}* {mrow.group(2)}").strip()[:400]},
     }
 
 

@@ -27,7 +27,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import pandas as pd  # noqa: E402
 
 import config  # noqa: E402
@@ -66,8 +65,10 @@ def forecast_for(wasde: pd.DataFrame, my: str) -> dict:
     mt = MD._wasde_export_forecast_mt(wasde, my)
     if mt is None:
         why = (f"no WASDE US soybean export forecast stored for MY {my}" if raw["raw_value"] is None
-               else f"WASDE export forecast for MY {my} is stored in {raw['unit']!r}, not million bushels; no % computed")
-        return {"marketing_year": my, "value_mt": None, "raw_value": raw["raw_value"], "unit": raw["unit"], "reason": why}
+               else f"WASDE export forecast for MY {my} is stored in {raw['unit']!r}, "
+                    "not million bushels; no % computed")
+        return {"marketing_year": my, "value_mt": None, "raw_value": raw["raw_value"], "unit": raw["unit"],
+                "reason": why}
     # _wasde_export_forecast_mt returns only the value; the same row selection is read here for its month.
     rows = wasde[(wasde["attribute"].astype(str).str.strip().str.lower() == "exports")
                  & (wasde["year"].astype(str) == my)].sort_values("reference_period")
@@ -128,14 +129,17 @@ def china_week(subset: pd.DataFrame, latest: pd.Timestamp) -> dict:
     enough = len(prior) >= config.CHINA_PACE_MIN_WEEKS
     mean = float(prior.mean()) if enough else None
     multiple = china_net / mean if (mean is not None and mean > 0) else None
-    if multiple is not None and f"{multiple:.1f}× the trailing {len(prior)}-wk China mean ({mean:,.0f} MT)" not in reason:
-        raise SystemExit(f"trailing mean/multiple {multiple:.1f}x {mean:,.0f} not in the repo's pace reason: {reason!r}")
+    if (multiple is not None
+            and f"{multiple:.1f}× the trailing {len(prior)}-wk China mean ({mean:,.0f} MT)" not in reason):
+        raise SystemExit(f"trailing mean/multiple {multiple:.1f}x {mean:,.0f} not in the repo's pace reason: "
+                         f"{reason!r}")
     if mean is not None and multiple is None and f"China mean {mean:,.0f} MT, not positive" not in reason:
         raise SystemExit(f"non-positive trailing mean {mean:,.0f} not in the repo's pace reason: {reason!r}")
     driver = next((d for d in MD._export_sales_drivers() if d.observation.startswith(f"{COMMODITY} China")), None)
     why = {}
     if mean is None:
-        why["trailing_mean_mt"] = f"{len(prior)} prior week(s) of China net sales, rule needs {config.CHINA_PACE_MIN_WEEKS}"
+        why["trailing_mean_mt"] = (f"{len(prior)} prior week(s) of China net sales, "
+                                   f"rule needs {config.CHINA_PACE_MIN_WEEKS}")
     elif multiple is None:
         why["multiple"] = f"trailing mean {mean:,.0f} MT is not positive"
     return {
@@ -183,10 +187,12 @@ def main() -> None:
         year_ago["forecast"] = forecast_for(wasde, year_ago["marketing_year"])
         year_ago["pct_of_forecast"] = ratio_pct(year_ago["committed_mt"], year_ago["forecast"]["value_mt"])
         if year_ago["pct_of_forecast"] is None:
-            year_ago["why"]["pct_of_forecast"] = year_ago["forecast"].get("reason") or year_ago["why"].get("committed_mt", NULL_LEG)
+            year_ago["why"]["pct_of_forecast"] = (year_ago["forecast"].get("reason")
+                                                  or year_ago["why"].get("committed_mt", NULL_LEG))
 
     # The briefing's own lines for the same week; our figures must agree with them.
-    repo_lines = [s.strip() for s in ES._soybean_pace_lines(subset, latest) + ES._soybean_destination_lines(subset, latest)]
+    repo_lines = [s.strip() for s in ES._soybean_pace_lines(subset, latest)
+                  + ES._soybean_destination_lines(subset, latest)]
     blob = " ".join(repo_lines)
     if now["committed_mt"] is not None and f"{now['committed_mt'] / 1e6:,.2f} MMT committed" not in blob:
         raise SystemExit(f"committed {now['committed_mt']} disagrees with the briefing: {blob!r}")

@@ -31,10 +31,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import _edition as E  # noqa: E402
-
 import json  # noqa: E402
 
+import _edition as E  # noqa: E402
 import requests  # noqa: E402
 
 import config  # noqa: E402
@@ -100,7 +99,8 @@ NASS_SERIES = {
     # key: (short_desc, native unit label, to metric tonnes via pipeline/units.py)
     "beans_crushed": ("SOYBEANS - CRUSHED, MEASURED IN TONS", "short tons", lambda v: v * MT_PER_SHORT_TON),
     "oil_produced": ("OIL, SOYBEAN, CRUDE - PRODUCTION, MEASURED IN LB", "lb", lambda v: v / POUNDS_PER_MT),
-    "meal_produced": ("CAKE & MEAL, SOYBEAN - PRODUCTION, MEASURED IN TONS", "short tons", lambda v: v * MT_PER_SHORT_TON),
+    "meal_produced": ("CAKE & MEAL, SOYBEAN - PRODUCTION, MEASURED IN TONS", "short tons",
+                      lambda v: v * MT_PER_SHORT_TON),
 }
 NASS_PAGE = "https://quickstats.nass.usda.gov/"
 NASS_REPORT = "https://usda.library.cornell.edu/concern/publications/zp38wc71k"  # Fats & Oils: Oilseed Crushings
@@ -110,7 +110,7 @@ def nass() -> dict:
     if not config.USDA_API_KEY:
         return na("USDA_API_KEY is not set in the repo config, so NASS QuickStats cannot be asked")
     series = {}
-    for key, (short_desc, unit, _) in NASS_SERIES.items():
+    for key, (short_desc, _unit, _) in NASS_SERIES.items():
         r = requests.get(config.USDA_BASE_URL, params={
             "key": config.USDA_API_KEY, "short_desc": short_desc, "agg_level_desc": "NATIONAL",
             "freq_desc": "MONTHLY", "year__GE": str(TODAY.year - 2), "format": "JSON"}, timeout=60)
@@ -145,7 +145,7 @@ def nass() -> dict:
     rows = {}
     for key, (short_desc, unit, to_mt) in NASS_SERIES.items():
         s = series[key]
-        get = lambda ym: s[ym]["v"] if ym in s else None  # noqa: E731
+        get = lambda ym, s=s: s[ym]["v"] if ym in s else None  # noqa: E731
         now, pm, ya = get(latest), get(prior), get(year_ago)
         rows[key] = {
             "native": now, "native_unit": unit, "t": to_mt(now),
@@ -154,12 +154,14 @@ def nass() -> dict:
             "snippet": f"{short_desc} | US TOTAL | {latest[:4]} {MONTHS[int(latest[5:]) - 1]} | {s[latest]['raw']}",
         }
     months13 = [ym for ym in common if ym >= ym_shift(latest, -12)]
-    history = [{"m": ym, "beans_t": NASS_SERIES["beans_crushed"][2](series["beans_crushed"][ym]["v"])} for ym in months13]
+    history = [{"m": ym, "beans_t": NASS_SERIES["beans_crushed"][2](series["beans_crushed"][ym]["v"])}
+               for ym in months13]
     return {
         "state": "ok", "kind": "official statistic", "month": latest, "prior_month": prior, "year_ago_month": year_ago,
         "released": series["beans_crushed"][latest]["loaded"], "age_days": ed_age, "budget_days": NASS_BUDGET_DAYS,
         "rows": rows, "history": history,
-        "source": {"name": "USDA NASS, Fats & Oils: Oilseed Crushings, Production, Consumption and Stocks (QuickStats API)",
+        "source": {"name": "USDA NASS, Fats & Oils: Oilseed Crushings, Production, Consumption and Stocks "
+                           "(QuickStats API)",
                    "url": NASS_PAGE, "report": NASS_REPORT, "retrieved_at": NOW},
         "note": "NASS counts every US crushing plant; NOPA counts its members only, so the two differ.",
     }
@@ -229,7 +231,8 @@ def nopa() -> dict:
         return na(f"the two reprints disagree on the NOPA crush ({vals['crush_mbu']} vs {cm.group(1)} million bushels)")
     t = {k.replace("_mbu", "_t"): float(million_bushels_60lb_to_metric_tons(v)) for k, v in vals.items()}
     return {
-        "state": "ok", "kind": "industry association, via press reprint", "month": e["month"], "released": e["released"],
+        "state": "ok", "kind": "industry association, via press reprint", "month": e["month"],
+        "released": e["released"],
         "prior_month": ym_shift(e["month"], -1), "year_ago_month": ym_shift(e["month"], -12),
         "age_days": (EDITION - month_end(e["month"])).days, "budget_days": NOPA_BUDGET_DAYS,
         "crush_mbu": vals["crush_mbu"], "prior_mbu": vals["prior_mbu"], "year_ago_mbu": vals["year_ago_mbu"],
@@ -239,7 +242,8 @@ def nopa() -> dict:
             {"name": e["main_name"], "url": e["main"], "retrieved_at": NOW, "snippet": " … ".join(snippets)},
             {"name": e["check_name"], "url": e["check"], "retrieved_at": NOW, "snippet": _around(ctext, cm)},
         ],
-        "why_reprint": f"NOPA publishes its monthly report to members; {page} carries no crush release (checked {TODAY}).",
+        "why_reprint": f"NOPA publishes its monthly report to members; {page} carries no crush release "
+                       f"(checked {TODAY}).",
         "note": "NOPA members only, in million 60 lb bushels; tonnes via the repo's bushel factor.",
     }
 
@@ -253,7 +257,8 @@ def cbot_share(provider) -> dict:
         return na("crush revenue is zero")
     age = (EDITION - c.observation_date).days
     if age > BOARD_BUDGET_DAYS:
-        return na(f"newest common session is {c.observation_date}, {age} days before the edition; budget {BOARD_BUDGET_DAYS} days")
+        return na(f"newest common session is {c.observation_date}, {age} days before the edition; "
+                  f"budget {BOARD_BUDGET_DAYS} days")
     since = EDITION - timedelta(days=RANGE_DAYS)
     hist = {}
     for leg in c.legs:
@@ -273,13 +278,16 @@ def cbot_share(provider) -> dict:
         lo, hi = min(pts, key=lambda p: p[1]), max(pts, key=lambda p: p[1])
         last = pts[-1]
         if last[0] == c.observation_date.isoformat() and abs(last[1] - c.oil_value_share) > 1e-6:
-            raise SystemExit(f"CBOT oil share: stored-bar share {last[1]} disagrees with the curve's {c.oil_value_share} on {last[0]}")
-        rng = {"n": len(pts), "start": pts[0][0], "end": pts[-1][0], "low": lo[1], "low_on": lo[0], "high": hi[1], "high_on": hi[0],
+            raise SystemExit(f"CBOT oil share: stored-bar share {last[1]} disagrees with the curve's "
+                             f"{c.oil_value_share} on {last[0]}")
+        rng = {"n": len(pts), "start": pts[0][0], "end": pts[-1][0], "low": lo[1], "low_on": lo[0],
+               "high": hi[1], "high_on": hi[0],
                "points": [[d, round(v, 5)] for d, v in pts]}
     return {
         "state": "ok", "kind_label": BOARD_KIND, "share": c.oil_value_share, "session": c.observation_date.isoformat(),
         "age_days": age, "contracts": [leg.symbol for leg in c.legs], "period_label": c.contracts.label,
-        "range": rng, "range_reason": "" if rng else "fewer than 20 sessions where all three contracts traded in the last year",
+        "range": rng,
+        "range_reason": "" if rng else "fewer than 20 sessions where all three contracts traded in the last year",
         "range_rule": "the same three contracts, every session all three traded (volume above zero), last 365 days",
         "method": "analysis.futures.crush.NamedCrush.oil_value_share: oil leg's USD/MT x yield over oil plus meal",
         "yields": dict(c.yields),
@@ -298,16 +306,19 @@ def dalian_share(conn) -> dict:
         return na(out.reason)
     age = (EDITION - out.session).days
     if age > BOARD_BUDGET_DAYS:
-        return na(f"newest common session is {out.session}, {age} days before the edition; budget {BOARD_BUDGET_DAYS} days")
+        return na(f"newest common session is {out.session}, {age} days before the edition; "
+                  f"budget {BOARD_BUDGET_DAYS} days")
     hist = month_crush_history(conn, spec, out.month, since=EDITION - timedelta(days=RANGE_DAYS), until=EDITION)
     pts = [(h.session.isoformat(), share(h.closes)) for h in hist]
     rng = None
     if len(pts) >= 20:
         lo, hi = min(pts, key=lambda p: p[1]), max(pts, key=lambda p: p[1])
-        rng = {"n": len(pts), "start": pts[0][0], "end": pts[-1][0], "low": lo[1], "low_on": lo[0], "high": hi[1], "high_on": hi[0],
+        rng = {"n": len(pts), "start": pts[0][0], "end": pts[-1][0], "low": lo[1], "low_on": lo[0],
+               "high": hi[1], "high_on": hi[0],
                "points": [[d, round(v, 5)] for d, v in pts]}
     return {
-        "state": "ok", "kind_label": BOARD_KIND, "share": share(out.closes), "session": out.session.isoformat(), "age_days": age,
+        "state": "ok", "kind_label": BOARD_KIND, "share": share(out.closes), "session": out.session.isoformat(),
+        "age_days": age,
         "contracts": [out.legs[r].contract for r in ("bean", "meal", "oil")], "period_label": out.label,
         "closes_cny_mt": out.closes, "range": rng,
         "range_reason": "" if rng else "fewer than 20 sessions of this month's three contracts in the last year",

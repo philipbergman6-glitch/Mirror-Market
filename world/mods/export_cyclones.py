@@ -110,7 +110,8 @@ def main() -> None:
     for _, s in current.iterrows():
         src = str(s["source"])
         prefix = str(s["basin_prefix"])
-        rows = track[(track["source"] == src) & (track["storm_id"] == s["storm_id"]) & (track["issued_at"] == s["issued_at"])]
+        rows = track[(track["source"] == src) & (track["storm_id"] == s["storm_id"])
+                     & (track["issued_at"] == s["issued_at"])]
         pts = []
         for _, t in rows.sort_values("tau_h").iterrows():
             radii = {}

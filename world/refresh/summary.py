@@ -24,7 +24,8 @@ def facts(d: Path) -> dict:
     cal = load(d, "calendar")
     return {
         "edition (world generated_at)": w.get("generated_at"),
-        "CBOT soybeans close": f"{head.get('home_value')} {head.get('home_unit')} ({head.get('usd_mt') and round(head['usd_mt'], 2)} USD/MT)",
+        "CBOT soybeans close": (f"{head.get('home_value')} {head.get('home_unit')} "
+                                f"({head.get('usd_mt') and round(head['usd_mt'], 2)} USD/MT)"),
         "CBOT session": head.get("as_of"),
         "landed freight issue": fr.get("issue_date"),
         "landed freight window": f"{fr.get('window_start')} to {fr.get('window_end')}",

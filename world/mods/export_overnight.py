@@ -29,14 +29,14 @@ import json
 import math
 import sqlite3
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
 
-import config  # noqa: E402
 import app.markets as _am  # noqa: E402
+import config  # noqa: E402
 
 if hasattr(_am, "DB_PATH"):
     _am.DB_PATH = str(E.DB)
@@ -168,7 +168,8 @@ def same_contract(c, m, ctx, row: dict) -> None:
                    reason=f"no like-for-like session move: {rolled} and no {now['contract']} close "
                           f"is stored for {row['prior_as_of']}")
         return
-    prior_usd = m.price.to_usd_mt(prior_close, row["key"], ctx.fx_on(m.currency_pair, date.fromisoformat(row["prior_as_of"])).rate)
+    prior_usd = m.price.to_usd_mt(prior_close, row["key"],
+                                  ctx.fx_on(m.currency_pair, date.fromisoformat(row["prior_as_of"])).rate)
     if prior_usd is None or row["usd_mt"] is None:
         raise SystemExit(f"{row['slug']}/{row['key']}: {now['contract']} prior close has no USD/MT figure")
     row.update(prior_home_value=prior_close, prior_usd_mt=prior_usd, usd_chg=row["usd_mt"] - prior_usd,
