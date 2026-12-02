@@ -74,6 +74,13 @@ class PriceType(str, Enum):
     #: while a P&L struck on a delayed close is a management estimate, and a
     #: reader who cannot tell them apart will reconcile the wrong one.
     ATTESTED_SETTLEMENT = "attested_settlement"
+    #: The venue's own daily mark-to-market, read from a file the *venue*
+    #: publishes (the JSE MTM file, #706). Better provenance than a consumer
+    #: endpoint's delayed bar — it is the exchange's number, not a feed's copy
+    #: of it — and no more claim: it is the price open positions are margined
+    #: at, and nothing here proves it is the official settlement, so it stays
+    #: out of :data:`PROVEN_SETTLEMENT_SOURCES` and below ``EXECUTABLE``.
+    EXCHANGE_MARK = "exchange_mark"
     DELAYED_CLOSE = "delayed_close"    # delayed daily bar; settlement unproven
     LAST_TRADE = "last_trade"          # last print, explicitly not a settlement
     ASSESSMENT = "assessment"          # a published physical assessment
@@ -98,6 +105,7 @@ class PriceType(str, Enum):
 _LABELS: dict[PriceType, str] = {
     PriceType.SETTLEMENT: "settlement",
     PriceType.ATTESTED_SETTLEMENT: "attested settlement",
+    PriceType.EXCHANGE_MARK: "exchange mark-to-market",
     PriceType.DELAYED_CLOSE: "delayed close",
     PriceType.LAST_TRADE: "last traded",
     PriceType.ASSESSMENT: "assessment",
@@ -113,6 +121,11 @@ _CAVEATS: dict[PriceType, str] = {
         "The official settlement as printed on a clearing or broker statement supplied "
         "by the user. Authoritative for that account and attested by the named document, "
         "not proven by any feed this project ingests."
+    ),
+    PriceType.EXCHANGE_MARK: (
+        "The exchange's own daily mark-to-market, read from the file the exchange "
+        "publishes: the price open positions are margined at. Not proven to be the "
+        "official settlement by any feed this project ingests, and never called one."
     ),
     PriceType.DELAYED_CLOSE: (
         "Settlement not proven — a delayed daily bar from a consumer endpoint. It "
@@ -180,6 +193,9 @@ CONFIDENCE_CEILING: dict[PriceType, Confidence] = {
     # The invariant that only SETTLEMENT reaches EXECUTABLE is asserted in the
     # tests, and this member deliberately does not weaken it.
     PriceType.ATTESTED_SETTLEMENT: Confidence.BOARD_REFERENCE,
+    # The venue's mark from the venue's own file: a board reference, exactly
+    # like a delayed close — provenance is better, the provable claim is not.
+    PriceType.EXCHANGE_MARK: Confidence.BOARD_REFERENCE,
     PriceType.DELAYED_CLOSE: Confidence.BOARD_REFERENCE,
     PriceType.LAST_TRADE: Confidence.INDICATIVE,
     PriceType.ASSESSMENT: Confidence.INDICATIVE,
@@ -202,6 +218,9 @@ QUOTE_KIND_PRICE_TYPE: dict[str, PriceType] = {
     # SAFEX via Grain SA: the free table carries no settlement column at all,
     # so what is stored is the last trade of the session.
     "board_last_traded": PriceType.LAST_TRADE,
+    # SAFEX via the JSE's own daily MTM file (Layer 18b, #706): the exchange's
+    # mark for every listed month, published by the exchange.
+    "board_mtm": PriceType.EXCHANGE_MARK,
     "physical": PriceType.ASSESSMENT,
     "administered": PriceType.ADMINISTERED,
     "weekly_assessment": PriceType.ASSESSMENT,
@@ -227,6 +246,7 @@ QUOTE_KIND_PRICE_TYPE: dict[str, PriceType] = {
 QUOTE_KIND_LABELS: dict[str, str] = {
     "board": "board · delayed close",
     "board_last_traded": "board · last traded",
+    "board_mtm": "board · JSE MTM",
     "physical": "physical assessment",
     "administered": "administered minimum",
     "weekly_assessment": "weekly assessment",

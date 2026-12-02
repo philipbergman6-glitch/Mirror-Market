@@ -64,8 +64,14 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
     # AgRural Paranaguá port bid (1 row/day, the Brazil basis source) + CEPEA
     # from cepea.org.br (~15 sessions deep — only recent self-heals).
     "brazil_spot_prices": ("Date", "commodity"),
-    # Grain SA settlement page carries only the current session.
+    # Grain SA's page carries only the current session (last traded, not MTM).
     "safex_prices": ("Date", "commodity"),
+    # Layer 18b, the JSE MTM file (#706). The JSE keeps a dated archive back
+    # to 2009 (scripts/backfill_jse_mtm.py), so these CSVs are a record of
+    # what was read rather than the only copy; both tables ride along so a
+    # CI runner restores the page's headline without re-deriving it.
+    "jse_mtm_curve": ("Date", "commodity", "contract"),
+    "jse_mtm_prices": ("Date", "commodity"),
     # River stage (Layers 27/28). Here for the *Mississippi* leg: NWPS serves
     # a rolling ~30-day observed window and nothing older, so on an ephemeral
     # CI database the 2022/2023/2024 low-water episodes — the whole reason the

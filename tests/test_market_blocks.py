@@ -1027,7 +1027,8 @@ def test_emerging_markets_renders_every_country_through_one_shape():
     assert result["state"] == "ok"
     country = result["data"]["countries"][0]
     titles = [group["title"] for group in country["groups"]]
-    assert "SAFEX last-traded prices" in titles       # never "settlement" (#157)
+    assert "SAFEX · JSE MTM" in titles                # the JSE's mark, never "settlement" (#157, #706)
+    assert not any("settlement" in title.lower() for title in titles)
     assert any("SAGIS" in title for title in titles)
     sagis = next(g for g in country["groups"] if "SAGIS" in g["title"])
     assert sagis["note"] == config.SAGIS_ATTRIBUTION  # reproduction condition

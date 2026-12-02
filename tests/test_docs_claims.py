@@ -128,7 +128,7 @@ def test_registry_counts_are_what_the_docs_were_corrected_to() -> None:
     doc silently rewrote itself. This one fails loudly on a roster change, so
     the change is a deliberate doc edit rather than a passive one.
     """
-    assert _operational_layer_count() == 42  # Layer 38 ANEC (#707)
+    assert _operational_layer_count() == 43  # Layer 38 ANEC (#707), Layer 18b JSE MTM (#706)
     assert _numbered_group_count() == 38
 
 

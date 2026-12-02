@@ -79,6 +79,7 @@ def test_no_price_type_this_project_ingests_may_claim_a_settlement():
     surface.
     """
     ingested = (
+        PriceType.EXCHANGE_MARK,
         PriceType.DELAYED_CLOSE,
         PriceType.LAST_TRADE,
         PriceType.ASSESSMENT,

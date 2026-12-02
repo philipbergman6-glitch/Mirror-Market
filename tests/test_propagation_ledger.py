@@ -64,7 +64,7 @@ def seeded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         schema._CREATE_GULF_BIDS,
         schema._CREATE_INDIA_DOMESTIC,
         schema._CREATE_BRAZIL_SPOT,
-        schema._CREATE_SAFEX,
+        schema._CREATE_JSE_MTM_PRICES,
         schema._CREATE_EC_OILSEED_PRICES,
     ):
         conn.execute(ddl)
@@ -105,17 +105,19 @@ def seeded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "VALUES (?,?,?,?,?,?)",
         (_day(1), "Soybeans", "12010090100W", "2026-08", "2026-08", 450.0),
     )
-    # SAFEX — the carry-forward trap (#157). The NEWEST row is the venue
-    # re-stamping a price that did not trade (Volume 0); the real last print is
-    # the day before it.
+    # SAFEX — the carry-forward trap (#157), now on the JSE MTM (#706). The
+    # NEWEST row is the exchange marking a month that did not trade (Volume 0);
+    # the real last print is the day before it.
     conn.execute("INSERT INTO currencies (pair, Date, Close) VALUES (?,?,?)", ("ZAR/USD", _day(0), 0.055))
     conn.execute(
-        "INSERT INTO safex_prices (Date, commodity, Close, Volume) VALUES (?,?,?,?)",
-        (_day(0), "Soybean (SAFEX)", 8000.0, 0.0),
+        "INSERT INTO jse_mtm_prices (Date, commodity, Close, Volume, open_interest, contract) "
+        "VALUES (?,?,?,?,?,?)",
+        (_day(0), "Soybean (SAFEX)", 8000.0, 0.0, 5000.0, "MAR27"),
     )
     conn.execute(
-        "INSERT INTO safex_prices (Date, commodity, Close, Volume) VALUES (?,?,?,?)",
-        (_day(3), "Soybean (SAFEX)", 8000.0, 412.0),
+        "INSERT INTO jse_mtm_prices (Date, commodity, Close, Volume, open_interest, contract) "
+        "VALUES (?,?,?,?,?,?)",
+        (_day(3), "Soybean (SAFEX)", 8000.0, 412.0, 5000.0, "MAR27"),
     )
     conn.commit()
 
@@ -143,10 +145,12 @@ def _rows(slug, seeded, registry) -> dict[str, dict]:
 # 1. A row stamp is not a print
 # ---------------------------------------------------------------------------
 def test_a_carried_forward_row_is_not_a_reprice(seeded, registry):
-    """SAFEX's newest row has Volume 0 — the venue re-dated a price, nothing traded.
+    """SAFEX's newest row has Volume 0 — the exchange marked a month nothing traded.
 
     Without this the SA page would claim South Africa repriced today, on a day
-    the contract did not trade at all. `LastTradedTime` is a *row* stamp.
+    the contract did not trade at all. A JSE MTM is struck for every listed
+    month every session (#706), as Grain SA re-stamped a carried price (#157):
+    either way the date is a *row* stamp, not a trade.
     """
     row = _rows("south_africa", seeded, registry)["south_africa:safex"]
     assert row["as_of"] == _day(3), "the zero-volume row was read as a print"
@@ -212,7 +216,7 @@ def test_being_behind_is_judged_against_this_legs_own_expected_gap(seeded, regis
 
 def test_a_leg_past_its_layers_recency_budget_is_dark(seeded, registry):
     """`dark` uses the same budget main.py grades the layer on — one answer."""
-    seeded.conn.execute("DELETE FROM safex_prices")
+    seeded.conn.execute("DELETE FROM jse_mtm_prices")
     seeded._cache.clear()
     state, reason, _ = ledger_block(registry["south_africa"], seeded, markets=registry)
     # The pinned leg going dark empties the whole block: with no own leg there
@@ -679,13 +683,15 @@ def test_every_band_states_where_the_history_starts_and_how_many_prints(seeded, 
 def test_a_zero_volume_row_is_not_an_observation_on_the_chart(seeded, registry):
     """#157 at chart level — and worse here, because a dot looks like evidence.
 
-    Grain SA re-dates a carried SAFEX price with Volume 0. Six such rows must
-    move the count by nothing; the leg keeps the single print that traded.
+    The JSE marks an untraded month with Volume 0 every session (as Grain SA
+    re-dated a carried price, #157). Six such rows must move the count by
+    nothing; the leg keeps the single print that traded.
     """
     for offset in range(4, 10):
         seeded.conn.execute(
-            "INSERT INTO safex_prices (Date, commodity, Close, Volume) VALUES (?,?,?,?)",
-            (_day(offset), "Soybean (SAFEX)", 8000.0, 0.0),
+            "INSERT INTO jse_mtm_prices (Date, commodity, Close, Volume, open_interest, contract) "
+            "VALUES (?,?,?,?,?,?)",
+            (_day(offset), "Soybean (SAFEX)", 8000.0, 0.0, 5000.0, "MAR27"),
         )
     # A rate on the traded print's own date, so this test measures the proof
     # column and nothing else — a print with no rate inside A1's 3-day cap is
