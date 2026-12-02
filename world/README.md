@@ -16,7 +16,7 @@ the table below is this folder's migration plan.
 |---|---|---|
 | 1 | Code lives in the repo (`world/`) | done (PR #702) |
 | 2 | Wired into the GitHub Pages site | done: `generate_site --world-bundle DIR` renders this page as `index.html` (`app/world_page.py`, `app/templates/world.html.j2`), files under `<site>/world/` |
-| 3 | Built by CI instead of the Mac (issue #701) | running: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. `world-edition` first built the bundle 2026-12-02 (run 46817227046) and a deploy published it; `world-options` has not run yet. The Mac and Vercel retire after three clean CI days, with the owner's OK |
+| 3 | Built by CI instead of the Mac (issue #701) | running: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. Running since 2026-12-02; `world-options` has not run yet (evidence: `ARCHITECTURE.md`'s capability table). The Mac and Vercel retire after three clean CI days, with the owner's OK |
 
 `ruff` still skips `world/` (`pyproject.toml`): the Mac code carries ~370 findings, mostly
 line length. `world/tests` runs in CI's check job under `world/pytest.ini`.
