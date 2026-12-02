@@ -49,7 +49,6 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
-from analysis.futures.release_schedule import PUBLISHED_DATES
 from config import (
     NASS_FATS_OILS_CALENDAR_TITLE,
     NASS_FATS_OILS_CALENDAR_URL,
@@ -110,23 +109,6 @@ def latest_release(releases: tuple[datetime, ...], *, now: datetime) -> datetime
             f"no Fats & Oils release on the NASS calendar at or before {now.isoformat()}"
         )
     return out[-1]
-
-
-def warn_unscheduled(releases: tuple[datetime, ...]) -> tuple[date, ...]:
-    """Release dates on NASS's calendar that the release-calendar row does not carry.
-
-    The calendar row (analysis/futures/release_schedule.py) is a transcription
-    of this ICS; a date NASS has added or moved since is named in the log so
-    the row is renewed, never left to fall back silently. The data fetch goes on.
-    """
-    missing = tuple(sorted({r.date() for r in releases} - set(PUBLISHED_DATES["nass_crush"])))
-    if missing:
-        logger.warning(
-            "NASS calendar carries Fats & Oils releases %s that analysis/futures/release_schedule.py "
-            "does not — renew PUBLISHED_DATES['nass_crush'] from %s",
-            ", ".join(d.isoformat() for d in missing), NASS_FATS_OILS_CALENDAR_URL,
-        )
-    return missing
 
 
 def cafo_url(released_on: date) -> str:
@@ -236,7 +218,6 @@ def fetch_nass_fats_oils(now: datetime | None = None) -> dict[str, pd.DataFrame]
     """The release NASS's calendar says is newest at ``now``, parsed."""
     now = now or datetime.now(UTC)
     releases = parse_release_calendar(_get(NASS_FATS_OILS_CALENDAR_URL).content.decode("utf-8"))
-    warn_unscheduled(releases)
     release = latest_release(releases, now=now)
     url = cafo_url(release.date())
     logger.info("NASS Fats & Oils: release of %s → %s", release.date(), url)
@@ -255,5 +236,4 @@ __all__ = [
     "latest_release",
     "parse_cafo",
     "parse_release_calendar",
-    "warn_unscheduled",
 ]

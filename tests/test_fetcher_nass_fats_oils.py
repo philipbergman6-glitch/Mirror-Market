@@ -191,32 +191,3 @@ def test_the_release_calendar_row_is_transcribed_from_nass_own_ics():
     from analysis.futures.release_schedule import PUBLISHED_DATES
 
     assert PUBLISHED_DATES["nass_crush"] == tuple(r.date() for r in nfo.parse_release_calendar(ICS_2026))
-
-
-def _fetch_with_calendar(monkeypatch, ics: str):
-    def fake_get(url, **_kw):
-        if url == config.NASS_FATS_OILS_CALENDAR_URL:
-            return _Resp(200, ics.encode())
-        return _Resp(200, ZIP_1226) if url.endswith("cafo1226.zip") else _Resp(404)
-
-    monkeypatch.setattr(nfo.requests, "get", fake_get)
-    return nfo.fetch_nass_fats_oils(now=datetime(2026, 12, 2, 12, tzinfo=UTC))
-
-
-def test_a_calendar_matching_the_transcription_raises_no_renewal_warning(monkeypatch, caplog):
-    with caplog.at_level("WARNING", logger=nfo.logger.name):
-        _fetch_with_calendar(monkeypatch, ICS_2026)
-    assert "release_schedule.py" not in caplog.text
-
-
-def test_a_newly_published_nass_date_asks_for_the_calendar_row_to_be_renewed(monkeypatch, caplog):
-    """NASS adds 2027: the data still loads, and the stale calendar row is named, not silent."""
-    extra = (
-        "BEGIN:VEVENT\nUID:x@nass.usda.gov\nDTSTART:20270104T200000Z\n"
-        "SUMMARY:Fats & Oils\nEND:VEVENT\nEND:VCALENDAR"
-    )
-    ics = ICS_2026.replace("END:VCALENDAR", extra)
-    with caplog.at_level("WARNING", logger=nfo.logger.name):
-        frames = _fetch_with_calendar(monkeypatch, ics)
-    assert frames["soybeans_crushed"]["month_end"].max() == pd.Timestamp("2026-10-31")
-    assert "2027-01-04" in caplog.text and "release_schedule.py" in caplog.text

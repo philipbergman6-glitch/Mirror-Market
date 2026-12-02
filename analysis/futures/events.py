@@ -308,7 +308,7 @@ def build_calendar(
                 after_last = date(last.year + last.month // 12, last.month % 12 + 1, 1)
                 expected = next_monthly(source.monthly_window, max(as_of, after_last))
                 fallback = (
-                    f"Cadence estimate, not {source.agency.split()[-1]}'s date: its published schedule "
+                    "Cadence estimate, not the publisher's date: its published schedule "
                     f"(checked {checked}) ends at {last} and names no later release; "
                     "holiday shifts may differ."
                 )

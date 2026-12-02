@@ -532,6 +532,6 @@ def test_past_nass_own_calendar_the_row_is_a_labelled_estimate_with_the_reason()
     # 1 Jan 2027 is a holiday: the first business day in the 1st-3rd window is Mon 4 Jan.
     assert event.expected_date == date(2027, 1, 4)
     assert event.confidence is EventConfidence.RULE
-    assert "not NASS's date" in event.note
+    assert "not the publisher's date" in event.note
     assert "ends at 2026-12-01" in event.note
     assert "checked 2026-12-02" in event.note
