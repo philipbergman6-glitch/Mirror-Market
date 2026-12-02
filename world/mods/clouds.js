@@ -11,7 +11,8 @@
     if (!MW.REAL) { el.hidden = true; return; }
     const { esc, tidy } = MW.h;
     const withheld = why => {
-      el.innerHTML = `<p class="mod-clouds-line"><b>Clouds withheld:</b> ${tidy(why)}. The Earth below is the cloud-free Blue Marble.</p>`;
+      const line = `Clouds withheld: ${why}. The Earth below is the cloud-free Blue Marble.`;
+      el.innerHTML = `<p class="mod-clouds-line mod-clouds-withheld" title="${esc(line)}"><b>Clouds withheld:</b> ${tidy(why)}. The Earth below is the cloud-free Blue Marble.</p>`;
       MW.remeasure();
     };
 

@@ -8,4 +8,8 @@
 #mod-clouds .mod-clouds-more { margin-top: 2px; }
 #mod-clouds .mod-clouds-more summary { cursor: pointer; color: #A9B4B0; font-size: 11px; }
 #mod-clouds .mod-clouds-more p { margin: 4px 0 0; color: #C9D2CE; font-size: 11px; line-height: 1.45; }
-@media (max-width: 860px) { #mod-clouds .mod-clouds-more { display: none; } }
+@media (max-width: 860px) {
+  #mod-clouds .mod-clouds-more { display: none; }
+  /* a long reason would cover the globe: three lines, the whole of it in the title */
+  #mod-clouds .mod-clouds-withheld { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+}

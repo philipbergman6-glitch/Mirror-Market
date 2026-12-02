@@ -191,6 +191,9 @@ tr.is-best td:first-child { box-shadow: inset 3px 0 0 var(--green); padding-left
 body:not([data-wp="prices"]):not([data-wp="orbit"]) .pin--below { translate: 0 calc(50% + 27px); }
 body:not([data-wp="prices"]):not([data-wp="orbit"]) .pin { opacity: 0; pointer-events: none; translate: 0 calc(-50% + 12px); }
 body.room-open .pin { opacity: 0; pointer-events: none; }
+/* globe.gl hover tooltips (arcs, storms) reuse the pin card: the two rules above fade the price pins
+   off the orbit and prices stops, and must not blank a tooltip at the stops where arcs and storms show */
+.scene-container .float-tooltip-kap .pin.pin { opacity: 1; translate: none; transition: none; }
 
 /* Country room */
 .room { position: fixed; z-index: 30; top: 0; right: 0; bottom: 0; width: min(540px, 100vw); background: var(--paper); border-left: 1px solid var(--rule); box-shadow: -20px 0 50px -30px rgba(25,28,26,.45); overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 22px) 28px calc(env(safe-area-inset-bottom, 0px) + 40px); transform: translateX(16px); opacity: 0; transition: transform .35s var(--ease), opacity .3s var(--ease); }
