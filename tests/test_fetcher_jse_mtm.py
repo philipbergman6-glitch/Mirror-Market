@@ -126,8 +126,19 @@ def test_2015_file_soya_future_title_and_padded_open_interest():
     assert 4188.0 not in set(parsed.rows["mtm"])
 
 
+def test_2014_soya_bean_50t_title():
+    """2014-02-24 → 2014-04-11 the full-size contract is back as 'SOYA BEAN FUTURE (50t)'.
+    Serial 41722 = 2014-03-24; the raw row reads MTM 6640, volume 163,
+    open interest '    1117' (padded text)."""
+    parsed = jse_mtm.parse_mtm_workbook(_read("agr_2014-02-24.xls"))
+    assert parsed.session == date(2014, 2, 24)
+    mar = _row(parsed.rows, SOY, "MAR14")
+    assert (mar["mtm"], mar["volume"], mar["open_interest"]) == (6640.0, 163.0, 1117.0)
+    assert set(parsed.rows.loc[parsed.rows["commodity"] == SOY, "section"]) == {"SOYA BEAN FUTURE (50T)"}
+
+
 def test_2013_mini_soya_bean_is_the_domestic_bean_that_year():
-    """May 2013 → Apr 2014 the file lists domestic soy only as 'MINI SOYA BEAN
+    """2013-04-08 → 2014-02-21 the file lists domestic soy only as 'MINI SOYA BEAN
     (25t)' — a 25 t lot, still quoted in ZAR/MT. Serial 41418 = 2013-05-23."""
     parsed = jse_mtm.parse_mtm_workbook(_read("agr_2013-05-02.xls"))
     may = _row(parsed.rows, SOY, "MAY13")

@@ -87,9 +87,10 @@ SUN = "Sunflower (SAFEX)"
 # is the domestic bean.
 SECTION_ALIASES: dict[str, str] = {
     "SOYA BEANS FUTURE": SOY,       # Sep 2024 on (the successor spec)
-    "SOYA FUTURE": SOY,             # 2015 - Mar 2025
-    "MINI SOYA BEAN (25T)": SOY,    # May 2013 - Apr 2014: the only domestic soy listed
-    "SOYBEAN FUTURE": SOY,          # 2009
+    "SOYA FUTURE": SOY,             # 2014-04-14 - Mar 2025
+    "SOYA BEAN FUTURE (50T)": SOY,  # 2014-02-24 - 2014-04-11: the full-size lot again
+    "MINI SOYA BEAN (25T)": SOY,    # 2013-04-08 - 2014-02-21: the only domestic soy listed
+    "SOYBEAN FUTURE": SOY,          # 2009 - 2013-04-05
     "SUNFLOWER SEEDS FUTURE": SUN,
 }
 
