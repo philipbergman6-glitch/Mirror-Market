@@ -27,13 +27,9 @@ Source history:
     rows the data.gov.in snapshot never held. The first run re-read from
     2026-09-01, so that is where the step sits in stored history. Prices
     join cleanly; the row count does not, so never compare MH Volume
-    across that date.
-
-Licence:
-    Agmarknet's website policy: "Information featured on this website may
-    be reproduced free of charge … reproduced accurately and not … in a
-    misleading context … the source must be prominently acknowledged."
-    The state median is this project's calculation, not a DMI figure.
+    across that date. The state median is this project's calculation, not
+    a figure published by Agmarknet's DMI (Directorate of Marketing &
+    Inspection).
 
 Why it matters:
     India is the world's #4 soybean consumer. Maharashtra (Latur, Vidarbha)
