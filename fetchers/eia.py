@@ -145,7 +145,13 @@ def fetch_eia_series(
             df = pd.DataFrame(rows)
             df["Date"] = pd.to_datetime(df["Date"])
             df = df.sort_values("Date").reset_index(drop=True)
-            logger.info("Got %d observations for EIA %s.", len(df), name)
+            # The newest period is logged per series because EIA can serve an
+            # older snapshot for a whole request window (LAYERS.md, Layer 13):
+            # without it, the run log shows only a row count one lower.
+            logger.info(
+                "Got %d observations for EIA %s, newest %s.",
+                len(df), name, df["Date"].iloc[-1].date().isoformat(),
+            )
             return df
 
         except (requests.RequestException, json.JSONDecodeError, ValueError) as exc:
