@@ -217,7 +217,7 @@ def test_markup_keeps_projected_and_shipped_apart_and_names_the_issue(ctx):
     _seed(ctx.conn)
     sd, _ = _block(ctx)
     html = _html(sd)
-    assert "Monthly export projection" in html
+    assert "Export projection vs shipped" in html
     assert "projected" in html and "shipped" in html
     assert "week 41/2026" in html and "18–24 Oct 2026" in html
     assert ">6,401,519<" in html and ">6,003,836<" in html
@@ -243,7 +243,7 @@ def test_a_broken_ingest_withholds_the_projection(ctx):
     ctx.conn.commit()
     sd, env = _block(ctx)
     assert env["state"] == "empty"
-    assert "Monthly export projection" in _html(sd)
+    assert "Export projection vs shipped" in _html(sd)
 
 
 # ---------------------------------------------------------------------------

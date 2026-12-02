@@ -1,4 +1,4 @@
-"""Layer 38 — ANEC weekly Brazil port shipments by port (#707, reopens #73).
+"""Layer 38 — ANEC weekly Brazil port shipments by port, and the monthly projection (#707, reopens #73).
 
 ANEC (Associação Nacional dos Exportadores de Cereais) republishes
 Cargonave's line-up data as a PDF report per week: tonnes of soybeans,
@@ -27,6 +27,11 @@ gone — the site is WordPress now):
    refused: no lastmod, nothing to skip or rank on.
 3. The article page links one PDF (``/redeilpf_content/<name>.pdf``).
 4. Every page titled "Weekly shipments" holds one week's per-port table.
+5. Every page titled "Monthly shipments YYYY" holds that issue's month table:
+   the starred month is ANEC's projection ("*Monthly total based on
+   shipment schedule" — a forecast, its own frame and table), the months
+   before it ANEC's shipped month totals. Every issue carries one (the
+   weekly report and each week of a compilation).
 
 Traps (LAYERS.md → Layer 38):
 

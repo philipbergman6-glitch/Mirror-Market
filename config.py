@@ -1304,7 +1304,7 @@ PORT_FLOWS: dict[str, dict[str, Any]] = {
             "table": "brazil_export_projections",
             # The same page's shipped month totals, once ANEC closes a month.
             "shipments_table": "brazil_monthly_shipments",
-            "label": "Monthly export projection vs shipped",
+            "label": "Export projection vs shipped",
             "basis_labels": {"projected": "projected", "shipped": "shipped"},
             # How many projected months to draw, newest first; months after
             # the newest projection, up to today's, are drawn as missing.
