@@ -127,9 +127,9 @@ def test_2015_file_soya_future_title_and_padded_open_interest():
 
 
 def test_2014_soya_bean_50t_title():
-    """2014-02-24 → 2014-04-11 the full-size contract is back as 'SOYA BEAN FUTURE (50t)'.
-    Serial 41722 = 2014-03-24; the raw row reads MTM 6640, volume 163,
-    open interest '    1117' (padded text)."""
+    """From 2014-02-24 (the mini's last month gone) to 2014-04-11 'SOYA BEAN FUTURE
+    (50t)' is the only domestic soy listed. Serial 41722 = 2014-03-24; the raw
+    row reads MTM 6640, volume 163, open interest '    1117' (padded text)."""
     parsed = jse_mtm.parse_mtm_workbook(_read("agr_2014-02-24.xls"))
     assert parsed.session == date(2014, 2, 24)
     mar = _row(parsed.rows, SOY, "MAR14")
@@ -138,7 +138,7 @@ def test_2014_soya_bean_50t_title():
 
 
 def test_2013_mini_soya_bean_is_the_domestic_bean_that_year():
-    """2013-04-08 → 2014-02-21 the file lists domestic soy only as 'MINI SOYA BEAN
+    """2013-04-08 → 2013-05-22 the file lists domestic soy only as 'MINI SOYA BEAN
     (25t)' — a 25 t lot, still quoted in ZAR/MT. Serial 41418 = 2013-05-23."""
     parsed = jse_mtm.parse_mtm_workbook(_read("agr_2013-05-02.xls"))
     may = _row(parsed.rows, SOY, "MAY13")
@@ -146,6 +146,23 @@ def test_2013_mini_soya_bean_is_the_domestic_bean_that_year():
     assert may["section"] == "MINI SOYA BEAN (25T)"
     # 'CBOT SOYBEAN CONTRACT' and 'CBOT SOYBEAN MEAL CONTRACT' stay out.
     assert set(parsed.rows.loc[parsed.rows["commodity"] == SOY, "section"]) == {"MINI SOYA BEAN (25T)"}
+
+
+def test_2013_mini_and_50t_listed_side_by_side_are_one_changeover():
+    """2013-05-23 → 2014-02-21 the mini (25t) runs off old-crop months while the
+    full-size (50t) lists new-crop ones. On 2013-12-02 both list Dec-13 at MTM
+    6,660, change +80 — identical, as on all 22 sessions both listed Dec-13
+    (2013-11-11 → 2013-12-10): one price per ton. Dec-13 keeps the 50t row
+    (OI 20; the mini's is 2,962); the mini's Jan-14 (MTM 6,560, OI 307) stands."""
+    rows = jse_mtm.parse_mtm_workbook(_read("agr_2013-12-02.xls")).rows
+    soy = rows[rows["commodity"] == SOY]
+    assert sorted(soy["contract"]) == sorted(["DEC13", "JAN14", "MAR14", "MAY14", "JUL14"])
+    dec = _row(rows, SOY, "DEC13")
+    assert (dec["section"], dec["mtm"], dec["open_interest"]) == ("SOYA BEAN FUTURE (50T)", 6660.0, 20.0)
+    jan = _row(rows, SOY, "JAN14")
+    assert (jan["section"], jan["mtm"], jan["open_interest"]) == ("MINI SOYA BEAN (25T)", 6560.0, 307.0)
+    # Largest open interest left once Dec-13 is the 50t row: May-14, 2,176.
+    assert soy.loc[soy["headline"] == 1, "contract"].tolist() == ["MAY14"]
 
 
 def test_2024_spec_changeover_the_successor_section_wins_a_shared_month():

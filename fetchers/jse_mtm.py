@@ -29,10 +29,12 @@ Traps (measured 2026-12-02 against the live file and the 2009-2026 archive):
    page at HTTP 200; only the OLE magic bytes prove an .xls came back.
 3. **"SOYBEAN CONTRACT" is not domestic soy.** It is the JSE's cash-settled
    CBOT soybean in rand (8,050 against the domestic bean's 9,269 on
-   2026-12-01). The domestic bean's section has been renamed twice — SOYBEAN
-   FUTURE (2009), SOYA FUTURE (2015-2023), SOYA BEANS FUTURE (2025 on) — so
-   sections are matched by an exact alias list, never a substring, and a file
-   with none or two of them hard-fails.
+   2026-12-01). The domestic bean's section has been renamed four times —
+   SOYBEAN FUTURE (2009), MINI SOYA BEAN (25T) (2013), SOYA BEAN FUTURE (50T)
+   (2013-14), SOYA FUTURE (2014-2025), SOYA BEANS FUTURE (2024 on) — so
+   sections are matched by an exact alias list, never a substring. A file
+   with none of them, or two that are not a known changeover
+   (SECTION_SUCCESSORS), hard-fails.
 4. **The month cell changes type between vintages.** In some files it is an
    Excel date serial for a day inside the delivery month (2009-01-05: 39892 =
    2009-03-20 = Mar-09; 2015); in others it is text ("Oct-2009" by
@@ -88,18 +90,24 @@ SUN = "Sunflower (SAFEX)"
 SECTION_ALIASES: dict[str, str] = {
     "SOYA BEANS FUTURE": SOY,       # 2024-08-05 on (the successor spec)
     "SOYA FUTURE": SOY,             # 2014-04-14 - 2025-03-24
-    "SOYA BEAN FUTURE (50T)": SOY,  # 2014-02-24 - 2014-04-11: the full-size lot again
-    "MINI SOYA BEAN (25T)": SOY,    # 2013-04-08 - 2014-02-21: the only domestic soy listed
+    "SOYA BEAN FUTURE (50T)": SOY,  # 2013-05-23 - 2014-04-11: the full-size lot again
+    "MINI SOYA BEAN (25T)": SOY,    # 2013-04-08 - 2014-02-21 (alone until 2013-05-22)
     "SOYBEAN FUTURE": SOY,          # 2009 - 2013-04-05
     "SUNFLOWER SEEDS FUTURE": SUN,
 }
 
-# A contract-spec changeover lists the old and the new section side by side
-# (2024-08-05 - 2025-03-24: "SOYA FUTURE" running off, "SOYA BEANS FUTURE"
-# listing). Old title → its successor. Both are read; in a month both list,
-# the successor's row is kept (on 2024-09-02 both marked May-25 at 7,635).
+# A contract-spec changeover lists the old and the new section side by side.
+# Old title → its successor. Both are read; in a month both list, the
+# successor's row is kept. Measured in the archive:
+#   2013-05-23 - 2014-02-21: "MINI SOYA BEAN (25T)" runs off old-crop months
+#     while "SOYA BEAN FUTURE (50T)" lists new-crop ones. Both listed Dec-13 on
+#     22 sessions (2013-11-11 - 2013-12-10) at the same MTM and change every
+#     day (6,660 / +80 on 2013-12-02): one price per ton, two lot sizes.
+#   2024-08-05 - 2025-03-24: "SOYA FUTURE" running off, "SOYA BEANS FUTURE"
+#     listing (on 2024-09-02 both marked May-25 at 7,635).
 # Any other pair of sections for one commodity is shape drift and fails.
 SECTION_SUCCESSORS: dict[str, str] = {
+    "MINI SOYA BEAN (25T)": "SOYA BEAN FUTURE (50T)",
     "SOYA FUTURE": "SOYA BEANS FUTURE",
 }
 
