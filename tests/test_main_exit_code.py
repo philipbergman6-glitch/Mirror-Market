@@ -110,6 +110,7 @@ def stub_fetchers(monkeypatch, tmp_path):
         "fetch_afex": FetchResult.empty(),
         # Layer 37 (public since 2026-12-01) runs ungated, so it must be stubbed.
         "fetch_matif_trades": FetchResult.empty(),
+        "fetch_anec_port_flows": FetchResult.empty(),
         "fetch_all_contract_bars": empty_dict,
         "fetch_processor_cash": empty_dict,
     }

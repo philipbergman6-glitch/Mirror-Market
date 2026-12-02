@@ -158,6 +158,33 @@ CREATE TABLE IF NOT EXISTS brazil_exports (
 );
 """
 
+# Layer 38 — ANEC weekly Brazil port shipments by port (#707). One row per
+# printed cell per issue: tonnes for one port, commodity and Sunday–Saturday
+# window, ``basis`` 'shipped' (last week) or 'scheduled' (the line-up for the
+# current week), as printed by one article. A blank cell has no row — never
+# a 0. Keyed on the article too: ANEC's compilations re-print weeks a weekly
+# article already carried, and both issues are kept — each article's rows,
+# with its sitemap lastmod, are what let the next run skip its unchanged PDF
+# (fetchers/anec.py). Readers draw the newer issue of each window
+# (app.block_builders._port_flow_cells).
+_CREATE_BRAZIL_PORT_FLOWS = """
+CREATE TABLE IF NOT EXISTS brazil_port_flows (
+    week_start      TEXT    NOT NULL,
+    week_end        TEXT    NOT NULL,
+    basis           TEXT    NOT NULL CHECK (basis IN ('shipped', 'scheduled')),
+    port            TEXT    NOT NULL,
+    commodity       TEXT    NOT NULL,
+    mt              INTEGER NOT NULL,
+    report_year     INTEGER NOT NULL,
+    report_week     INTEGER NOT NULL,
+    article_url     TEXT    NOT NULL,
+    article_lastmod TEXT    NOT NULL,
+    pdf_url         TEXT    NOT NULL,
+    pdf_sha256      TEXT    NOT NULL,
+    PRIMARY KEY (week_start, basis, port, commodity, article_url)
+);
+"""
+
 # Layer 39 — USDA NASS Fats & Oils, the US soybean table (#708). Every US
 # crusher, never NOPA. Values as printed: short tons and thousand lb (the
 # `unit` key, pipeline/units.py). `value` is NULL only where NASS printed
@@ -1030,6 +1057,7 @@ ALL_SCHEMAS = (
     _CREATE_WORLDBANK,
     _CREATE_EC_OILSEED_PRICES,
     _CREATE_BRAZIL_EXPORTS,
+    _CREATE_BRAZIL_PORT_FLOWS,
     _CREATE_NASS_FATS_OILS,
     _CREATE_SEA_INDIA_RATES,
     _CREATE_SOPA_CROP_ESTIMATES,
