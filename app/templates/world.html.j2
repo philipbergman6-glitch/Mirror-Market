@@ -25,13 +25,23 @@
 #}
 {% block title %}Mirror Market — The Soy World on One Globe{% endblock %}
 
+{#- The share card (_base.html.j2 writes the tags): a real-Earth render of this
+    globe beside the page's headline, no number and no date in it. Rendered by
+    scripts/render_og_card.py, committed under app/assets/, gated as a
+    published asset (trust.site_promotion.PUBLISHED_ASSETS). -#}
+{% set share_image = {"path": "assets/og-globe.png", "type": "image/png", "width": 1200, "height": 630,
+    "alt": "The Earth from space, centred on the Atlantic, beside the words: Mirror Market. The soy world, this morning."} %}
+
 {% block head_extra %}
 {# qa-globe: world/app.js writes drawn / failed: <reason>; scripts/smoke_site.py requires drawn. #}
 <meta name="qa-globe" content="pending">
 {# Real Earth is the main view (owner, 2026-12-01); ?earth=drawn keeps the drawn
    globe. Set before first paint so the page never flashes the other ground;
-   world/app.js reads the same query and keeps the class. #}
-<script>document.documentElement.classList.add(/[?&]earth=(drawn|flat)\b/.test(location.search) ? 'earth-drawn' : 'earth-real');</script>
+   world/app.js reads the same query and keeps the class. The real view's
+   colour map is preloaded from here (M17), so it downloads beside globe.gl
+   instead of after it; crossorigin matches three.js's TextureLoader request,
+   so the preload is the one download. The drawn view asks for no texture. #}
+<script>(function () { var drawn = /[?&]earth=(drawn|flat)\b/.test(location.search); document.documentElement.classList.add(drawn ? 'earth-drawn' : 'earth-real'); if (drawn) return; var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.crossOrigin = 'anonymous'; l.href = '{{ asset_root }}vendor/earth/blue-marble.webp'; document.head.appendChild(l); })();</script>
 {% for href in world.styles %}<link rel="stylesheet" href="{{ asset_root }}{{ href }}">
 {% endfor %}
 {% endblock %}

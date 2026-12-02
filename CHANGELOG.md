@@ -4,6 +4,28 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — globe perf, assets and the last visual gaps (Fix E, 2026-12-02)
+
+- **Plotly self-hosted (M15).** The scan loads a partial Plotly bundle (`assets/plotly-finance-2.35.0.min.js`,
+  1.1 MB, MIT, in `PUBLISHED_ASSETS` with `LICENSE.plotly`) instead of the 4.6 MB CDN build; market
+  pages, which draw no Plotly figure, load none. Served bytes: scan 1.46 MB → 554 KB, each market page
+  ~1.40 MB → ~130 KB, globe 2.87 MB → 1.80 MB. `tests/test_plotly_bundle.py` pins every `go.X` trace
+  used to a trace the bundle registers.
+- **Globe DOM on demand (M17).** Closed `<details>` bodies are parked as HTML and restored on open;
+  a closed room's body is emptied; `facilities.json` and `news.json` load when the reader gets near
+  them; the finder's datalist builds on first focus. Elements after one full scroll 4,592 → 2,526.
+  Real Earth draws no transparent polygon sides. Throttled phone scroll (390 px, 4× CPU) 27.5 → 46.3 fps,
+  frames over 50 ms 12–18 → 4.
+- **Textures.** Earth colour and bump maps are WebP (blue marble 674 KB, topology 70 KB); the colour map
+  is preloaded from the head and the bump map waits for it.
+- **Cheapest-landed labels.** HTML tags placed clear of the route, the card and each other; readable at
+  1440, 1024 and 390.
+- **Share card.** `assets/og-globe.png` (1200×630, a real-Earth render, no numbers or dates) is the
+  globe page's `og:image` / `twitter:image`; `scripts/render_og_card.py` re-renders it. `config.SITE_URL`
+  (`MIRROR_SITE_URL` overrides) makes the URL absolute.
+- **Origin label.** A room's weather pin outside the market's own ground reads "origin supplying
+  <market>" (Paraguay in the Argentina room), derived by point-in-polygon, not a country list.
+
 ## Unreleased — globe-first polish from the E2 QA audit, integrated (2026-12-01)
 
 The four fix clusters of the E2 globe-first audit (`/tmp/e2/FINDINGS.md`: 5 severe, 17 major,

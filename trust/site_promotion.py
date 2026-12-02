@@ -41,6 +41,19 @@ PUBLISHED_ASSETS = (
     # Apache-2.0 redistribution keeps the licence text alongside.
     "assets/lightweight-charts.standalone.production.js",
     "assets/LICENSE.lightweight-charts",
+    # The headline's chart renderer (M15, 2026-12-02): Plotly's MIT "finance"
+    # partial bundle, self-hosted instead of the full 4.6 MB build from
+    # cdn.plot.ly. scan.html draws its 15 figures with it; without it every
+    # figure is a blank div, so its absence fails promotion. Market pages draw
+    # no Plotly figure and load none.
+    # The bundle is npm plotly.js-finance-dist-min@2.35.0 byte for byte, plus one trailing
+    # comment on its last line (a pragma for a local secret scanner that misreads
+    # `mapboxAccessToken=y.mapboxAccessToken` as a credential).
+    "assets/plotly-finance-2.35.0.min.js",
+    "assets/LICENSE.plotly",
+    # The globe's share card (og:image / twitter:image, 2026-12-02): an
+    # absolute URL a chat app fetches, not an a[href] the crawl sees.
+    "assets/og-globe.png",
     # The globe front page (W2, 2026-12-01): its stylesheets, scripts, vendor
     # bundle with licences and credits, and the edition's world.json. None is
     # an a[href] target, so the link crawl below never sees them, and a

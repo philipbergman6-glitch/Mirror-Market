@@ -41,8 +41,11 @@
     URL, and every browser asked for /favicon.ico and got a 404. One
     description per page, the same text on the share card, the globe's
     included (world.html.j2 writes none of its own). The favicon is inline SVG: no file
-    to ship, no extra request. No og:image yet — the build renders no static
-    image of the globe, and a stock picture would be an invented one. -#}
+    to ship, no extra request. A page with a share card sets `share_image`
+    (a path under the site root) and gets og:image / twitter:image, absolute
+    through config.SITE_URL, and the large-image Twitter card. Today only the
+    globe has one (app/assets/og-globe.png, scripts/render_og_card.py): a
+    real-Earth render with no number and no date, so it never goes stale. -#}
 {%- set _page_descriptions = {
   'world': "The soy complex on one globe: every venue's price in USD/MT, real trade flows week by week, and a room for every country. Daily edition.",
   'scan': "The Morning Scan: CBOT beans, oil and meal in USD/MT, who has repriced, the crush board, relative value, supply & demand and risk. Daily edition, never live.",
@@ -71,9 +74,18 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{ self.title() }}">
 <meta property="og:description" content="{{ _page_description }}">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="{{ 'summary_large_image' if share_image is defined and share_image else 'summary' }}">
 <meta name="twitter:title" content="{{ self.title() }}">
 <meta name="twitter:description" content="{{ _page_description }}">
+{%- if share_image is defined and share_image %}
+<meta property="og:image" content="{{ site_url }}{{ share_image.path }}">
+<meta property="og:image:type" content="{{ share_image.type }}">
+<meta property="og:image:width" content="{{ share_image.width }}">
+<meta property="og:image:height" content="{{ share_image.height }}">
+<meta property="og:image:alt" content="{{ share_image.alt }}">
+<meta name="twitter:image" content="{{ site_url }}{{ share_image.path }}">
+<meta name="twitter:image:alt" content="{{ share_image.alt }}">
+{%- endif %}
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23FAFAF7'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%232D6A4F' stroke-width='2.5'/%3E%3Cpath d='M5 16h22M16 5c-4 3-6 7-6 11s2 8 6 11c4-3 6-7 6-11s-2-8-6-11z' fill='none' stroke='%232D6A4F' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -7,7 +7,12 @@
 {% block title %}Mirror Market — Morning Scan{% endblock %}
 
 {% block head_extra %}
-<script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
+{#- M15: Plotly's "finance" partial bundle (scatter, bar, candlestick, ohlc,
+    histogram, pie …), MIT, served from this site's assets/ — the full 4.6 MB
+    CDN bundle carried ~40 trace types the headline never draws. Candlestick is
+    why it is "finance" and not "basic": the technical chart draws one when a
+    leg has OHLC (app/charts.build_technical_chart). -#}
+<script src="{{ root }}assets/plotly-finance-2.35.0.min.js"></script>
 {% endblock %}
 
 {% block page_css %}

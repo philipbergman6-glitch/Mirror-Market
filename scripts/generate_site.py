@@ -83,7 +83,8 @@ TEMPLATE_DIR = PROJECT_ROOT / "app" / "templates"
 # Static files shipped verbatim beside the pages. Today: the vendored
 # lightweight-charts bundle (TradingView's Apache-2.0 charting library — the
 # workstation's contract-row chart draws OUR stored data with it, at view
-# time, with no request leaving the page) and its licence text. Everything
+# time, with no request leaving the page), Plotly's MIT "finance" partial
+# bundle for scan.html's figures (M15), and their licence texts. Everything
 # here must also appear in `trust.site_promotion.PUBLISHED_ASSETS`, or the
 # promotion gate will treat a build that lost one as complete.
 ASSETS_SOURCE_DIR = PROJECT_ROOT / "app" / "assets"

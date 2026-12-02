@@ -57,7 +57,7 @@ def test_the_page_files_and_the_bundle_data_land_under_world(tmp_path, world_bun
     _render(out, world_bundle)
     for rel in ("app.js", "world.css", "mods/spreads.js", "vendor/globe.gl.min.js",
                 "vendor/LICENSE.topojson-client", "vendor/CREDITS.txt",
-                "vendor/earth/blue-marble.jpg", "data/world.json", "data/spreads.json"):
+                "vendor/earth/blue-marble.webp", "vendor/earth/topology.webp", "data/world.json", "data/spreads.json"):
         assert (out / "world" / rel).is_file(), rel
     # Exactly what the gate will look for, so a good render passes it.
     missing = [a for a in world_page.published_assets() if not (out / a).is_file()]

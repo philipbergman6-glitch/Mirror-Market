@@ -1,0 +1,62 @@
+<!doctype html>
+<!--
+  The share card (og:image / twitter:image), 1200 x 630, rendered by
+  scripts/render_og_card.py into app/assets/og-globe.png. Not published: only
+  the rendered PNG is.
+
+  The globe is the front page's real-Earth view: the same vendored globe.gl,
+  NASA Blue Marble texture, relief map and country outlines (world/vendor/).
+  The card carries no number and no date, so it can never show a stale one;
+  the words are the front page's own headline and promises.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mirror Market share card</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { background: radial-gradient(120% 110% at 72% 50%, #1B2A33 0%, #0E161B 58%, #0A0F12 100%); color: #F2F1EA; font-family: Inter, system-ui, sans-serif; }
+  #globe { position: absolute; left: 520px; top: -45px; width: 720px; height: 720px; }
+  .copy { position: absolute; left: 72px; top: 0; bottom: 0; width: 520px; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+  .brand { font: 800 22px/1 Archivo, system-ui, sans-serif; letter-spacing: .02em; }
+  .brand em { font-style: normal; color: #8FD9AE; }
+  h1 { margin: 0; font: 800 58px/1.04 Archivo, system-ui, sans-serif; letter-spacing: -.01em; }
+  p { margin: 0; font: 400 22px/1.4 Inter, system-ui, sans-serif; color: #C9D2CE; max-width: 30ch; }
+  .foot { font: 500 15px/1 Inter, system-ui, sans-serif; color: #A9B4B0; letter-spacing: .04em; text-transform: uppercase; }
+  .foot b { color: #8FD9AE; font-weight: 500; }
+</style>
+</head>
+<body>
+<div id="globe"></div>
+<div class="copy">
+  <div class="brand">Mirror <em>Market</em></div>
+  <h1>The soy world, this morning.</h1>
+  <p>Every venue that prices a soybean cargo, on one globe and in one unit: USD/MT.</p>
+  <div class="foot">Daily edition <b>·</b> public data <b>·</b> not live</div>
+</div>
+<script src="../../world/vendor/globe.gl.min.js"></script>
+<script src="../../world/vendor/topojson-client.min.js"></script>
+<script>
+  // Ready only once the colour map, the relief and a drawn frame are in: render_og_card.py refuses a card
+  // whose title never reads "ready" (a --dump-dom run under the same virtual-time budget).
+  const V = '../../world/vendor/';
+  fetch(V + 'countries-110m.json').then(r => { if (!r.ok) throw new Error('countries ' + r.status); return r.json(); }).then(topo => {
+    const shapes = topojson.feature(topo, topo.objects.countries).features.filter(f => f.properties.name !== 'Antarctica');
+    const G = new Globe(document.getElementById('globe'), { animateIn: false })
+      .width(720).height(720).backgroundColor('rgba(0,0,0,0)')
+      .showAtmosphere(true).atmosphereColor('#9CC3E6').atmosphereAltitude(0.18)
+      .polygonsData(shapes).polygonCapColor(() => 'rgba(0,0,0,0)').polygonSideColor(() => 'rgba(0,0,0,0)')
+      .polygonStrokeColor(() => 'rgba(255,255,255,0.28)').polygonAltitude(0.005)
+      .globeImageUrl(V + 'earth/blue-marble.webp').bumpImageUrl(V + 'earth/topology.webp')
+      .onGlobeReady(() => {
+        const mat = G.globeMaterial(); if ('shininess' in mat) mat.shininess = 8; if ('bumpScale' in mat) mat.bumpScale = 6;
+        // The Atlantic basin: the Americas' origins on the left, Europe and Africa's buyers on the right.
+        G.pointOfView({ lat: 8, lng: -38, altitude: 1.9 }, 0);
+        G.controls().autoRotate = false;
+        setTimeout(() => { document.title = 'ready'; }, 1500);
+      });
+  });
+</script>
+</body>
+</html>

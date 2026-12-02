@@ -42,3 +42,25 @@
 #mod-landed .mod-landed-fob li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--rule); counter-increment: fob; }
 #mod-landed .mod-landed-fob li::before { content: counter(fob); color: var(--muted); font: 12px var(--f-mono); }
 #mod-landed .mod-landed-fob .num { font-weight: 600; }
+/* Globe tags on the landed stop (core's mod HTML layer). The wrapper is a zero-size anchor at the dot; the box
+   sits on the side landed.js picks (data-side), so type stays 11-12 px at every width and clears the stop list. */
+.mod-landed-tag { position: relative; width: 0; height: 0; pointer-events: none; transition: opacity .3s var(--ease); }
+.mod-landed-tag.is-hid { opacity: 0; }
+.mod-landed-tag__dot { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--card); }
+.mod-landed-tag.is-best .mod-landed-tag__dot { background: var(--green); }
+.mod-landed-tag.is-out .mod-landed-tag__dot { background: var(--muted); }
+.mod-landed-tag__box { position: absolute; display: block; white-space: nowrap; font: 500 11.5px/1.3 var(--f-text); color: var(--ink); background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px 5px; box-shadow: 0 1px 2px rgba(25,28,26,.08), 0 8px 18px -10px rgba(25,28,26,.35); }
+.mod-landed-tag__box b { display: block; font: 600 12px var(--f-text); }
+.mod-landed-tag__box small { display: block; color: var(--muted); font-size: 11px; }
+.mod-landed-tag__box .num { font: 600 12px var(--f-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.mod-landed-tag.is-best .mod-landed-tag__box { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green), 0 8px 18px -10px rgba(25,28,26,.35); }
+.mod-landed-tag.is-best .mod-landed-tag__box b { color: var(--green); }
+.mod-landed-tag.is-out .mod-landed-tag__box { opacity: .92; }
+.mod-landed-tag[data-side="e"] .mod-landed-tag__box { left: 10px; top: 0; translate: 0 -50%; }
+.mod-landed-tag[data-side="w"] .mod-landed-tag__box { right: 10px; top: 0; translate: 0 -50%; }
+.mod-landed-tag[data-side="n"] .mod-landed-tag__box { left: 0; bottom: 10px; translate: -50% 0; }
+.mod-landed-tag[data-side="s"] .mod-landed-tag__box { left: 0; top: 10px; translate: -50% 0; }
+.mod-landed-tag[data-side="ne"] .mod-landed-tag__box { left: 6px; bottom: 6px; }
+.mod-landed-tag[data-side="se"] .mod-landed-tag__box { left: 6px; top: 6px; }
+.mod-landed-tag[data-side="nw"] .mod-landed-tag__box { right: 6px; bottom: 6px; }
+.mod-landed-tag[data-side="sw"] .mod-landed-tag__box { right: 6px; top: 6px; }
