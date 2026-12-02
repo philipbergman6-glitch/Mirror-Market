@@ -38,9 +38,11 @@ def _probe_frameless(tmp_path, monkeypatch, body_extra: str = "") -> list[str]:
     assert '<meta name="qa-overflow" content="pending">' in html
     html = html.replace("<head>", "<head>" + NO_FRAMES, 1)
     html = html.replace("</body>", body_extra + "</body>", 1)
-    (tmp_path / "index.html").write_text(html, encoding="utf-8")
+    # Served as a page without a globe: index.html is the globe since W2, and the smoke also
+    # requires its qa-globe marker, which the bare base template does not carry.
+    (tmp_path / "scan.html").write_text(html, encoding="utf-8")
 
-    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda: ["index.html"])
+    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda **_: ["scan.html"])
     server, base_url = smoke_site._serve(tmp_path)
     try:
         return smoke_site._viewport_failures(base_url, CHROME)

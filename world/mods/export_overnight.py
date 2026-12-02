@@ -44,7 +44,7 @@ if hasattr(_am, "DB_PATH"):
 from app.block_builders import SiteContext, price_block  # noqa: E402
 from app.markets import load_markets  # noqa: E402
 
-WORLD = json.loads((E.BUILD / "data" / "world.json").read_text())
+WORLD = json.loads((E.DATA / "world.json").read_text())
 EDITION = datetime.fromisoformat(WORLD["generated_at"])
 TODAY = EDITION.date()
 SOY = {"Soybeans", "Soybean Oil", "Soybean Meal"}
@@ -426,22 +426,8 @@ def health() -> list[dict]:
 
 # ── MATIF rapeseed (Layer 37) ──
 def refresh_matif() -> bool:
-    """Run the pipeline's own Layer 37 call into this worktree's DB copy (desk switch set here only)."""
-    import os
-    import main as _main
-    from fetchers.matif import fetch_matif_trades
-    from pipeline.clean import clean_matif
-    from pipeline.query import read_matif_instruments
-    from pipeline.store import save_matif_futures
-
-    os.environ[config.MATIF_FETCH_ENV] = "1"
-    return bool(_main._run_scraper_layer(
-        "matif", "Layer 37", "Euronext MATIF rapeseed (ECO) delayed trades",
-        fetch=lambda: fetch_matif_trades(known=read_matif_instruments()),
-        save=lambda n, d: save_matif_futures(n, d),
-        clean=lambda d: clean_matif(d),
-        run_if=lambda: True,
-    ))
+    """Run the pipeline's own Layer 37 call into this copy's DB, through E.refresh (one call site)."""
+    return bool(E.refresh("matif")["matif"])
 
 
 def matif_move() -> dict:
@@ -467,6 +453,8 @@ def matif_move() -> dict:
            "firds_name": front["firds_name"], "as_of": front["session"], "age_days": d["age_days"],
            "value": front["last"], "unit": d["unit"], "lots": front["lots"], "vwap": front["vwap"],
            "quote_kind": d["quote_kind"], "unit_note": d["unit_note"],
+           # USD/MT at the ECB EUR/USD of the same session only (analysis.matif_curve; QA M10).
+           "usd_mt": front["usd_mt"], "eur_usd": front["eur_usd"], "usd_reason": front["usd_reason"],
            "prior_as_of": None, "prior_value": None, "chg": None, "chg_pct": None, "reason": None}
     if prev is None:
         out["reason"] = ("only one ECO session stored in this copy: Euronext keeps its delayed trades "
@@ -482,6 +470,8 @@ def main() -> None:
     from analysis.briefing.snapshot import build_snapshot
 
     if "--matif" in sys.argv:
+        if E.NO_REFRESH:
+            raise SystemExit("--matif re-fetches Layer 37 and --no-refresh forbids it: say which")
         print(f"refresh matif: {'ok' if refresh_matif() else 'NOT ok (see log)'}", file=sys.stderr)
     markets = load_markets(today=TODAY)
     ctx = SiteContext.open(today=TODAY, now=EDITION)
@@ -506,8 +496,9 @@ def main() -> None:
         "flows": flows_news(snap, prior),
         "health": health(),
         "failed_snapshot_blocks": snap.get("failed_blocks") or {},
-        # Layer 7: most pairs are a Yahoo daily snapshot (not an official fix); these are the ECB cross.
-        "fx_sources": {"ecb_pairs": sorted(config.FX_ECB_CROSS_PAIRS), "ecb_label": config.FX_ECB_CROSS_LABEL},
+        # Layer 7: most pairs are a Yahoo daily snapshot (not an official fix); these are an official
+        # fix, each with whose (config.FX_REFERENCE_PAIRS: the ECB, the BCB PTAX).
+        "fx_sources": {"reference_pairs": dict(sorted(config.FX_REFERENCE_PAIRS.items()))},
         "notes": {
             "keyless": "Built locally without the repo .env: layers that need an API key run in their "
                        "degraded mode. Nothing here was fetched with a key.",

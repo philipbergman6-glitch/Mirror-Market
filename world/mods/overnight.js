@@ -51,14 +51,27 @@
         : `${chip(c.kind_label)} ${now} · ${pair(c.as_of, c.prior_as_of)} · ${esc((c.contracts || []).join(' / '))}, each side one session`;
       return line(room(c.iso), main, meta);
     };
+    // Currencies in one convention: home currency per USD (d.quote, e.g. "BRL per USD"), its signed move
+    // and the exporter's own words for it. A snapshot pair's one-session move is withheld at source
+    // (d.chg_1_withheld): it shows n/a with that reason, never a blank or a zero, and sorts last.
     const fxRows = Object.entries(D.markets).map(([slug, m]) => ({ slug, iso: m.iso, b: m.blocks.currency }))
       .filter(x => x.b?.state === 'ok' && x.b.data).map(x => ({ ...x, d: x.b.data }))
-      .sort((a, b) => Math.abs(b.d.chg_1_pct ?? 0) - Math.abs(a.d.chg_1_pct ?? 0));
+      .sort((a, b) => (ok(b.d.home_per_usd_chg_1_pct) - ok(a.d.home_per_usd_chg_1_pct)) || Math.abs(b.d.home_per_usd_chg_1_pct ?? 0) - Math.abs(a.d.home_per_usd_chg_1_pct ?? 0));
+    // The pairs whose stored close is an official fix (config.FX_REFERENCE_PAIRS via export_overnight): their
+    // one-session move ships; every other pair's is withheld at source (world/edition_views.currency_quote).
+    if (!O.fx_sources?.reference_pairs) throw new Error('overnight.json carries no fx_sources.reference_pairs: rebuild the edition');
+    const refPairs = Object.entries(O.fx_sources.reference_pairs).map(([p, who]) => `${esc(p)} ${esc(who)}`).join('; ');
+    const fxWithheld = [...new Set(fxRows.filter(x => !ok(x.d.home_per_usd_chg_1_pct)).map(x => x.d.chg_1_withheld).filter(Boolean))];
+    // quote and rate_kind are always set by world/edition_views.currency_quote (it raises without them).
     const fxLine = x => {
-      const d = x.d, v = d.chg_1_pct;
-      const main = `<span class="mod-overnight-what"><b>${esc(d.pair)}</b></span><span class="mod-overnight-val">${pct(v)}</span>`;
-      const ecb = (O.fx_sources?.ecb_pairs || []).includes(d.pair);
-      const meta = `${chip(ecb ? 'ECB reference' : 'FX snapshot')} ${fx(d.home_per_usd, d.home_per_usd >= 100 ? 1 : 4)} ${esc(d.home_currency)} per USD · ${dShort(d.as_of)} ${age(d.age_days)}${ok(v) && sgn(v, 1) ? ` · ${esc(d.home_currency)} ${v > 0 ? 'stronger' : 'weaker'} against USD` : ''}`;
+      const d = x.d, v = d.home_per_usd_chg_1_pct;
+      if (!d.quote || !d.rate_kind) throw new Error(`currency block ${d.pair}: no quote or rate_kind in world.json`);
+      const main = `<span class="mod-overnight-what"><b>${esc(d.quote)}</b></span><span class="mod-overnight-val">${ok(v) ? pct(v) : '<span class="withheld"><b>n/a</b></span>'}</span>`;
+      // No move and no withheld reason: the edition simply holds none, and says no more than that.
+      const why = ok(v) ? (d.home_move_1 && sgn(v, 1) ? ` · ${esc(d.home_move_1)}` : '')
+        : d.chg_1_withheld ? `<span class="reason">${fxWithheld.length === 1 ? 'n/a: one-session move withheld (note below)' : `n/a: ${tidy(d.chg_1_withheld)}`}</span>`
+        : '<span class="reason">n/a: the edition records no one-session move for this pair</span>';
+      const meta = `${chip(d.rate_kind)} ${fx(d.home_per_usd, d.home_per_usd >= 100 ? 1 : 4)} ${esc(d.quote)} · ${dShort(d.as_of)} ${age(d.age_days)}${why}`;
       return line(room(x.iso), main, meta);
     };
 
@@ -69,7 +82,7 @@
       if (mt.state !== 'ok') return line(room('FR'), `<span class="mod-overnight-what"><b>MATIF</b> rapeseed</span>`, `<span class="reason">n/a: ${tidy(mt.reason)}</span>`);
       const main = `<span class="mod-overnight-what"><b>MATIF</b> rapeseed ${esc(mt.contract)} ${monthName(mt.contract_month + '-01')}</span>
         <span class="mod-overnight-val">${ok(mt.chg_pct) ? `${pct(mt.chg_pct)} ${delta(mt.chg, mt.unit, 2)}` : '<span class="num">n/a</span>'}</span>`;
-      const meta = `${chip('board · last traded')} last ${fx(mt.value, 2)} ${esc(mt.unit)} · ${ok(mt.prior_as_of) ? pair(mt.as_of, mt.prior_as_of) : dShort(mt.as_of)} ${age(mt.age_days)} · ${MW.h.f0(mt.lots)} lots · no USD/MT: no USD/EUR series is stored${mt.reason ? `<span class="reason">n/a: ${tidy(mt.reason)}</span>` : ''}<span class="reason">Source: Euronext delayed trade data (MiFIR Art. 13), ESMA FIRDS for the instrument map. Last traded, not a settlement.</span>`;
+      const meta = `${chip('board · last traded')} last ${fx(mt.value, 2)} ${esc(mt.unit)} · ${ok(mt.prior_as_of) ? pair(mt.as_of, mt.prior_as_of) : dShort(mt.as_of)} ${age(mt.age_days)} · ${MW.h.f0(mt.lots)} lots · ${ok(mt.usd_mt) && mt.eur_usd ? `${f1(mt.usd_mt)} USD/MT at the ECB ${fx(mt.eur_usd.usd_per_eur, 4)} USD per EUR of ${dShort(mt.eur_usd.observed_on)}, the same session` : `USD/MT n/a: ${tidy(mt.usd_reason || 'not converted')}`}${mt.reason ? `<span class="reason">n/a: ${tidy(mt.reason)}</span>` : ''}<span class="reason">Source: Euronext delayed trade data (MiFIR Art. 13), ESMA FIRDS for the instrument map. Last traded, not a settlement.</span>`;
       return line(room('FR'), main, meta);
     };
 
@@ -199,8 +212,8 @@
         <ol class="mod-overnight-list" start="${TOP + 1}">${restPrices.map(priceLine).join('')}</ol>
         ${mt ? `<h4>Rapeseed, Euronext</h4><ul class="mod-overnight-list">${matifLine()}</ul>` : ''}
         <h4>Board crush</h4><ul class="mod-overnight-list">${(O.crush || []).map(crushLine).join('') || '<li class="reason">n/a: no crush margin in this edition</li>'}</ul>
-        <h4>Currencies, latest vs prior</h4><ul class="mod-overnight-list">${fxRows.map(fxLine).join('')}</ul>
-        <p class="fine">FX snapshot: Yahoo rate, not the official fix; can differ from the close by 1–2%.${(O.fx_sources?.ecb_pairs || []).length ? ` ${esc(O.fx_sources.ecb_pairs.join(', '))}: ECB reference rate.` : ''}</p>
+        <h4>Currencies, latest vs prior ${chip('home currency per USD')}</h4><ul class="mod-overnight-list">${fxRows.map(fxLine).join('')}</ul>
+        <p class="fine">A rise means more home currency per dollar: the home currency weakened. FX snapshot: Yahoo rate, not the official fix; can differ from the close by 1–2%.${refPairs ? ` Official fixes: ${refPairs}.` : ''} Each row's chip names its rate.${fxWithheld.length === 1 ? ` Snapshot pairs: ${tidy(fxWithheld[0])}.` : ''}</p>
       </details>
 
       <h3>Signals that fired ${chip('technical, not advice')}</h3>

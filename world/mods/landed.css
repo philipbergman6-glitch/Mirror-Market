@@ -38,3 +38,7 @@
 #mod-landed .mod-landed-duty b { font-weight: 600; }
 #mod-landed .mod-landed-more > .fine { margin: 2px 0 8px; }
 #mod-landed .mod-landed-legs .chip { margin-left: 2px; }
+#mod-landed .mod-landed-fob { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--rule-heavy); counter-reset: fob; }
+#mod-landed .mod-landed-fob li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--rule); counter-increment: fob; }
+#mod-landed .mod-landed-fob li::before { content: counter(fob); color: var(--muted); font: 12px var(--f-mono); }
+#mod-landed .mod-landed-fob .num { font-weight: 600; }

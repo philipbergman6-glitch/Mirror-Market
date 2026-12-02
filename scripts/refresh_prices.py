@@ -98,12 +98,12 @@ def _fetch_public_manifest(source: str | None) -> dict | None:
         return None
 
 
-def _load_candidate_pages(root: Path) -> dict[str, str]:
+def _load_candidate_pages(root: Path, *, with_world: bool = True) -> dict[str, str]:
     from trust.site_promotion import expected_site_paths
 
     return {
         path: (root / path).read_text(encoding="utf-8")
-        for path in expected_site_paths()
+        for path in expected_site_paths(with_world=with_world)
         if (root / path).is_file()
     }
 
@@ -114,7 +114,15 @@ def refresh(
     public_manifest_source: str | None,
     skip_pipeline: bool = False,
     layers: tuple[str, ...] | None = None,
+    without_world: bool = False,
 ) -> int:
+    """Pipeline, generate, promotion contract, regression gate; one exit code.
+
+    ``without_world``: the world bundle is missing. Every gate still runs, on
+    every page but the globe, so a pass means the data is verified and the
+    workflow may advance the seed; the workflow then refuses to publish
+    (E1, 2026-12-01). Exit 0 here never means "deploy this".
+    """
     setup_logging()
 
     selected = tuple(layers) if layers else FAST_REFRESH_LAYERS
@@ -134,7 +142,7 @@ def refresh(
     from scripts.generate_site import generate_site
 
     try:
-        results = generate_site(output_dir=output_dir)
+        results = generate_site(output_dir=output_dir, without_world=without_world)
     except Exception:
         log.exception("candidate generation failed")
         return EXIT_GENERATION_FAILED
@@ -150,7 +158,8 @@ def refresh(
         )
         return EXIT_GENERATION_FAILED
 
-    verdict = verify_site_candidate(_load_candidate_pages(output_dir))
+    with_world = not without_world
+    verdict = verify_site_candidate(_load_candidate_pages(output_dir, with_world=with_world), with_world=with_world)
     if not verdict.verified:
         for failure in verdict.failures:
             log.error("promotion contract: %s", failure)
@@ -164,7 +173,7 @@ def refresh(
         return EXIT_CONTRACT_FAILED
 
     refresh_verdict = verify_refresh_is_not_a_regression(
-        candidate_manifest, _fetch_public_manifest(public_manifest_source)
+        candidate_manifest, _fetch_public_manifest(public_manifest_source), with_world=with_world
     )
     if not refresh_verdict.promotable:
         log.error(
@@ -175,6 +184,12 @@ def refresh(
             log.error("regression: %s", failure)
         return EXIT_REGRESSION
 
+    if without_world:
+        log.warning(
+            "data at %s verified without the globe (no world bundle): the seed may advance; "
+            "this candidate is NOT publishable", output_dir,
+        )
+        return EXIT_OK
     log.info("candidate at %s is promotable", output_dir)
     return EXIT_OK
 
@@ -202,6 +217,14 @@ def main(argv: list[str] | None = None) -> int:
             "run). Unknown keys hard-fail in main.run, never run short."
         ),
     )
+    parser.add_argument(
+        "--without-world",
+        action="store_true",
+        help=(
+            "the world bundle is missing: gate every page but the globe so the data can be "
+            "verified and saved. Exit 0 then never means publishable."
+        ),
+    )
     args = parser.parse_args(argv)
     layers = tuple(k.strip() for k in args.layers.split(",") if k.strip()) if args.layers else None
     return refresh(
@@ -209,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
         public_manifest_source=args.public_manifest,
         skip_pipeline=args.skip_pipeline,
         layers=layers,
+        without_world=args.without_world,
     )
 
 

@@ -15,7 +15,9 @@
         published several prices; this card is one of them, and says which —
         by loading month first, the comparison key (B39 #540). -#}
     {% if leg.window %}<div class="mc-delta muted">{{ leg.loading }}{% if leg.windows_printed > 1 %} · nearest of {{ leg.windows_printed }} printed{% endif %}</div>{% endif %}
-    <div class="mc-val">{{ f.usd(leg.usd_mt) }}<small class="muted"> /MT</small></div>
+    {#- E2 m5: the unit is stated, "USD/MT", never "$… /MT"; verify/page.py
+        reads the venue's own print below as the home print, never this one. -#}
+    <div class="mc-val">{{ f.num(leg.usd_mt, 1) }}{% if leg.usd_mt is not none %}<small class="mc-unit"> USD/MT</small>{% endif %}</div>
     {# A1 #298: a USD figure struck at a prior day's close says which day, and
        one withheld for want of a rate inside the cap says why — the home print
        below still renders either way. #}

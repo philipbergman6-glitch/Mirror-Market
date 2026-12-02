@@ -21,11 +21,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
+import pandas as pd  # noqa: E402
 
 import config  # noqa: E402
-import pandas as pd  # noqa: E402
 from analysis import hazards  # noqa: E402
 from app import block_builders as BB  # noqa: E402
+from app.markets import load_markets  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from edition_views import ledger_legs, room_ports  # noqa: E402
 
 LAYERS = ("cyclones_nhc", "cyclones_jtwc")
 SOURCE_OF = {"cyclones_nhc": "NHC", "cyclones_jtwc": "JTWC"}
@@ -57,7 +61,7 @@ def _legs_for(place_id: str) -> list[dict]:
 def main() -> None:
     fixture = _arg("--fixture")
     refreshed: dict[str, dict] = {}
-    if not fixture and "--no-refresh" not in sys.argv:
+    if not fixture and not E.NO_REFRESH:
         for key in LAYERS:
             try:
                 refreshed[key] = {"ok": E.refresh(key)[key], "error": None}
@@ -161,6 +165,13 @@ def main() -> None:
 
     clear = [p["short"] for p in places if p["state"] == "clear"]
     threats = [p for p in places if p["state"] in ("flag", "watch")]
+    # A room speaks for its market's own ports only (QA M12): the global clear_line above is the
+    # globe's, never a room's. Keyed by market slug; world.json maps slug -> iso.
+    rooms = {}
+    for slug, market in load_markets(today=now.date()).items():
+        room_legs = ledger_legs(market)
+        priced = {pid for leg in room_legs for pid in leg["place_ids"]}
+        rooms[slug] = room_ports(slug, room_legs, [p for p in places if p["place_id"] in priced])
     payload = {
         "kind": "forecast",
         "fixture": fixture,
@@ -171,6 +182,7 @@ def main() -> None:
         "legs": legs,
         # block_builders._storm_rows §8.3 line 4: only when nothing is flagged or watched and a port is clear.
         "clear_line": f"No active storm threatens {', '.join(clear)}" if clear and not threats else None,
+        "rooms": rooms,
         "lookahead_h": config.CYCLONE_LOOKAHEAD_HOURS,
         "check_max_age_h": config.CYCLONE_CHECK_MAX_AGE_HOURS,
         "method": BB.STORMS_METHOD_CAPTION,

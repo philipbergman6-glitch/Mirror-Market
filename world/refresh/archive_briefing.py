@@ -34,7 +34,7 @@ COLS = ("briefing_date", "generated_at", "text", "signals_json", "snapshot_json"
 
 store = Path(sys.argv[1]) if len(sys.argv) > 1 else E.BUILD / ".cache" / "editions" / "briefings"
 store.mkdir(parents=True, exist_ok=True)
-world = json.loads((E.BUILD / "data" / "world.json").read_text())
+world = json.loads((E.DATA / "world.json").read_text())
 edition = world["generated_at"][:10]
 if date.today().isoformat() != edition:
     sys.exit(f"local date {date.today()} != edition date {edition}: the orchestrator archives under the "

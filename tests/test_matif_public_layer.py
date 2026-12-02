@@ -174,7 +174,7 @@ def test_latest_curve_is_one_session_and_flags_the_older_month(patched_store):
     assert env["state"] == "ok"
     data = env["data"]
     assert data["curve_session"] == "2026-11-04" and data["age_days"] == 2
-    assert data["unit"] == "EUR/t" and "USD" in data["unit_note"]
+    assert data["unit"] == "EUR/t" and "same day" in data["unit_note"]
     by_month = {m["contract_month"]: m for m in data["months"]}
     assert not by_month["2027-02"]["stale"] and by_month["2027-08"]["stale"]
     assert data["calendar_spreads"] == [
@@ -183,6 +183,37 @@ def test_latest_curve_is_one_session_and_flags_the_older_month(patched_store):
     text = matif_curve.render_markdown(env)
     assert "last on-book trade" in text and "settlement" not in text.lower().replace("not a settlement", "")
     assert "PRIVATE" not in text and "internal use" not in text
+
+
+def _eur_usd(db_path, *rows):
+    conn = sqlite3.connect(str(db_path))
+    conn.executemany("INSERT INTO currencies (pair, Date, Open, High, Low, Close) VALUES ('EUR/USD', ?, ?, ?, ?, ?)",
+                     [(d, c, c, c, c) for d, c in rows])
+    conn.commit()
+    return conn
+
+
+def test_a_month_gets_usd_mt_only_at_the_ecb_rate_of_its_own_session(patched_store):
+    """QA M10 (1 Dec 2026): EUR/USD is stored now, so MATIF prints USD/MT — at the same day's ECB
+    rate, never another day's (invariant 7). 473.00 EUR/t x 1.1102 USD/EUR = 525.12 USD/MT."""
+    store.save_matif_futures("ECO", clean_matif(_rows()))
+    conn = _eur_usd(patched_store, ("2026-11-03", 1.1050), ("2026-11-04", 1.1102))
+    data = matif_curve.latest_curve(conn, today=date(2026, 11, 6))["data"]
+    by_month = {m["contract_month"]: m for m in data["months"]}
+    feb = by_month["2027-02"]
+    assert feb["usd_mt"] == pytest.approx(525.1246)
+    assert feb["eur_usd"] == {"usd_per_eur": 1.1102, "observed_on": "2026-11-04", "source": "ECB reference rate"}
+    assert feb["usd_reason"] is None
+    # The stale month traded on 3 Nov converts at 3 Nov's rate, its own session's.
+    assert by_month["2027-08"]["usd_mt"] == pytest.approx(480.5 * 1.1050)
+
+
+def test_a_session_with_no_same_day_ecb_rate_prints_no_usd(patched_store):
+    store.save_matif_futures("ECO", clean_matif(_rows()))
+    conn = _eur_usd(patched_store, ("2026-11-03", 1.1050))  # the ECB has not published 4 Nov
+    feb = {m["contract_month"]: m for m in matif_curve.latest_curve(conn, today=date(2026, 11, 6))["data"]["months"]}["2027-02"]
+    assert feb["usd_mt"] is None and feb["eur_usd"] is None
+    assert "2026-11-04" in feb["usd_reason"] and "another day" in feb["usd_reason"]
 
 
 def test_latest_curve_withholds_on_an_empty_table(patched_store):

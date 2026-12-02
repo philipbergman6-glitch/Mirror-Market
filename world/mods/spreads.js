@@ -77,11 +77,17 @@
       ? `<span class="num">${fx(dx.level, 2)}</span><span class="unit">index, ${dShort(dx.date)}</span> ${age(dx.age_days)}${ok(dx.change) ? `<span class="mod-spreads-why">${sgn(dx.change, 2)} (${dx.change_pct >= 0 ? '+' : '−'}${fx(Math.abs(dx.change_pct), 2)}%) vs ${dShort(dx.prev_date)}.</span>` : ''}<span class="mod-spreads-why">FRED ${esc(dx.series_id)}, broad trade-weighted, not the ICE DXY.${dx.age_days > 4 ? ` Age: ${tidy(dx.stale_reason)}.` : ''}</span>`
       : na(dx?.reason || 'not exported')}</dd>`);
 
-    // MATIF rapeseed (ECO, Layer 37): EUR/t as Euronext quotes it; the builder prints no USD/MT.
+    // MATIF rapeseed (ECO, Layer 37): EUR/t as Euronext quotes it; the front month's USD/MT is the builder's
+    // (analysis.matif_curve) at the ECB EUR/USD of that month's own session, or n/a with its reason.
     const mt = S.matif;
+    const matifUsd = m => {
+      const f = m.months?.[0];
+      if (!f || !ok(m.usd_per_mt) || !f.eur_usd) return `USD/MT <b>n/a</b>: ${tidy(m.usd_reason || 'not converted')}.`;
+      return `${esc(monthName(f.contract_month))} <span class="num">${fx(m.usd_per_mt, 1)}</span><span class="unit">USD/MT</span> at the ECB ${fx(f.eur_usd.usd_per_eur, 4)} USD per EUR of ${dShort(f.eur_usd.observed_on)}, the same session as its ${fx(f.last, 2)} EUR/t.`;
+    };
     sub.push(`<dt>MATIF rapeseed <span class="mod-spreads-k">${esc(mt?.contract || 'ECO')}</span></dt><dd>${mt?.state === 'ok'
       ? `<span class="mod-spreads-strip">${mt.months.map(m => `<span><span class="mod-spreads-mo">${esc(monthName(m.contract_month))}</span> <span class="num">${fx(m.last, 2)}</span>${m.stale ? ` ${chip(dShort(m.session), 'chip--warn')}` : ''}</span>`).join('')}</span><span class="unit">${esc(mt.unit)}</span> ${chip(mt.kind_label)} ${chip(dShort(mt.curve_session))} ${age(mt.age_days)}
-        <span class="mod-spreads-why">${mt.spreads.map(sp => `${esc(monthName(sp.far).split(' ')[0])} ${sp.far_minus_near >= 0 ? 'over' : 'under'} ${esc(monthName(sp.near).split(' ')[0])} ${sgn(sp.far_minus_near, 2)}`).join(', ')}${mt.spreads.length ? ' EUR/t, same session. ' : ''}Last on-book trade, not a settlement. USD/MT <b>n/a</b>: ${tidy(mt.usd_reason)}.${mt.refresh && !mt.refresh.ok ? ` ${tidy(mt.refresh.reason)}.` : ''}</span>`
+        <span class="mod-spreads-why">${mt.spreads.map(sp => `${esc(monthName(sp.far).split(' ')[0])} ${sp.far_minus_near >= 0 ? 'over' : 'under'} ${esc(monthName(sp.near).split(' ')[0])} ${sgn(sp.far_minus_near, 2)}`).join(', ')}${mt.spreads.length ? ' EUR/t, same session. ' : ''}Last on-book trade, not a settlement. ${matifUsd(mt)}${mt.refresh && mt.refresh.ok === false ? ` ${tidy(mt.refresh.reason)}.` : ''}</span>`
       : na(mt?.reason || 'not exported')}</dd>`);
 
     el.innerHTML = `<h3>Spreads and substitutes</h3>${headline}${table}

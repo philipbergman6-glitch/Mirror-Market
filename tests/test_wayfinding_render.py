@@ -32,7 +32,7 @@ def _render(**context) -> BeautifulSoup:
         "freshness_items": [],
         "market_nav": NAV,
         "root": "",
-        "current_page": "headline",
+        "current_page": "scan",
         "deeper": {s["id"]: deeper_links(s["id"], NAV) for s in generate_html.SECTIONS},
     }
     html = site_environment().get_template("dashboard.html.j2").render(**{**base, **context})
@@ -45,7 +45,7 @@ def test_nav_is_two_labelled_groups_plus_utilities():
     labels = [el.get_text(strip=True) for el in nav.select(".mn-label")]
     assert labels == ["Markets", "Desk"]
     groups = nav.select(".mn-group")
-    assert [a.get_text(strip=True) for a in groups[0].select("a")][:2] == ["Headline", "CBOT"]
+    assert [a.get_text(strip=True) for a in groups[0].select("a")][:3] == ["Globe", "Scan", "CBOT"]
     assert [a.get_text(strip=True) for a in groups[1].select("a")] == [
         "Origins", "Workstation", "Opportunities", "Players",
     ]
@@ -103,7 +103,8 @@ def test_section_eleven_without_a_report_shows_the_fallback():
 def test_briefing_page_carries_the_report_and_marks_itself_current():
     html = site_environment().get_template("briefing.html.j2").render(
         generated_at="2026-10-07 13:11 UTC", masthead={}, market_nav=NAV, root="",
-        current_page="briefing", briefing_text="the report", briefing_uri="data:text/plain,x",
+        current_page="briefing", briefing_uri="data:text/plain,x",
+        briefing_view=generate_html._build_briefing_view("the report"),
     )
     soup = BeautifulSoup(html, "html.parser")
     assert soup.select_one("#briefing .briefing").get_text(strip=True) == "the report"

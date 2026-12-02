@@ -916,7 +916,33 @@ def test_ecb_pair_save_evicts_yahoo_rows_the_ecb_did_not_publish(patched_db):
     ]
 
 
+def test_ptax_pair_save_evicts_yahoo_rows_bcb_did_not_publish(patched_db):
+    """#701: BRL/USD's publisher is the BCB. A stored Yahoo BRLUSD=X row on
+    Consciência Negra (2026-11-20, no PTAX bulletin) would otherwise survive
+    the upsert and convert a Brazil leg at a feed snapshot."""
+    conn = sqlite3.connect(str(patched_db))
+    conn.executemany(
+        "INSERT INTO currencies (pair, Date, Open, High, Low, Close) VALUES (?, ?, 1, 1, 1, ?)",
+        [
+            ("BRL/USD", "2026-11-19", 0.1690),  # overwritten by PTAX
+            ("BRL/USD", "2026-11-20", 0.1685),  # national holiday, no PTAX: evicted
+            ("ZAR/USD", "2026-11-20", 0.0570),  # a Yahoo pair: untouched
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    store.save_currency_data("BRL/USD", _currency_df(["2026-11-19", "2026-11-23"], close=1 / 5.8889))
+
+    rows = _fetchall(patched_db, "SELECT pair, Date, Close FROM currencies ORDER BY pair, Date")
+    assert rows == [
+        ("BRL/USD", "2026-11-19", pytest.approx(1 / 5.8889)),
+        ("BRL/USD", "2026-11-23", pytest.approx(1 / 5.8889)),
+        ("ZAR/USD", "2026-11-20", 0.0570),
+    ]
+
+
 def test_a_yahoo_pair_save_keeps_dates_missing_from_the_incoming_window(patched_db):
-    store.save_currency_data("BRL/USD", _currency_df(["2026-04-02", "2026-04-03"], close=0.199))
-    store.save_currency_data("BRL/USD", _currency_df(["2026-04-02"], close=0.199))
+    store.save_currency_data("ZAR/USD", _currency_df(["2026-04-02", "2026-04-03"], close=0.057))
+    store.save_currency_data("ZAR/USD", _currency_df(["2026-04-02"], close=0.057))
     assert _fetchall(patched_db, "SELECT COUNT(*) FROM currencies") == [(2,)]

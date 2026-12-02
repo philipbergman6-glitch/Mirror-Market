@@ -3,8 +3,10 @@
    it never touches a core number, and the edition stays the daily edition.
    Data: data/intraday.json, written every 5 min by mods/intraday_feed.py (Yahoo 15-minute bars).
    The page re-reads it every 60 s. A missing, failed or stale (> 30 min) file hides the whole strip:
-   the hosted copy has no refresher, and the edition is daily, not live. When fresh it is labelled
-   as trade after this edition, not part of it. */
+   the edition is daily, not live. When fresh it is labelled as trade after this edition, not part of it.
+   Standalone only: world/index.html marks this mod's files data-standalone, and the site's front page
+   (app/world_page.read_source) drops them, because no feed runs beside the site and the edition bundle
+   ships no data/intraday.json (QA m1: the request only ever 404ed). */
 (window.MW_MODS = window.MW_MODS || []).push({
   name: 'intraday',
   async init(MW) {
@@ -68,6 +70,7 @@
     function render(J, err) {
       const gen = J && Date.parse(J.generated_at);
       // Missing, failed or stale: the strip is not shown at all (no message, no old number).
+      // Hidden after 30 min: the edition is daily, and a feed that stopped is not a live strip.
       if (!J || J.feed?.state !== 'ok' || !ok(gen) || Date.now() - gen > STALE_MS) {
         el.hidden = true; panel.hidden = true; btn.setAttribute('aria-expanded', 'false');
         el.dataset.state = !J || J.feed?.state !== 'ok' ? 'off' : 'stale';
@@ -77,6 +80,7 @@
       el.hidden = false;
       const rows = J.instruments || [], lead = rows.find(r => r.short === 'beans') || rows[0];
       const x = read(lead);
+      const gotAt = esc(when(J.generated_at, 'CBOT'));  // the feed's own retrieval time (mods/README: "retrieved")
       line.innerHTML = x.head ? x.head
         : `<span><span class="mod-intraday-dot${x.live ? ' is-live' : ''}" aria-hidden="true"></span><span class="mod-intraday-name"><span class="mod-intraday-venue">${esc(lead.venue)} </span>${esc(lead.short)}</span>${conOf(lead)}</span> <span>${x.price}</span> ${ok(lead.change) ? `<span title="vs ${esc(dShort(lead.base.date))} stored close">${sgn(lead.change, DP[lead.short] ?? 2)}</span>` : ''} <span class="mod-intraday-st mod-intraday-long">· ${x.status}</span><span class="mod-intraday-st mod-intraday-short">· ${x.short}</span>`;
       el.dataset.state = x.live ? 'open' : 'closed';
@@ -85,13 +89,13 @@
       btn.setAttribute('aria-label', `Show ${rows.length - 1} more instruments`);
       panel.innerHTML = `<div class="mod-intraday-head"><b>Overnight trade, delayed</b> ${chip('not part of this edition')} ${chip(J.kind_label)} ${chip(J.feed.interval + ' bars')}</div>
         <div class="mod-intraday-scroll"><table class="mod-intraday-table"><tbody>${rows.map(rowHtml).join('')}</tbody></table></div>
-        <p class="fine">${tidy(J.caveat)} Prices in each venue's own unit. Change is against the same contract's stored daily close (FX: the same source). Refreshed by the feed every ${Math.round(J.feed.every_s / 60)} min, last at ${esc(when(J.generated_at, 'CBOT'))}; this page checks every minute. Source: ${esc(J.feed.source)}.</p>`;
+        <p class="fine">${tidy(J.caveat)} Prices in each venue's own unit. Change is against the same contract's stored daily close (FX: the same source). Refreshed by the feed every ${Math.round(J.feed.every_s / 60)} min, last at ${gotAt}; this page checks every minute. Source: ${esc(J.feed.source)}.</p>`;
     }
 
     let last = null, lastErr = null;
     async function poll() {
       try {
-        const r = await fetch('data/intraday.json', { cache: 'no-store' });
+        const r = await fetch(`${MW.base}data/intraday.json`, { cache: 'no-store' });
         if (!r.ok) throw new Error(`data/intraday.json ${r.status}`);
         last = await r.json(); lastErr = null;
       } catch (e) { last = null; lastErr = e.message; }

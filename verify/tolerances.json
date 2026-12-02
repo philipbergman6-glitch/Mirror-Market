@@ -126,7 +126,7 @@
           "verifying_publisher": "ecb",
           "band": {"rule": "volatile-day: the fix lies inside the displayed bar's [Low, High]", "cap_pct": 1.4},
           "also": {"verifying_publisher": "bcb_ptax"},
-          "notes": "Default V4-Q4. Graded on the leg it moves."
+          "notes": "Since #701 the product's BRL/USD is the BCB PTAX closing rate (venda, fetchers/bcb_ptax.py), no longer a Yahoo London-day bar; tier, band and cap still state the Yahoo-era rule and are unchanged until re-derived against PTAX. Default V4-Q4. Graded on the leg it moves."
         },
         "ZAR/USD": {
           "tier": "2 (definition differs: London-day bar vs ECB 14:10 CET fix)",

@@ -224,7 +224,7 @@ def drill_critical_source_outage() -> DrillResult:
         passed=passed,
         evidence=(f"main._finalize_layer('prices', {{}}) -> {success!r}", f"freshness row: {row}"),
         participant_prompt=(
-            "Open the headline and the CBOT page. Without being told what broke: can you say "
+            "Open the scan (scan.html) and the CBOT page. Without being told what broke: can you say "
             "which number is missing, how old the last good one is, and whether you would "
             "quote off this page?"
         ),
@@ -320,7 +320,7 @@ def drill_partial_key_coverage() -> DrillResult:
             f"LAYER_MIN_KEYS['weather'] = {floor}, catalog = {expected_keys} regions",
         ),
         participant_prompt=(
-            "Open the headline weather section. Can you tell that regions are missing, "
+            "Open the scan's weather section. Can you tell that regions are missing, "
             "or does it read like a complete picture with a quiet week?"
         ),
     )
@@ -442,7 +442,8 @@ def _minimal_page(url: str) -> str:
 
     Deliberately not a rendered page: the drill is about the *tombstone* being
     rejected, so every other page must be uncontroversial. It carries a valid
-    generation stamp and, for the headline, the briefing block and the layer and
+    generation stamp and, for the headline (``scan.html`` since the globe took
+    ``index.html``, W2), the briefing block and the layer and
     benchmark metadata the contract insists on.
     """
     from datetime import timezone
@@ -457,7 +458,10 @@ def _minimal_page(url: str) -> str:
         "<html><head>"
         f'<meta name="mirror-market-generated-at" content="{stamp}">'
     )
-    if url != "index.html":
+    if url == "index.html":
+        # The globe: the contract asks only for its edition date.
+        return head + f'</head><body><b data-world-edition="{today}"></b></body></html>'
+    if url != "scan.html":
         return head + "</head><body></body></html>"
 
     benchmarks = "".join(

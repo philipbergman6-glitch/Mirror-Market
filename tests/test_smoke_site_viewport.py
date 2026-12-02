@@ -39,7 +39,7 @@ def _page(marker: str, stamp: datetime | None = CANDIDATE) -> str:
 
 @pytest.fixture
 def one_page(monkeypatch):
-    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda: ["players.html"])
+    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda **_: ["players.html"])
 
 
 def _browser(monkeypatch, stdout: str, stderr: str = "", returncode: int = 0) -> list[list[str]]:

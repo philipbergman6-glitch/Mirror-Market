@@ -7,6 +7,8 @@ an inconstant lag (see the config comment). The ECB publishes each currency
 per euro on every TARGET day (concertation ~14:10 CET, published ~16:00 CET),
 keyless, via SDMX REST; the USD
 cross is ``(USD per EUR) / (unit per EUR)`` on a day *both* legs printed.
+EUR itself (QA M10, 2026-12-01) is no cross: USD per EUR is the ECB's own
+``USD`` series, stored as published.
 
 The frame is shaped like ``fetchers.yfinance.download_bars`` output — one
 print per day, so Open = High = Low = Close, Volume 0 — and is unguarded:
@@ -46,7 +48,7 @@ def period_start(period: str, today: date) -> date | None:
         return None
     match = _PERIOD.match(period)
     if match is None:
-        raise ValueError(f"ECB cross: unsupported period {period!r} (expected Nd, Nmo, Ny or max)")
+        raise ValueError(f"unsupported history period {period!r} (expected Nd, Nmo, Ny or max)")
     count, unit = int(match.group(1)), match.group(2)
     offset = {
         "d": pd.DateOffset(days=count),
@@ -74,7 +76,7 @@ def download_ecb_cross(
     params = {"format": "csvdata", "detail": "dataonly"}
     if start is not None:
         params["startPeriod"] = start.isoformat()
-    url = ECB_EXR_URL.format(series=f"USD+{currency}")
+    url = ECB_EXR_URL.format(series="USD" if currency == "EUR" else f"USD+{currency}")
 
     for attempt in range(1, max_retries + 1):
         try:
@@ -105,15 +107,17 @@ def _cross(text: str, currency: str) -> pd.DataFrame:
         pairs = sorted({(row.TIME_PERIOD, row.CURRENCY) for row in raw[duplicated].itertuples()})
         raise EcbShapeError(f"ECB {currency}/USD: duplicated (date, currency) rows {pairs}")
     legs = raw.pivot(index="TIME_PERIOD", columns="CURRENCY", values="OBS_VALUE")
-    absent = [leg for leg in ("USD", currency) if leg not in legs.columns]
+    # EUR has one leg: the USD-per-euro series is the rate (a euro is one euro).
+    needed = ["USD"] if currency == "EUR" else ["USD", currency]
+    absent = [leg for leg in needed if leg not in legs.columns]
     if absent:
         raise EcbShapeError(f"ECB {currency}/USD: response carries no {absent} series")
     # Both legs from the same TARGET day, or no cross for that day (invariant 8).
-    legs = legs[["USD", currency]].dropna()
+    legs = legs[needed].dropna()
     if (legs <= 0).any().any():
         bad = sorted(legs.index[(legs <= 0).any(axis=1)])
         raise EcbShapeError(f"ECB {currency}/USD: non-positive reference rate on {bad} — rates must be positive")
-    close = legs["USD"] / legs[currency]
+    close = legs["USD"] if currency == "EUR" else legs["USD"] / legs[currency]
     index = pd.DatetimeIndex(pd.to_datetime(close.index), name="Date")
     return pd.DataFrame(
         {"Open": close.values, "High": close.values, "Low": close.values, "Close": close.values, "Volume": 0},

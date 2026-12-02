@@ -13,10 +13,11 @@ session per contract month:
 
 What it does not do:
 
-* It never prints USD/MT. No USD/EUR series is stored (Layer 7 carries no
-  EUR pair; the ECB cross fetcher uses USD/EUR as a leg and stores only the
-  CNY cross), and invariant 7 forbids a second conversion site. The print
-  says EUR/t and says why.
+* It prints USD/MT only at the ECB EUR/USD reference rate of the month's own
+  session (Layer 7 stores it since QA M10, 2026-12-01), never another day's:
+  no rate for that date, no USD figure, with the reason. The arithmetic is
+  ``pipeline.units.home_per_mt_to_usd_mt`` (invariant 7). Same day is not
+  simultaneous: the ECB fixes at ~14:10 CET, the last trade prints later.
 * It never calls anything a settlement: ``last`` is the last on-book trade
   (``board_last_traded``). The DSP is not fetched.
 * It answers only while ``config.MATIF_PUBLISH`` is True (public since the
@@ -38,6 +39,7 @@ from typing import Any
 
 import config
 from analysis.futures.privacy import assert_private_path, private_output_dir
+from pipeline.units import home_per_mt_to_usd_mt
 
 STATE_OK = "ok"
 STATE_EMPTY = "empty"
@@ -45,7 +47,10 @@ STATE_WITHHELD = "withheld"
 
 _LAYER = "matif"
 _ATTRIBUTION = "Euronext delayed trade data (MiFIR Art. 13); ESMA FIRDS for the instrument map"
-_UNIT_NOTE = "EUR/t as quoted on Euronext; no USD/EUR series is stored, so no USD/MT is printed (invariant 7)"
+_UNIT_NOTE = ("EUR/t as quoted on Euronext; USD/MT at the ECB EUR/USD reference rate of the same day only, "
+              "same day but not simultaneous (the ECB fixes at ~14:10 CET)")
+_EUR_USD = "EUR/USD"
+_FX_SOURCE = "ECB reference rate"
 
 
 def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, Any]:
@@ -73,6 +78,24 @@ def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, A
             "data": None,
         }
 
+    try:
+        eur_usd = dict(conn.execute("SELECT Date, Close FROM currencies WHERE pair = ?", (_EUR_USD,)).fetchall())
+        fx_missing = None
+    except sqlite3.OperationalError as exc:
+        eur_usd, fx_missing = {}, f"the currencies table is unreadable ({exc})"
+
+    def usd(session: date, last: float | None) -> dict[str, Any]:
+        rate = eur_usd.get(session.isoformat())
+        if last is None:
+            return {"usd_mt": None, "eur_usd": None, "usd_reason": "no last trade to convert"}
+        if rate is None:
+            why = fx_missing or f"no ECB EUR/USD reference rate is stored for {session.isoformat()}"
+            return {"usd_mt": None, "eur_usd": None,
+                    "usd_reason": f"{why}; another day's rate is never used (invariant 7)"}
+        return {"usd_mt": home_per_mt_to_usd_mt(float(last), float(rate)),
+                "eur_usd": {"usd_per_eur": float(rate), "observed_on": session.isoformat(), "source": _FX_SOURCE},
+                "usd_reason": None}
+
     newest_by_month: dict[str, tuple] = {}
     for row in rows:
         newest_by_month[row[1]] = row  # ordered by Date within month: last wins
@@ -91,6 +114,7 @@ def latest_curve(conn: sqlite3.Connection | None, *, today: date) -> dict[str, A
             "lots": r[10], "trade_count": r[11], "last_trade_at": r[12],
             "off_book_trades": r[13],
             "quote_kind": r[14],
+            **usd(session, r[8]),
         })
     same_session = [m for m in months if not m["stale"]]
     spreads = [
@@ -129,14 +153,15 @@ def render_markdown(envelope: dict[str, Any]) -> str:
         f"{d['attribution']}. Not a settlement: every price is the last on-book trade.",
         f"Unit: {d['unit_note']}.",
         "",
-        "| Delivery | Session | Last | VWAP | Low–High | Lots | Trades | Last print (UTC) | Note |",
-        "|---|---|---:|---:|---|---:|---:|---|---|",
+        "| Delivery | Session | Last | USD/MT | VWAP | Low–High | Lots | Trades | Last print (UTC) | Note |",
+        "|---|---|---:|---:|---:|---|---:|---:|---|---|",
     ]
     for m in d["months"]:
-        note = "stale: older session" if m["stale"] else ""
+        note = "; ".join(n for n in ("stale: older session" if m["stale"] else "", m["usd_reason"] or "") if n)
         vwap = f"{m['vwap']:.2f}" if m["vwap"] is not None else "—"
+        usd_mt = f"{m['usd_mt']:.2f}" if m["usd_mt"] is not None else "—"
         lines.append(
-            f"| {m['contract_month']} | {m['session']} | {m['last']:.2f} | {vwap} | "
+            f"| {m['contract_month']} | {m['session']} | {m['last']:.2f} | {usd_mt} | {vwap} | "
             f"{m['low']:.2f}–{m['high']:.2f} | {m['lots']:.0f} | {m['trade_count']} | {m['last_trade_at']} | {note} |"
         )
     if d["calendar_spreads"]:

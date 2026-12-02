@@ -113,7 +113,7 @@ def _stub_text(participant: str, task: Any, started: datetime, stamp: Any) -> st
             "  confidence:          # REQUIRED 1-5",
             "  would_act:           # REQUIRED true/false",
             "  decision: ''         # REQUIRED when outcome is completed",
-            "  pages_used: []       # e.g. [index.html, markets/brazil.html]",
+            "  pages_used: []       # e.g. [index.html, scan.html, markets/brazil.html]",
             "  external_lookups: []",
             "  #  - tool: bloomberg          # bloomberg|broker|spreadsheet|exchange|"
             "refinitiv|news|colleague|other",
@@ -246,11 +246,13 @@ def cmd_day(args: argparse.Namespace) -> int:
             else:
                 degraded.append(layer)
 
-    index = REPO / "docs" / "index.html"
-    published = index.exists()
+    # The headline is the daily edition's marker: scan.html since the globe
+    # took index.html (W2, 2026-12-01).
+    scan = REPO / "docs" / "scan.html"
+    published = scan.exists()
     current = published and args.edition_current
     if published and not args.edition_current:
-        print("NOTE: docs/index.html exists but --edition-current was not passed;")
+        print("NOTE: docs/scan.html exists but --edition-current was not passed;")
         print("      recording the edition as published but not current.")
 
     observation = DayObservation(

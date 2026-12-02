@@ -401,8 +401,9 @@ def read_nigeria_spot(commodity: str | None = None) -> pd.DataFrame:
 def read_matif_futures(contract_month: str | None = None) -> pd.DataFrame:
     """Read Layer 37 ECO session rows (EUR/t, last traded, never a settlement).
 
-    Public since 2026-12-01 (config.MATIF_PUBLISH). EUR/t only: no same-day
-    EUR/USD is stored, so a reader that wants USD/MT must withhold (invariant 7).
+    Public since 2026-12-01 (config.MATIF_PUBLISH). Stored in EUR/t; a reader that wants
+    USD/MT converts at the ECB EUR/USD of the same session only, and withholds without it
+    (analysis.matif_curve; invariant 7).
     """
     return _read_table("matif_futures", "contract_month", contract_month, date_cols=("Date",))
 

@@ -60,7 +60,7 @@ NOW = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 def _edition() -> date:
     """The page's edition date: world.json generated_at (the masthead's MW.edition.date)."""
-    w = json.loads((E.BUILD / "data" / "world.json").read_text())
+    w = json.loads((E.DATA / "world.json").read_text())
     return date.fromisoformat(w["generated_at"][:10])
 
 
@@ -323,7 +323,7 @@ def main() -> None:
         provider = open_provider(conn)
         shares = {"cbot": cbot_share(provider), "dalian": dalian_share(conn)}
     # export_world's stale-close guard is the one judge: a Dalian crush it withheld is withheld here too.
-    _w = json.loads((E.BUILD / "data" / "world.json").read_text())
+    _w = json.loads((E.DATA / "world.json").read_text())
     _cr = _w["markets"]["dalian"]["blocks"]["crush"]
     if _cr["state"] != "ok" and "stale close" in (_cr.get("reason") or ""):
         shares["dalian"] = na(_cr["reason"])
