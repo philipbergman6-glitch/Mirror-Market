@@ -51,6 +51,7 @@ session's volume can misstate (#157).
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 from dataclasses import dataclass
@@ -317,9 +318,14 @@ def parse_mtm_workbook(content: bytes) -> MtmFile:
     if not is_xls(content):
         raise ScraperShapeError("JSE MTM: response is not an .xls file (an HTML page answers a missing day)")
     try:
-        book = xlrd.open_workbook(file_contents=content)
+        # xlrd prints container warnings (most archive files are not a whole
+        # number of 512-byte sectors) to stdout; keep them in the debug log.
+        notes = io.StringIO()
+        book = xlrd.open_workbook(file_contents=content, logfile=notes)
     except xlrd.XLRDError as exc:
         raise ScraperShapeError(f"JSE MTM: unreadable workbook: {exc}") from exc
+    if notes.getvalue().strip():
+        logger.debug("JSE MTM: xlrd: %s", notes.getvalue().strip())
     if book.nsheets != 1:
         raise ScraperShapeError(f"JSE MTM: expected one sheet, found {book.sheet_names()}")
     sheet = book.sheet_by_index(0)
