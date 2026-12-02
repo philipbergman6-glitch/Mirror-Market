@@ -18,7 +18,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
 
 from analysis.futures import events as ev  # noqa: E402
-from analysis.futures.release_schedule import CHECKED_ON  # noqa: E402
+from analysis.futures.release_schedule import (  # noqa: E402
+    NASS_CALENDAR_URL,
+    PUBLISHED_DATES,
+    SCHEDULE_CHECKED_ON,
+)
 from pipeline.connection import get_connection  # noqa: E402
 
 WINDOW_DAYS = 14      # the page shows the edition date plus the next 14 calendar days
@@ -74,6 +78,16 @@ UNCONFIRMED = {
         "checked_url": "https://www.gov.br/conab/pt-br/atuacao/informacoes-agropecuarias/safras/safra-de-graos",
     },
 }
+# NASS Fats & Oils is a publisher-dated row until NASS's own calendar runs out (it carried 2026
+# only when transcribed); past it the module falls back to a labelled cadence date, listed here
+# as unconfirmed with NASS's last scheduled release. Inert while the row is publisher-dated.
+_nass_last = max(PUBLISHED_DATES["nass_crush"])
+UNCONFIRMED["nass_crush"] = {
+    "reason": "date not yet published by NASS",
+    "context": f"NASS's release calendar ends at the {_nass_last.day} {_nass_last:%b %Y} release",
+    "checked_on": SCHEDULE_CHECKED_ON["nass_crush"].isoformat(),
+    "checked_url": NASS_CALENDAR_URL,
+}
 unconfirmed = []
 for e in list(calendar):
     u = UNCONFIRMED.get(e.source.key)
@@ -113,7 +127,8 @@ E.write("calendar", {
     "window_days": WINDOW_DAYS,
     "lookahead_days": LOOKAHEAD_DAYS,
     "source": "analysis.futures.events.build_calendar / events_within",
-    "schedule_checked_on": CHECKED_ON.isoformat(),
+    # Per publisher schedule: WASDE/NOPA and NASS were read on different days.
+    "schedule_checked_on": {key: day.isoformat() for key, day in SCHEDULE_CHECKED_ON.items()},
     "refresh": refresh_status,
     "events": rows,
     "later": later,

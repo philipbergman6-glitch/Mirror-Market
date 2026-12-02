@@ -632,6 +632,33 @@ def test_crush_pace_renders_the_label_release_dates_and_derived_words(conn, empt
     assert "NOPA" not in nass_card.get_text(" ").replace("never NOPA", "")
 
 
+def test_crush_pace_labels_a_repeated_month_as_of_its_release_not_released(conn, empty_positions, tmp_path):
+    from scripts.generate_site import _env
+
+    _seed_nass(conn)
+    # The 1 Sep release (July data) repeats June: June's row now carries 1 Sep.
+    conn.executemany(
+        "INSERT OR REPLACE INTO nass_fats_oils (month_end, item, value, withheld, unit, release_date) "
+        "VALUES (?,?,?,?,?,'2026-09-01')",
+        [("2026-07-31", "soybeans_crushed", 6_200_000, 0, "short_tons"),
+         ("2026-06-30", "soybeans_crushed", 6_160_000, 0, "short_tons")],
+    )
+    page = build_view(
+        conn, today=date(2026, 9, 2), generated_at=GENERATED, positions_dir=empty_positions,
+        audience=AUDIENCE_PRIVATE, nopa_path=_nopa_file(tmp_path),
+    )
+    html = _env().get_template("workstation.html.j2").render(
+        workstation=page, root="", market_nav=[], current_page="workstation",
+        generated_at="2026-09-02 21:30",
+    )
+    rows = BeautifulSoup(html, "html.parser").select("#section-crush_pace .nass-card tbody tr")
+    cells = {r.select("td")[0].get_text(strip=True): r.select("td")[1].get_text(" ", strip=True) for r in rows}
+    assert cells["July 2026"] == "released 2026-09-01"
+    assert cells["June 2026"] == "as of the 2026-09-01 release"
+    note = BeautifulSoup(html, "html.parser").select_one("#section-crush_pace .nass-card").get_text(" ")
+    assert "first-release date is not stored" in " ".join(note.split())
+
+
 def test_crush_pace_with_nothing_stored_or_entered_says_why(conn, empty_positions, tmp_path):
     page = _pace_view(conn, empty_positions, _nopa_file(tmp_path))
     s = section(page, "crush_pace")

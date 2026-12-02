@@ -115,6 +115,27 @@ def test_a_release_after_as_of_is_not_shown(conn):
     assert [m["month"] for m in months] == ["2026-08"]
 
 
+def test_only_the_newest_release_title_month_is_labelled_released(conn):
+    """Each NASS release repeats the prior month and the year-ago month, and the
+    store keeps only the newest release that carried a month. So only the newest
+    month of the newest release is known to be a first release; every other row
+    is "as of" the release it was last read from — its first-release date is not
+    stored, and none is invented."""
+    months = pace.nass_months(conn, as_of=date(2026, 12, 2))
+    assert [(m["month"], m["release_date"], m["release_is_first"]) for m in months] == [
+        ("2026-10", "2026-12-01", True),    # the 1 Dec release's own month
+        ("2026-09", "2026-12-01", False),   # repeated (possibly revised) by 1 Dec
+        ("2026-08", "2026-10-01", False),   # cannot be proven either way
+    ]
+
+
+def test_a_page_dated_before_the_newest_release_proves_no_first_release(conn):
+    # On 30 Nov the 1 Dec rows are hidden; August is the newest shown, but the
+    # store's newest month and release are October / 1 Dec, so nothing is provable.
+    (august,) = pace.nass_months(conn, as_of=date(2026, 11, 30))
+    assert august["release_is_first"] is False
+
+
 def test_no_rows_is_an_empty_tuple(conn):
     conn.execute("DELETE FROM nass_fats_oils")
     assert pace.nass_months(conn, as_of=date(2026, 12, 2)) == ()

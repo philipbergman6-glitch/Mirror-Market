@@ -409,7 +409,7 @@ tr.tv-panel > td { padding: 0; }
     <table class="dtable">
       <thead>
         <tr>
-          <th>Month</th><th>Released</th>
+          <th>Month</th><th>Release</th>
           {% for key, label in s.data.nass.columns %}<th class="num">{{ label }}</th>{% endfor %}
           {% set d0 = s.data.nass.months[0].derived %}
           <th class="num">Crush, {{ d0.crush_bushels_unit }} <span class="muted">derived</span></th>
@@ -420,7 +420,7 @@ tr.tv-panel > td { padding: 0; }
       {% for m in s.data.nass.months %}
         <tr>
           <td>{{ m.month_label }}</td>
-          <td>released {{ m.release_date }}</td>
+          <td>{% if m.release_is_first %}released {{ m.release_date }}{% else %}as of the {{ m.release_date }} release{% endif %}</td>
           {% for key, label in s.data.nass.columns %}
           <td class="num">{{ pace_cell(m.cells[key]) }} <span class="muted">{{ m.cells[key].unit_label }}</span></td>
           {% endfor %}
@@ -431,6 +431,7 @@ tr.tv-panel > td { padding: 0; }
       </tbody>
     </table>
     </div>
+    <div class="note-block">{{ s.data.nass.release_note }}</div>
     {% for m in s.data.nass.months %}{% if m.derived.withheld_reason %}<div class="note-block">{{ m.month_label }}: {{ m.derived.withheld_reason }}</div>{% endif %}{% endfor %}
     {% else %}
     <div class="empty-state state-empty"><span class="es-label">nothing to show</span>{{ s.data.nass.reason }}</div>

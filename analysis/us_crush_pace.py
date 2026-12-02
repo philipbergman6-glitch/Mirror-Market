@@ -50,6 +50,14 @@ NASS_NOTE = (
 )
 
 
+NASS_RELEASE_NOTE = (
+    "Each NASS release repeats the prior month and the same month a year earlier, "
+    "and may revise them. \"Released\" marks the newest release's own month; any "
+    "other month shows the newest release that carried it (\"as of\") — its "
+    "first-release date is not stored."
+)
+
+
 def nass_months(conn: sqlite3.Connection, *, as_of: date, limit: int = 3) -> tuple[dict[str, Any], ...]:
     """The newest ``limit`` NASS months released on or before ``as_of``, newest first."""
     try:
@@ -65,6 +73,14 @@ def nass_months(conn: sqlite3.Connection, *, as_of: date, limit: int = 3) -> tup
             raise
         log.warning("nass_fats_oils table missing — Layer 39 has never run against this database")
         return ()
+    # Each release repeats the prior month and the year-ago month, and a re-read
+    # overwrites their release_date (pipeline/schema.py): a row's date is the
+    # newest release that carried it. Only the store's newest month, carrying
+    # the store's newest release, is provably that release's own (first) month.
+    # Read over the whole table, so an as_of cut cannot make an older repeat look first.
+    newest_month, newest_release = conn.execute(
+        "SELECT MAX(month_end), MAX(release_date) FROM nass_fats_oils"
+    ).fetchone()
     by_month: dict[str, dict[str, tuple]] = {}
     for month_end, item, value, withheld, unit, release_date in rows:
         by_month.setdefault(month_end, {})[item] = (value, withheld, unit, release_date)
@@ -86,11 +102,15 @@ def nass_months(conn: sqlite3.Connection, *, as_of: date, limit: int = 3) -> tup
                 "state": "withheld" if withheld else "published",
             }
         month = datetime.strptime(month_end, "%Y-%m-%d").date()
+        releases = {v[3] for v in stored.values()}
         out.append({
             "month": f"{month:%Y-%m}",
             "month_label": f"{month:%B %Y}",
             # The newest release any of this month's figures came from.
-            "release_date": max(v[3] for v in stored.values()),
+            "release_date": max(releases),
+            # True only when that release is provably the month's first; else the
+            # date is "as of" a release that repeated (and may have revised) it.
+            "release_is_first": month_end == newest_month and releases == {newest_release},
             "cells": cells,
             "derived": _derived(cells),
         })
@@ -265,6 +285,7 @@ def stored_value_text(months: tuple[dict[str, Any], ...]) -> str | None:
 __all__ = [
     "NASS_ITEMS",
     "NASS_NOTE",
+    "NASS_RELEASE_NOTE",
     "NOPA_COLUMNS",
     "NopaRelease",
     "load_nopa_releases",

@@ -409,6 +409,14 @@ def test_the_monthly_rule_finds_the_next_business_day_inside_its_window():
     assert next_monthly((9, 12), date(2026, 9, 13)) == date(2026, 10, 9)
 
 
+def test_a_monthly_window_with_no_business_day_shifts_forward_not_a_month():
+    """1-3 Jan 2027 is a holiday and a weekend: the release moves to Mon 4 Jan, not February."""
+    assert next_monthly((1, 3), date(2026, 12, 15)) == date(2027, 1, 4)
+    # A window that has a business day keeps the old rule: past it, next month.
+    assert next_monthly((1, 3), date(2026, 12, 4)) == date(2027, 1, 4)
+    assert next_monthly((1, 3), date(2026, 11, 4)) == date(2026, 12, 1)
+
+
 @pytest.fixture
 def conn():
     connection = sqlite3.connect(":memory:")
@@ -507,3 +515,23 @@ def test_held_contracts_alert_at_first_notice_without_a_quote_or_hedge():
     assert len(notice) == 1
     assert notice[0].severity == "alert"
     assert notice[0].subject == contract.symbol
+
+
+def test_the_nass_crush_row_takes_its_date_from_nass_own_calendar():
+    # 3 Nov 2026: the cadence window (1st-3rd) would say 3 Nov; NASS scheduled 1 Dec.
+    event = next(e for e in build_calendar(None, as_of=date(2026, 11, 3)) if e.source.key == "nass_crush")
+    assert event.expected_date == date(2026, 12, 1)
+    assert event.confidence is EventConfidence.PUBLISHED
+    assert "checked 2026-12-02" in event.note
+    assert event.to_dict()["schedule_url"].startswith("https://www.nass.usda.gov/")
+
+
+def test_past_nass_own_calendar_the_row_is_a_labelled_estimate_with_the_reason():
+    """NASS's calendar ended at 1 Dec 2026 when read; the next date is not NASS's."""
+    event = next(e for e in build_calendar(None, as_of=date(2026, 12, 2)) if e.source.key == "nass_crush")
+    # 1 Jan 2027 is a holiday: the first business day in the 1st-3rd window is Mon 4 Jan.
+    assert event.expected_date == date(2027, 1, 4)
+    assert event.confidence is EventConfidence.RULE
+    assert "not NASS's date" in event.note
+    assert "ends at 2026-12-01" in event.note
+    assert "checked 2026-12-02" in event.note

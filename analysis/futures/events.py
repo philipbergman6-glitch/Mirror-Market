@@ -1,9 +1,11 @@
 """Release risk calendar: publisher schedules, cadence rules and observations.
 
-WASDE and external-only NOPA use dated publisher calendars. Other rows retain
-labelled cadence estimates. A schedule is never evidence of publication, an
-observation date, or an exchange closure. Exhausted publisher schedules are
-omitted rather than extrapolated. NOPA report values are not ingested.
+WASDE, NASS Fats & Oils and external-only NOPA use dated publisher calendars.
+Other rows retain labelled cadence estimates. A schedule is never evidence of
+publication, an observation date, or an exchange closure. An exhausted
+publisher schedule is never extrapolated: the row is omitted, or — for a
+source that also carries a cadence window — falls back to that labelled
+estimate with the reason in its note. NOPA report values are not ingested.
 """
 
 from __future__ import annotations
@@ -17,7 +19,13 @@ from enum import Enum
 from typing import Any
 
 from analysis.futures.domain import is_business_day, next_business_day
-from analysis.futures.release_schedule import CHECKED_ON, NOPA_URL, PUBLISHED_DATES, WASDE_URL
+from analysis.futures.release_schedule import (
+    NASS_CALENDAR_URL,
+    NOPA_URL,
+    PUBLISHED_DATES,
+    SCHEDULE_CHECKED_ON,
+    WASDE_URL,
+)
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +50,8 @@ class EventSource:
     what_moves: str                # why a hedger cares
     #: (weekday, hour, minute, tz) for weekly releases; None for monthly ones.
     weekly: tuple[int, int, int, str] | None = None
-    #: (day-of-month window) for monthly releases.
+    #: (day-of-month window) for monthly releases; with a publisher schedule,
+    #: the labelled fallback once that schedule is exhausted.
     monthly_window: tuple[int, int] | None = None
     #: table and date column to read the observed cadence from, when there is one.
     observation_table: str | None = None
@@ -111,8 +120,9 @@ EVENT_SOURCES: tuple[EventSource, ...] = (
     EventSource(
         key="nass_crush", name="Fats & Oils / Oilseed Crushings", agency="USDA NASS",
         layer="nass_fats_oils",
-        cadence="monthly, around the 1st, 15:00 ET",
+        cadence="publisher schedule, 15:00 ET; around the 1st when NASS has none",
         what_moves="US crush volumes and stocks of oil and meal — the demand side of the board crush",
+        schedule_url=NASS_CALENDAR_URL,
         monthly_window=(1, 3),
         # Layer 39 stores the release each figure came from: the newest one is
         # our newest observation of this release, and its gap the cadence.
@@ -207,17 +217,32 @@ def next_weekly(weekday: int, on: date) -> date:
 
 
 def next_monthly(window: tuple[int, int], on: date) -> date:
-    """The next date inside a monthly day-of-month window, on or after ``on``."""
+    """The next date inside a monthly day-of-month window, on or after ``on``.
+
+    A window with no business day at all (1-3 Jan 2027: a holiday and a
+    weekend) shifts to the next business day after it, as ``next_weekly``
+    does — the agency moves the release, it does not skip the month.
+    """
     start, end = window
     for offset in (0, 1, 2):
         year = on.year + (on.month - 1 + offset) // 12
         month = (on.month - 1 + offset) % 12 + 1
+        days = []
         for day in range(start, end + 1):
             try:
-                candidate = date(year, month, day)
+                days.append(date(year, month, day))
             except ValueError:
                 continue
-            if candidate >= on and is_business_day(candidate):
+        if not days:
+            continue
+        business = [day for day in days if is_business_day(day)]
+        if not business:
+            shifted = next_business_day(days[-1])
+            if shifted >= on:
+                return shifted
+            continue
+        for candidate in business:
+            if candidate >= on:
                 return candidate
     return on
 
@@ -265,13 +290,28 @@ def build_calendar(
 
     for source in EVENT_SOURCES:
         confidence = EventConfidence.RULE
+        fallback = ""
         if source.key in PUBLISHED_DATES:
-            upcoming = [day for day in PUBLISHED_DATES[source.key] if day >= as_of]
-            if not upcoming:
+            schedule = PUBLISHED_DATES[source.key]
+            checked = SCHEDULE_CHECKED_ON[source.key]
+            upcoming = [day for day in schedule if day >= as_of]
+            if upcoming:
+                expected = min(upcoming)
+                confidence = EventConfidence.PUBLISHED
+            else:
                 log.warning("release calendar: %s schedule exhausted; renew %s", source.key, source.schedule_url)
-                continue
-            expected = min(upcoming)
-            confidence = EventConfidence.PUBLISHED
+                if source.monthly_window is None:
+                    continue
+                # The last scheduled release consumed its month's window: the
+                # estimate starts the month after, never re-predicting it.
+                last = max(schedule)
+                after_last = date(last.year + last.month // 12, last.month % 12 + 1, 1)
+                expected = next_monthly(source.monthly_window, max(as_of, after_last))
+                fallback = (
+                    f"Cadence estimate, not {source.agency.split()[-1]}'s date: its published schedule "
+                    f"(checked {checked}) ends at {last} and names no later release; "
+                    "holiday shifts may differ."
+                )
         elif source.weekly is not None:
             expected = next_weekly(source.weekly[0], as_of)
         elif source.monthly_window is not None:
@@ -283,10 +323,13 @@ def build_calendar(
 
         last_observed, gap = (_observed(conn, source) if conn is not None else (None, None))
         stale = False
-        note = (
-            f"Publisher schedule checked {CHECKED_ON}; scheduled, not confirmation of publication."
-            if confidence is EventConfidence.PUBLISHED else "Cadence estimate; holiday shifts may differ."
-        )
+        if confidence is EventConfidence.PUBLISHED:
+            note = (
+                f"Publisher schedule checked {SCHEDULE_CHECKED_ON[source.key]}; "
+                "scheduled, not confirmation of publication."
+            )
+        else:
+            note = fallback or "Cadence estimate; holiday shifts may differ."
         if last_observed is not None and gap:
             age = (as_of - last_observed).days
             # Two cadences' worth of silence is the point at which a rule date
