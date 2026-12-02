@@ -252,7 +252,7 @@ def parse_rss(raw: bytes, src: dict) -> list[dict]:
         raise Failed("the response is not a feed")
     out = []
     for it in nodes:
-        g = lambda n: it.xpath(f"string(./*[local-name()='{n}'])").strip()  # noqa: E731
+        g = lambda n, it=it: it.xpath(f"string(./*[local-name()='{n}'])").strip()  # noqa: E731
         link = g("link") or (it.xpath("string(./*[local-name()='link']/@href)") or "").strip()
         title, publisher = text(g("title")), None
         if src["kind"] == "gnews":

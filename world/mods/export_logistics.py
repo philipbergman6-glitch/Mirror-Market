@@ -26,6 +26,7 @@ Rules kept here:
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import json
@@ -384,10 +385,8 @@ def nabsa_date(dm: str | None, circ: date) -> date | None:
     d, m = map(int, dm.split("/"))
     cands = []
     for k in (-1, 0, 1):
-        try:
+        with contextlib.suppress(ValueError):  # 29/02 outside a leap year, or a malformed day
             cands.append(date(circ.year + k, m, d))
-        except ValueError:  # 29/02 outside a leap year, or a malformed day
-            pass
     need(bool(cands), f"NABSA date {dm!r}")
     return min(cands, key=lambda x: abs((x - circ).days))
 
@@ -677,18 +676,18 @@ def locks() -> dict:
         try:
             data = json.loads(r.text, strict=False)
         except json.JSONDecodeError as exc:
-            raise FormatChanged(f"LPMS {code}: not JSON ({exc})")
+            raise FormatChanged(f"LPMS {code}: not JSON ({exc})") from exc
         need(isinstance(data, list) and data and "locks" in data[0], f"LPMS {code}: shape")
         for rv in data:
-            ls = [l for l in rv["locks"] if "lockName" in l]
-            need(all("totalPendingArrivals" in l and "average24HourDelay" in l for l in ls), f"LPMS {code}: fields")
+            ls = [lk for lk in rv["locks"] if "lockName" in lk]
+            need(all("totalPendingArrivals" in lk and "average24HourDelay" in lk for lk in ls), f"LPMS {code}: fields")
             rows = []
-            for l in ls:
-                notes = " ".join((l.get("notes") or "").split())
-                d = str(l.get("average24HourDelay")).strip()
+            for lk in ls:
+                notes = " ".join((lk.get("notes") or "").split())
+                d = str(lk.get("average24HourDelay")).strip()
                 delay = float(d) if d not in ("", "None") else None
-                row = {"lock": l["lockName"], "mile": l.get("lockMile"), "pending": l.get("totalPendingArrivals"),
-                       "delay_min": delay, "read_at": lpms_time(l.get("readingEntryDateTime")), "notes": notes or None,
+                row = {"lock": lk["lockName"], "mile": lk.get("lockMile"), "pending": lk.get("totalPendingArrivals"),
+                       "delay_min": delay, "read_at": lpms_time(lk.get("readingEntryDateTime")), "notes": notes or None,
                        "flag": flagged(notes)}
                 rows.append(row)
                 if row["flag"]:

@@ -465,8 +465,8 @@ NUM = re.compile(r"^(\d{1,2},\d\d)( \d{1,2},\d\d){10,12}\s*$")
 
 
 def _row(page, key):
-    for j, l in enumerate(page):
-        if key in l:
+    for j, line in enumerate(page):
+        if key in line:
             for k in range(j, min(j + 8, len(page))):
                 s = page[k].replace(key, "").strip() if k == j else page[k].strip()
                 if NUM.match(s):
@@ -487,12 +487,12 @@ def ar_dex() -> dict:
         pdf = base64.b64decode(r.json()["pdfBase64"])
     except (Unreachable, requests.RequestException, ValueError, KeyError) as e:
         if not SAVED_ANEXO.exists():
-            raise Unreachable(f"BORA annex: {e}")
+            raise Unreachable(f"BORA annex: {e}") from e
         pdf = SAVED_ANEXO.read_bytes()
         annex_from, annex_at = "the hunt's saved copy of the BORA annex PDF", f"{HUNT} (hunt)"
         annex_note = f"BORA did not serve the annex on this run ({str(e)[:120]}); parsed the copy saved on {HUNT}"
     pages = [p.extract_text().splitlines() for p in pypdf.PdfReader(io.BytesIO(pdf)).pages]
-    if not (pages[0] and pages[0][0].strip() == "ANEXO II" and any("Año 2028" in l for l in pages[2])):
+    if not (pages[0] and pages[0][0].strip() == "ANEXO II" and any("Año 2028" in line for line in pages[2])):
         fail("annex layout is not Decreto 423/2026 Anexo II")
     beans27, meal27 = _row(pages[1], "1201.90.00"), _row(pages[1], "1507.10.00")
     beans28, meal28 = _row(pages[3], "1201.90.00"), _row(pages[3], "1507.10.00")

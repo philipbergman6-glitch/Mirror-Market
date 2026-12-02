@@ -705,7 +705,7 @@ def _same_basis_ok(lc) -> str | None:
 
 def same_basis_board(dest: str, window, ec, assumptions, proxy_set, reg_by_id, unsourced, reg_rows) -> dict:
     destination = port_for(dest, role="destination")
-    rows, ranked, out_rows = [], [], []
+    rows, out_rows = [], []
     by_origin = {}
     for origin in BOARD_ORIGINS:
         q = ec_quote(ec, origin) if origin in EC_COLUMNS.values() else None

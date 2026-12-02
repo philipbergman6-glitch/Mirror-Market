@@ -109,7 +109,7 @@ def nass() -> dict:
     if not config.USDA_API_KEY:
         return na("USDA_API_KEY is not set in the repo config, so NASS QuickStats cannot be asked")
     series = {}
-    for key, (short_desc, unit, _) in NASS_SERIES.items():
+    for key, (short_desc, _unit, _) in NASS_SERIES.items():
         r = requests.get(config.USDA_BASE_URL, params={
             "key": config.USDA_API_KEY, "short_desc": short_desc, "agg_level_desc": "NATIONAL",
             "freq_desc": "MONTHLY", "year__GE": str(TODAY.year - 2), "format": "JSON"}, timeout=60)
@@ -144,7 +144,7 @@ def nass() -> dict:
     rows = {}
     for key, (short_desc, unit, to_mt) in NASS_SERIES.items():
         s = series[key]
-        get = lambda ym: s[ym]["v"] if ym in s else None  # noqa: E731
+        get = lambda ym, s=s: s[ym]["v"] if ym in s else None  # noqa: E731
         now, pm, ya = get(latest), get(prior), get(year_ago)
         rows[key] = {
             "native": now, "native_unit": unit, "t": to_mt(now),

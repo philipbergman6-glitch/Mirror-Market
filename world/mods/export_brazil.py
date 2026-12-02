@@ -351,7 +351,7 @@ def conab() -> dict:
     block = rows[start:end]
     crop = block[0][0].replace("Soja - Safra", "").strip()
     stages, cur = [], None
-    for i, x in enumerate(block):
+    for x in block:
         if isinstance(x[0], str) and x[0].strip().rstrip("*") in ("Semeadura", "Colheita") and _blank_after(x, 1):
             cur = {"stage": "planted" if x[0].strip().rstrip("*") == "Semeadura" else "harvested",
                    "stage_pt": x[0].strip(), "footnoted": x[0].strip().endswith("*"),
