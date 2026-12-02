@@ -38,9 +38,10 @@
 <script src="../../world/vendor/globe.gl.min.js"></script>
 <script src="../../world/vendor/topojson-client.min.js"></script>
 <script>
-  // Ready only once the colour map, the relief and a drawn frame are in: the renderer waits for this title.
+  // Ready only once the colour map, the relief and a drawn frame are in: render_og_card.py refuses a card
+  // whose title never reads "ready" (a --dump-dom run under the same virtual-time budget).
   const V = '../../world/vendor/';
-  fetch(V + 'countries-110m.json').then(r => r.json()).then(topo => {
+  fetch(V + 'countries-110m.json').then(r => { if (!r.ok) throw new Error('countries ' + r.status); return r.json(); }).then(topo => {
     const shapes = topojson.feature(topo, topo.objects.countries).features.filter(f => f.properties.name !== 'Antarctica');
     const G = new Globe(document.getElementById('globe'), { animateIn: false })
       .width(720).height(720).backgroundColor('rgba(0,0,0,0)')

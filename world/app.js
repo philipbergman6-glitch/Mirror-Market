@@ -288,6 +288,7 @@
       const colour = new Image();
       colour.crossOrigin = 'anonymous'; // the same request three.js makes, so the browser serves one download
       colour.onload = () => G.bumpImageUrl(BASE + 'vendor/earth/topology.webp');
+      colour.onerror = () => console.error(`Earth colour map failed to load: ${EARTH} (no relief requested)`);
       colour.src = EARTH;
       const mat = G.globeMaterial(); if ('shininess' in mat) mat.shininess = 8; if ('bumpScale' in mat) mat.bumpScale = 6;
     } else {

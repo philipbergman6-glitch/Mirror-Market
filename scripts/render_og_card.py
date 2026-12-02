@@ -103,7 +103,7 @@ def render(chrome: str, out: Path) -> Path:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             shot = Path(tmp) / "card.png"
-            command = [
+            flags = [
                 chrome,
                 "--headless=new",
                 "--use-angle=swiftshader",
@@ -114,10 +114,15 @@ def render(chrome: str, out: Path) -> Path:
                 "--run-all-compositor-stages-before-draw",
                 f"--virtual-time-budget={BUDGET_MS}",
                 f"--window-size={WIDTH},{HEIGHT}",
-                f"--screenshot={shot}",
-                base + CARD,
             ]
-            result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+            # The card sets its title to "ready" once the globe, its textures and a drawn frame are in;
+            # a render that never got there (a texture 404, a WebGL failure) is refused, not shipped.
+            dom = subprocess.run([*flags, "--dump-dom", base + CARD], capture_output=True, text=True, timeout=120)
+            if dom.returncode or "<title>ready</title>" not in dom.stdout:
+                tail = dom.stderr.strip()[-400:]
+                raise CardError(f"the card never reported ready (chrome exit {dom.returncode}): {tail}")
+            shoot = [*flags, f"--screenshot={shot}", base + CARD]
+            result = subprocess.run(shoot, capture_output=True, text=True, timeout=120)
             if result.returncode or not shot.is_file():
                 raise CardError(f"chrome exit {result.returncode}: {result.stderr.strip()[-400:]}")
             data = shot.read_bytes()
