@@ -134,3 +134,21 @@ def test_a_push_refused_three_times_fails_loudly(repos: dict[str, Path], capsys)
     assert "::error::history snapshot push failed after 3 attempts" in out
     assert git(runner, "rev-parse", "HEAD") == pipeline_sha
     assert not (repos["tmp"] / "snapshot").exists()
+
+
+def test_a_clean_run_logs_no_git_fatal_line(repos: dict[str, Path], capsys) -> None:
+    # Deploy run 46966523372: the pre-clean `git worktree remove` of a path
+    # that did not exist printed "fatal: … is not a working tree" on a green run.
+    _write(repos["runner"], "data/history/prices.csv", "date,close\n2026-12-02,101\n")
+    assert _run(repos) == 0
+    assert "fatal:" not in capsys.readouterr().out
+
+
+def test_a_leftover_worktree_from_an_earlier_attempt_is_replaced(repos: dict[str, Path]) -> None:
+    runner, origin = repos["runner"], repos["origin"]
+    git(runner, "worktree", "add", "--detach", str(repos["tmp"] / "snapshot"), "HEAD")
+    _write(repos["tmp"] / "snapshot", "data/history/stale.csv", "left behind\n")
+    _write(runner, "data/history/prices.csv", "date,close\n2026-12-02,101\n")
+    assert _run(repos) == 0
+    assert git(origin, "diff", "--name-only", "main~1", "main") == "data/history/prices.csv"
+    assert not (repos["tmp"] / "snapshot").exists()
