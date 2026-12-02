@@ -228,7 +228,7 @@
     const noteLine = !answered.length
       ? '<span class="withheld"><b>n/a</b></span> Storms: no cyclone source could be read today.'
       : !storms.length
-        ? `Storms: no active tropical cyclone. ${stamp(true)}`
+        ? `Storms: no active tropical cyclone ${stamp(true)}.`
         : `Storms: ${storms.length === 1 ? 'one active tropical cyclone' : `${storms.length} active tropical cyclones`}, agency forecast tracks and 34 kt wind fields drawn. Select a storm for its advisory. ${stamp()}`;
     function pick(info) {
       if (!note || !info) return;

@@ -97,7 +97,7 @@ SKIP = {
 COMPANIONS: dict[str, tuple[str, ...]] = {"clouds": ("clouds.webp",)}
 
 #: Seconds before a step is killed (refresh.sh's budgets). clouds: two GIBS images and a colormap.
-TIMEOUTS = {"world": 1800, "briefing": 900, "clouds": 300}
+TIMEOUTS = {"world": 1800, "briefing": 900, "clouds": 600}
 DEFAULT_TIMEOUT = 900
 
 #: world.json must carry at least this many markets (refresh.sh step 5).
@@ -193,7 +193,9 @@ def check_written(path: Path, started: float) -> str | None:
 
 
 def check_clouds(path: Path) -> str | None:
-    """The texture is the one clouds.json describes (its byte count), so the page never pairs a label with another image."""
+    """The texture is the one clouds.json describes (its byte count).
+
+    So the page never pairs a label with another image."""
     meta = json.loads(path.read_text())
     if not isinstance(meta, dict):
         return f"{path.name} is not an object"

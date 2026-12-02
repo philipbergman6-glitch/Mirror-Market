@@ -314,7 +314,8 @@ def test_a_failed_cloud_fetch_is_withheld_with_its_reason_and_no_texture_is_left
     rc, ed, out = run(tmp_path, fake_root(tmp_path, clouds=CLOUDS_HALF_THEN_FAIL), db)
     assert rc == 0  # the globe still draws, on the cloud-free Earth
     assert ed["exporters"]["clouds"]["state"] == "failed"
-    assert ed["exporters"]["clouds"]["reason"] == "exit 1: NASA GIBS has no imagery for 2026-12-01 yet (every pixel blank)"
+    assert ed["exporters"]["clouds"]["reason"] == (
+        "exit 1: NASA GIBS has no imagery for 2026-12-01 yet (every pixel blank)")
     assert not (out / "data" / "clouds.webp").exists() and not (out / "data" / "clouds.json").exists()
 
 

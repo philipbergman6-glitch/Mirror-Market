@@ -60,6 +60,12 @@ PUBLISHED_ASSETS = (
     # candidate that lost one would publish a blank front page. The list is
     # read from world/index.html plus app.world_page's vendor list, so a mod
     # added to the page is gated without an edit here.
+    # The real Earth's colour map (world/vendor/earth/blue-marble-ng.webp,
+    # #710) is NASA Blue Marble: Next Generation, cloud-free, public domain
+    # (credit "NASA"), fetched from NASA GIBS layer BlueMarble_NextGeneration;
+    # world/vendor/CREDITS.txt records the URL and hash. The day's cloud
+    # texture (world/data/clouds.webp, NASA GIBS VIIRS) is not listed: an
+    # edition may withhold it, and the page then says why.
     *world_published_assets(),
 )
 

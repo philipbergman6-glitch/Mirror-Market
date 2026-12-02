@@ -25,9 +25,12 @@ COLORMAP = f"""<?xml version="1.0" encoding="UTF-8"?>
     <ColorMapEntry rgb="0,0,0" transparent="true" sourceValue="[65527,65535]" nodata="true" ref="0"/>
   </Entries></ColorMap>
   <ColorMap title="Brightness Temperature" units="K"><Entries>
-    <ColorMapEntry rgb="{COLD[0]},{COLD[1]},{COLD[2]}" transparent="false" sourceValue="(1,2]" value="(200.0,210.0]" ref="1"/>
-    <ColorMapEntry rgb="{MID[0]},{MID[1]},{MID[2]}" transparent="false" sourceValue="(2,3]" value="(239.0,241.0]" ref="2"/>
-    <ColorMapEntry rgb="{WARM[0]},{WARM[1]},{WARM[2]}" transparent="false" sourceValue="(3,4]" value="(290.0,300.0]" ref="3"/>
+    <ColorMapEntry rgb="{COLD[0]},{COLD[1]},{COLD[2]}" transparent="false"
+        sourceValue="(1,2]" value="(200.0,210.0]" ref="1"/>
+    <ColorMapEntry rgb="{MID[0]},{MID[1]},{MID[2]}" transparent="false"
+        sourceValue="(2,3]" value="(239.0,241.0]" ref="2"/>
+    <ColorMapEntry rgb="{WARM[0]},{WARM[1]},{WARM[2]}" transparent="false"
+        sourceValue="(3,4]" value="(290.0,300.0]" ref="3"/>
   </Entries></ColorMap>
 </ColorMaps>"""
 
@@ -54,12 +57,17 @@ def getter(night=None, day=None, colormap=COLORMAP, *, fail=None, log=None):
         if "colormaps" in url:
             return colormap if isinstance(colormap, tuple) else (200, "text/xml", colormap.encode())
         body = night if "_Night" in url else day
+        if isinstance(body, list):  # one answer per request, in order (the last one repeats)
+            body = body.pop(0) if len(body) > 1 else body[0]
+        if isinstance(body, Exception):
+            raise body
         return body if isinstance(body, tuple) else (200, "image/png", body)
 
     return get
 
 
 def layer(get, **kw):
+    kw.setdefault("sleep", lambda s: None)
     return C.build_layer(DAY, get, width=W, height=H, **kw)
 
 
@@ -120,6 +128,50 @@ def test_a_body_that_is_not_a_png_withholds_the_layer():
     # GIBS answers some bad requests 200 with an XML ServiceException.
     reason = withheld(getter(night=(200, "application/vnd.ogc.se_xml", b"<ServiceExceptionReport/>")))
     assert "not a PNG" in reason and "application/vnd.ogc.se_xml" in reason
+
+
+# GIBS' WMS fetches its own tiles behind each answer; when one of those fails it answers HTTP 200 with
+# this XML (seen live 2 Dec 2026, five of six requests in a row).
+SERVER_ERROR = (200, "text/xml; charset=UTF-8", b"""<?xml version='1.0' encoding="UTF-8" standalone="no" ?>
+<ServiceExceptionReport version="1.3.0" xmlns="http://www.opengis.net/ogc">
+<ServiceException>
+msDrawMap(): Image handling error. Failed to draw layer named &#39;VIIRS_NOAA20_Brightness_Temp_BandI5_Night&#39;.
+drawGDAL(): Unable to access file. GDALDatasetRasterIO() failed.
+</ServiceException>
+</ServiceExceptionReport>""")
+
+
+def test_a_server_error_that_clears_on_a_later_try_still_draws_the_layer():
+    waits: list[float] = []
+    out = layer(getter(night=[SERVER_ERROR, SERVER_ERROR, png(COLD)]), sleep=waits.append)
+    assert out.meta["valid_date"] == "2026-12-01"
+    assert len(waits) == 2
+
+
+def test_a_transport_failure_that_clears_on_a_later_try_still_draws_the_layer():
+    waits: list[float] = []
+    layer(getter(day=[ConnectionError("reset by peer"), png()]), sleep=waits.append)
+    assert len(waits) == 1
+
+
+def test_a_server_error_on_every_try_withholds_the_layer_with_nasas_words_and_the_tries():
+    waits: list[float] = []
+    reason = withheld(getter(night=[SERVER_ERROR]), sleep=waits.append)
+    tries = len(C.RETRY_WAITS_S) + 1
+    assert len(waits) == tries - 1
+    assert "VIIRS_NOAA20_Brightness_Temp_BandI5_Night" in reason
+    assert f"{tries} tries" in reason
+    assert "msDrawMap(): Image handling error" in reason
+
+
+@pytest.mark.parametrize("answer", [(404, "text/html", b"not found"), (200, "image/png", png(alpha=0))])
+def test_a_definite_answer_is_not_retried(answer):
+    log: list = []
+    waits: list[float] = []
+    with pytest.raises(C.CloudsWithheld):
+        layer(getter(night=answer, day=answer, log=log), sleep=waits.append)
+    assert waits == []
+    assert sum("_Night" in u for u, _ in log) == 1
 
 
 BLANK = png(alpha=0)  # what GIBS serves, HTTP 200, for a day it has no imagery for

@@ -357,9 +357,12 @@ html.earth-real .globe-notes > .mod { background: rgba(10,15,18,.72); border-col
 /* Lifted over the week slider when it shows (the flow stop) */
 body:has(#tide.is-on) .globe-notes { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
 @media (max-width: 860px) {
-  .globe-notes { right: auto; left: var(--gutter); top: calc(var(--mast-h, 64px) + 6px); bottom: auto; max-width: calc(100vw - 2 * var(--gutter)); font-size: 10.5px; }
-  body:has(#tide.is-on) .globe-notes { bottom: auto; }
-  .globe-notes > .mod { padding: 4px 8px; }
+  /* Under the world's masthead (and the site chrome above it on the front page); one compact plate */
+  .globe-notes { right: auto; left: var(--gutter); top: calc(var(--site-top, 0px) + var(--mast-h, 64px) + 4px); bottom: auto; max-width: calc(100vw - 2 * var(--gutter)); gap: 2px; font-size: 10.5px; line-height: 1.35; background: rgba(250,250,247,.94); border: 1px solid var(--rule); border-radius: 8px; padding: 4px 8px; }
+  /* the week slider takes the whole globe band at the flow stop; the storm line is in the stop card there */
+  body:has(#tide.is-on) .globe-notes { display: none; }
+  .globe-notes > .mod, html.earth-real .globe-notes > .mod { background: none; border: 0; padding: 0; }
+  html.earth-real .globe-notes { background: rgba(10,15,18,.72); border-color: rgba(255,255,255,.10); }
 }
 
 /* room close button must not sit over the first heading on phone */

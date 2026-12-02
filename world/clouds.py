@@ -17,8 +17,10 @@ budget) raises :class:`CloudsWithheld` with the reason, and the page shows that 
 """
 from __future__ import annotations
 
+import html
 import io
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -35,6 +37,9 @@ WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi"
 PRODUCTS = ("VIIRS_NOAA20_Brightness_Temp_BandI5_Night", "VIIRS_NOAA20_Brightness_Temp_BandI5_Day")
 COLORMAP_URL = "https://gibs.earthdata.nasa.gov/colormaps/v1.3/VIIRS_Brightness_Temp_BandI5.xml"
 TIMEOUT_S = 60.0
+#: Seconds to wait before each further try of a failure the server may not repeat (#710: GIBS' WMS
+#: answered five of six requests with a ServiceException on 2 Dec 2026, then drew the next one).
+RETRY_WAITS_S = (10.0, 30.0, 60.0)
 #: Brightness temperature (K) at and above which a pixel draws clear, and at and below which opaque.
 WARM_K = 265
 COLD_K = 215
@@ -55,17 +60,43 @@ class CloudsWithheld(Exception):
         self.reason = reason
 
 
-def _get(get: Getter, url: str, what: str, *, png: bool = False) -> bytes:
-    """The body at `url`, or :class:`CloudsWithheld`: transport failure, a non-200, a non-PNG image."""
-    try:
-        status, ctype, body = get(url, TIMEOUT_S)
-    except Exception as exc:  # noqa: BLE001 — any transport failure withholds the layer, with its words
-        raise CloudsWithheld(f"{what}: fetch failed ({type(exc).__name__}: {exc})") from exc
-    if status != 200:
-        raise CloudsWithheld(f"{what}: HTTP {status}")
-    if png and not body.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise CloudsWithheld(f"{what}: the answer is not a PNG ({ctype or 'no content type'}, {len(body)} bytes)")
-    return body
+def _service_exception(body: bytes) -> str:
+    """The words of a WMS ServiceException (GIBS answers some failures HTTP 200 with one), or ''."""
+    m = re.search(rb"<ServiceException(?:\s[^>]*)?>(.*?)</ServiceException>", body, re.S)
+    if not m:
+        return ""
+    text = html.unescape(m.group(1).decode("utf-8", "replace")).strip().splitlines()
+    return text[0].strip()[:200] if text else ""
+
+
+def _get(get: Getter, url: str, what: str, *, png: bool = False, sleep: Callable[[float], None],
+         waits: tuple[float, ...] = ()) -> bytes:
+    """The body at `url`, or :class:`CloudsWithheld`: transport failure, a non-200, a non-PNG image.
+
+    A failure the server may not repeat (a transport error, a 5xx or 429, a WMS ServiceException) is
+    tried again after each of `waits` seconds; a definite answer (a 4xx, a PNG that is wrong) is not.
+    """
+    tries = len(waits) + 1
+    for attempt in range(tries):
+        if attempt:
+            sleep(waits[attempt - 1])
+        try:
+            status, ctype, body = get(url, TIMEOUT_S)
+        except Exception as exc:  # noqa: BLE001 — any transport failure is retried, then withholds with its words
+            reason, again = f"fetch failed ({type(exc).__name__}: {exc})", True
+        else:
+            if status != 200:
+                reason, again = f"HTTP {status}", status >= 500 or status == 429
+            elif png and not body.startswith(b"\x89PNG\r\n\x1a\n"):
+                reason = f"the answer is not a PNG ({ctype or 'no content type'}, {len(body)} bytes)"
+                if said := _service_exception(body):
+                    reason += f"; NASA GIBS said: {said}"
+                again = b"ServiceException" in body
+            else:
+                return body
+        if not again:
+            break
+    raise CloudsWithheld(f"{what}: {reason}" + (f" (all {tries} tries)" if again and tries > 1 else ""))
 
 
 @dataclass(frozen=True)
@@ -147,14 +178,15 @@ def _label(day: date) -> str:
 
 
 def build_layer(day: date, get: Getter, *, width: int = 4096, height: int = 2048,
-                max_bytes: int = MAX_BYTES) -> CloudLayer:
+                max_bytes: int = MAX_BYTES, sleep: Callable[[float], None] = time.sleep,
+                waits: tuple[float, ...] = RETRY_WAITS_S) -> CloudLayer:
     """One UTC day's cloud layer, or :class:`CloudsWithheld` with the reason."""
-    lut = _colormap(_get(get, COLORMAP_URL, "the NASA GIBS colormap for Band I5"))
+    lut = _colormap(_get(get, COLORMAP_URL, "the NASA GIBS colormap for Band I5", sleep=sleep, waits=waits))
     temps = None
     for product in PRODUCTS:
         what = f"NASA GIBS {product} for {day.isoformat()}"
-        t = _temperatures(_get(get, _wms_url(product, day, width, height), what, png=True), lut, what,
-                          (width, height))
+        body = _get(get, _wms_url(product, day, width, height), what, png=True, sleep=sleep, waits=waits)
+        t = _temperatures(body, lut, what, (width, height))
         temps = t if temps is None else np.where(np.isfinite(temps), temps, t)
     assert temps is not None
     seen = np.isfinite(temps)
