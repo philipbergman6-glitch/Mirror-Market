@@ -3745,16 +3745,21 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
 
 
 def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
-    """The publisher's monthly export projection beside shipped so far, as a sub-envelope.
+    """The publisher's monthly export projection beside what shipped, as a sub-envelope.
 
     One row per month, newest first: the newest ``months`` projected months,
     and every month after the newest projection up to today's, drawn as
     *missing* with the reason (never a 0). A projected month shows the
     newest issue's figures — later report week, then later lastmod — with
-    that issue's week and line-up. Beside it, "shipped so far": the newest
-    issue of each shipped week (``_port_flow_cells``), summed over ports and
-    over the weeks lying wholly inside the month, with those weeks named and
-    the days they cover counted. Projected and shipped are never combined.
+    that issue's week and line-up. Beside it, what shipped:
+
+    * a month the publisher has closed (an issue prints it unstarred): its
+      shipped month total, from the newest issue that prints it;
+    * otherwise "shipped so far": the newest issue of each shipped week
+      (``_port_flow_cells``), summed over ports and over the weeks lying
+      wholly inside the month, those weeks named and their days counted.
+
+    Projected and shipped are never combined into one number.
     """
     if market.port_flows is None:
         return None
@@ -3769,7 +3774,8 @@ def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
     )
     if ingest:
         return {"state": STATE_EMPTY, "reason": ingest, "data": withheld}
-    issues = _projection_issues(ctx, proj["table"])
+    issues = _monthly_issues(ctx, proj["table"], lineup=True)
+    closed = _monthly_issues(ctx, proj["shipments_table"], lineup=False)
     if not issues:
         return {
             "state": STATE_EMPTY,
@@ -3796,6 +3802,14 @@ def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
 
     def shipped(month: date) -> dict:
         end = _next_month(month) - timedelta(days=1)
+        total = closed.get(month)
+        if total is not None:
+            return {
+                "shipped_basis": "month_total",
+                "shipped_as_of": f"week {total['week']}/{total['year']}",
+                "shipped": [total["cells"].get(c) for c in commodities],
+                "shipped_windows": [], "shipped_days": None, "month_days": end.day,
+            }
         inside = [
             c for c in cells
             if c["basis"] == "shipped" and c["week_start"] >= month and c["week_end"] <= end
@@ -3806,6 +3820,8 @@ def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
             printed = [c["mt"] for c in inside if c["commodity"] == commodity]
             totals.append(sum(printed) if printed else None)
         return {
+            "shipped_basis": "weeks",
+            "shipped_as_of": None,
             "shipped": totals,
             "shipped_windows": [_week_span(s, e) for s, e in windows],
             "shipped_days": sum((e - s).days + 1 for s, e in windows),
@@ -3855,19 +3871,23 @@ def _next_month(month: date) -> date:
     return date(month.year + month.month // 12, month.month % 12 + 1, 1)
 
 
-def _projection_issues(ctx: SiteContext, table: str) -> dict[date, dict]:
-    """{month: the newest issue's projection of it}; {} when the table is absent.
+def _monthly_issues(ctx: SiteContext, table: str, *, lineup: bool) -> dict[date, dict]:
+    """{month: the newest issue's figures for it}; {} when the table is absent.
 
-    Every issue's projection of a month is stored; the newest — later report
-    week, then later sitemap lastmod — is returned whole, so a cell only an
-    older issue printed is never drawn beside the revision.
+    For a monthly-page table (projections, or shipped month totals): every
+    issue's figure of a month is stored; the newest — later report week,
+    then later sitemap lastmod — is returned whole, so a cell only an older
+    issue printed is never drawn beside the revision. ``lineup`` reads the
+    issue's line-up window too (the projection table carries one).
     """
+    window = "lineup_start, lineup_end" if lineup else "NULL, NULL"
+
     def build():
         if ctx.conn is None:
             return {}
         try:
             fetched = ctx.conn.execute(
-                f"SELECT month, commodity, mt, report_year, report_week, lineup_start, lineup_end "  # noqa: S608 — table comes from the registry
+                f"SELECT month, commodity, mt, report_year, report_week, {window} "  # noqa: S608 — table and columns come from the registry and this function
                 f"FROM {table} AS f WHERE (f.report_year, f.report_week, f.article_url) = ("
                 f"  SELECT g.report_year, g.report_week, g.article_url FROM {table} AS g"
                 f"  WHERE g.month = f.month"
@@ -3879,15 +3899,16 @@ def _projection_issues(ctx: SiteContext, table: str) -> dict[date, dict]:
             return {}
         out: dict[date, dict] = {}
         for month, commodity, mt, year, week, start, end in fetched:
-            m, s, e = _parse_date(month), _parse_date(start), _parse_date(end)
-            if m is None or s is None or e is None:
+            m = _parse_date(month)
+            s, e = (_parse_date(start), _parse_date(end)) if lineup else (None, None)
+            if m is None or (lineup and (s is None or e is None)):
                 continue
             issue = out.setdefault(m, {
                 "year": int(year), "week": int(week), "lineup_start": s, "lineup_end": e, "cells": {},
             })
             issue["cells"][str(commodity)] = int(mt)
         return out
-    return ctx.cached(("export_projections", table), build)
+    return ctx.cached(("anec_monthly", table), build)
 
 
 def _week_span(start: date, end: date) -> str:

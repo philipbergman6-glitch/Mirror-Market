@@ -250,7 +250,10 @@ def test_fetch_carries_an_unchanged_article_from_storage_without_downloading():
     read = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame()).data
     first, projections = read["port_flows"], read[anec.PROJECTION_FRAME]
     web = _Web()
-    again = anec.fetch_anec_port_flows(get=web, stored=first, stored_projections=projections)
+    again = anec.fetch_anec_port_flows(
+        get=web, stored=first, stored_projections=projections,
+        stored_shipments=read[anec.SHIPMENT_FRAME],
+    )
     assert WEEKLY_PDF not in web.asked and COMP_PDF not in web.asked
     # The listing and the sitemap are still asked: the newest article is
     # resolved every run (invariant 10).
@@ -266,6 +269,7 @@ def test_fetch_carries_an_unchanged_article_from_storage_without_downloading():
         projections.sort_values(list(anec.PROJECTION_KEY)).reset_index(drop=True),
         check_dtype=False,
     )
+    assert len(again.data[anec.SHIPMENT_FRAME]) == len(read[anec.SHIPMENT_FRAME])
 
 
 def test_fetch_rereads_an_article_whose_lastmod_moved():
@@ -339,8 +343,16 @@ def test_stored_issues_survive_the_history_csv_and_still_skip(patched_db, tmp_pa
     import sqlite3
 
     from pipeline.history import export_history, import_history
-    from pipeline.query import read_brazil_export_projections, read_brazil_port_flows
-    from pipeline.store import save_brazil_export_projections, save_brazil_port_flows
+    from pipeline.query import (
+        read_brazil_export_projections,
+        read_brazil_monthly_shipments,
+        read_brazil_port_flows,
+    )
+    from pipeline.store import (
+        save_brazil_export_projections,
+        save_brazil_monthly_shipments,
+        save_brazil_port_flows,
+    )
 
     monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(tmp_path / "history"))
     monkeypatch.setattr("pipeline.history.get_connection", lambda: sqlite3.connect(str(patched_db)))
@@ -348,22 +360,27 @@ def test_stored_issues_survive_the_history_csv_and_still_skip(patched_db, tmp_pa
     first, projections = read["port_flows"], read[anec.PROJECTION_FRAME]
     save_brazil_port_flows("port_flows", first)
     save_brazil_export_projections(anec.PROJECTION_FRAME, projections)
+    shipments = read[anec.SHIPMENT_FRAME]
+    save_brazil_monthly_shipments(anec.SHIPMENT_FRAME, shipments)
     assert export_history() > 0
 
     conn = sqlite3.connect(str(patched_db))
     conn.execute("DELETE FROM brazil_port_flows")
     conn.execute("DELETE FROM brazil_export_projections")
+    conn.execute("DELETE FROM brazil_monthly_shipments")
     conn.commit()
     conn.close()
-    assert import_history() == len(first) + len(projections)
+    assert import_history() == len(first) + len(projections) + len(shipments)
 
     web = _Web()
     again = anec.fetch_anec_port_flows(
         get=web, stored=read_brazil_port_flows(), stored_projections=read_brazil_export_projections(),
+        stored_shipments=read_brazil_monthly_shipments(),
     )
     assert again.status == "ok"
     assert WEEKLY_PDF not in web.asked and COMP_PDF not in web.asked
     assert len(again.data[anec.PROJECTION_FRAME]) == len(projections)
+    assert len(again.data[anec.SHIPMENT_FRAME]) == len(shipments)
     assert len(again.data["port_flows"]) == len(first)
 
 
@@ -410,10 +427,42 @@ def test_each_issue_keeps_its_own_projection_of_a_month_dated_by_its_line_up():
     assert (w41["lineup_start"], w41["lineup_end"]) == ("2026-10-18", "2026-10-24")
 
 
-def test_the_one_page_weekly_report_has_no_projection_and_says_nothing():
-    frame = anec.parse_projections(WEEK45.read_bytes())
-    assert frame.empty
-    assert list(frame.columns)[:3] == ["month", "commodity", "mt"]
+def test_the_weekly_report_projects_its_month_and_reports_the_months_before():
+    # Week 45/2026, "November*": soy 4.395.190, meal 2.581.740, maize
+    # 8.057.774, wheat 210.266, DDGS 27.500, sorghum 851.858. October, now
+    # unstarred, is ANEC's shipped total: soy 6.003.836 — against week 41's
+    # projection of 6.401.519.
+    projected, shipped = anec.parse_months(WEEK45.read_bytes())
+    assert set(projected["month"]) == {"2026-11-01"}
+    assert _projected(projected, 45, "Soybeans") == 4_395_190
+    assert _projected(projected, 45, "Wheat") == 210_266
+    assert _projected(projected, 45, "Sorghum") == 851_858
+    october = shipped[shipped["month"] == "2026-10-01"]
+    assert _projected(october, 45, "Soybeans") == 6_003_836
+    assert _projected(october, 45, "Maize") == 5_625_445
+    # Shipped months are the ones before the star; the month after (December)
+    # prints only a "-" total and has no row at all.
+    assert shipped["month"].max() == "2026-10-01"
+    assert "2026-12-01" not in set(shipped["month"]) | set(projected["month"])
+    # A printed "-" is the publisher's zero: April wheat.
+    april_wheat = shipped[(shipped["month"] == "2026-04-01") & (shipped["commodity"] == "Wheat")]
+    assert april_wheat["mt"].tolist() == [0]
+    # June prints no wheat cell at all: no row, never a 0.
+    assert shipped[(shipped["month"] == "2026-06-01") & (shipped["commodity"] == "Wheat")].empty
+
+
+def test_a_report_without_a_monthly_page_has_no_monthly_rows():
+    import io
+
+    from pypdf import PdfReader, PdfWriter
+
+    out = PdfWriter()
+    out.add_page(PdfReader(WEEK45).pages[0])   # the port table alone
+    buf = io.BytesIO()
+    out.write(buf)
+    projected, shipped = anec.parse_months(buf.getvalue())
+    assert projected.empty and shipped.empty
+    assert list(projected.columns)[:3] == ["month", "commodity", "mt"]
 
 
 def _edit_monthly_rows(monkeypatch, edit):
@@ -478,12 +527,15 @@ def test_a_projection_without_its_weeks_port_table_is_refused():
 def test_fetch_returns_projections_as_their_own_frame_with_their_article():
     data = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame()).data
     proj = data[anec.PROJECTION_FRAME]
-    assert set(proj["report_week"]) == {41, 35}          # the weekly PDF has none
-    assert set(proj["article_url"]) == {COMP_URL}
-    assert set(proj["article_lastmod"]) == {"2026-10-30T14:30:42+00:00"}
-    assert set(proj["pdf_url"]) == {COMP_PDF}
+    assert set(proj["report_week"]) == {45, 41, 35}
+    assert set(proj["article_url"]) == {COMP_URL, WEEKLY_URL}
+    assert set(proj[proj["report_week"] == 45]["article_lastmod"]) == {"2026-11-19T19:31:55+00:00"}
+    assert set(proj[proj["report_week"] == 41]["pdf_url"]) == {COMP_PDF}
     assert proj["pdf_sha256"].str.len().eq(64).all()
     assert list(proj.columns) == list(anec.PROJECTION_COLUMNS)
+    months = data[anec.SHIPMENT_FRAME]
+    assert list(months.columns) == list(anec.SHIPMENT_COLUMNS)
+    assert set(months["report_week"]) == {45, 41, 35}
     # Never mixed into the shipped rows.
     assert "projected" not in set(data["port_flows"]["basis"])
 
@@ -496,4 +548,4 @@ def test_fetch_rereads_every_article_once_when_no_projection_was_ever_stored():
     web = _Web()
     again = anec.fetch_anec_port_flows(get=web, stored=first, stored_projections=pd.DataFrame())
     assert COMP_PDF in web.asked and WEEKLY_PDF in web.asked
-    assert set(again.data[anec.PROJECTION_FRAME]["report_week"]) == {41, 35}
+    assert set(again.data[anec.PROJECTION_FRAME]["report_week"]) == {45, 41, 35}

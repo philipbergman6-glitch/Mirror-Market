@@ -131,7 +131,7 @@
       <th rowspan="2">Month</th>
       <th rowspan="2">Projection as of</th>
       {% for commodity in xp.commodities %}<th class="num" colspan="2">{{ commodity }}, t</th>{% endfor %}
-      <th rowspan="2">Shipped weeks held</th>
+      <th rowspan="2">Shipped is</th>
     </tr>
     <tr>
       {% for commodity in xp.commodities %}<th class="num">{{ xp.labels.projected }}</th><th class="num">{{ xp.labels.shipped }}</th>{% endfor %}
@@ -147,7 +147,7 @@
       <td class="num">{% if pv is none %}<span class="muted">—</span>{% else %}<strong>{{ '{:,}'.format(pv) }}</strong>{% endif %}</td>
       <td class="num">{% if sv is none %}<span class="muted">—</span>{% else %}{{ '{:,}'.format(sv) }}{% endif %}</td>
       {% endfor %}
-      <td>{% if r.shipped_windows %}{{ r.shipped_windows|join(', ') }} <span class="muted">({{ r.shipped_days }} of {{ r.month_days }} days)</span>{% else %}<span class="muted">none wholly inside the month</span>{% endif %}</td>
+      <td>{% if r.shipped_basis == 'month_total' %}month total, {{ r.shipped_as_of }}{% elif r.shipped_windows %}so far: {{ r.shipped_windows|join(', ') }} <span class="muted">({{ r.shipped_days }} of {{ r.month_days }} days)</span>{% else %}<span class="muted">so far: no whole week held</span>{% endif %}</td>
     </tr>
     {% endfor %}
   </tbody>

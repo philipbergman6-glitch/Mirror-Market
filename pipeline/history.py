@@ -131,9 +131,10 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
     # is the only record of every past week. Re-issued windows are replaced
     # whole by the store, keyed on the cell.
     "brazil_port_flows": ("week_start", "basis", "port", "commodity", "article_url"),
-    # Its forecast half: each issue's projection of the month. Only
-    # compilations carry the page, and they are not kept online either.
+    # The monthly page of each issue: its projection of the current month
+    # (a forecast) and its shipped month totals, both revised issue to issue.
     "brazil_export_projections": ("month", "commodity", "report_year", "report_week", "article_url"),
+    "brazil_monthly_shipments": ("month", "commodity", "report_year", "report_week", "article_url"),
     # AMS 3147 publishes a daily PDF; only the current report is served.
     "gulf_bids": ("report_date", "commodity", "location", "delivery"),
     # WASDE self-heals 12 months; the CSV preserves revisions beyond that.

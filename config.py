@@ -1302,8 +1302,10 @@ PORT_FLOWS: dict[str, dict[str, Any]] = {
         # own table, drawn beside — never inside — the shipped rows.
         "projections": {
             "table": "brazil_export_projections",
+            # The same page's shipped month totals, once ANEC closes a month.
+            "shipments_table": "brazil_monthly_shipments",
             "label": "Monthly export projection vs shipped",
-            "basis_labels": {"projected": "projected", "shipped": "shipped so far"},
+            "basis_labels": {"projected": "projected", "shipped": "shipped"},
             # How many projected months to draw, newest first; months after
             # the newest projection, up to today's, are drawn as missing.
             "months": 3,
@@ -1313,9 +1315,10 @@ PORT_FLOWS: dict[str, dict[str, Any]] = {
                 "is shown, as of its week and line-up."
             ),
             "shipped_note": (
-                "Shipped so far: ANEC's weekly shipped tonnes, summed over ports and over the "
-                "Sunday–Saturday weeks lying wholly inside the month — a week spanning two months "
-                "is left out, so this is a floor, not the month's total."
+                "Shipped: once ANEC closes a month, its shipped month total from the newest issue "
+                "that prints it; for the open month, shipped so far — ANEC's weekly shipped tonnes "
+                "summed over ports and over the Sunday–Saturday weeks lying wholly inside the "
+                "month (a week spanning two months is left out), a floor, not the month's total."
             ),
         },
     },

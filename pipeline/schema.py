@@ -211,6 +211,27 @@ CREATE TABLE IF NOT EXISTS brazil_export_projections (
 );
 """
 
+# Layer 38, ANEC's shipped month totals: the months before the starred one
+# on the same "Monthly shipments YYYY" page — realised, as Cargonave's line-up
+# data closes them. Every issue reprints the year and revises it (July/2026
+# soy 12,040,279 → 12,108,521 at week 35), so every issue's figure is kept,
+# keyed like the projections. A printed "-" is ANEC's zero (stored 0); a blank
+# cell has no row. Never a projection: those live in their own table above.
+_CREATE_BRAZIL_MONTHLY_SHIPMENTS = """
+CREATE TABLE IF NOT EXISTS brazil_monthly_shipments (
+    month           TEXT    NOT NULL,
+    commodity       TEXT    NOT NULL,
+    mt              INTEGER NOT NULL CHECK (mt >= 0),
+    report_year     INTEGER NOT NULL,
+    report_week     INTEGER NOT NULL,
+    article_url     TEXT    NOT NULL,
+    article_lastmod TEXT    NOT NULL,
+    pdf_url         TEXT    NOT NULL,
+    pdf_sha256      TEXT    NOT NULL,
+    PRIMARY KEY (month, commodity, report_year, report_week, article_url)
+);
+"""
+
 # Layer 39 — USDA NASS Fats & Oils, the US soybean table (#708). Every US
 # crusher, never NOPA. Values as printed: short tons and thousand lb (the
 # `unit` key, pipeline/units.py). `value` is NULL only where NASS printed
@@ -1127,6 +1148,7 @@ ALL_SCHEMAS = (
     _CREATE_BRAZIL_EXPORTS,
     _CREATE_BRAZIL_PORT_FLOWS,
     _CREATE_BRAZIL_EXPORT_PROJECTIONS,
+    _CREATE_BRAZIL_MONTHLY_SHIPMENTS,
     _CREATE_NASS_FATS_OILS,
     _CREATE_SEA_INDIA_RATES,
     _CREATE_SOPA_CROP_ESTIMATES,
