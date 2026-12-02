@@ -440,8 +440,9 @@ tr.tv-panel > td { padding: 0; }
   <div class="contract-card nopa-card">
     <div class="contract-head">
       <h3>{{ s.data.nopa.label }}</h3>
-      <span class="ptype">NOPA · not fetched · {{ s.data.nopa.file }}</span>
+      <span class="ptype">NOPA · not fetched</span>
     </div>
+    <div class="spec-line">entered by hand in {{ s.data.nopa.file }}</div>
     {% if s.data.nopa.rows %}
     <div class="table-scroll">
     <table class="dtable">
