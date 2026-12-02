@@ -12,6 +12,9 @@ jinja2~=3.1.6
 beautifulsoup4~=4.15.0
 xlrd~=2.0.2
 pypdf~=6.14.2
+# Layer 38 (ANEC) reads a sparse PDF table by glyph position; pypdf drops the
+# x position of the first cell of each row, so the column would be a guess.
+pdfplumber~=0.11.11
 pyyaml~=6.0.3
 # Layer 29 (EPA RFS) reads RIN prices from EPA's Qlik Sense engine, which
 # speaks JSON-RPC over a websocket and nothing else. Already in the tree via

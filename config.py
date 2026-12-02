@@ -1207,6 +1207,54 @@ CUSTOMS_EXPORTS: dict[str, dict[str, Any]] = {
 }
 
 # ---------------------------------------------------------------------------
+# Layer 38 — ANEC weekly Brazil port shipments by port (#707, reopens #73)
+#
+# ANEC republishes Cargonave line-up data as a weekly PDF: tonnes by port for
+# last week (shipped) and the current week (scheduled — the line-up). The
+# route was re-probed 2026-12-02: WordPress, a statistics listing, one PDF
+# per article. Resolved from the listing every run (invariant 10). Traps:
+# fetchers/anec.py and LAYERS.md → Layer 38.
+ANEC_LISTING_URL = "https://anec.com.br/estatisticas/"
+# The custom post type is not in the WP REST API; its sitemap carries each
+# article's lastmod, which decides whether a stored read is still current.
+ANEC_SITEMAP_URL = "https://anec.com.br/wp-sitemap-posts-cpt_biblioteca-1.xml"
+# PDF header label → stored commodity name, in the order the table prints
+# them (each half of the table repeats the six).
+ANEC_COMMODITIES: dict[str, str] = {
+    "Soybean": "Soybeans",
+    "Soybean meal": "Soybean Meal",
+    "Maize": "Maize",
+    "Wheat": "Wheat",
+    "DDGS": "DDGS",
+    "Sorghum": "Sorghum",
+}
+ANEC_ATTRIBUTION = (
+    "Source: ANEC (Associação Nacional dos Exportadores de Cereais), from Cargonave line-up data"
+)
+
+# Weekly port flows a market page can name (descriptor key "port_flows"). A
+# registry like CUSTOMS_EXPORTS, so the block builder never learns which
+# country it is drawing (invariant 5). Rendered in block 07 beside the
+# customs exports, stamped weekly.
+PORT_FLOWS: dict[str, dict[str, Any]] = {
+    "anec": {
+        "layer": "anec",
+        "table": "brazil_port_flows",
+        "label": "Port shipments and line-up",
+        "publisher": "ANEC",
+        # The soy buyer's rows; wheat, DDGS and sorghum are stored, not drawn.
+        "commodities": ("Soybeans", "Soybean Meal", "Maize"),
+        # How each basis is named wherever it shows. "scheduled" is never
+        # called shipments (#707).
+        "basis_labels": {"shipped": "shipped", "scheduled": "scheduled (line-up)"},
+        "attribution": ANEC_ATTRIBUTION,
+        "revision_note": (
+            "ANEC re-issues past weeks (its compilations); the newest issue of a week replaces it."
+        ),
+    },
+}
+
+# ---------------------------------------------------------------------------
 # Layer 32 — SEA India weekly comparative rates (no API key, #72)
 #
 # The Solvent Extractors' Association of India publishes a weekly PDF,
