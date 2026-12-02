@@ -5,7 +5,7 @@ CBOT board to the origins, freight, crush, policy and players, country by countr
 **daily edition**, built from this repo's own public layers and builders. It is not a live feed.
 
 It is the GitHub Pages site's front page (`index.html`; the old headline is `scan.html`),
-to be built each weekday morning by CI (`.github/workflows/world-edition.yml`). Until CI has
+built each weekday morning by CI (`.github/workflows/world-edition.yml`). Until CI has
 built three clean days, the owner's Mac build and its Vercel copy keep running alongside.
 What is deployed and verified is tracked only in `ARCHITECTURE.md`'s capability-status table;
 the table below is this folder's migration plan.
@@ -16,7 +16,7 @@ the table below is this folder's migration plan.
 |---|---|---|
 | 1 | Code lives in the repo (`world/`) | done (PR #702) |
 | 2 | Wired into the GitHub Pages site | done: `generate_site --world-bundle DIR` renders this page as `index.html` (`app/world_page.py`, `app/templates/world.html.j2`), files under `<site>/world/` |
-| 3 | Built by CI instead of the Mac (issue #701) | written: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. Never run yet; the Mac and Vercel retire after three clean CI days, with the owner's OK |
+| 3 | Built by CI instead of the Mac (issue #701) | running: `world-edition.yml` builds and pushes the bundle to R2, `world-options.yml` reads the evening option books, the other deploys pull the bundle. `world-edition` first built the bundle 2026-12-02 (run 46817227046) and a deploy published it; `world-options` has not run yet. The Mac and Vercel retire after three clean CI days, with the owner's OK |
 
 `ruff` still skips `world/` (`pyproject.toml`): the Mac code carries ~370 findings, mostly
 line length. `world/tests` runs in CI's check job under `world/pytest.ini`.
