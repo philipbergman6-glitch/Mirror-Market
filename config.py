@@ -108,6 +108,9 @@ LAYER_MIN_KEYS = {
     # all three every month, so a missing product is a parse or filter fault,
     # never a quiet month.
     "comexstat": 3,          # of 3 products
+    # NASS Fats & Oils (Layer 38): four items out of one table in one zip.
+    # A missing item is a renamed row, never a month NASS skipped.
+    "nass_fats_oils": 4,     # of 4 items
     # Both Mississippi gauges come out of the same NWPS API on the same run.
     # One gauge answering while the other does not is our transport or a
     # renamed LID, never "that stretch of river had nothing to report" — a
@@ -180,6 +183,8 @@ PRODUCTION_LAYERS = (
     # (tests/test_reliability.py); none carries it now.
     ("matif", "37", "Euronext MiFIR delayed trades + ESMA FIRDS", "Daily",
      "MATIF rapeseed (ECO) last trade by contract month"),
+    ("nass_fats_oils", "38", "USDA NASS Fats & Oils", "Monthly",
+     "US soybean crush, oil and meal output and oil stocks — all US crushers"),
 )
 PRODUCTION_LAYER_KEYS = tuple(layer[0] for layer in PRODUCTION_LAYERS)
 # Layers whose rendered output is the private desk edition only. Their dates
@@ -1120,6 +1125,28 @@ MATIF_DELIVERY_MONTHS = (2, 5, 8, 11)
 MATIF_SESSION_TIMEZONE = "Europe/Paris"
 MATIF_SESSION_CLOSE_LOCAL = (20, 15)
 MATIF_SESSION_WEEKDAYS = (0, 1, 2, 3, 4)
+
+# ---------------------------------------------------------------------------
+# Layer 38 — USDA NASS Fats & Oils: Oilseed Crushings (no API key, #708)
+#
+# The government's monthly US crush: every US crusher, not NOPA's members, and
+# published about two weeks after NOPA (research/2026-12-02-issue-708-nopa-
+# crush-source.md). NOPA's own figures are not public; they are hand-entered
+# in data/reference/nopa/ and never mixed with these.
+#
+# Which file is due comes from NASS's own release calendar (a fixed-URL ICS,
+# one "Fats & Oils" event per release at 15:00 ET), never a business-day rule:
+# the newest release already out names the zip (cafo{MM}{YY} = release month),
+# and the "Released <date>" line inside it must match. A zip the calendar says
+# is out and the server 404s is a failed run, not a quiet one.
+# ---------------------------------------------------------------------------
+NASS_FATS_OILS_CALENDAR_URL = "https://www.nass.usda.gov/data-and-statistics/calendar/release-calendar.ics"
+NASS_FATS_OILS_CALENDAR_TITLE = "Fats & Oils"
+NASS_FATS_OILS_ZIP_URL = "https://release.nass.usda.gov/reports/cafo{mm:02d}{yy:02d}.zip"
+NASS_FATS_OILS_RELEASE_TZ = "America/New_York"
+NASS_FATS_OILS_LABEL = "NASS, all US crushers"
+# The stored item keys (fetchers/nass_fats_oils.ITEMS maps each to its row).
+NASS_FATS_OILS_ITEMS = ("soybeans_crushed", "crude_oil_produced", "meal_produced", "crude_oil_stocks")
 
 # ---------------------------------------------------------------------------
 # Layer 31 — Brazil customs exports, MDIC/SECEX Comex Stat (no API key, #351)
@@ -2645,6 +2672,7 @@ FRESHNESS_WARNING_DAYS_BY_LAYER = {
     # Monthly publications — allow ~6 weeks.
     "gtr_ocean_freight": 42,
     "comexstat": 42,
+    "nass_fats_oils": 42,
     # Monthly publications — allow ~6 weeks.
     "sagis_smd": 42,
     "wasde": 42,
@@ -2814,6 +2842,15 @@ LAYER_MAX_DATA_AGE_DAYS = {
     # own declared month (fetchers/comexstat.py), so the unreleased month is
     # never stored as a zero and the lag alone can never grade this stale.
     "comexstat": 75,
+    # NASS Fats & Oils publishes month M around the 1st of M+2 (2026: 2 Jan,
+    # 2 Feb, 2 Mar, 1 Apr, ... 1 Dec, all 15:00 ET, from NASS's own calendar),
+    # so the newest month_end is ~31 days old at release and ~63 the day
+    # before the next one. 95 is that worst case plus one missed release.
+    # A release the calendar says is out and the server lacks already fails
+    # the run (fetchers/nass_fats_oils.py); this budget is what catches the
+    # calendar itself going quiet — e.g. no 2027 dates posted — while the
+    # layer keeps re-reading December's file.
+    "nass_fats_oils": 95,
     # Wednesday-dated assessment published the following day, so the newest
     # row is normally 1-8 days old. 21 tolerates exactly one missed release
     # and fails on two — and the cadence has never actually missed one:
@@ -2988,6 +3025,7 @@ LAYER_KEY_CATALOGS: dict[str, dict] = {
     "river_us": RIVER_GAUGES_NWPS,
     "epa_rfs": EPA_RFS_KEYS,
     "comexstat": dict.fromkeys(COMEXSTAT_PRODUCTS),
+    "nass_fats_oils": dict.fromkeys(NASS_FATS_OILS_ITEMS),
 }
 
 

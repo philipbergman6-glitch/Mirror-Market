@@ -857,6 +857,31 @@ def save_brazil_exports(product: str, df: pd.DataFrame):
     )
 
 
+_NASS_FATS_OILS_COLUMNS = ["month_end", "item", "value", "withheld", "unit", "release_date"]
+
+
+def save_nass_fats_oils(item: str, df: pd.DataFrame):
+    """Write one NASS Fats & Oils item → 'nass_fats_oils' (Layer 38, #708).
+
+    A plain upsert on (month_end, item): each release repeats the prior month
+    and the year-ago month, and the newer release's figure and release date
+    replace the stored ones. A withheld "(D)" cell arrives as value NaN with
+    withheld True and is written as NULL / 1 — the schema refuses a NULL that
+    is not flagged withheld, and a flagged cell that carries a number.
+    """
+    if df.empty:
+        return
+    df = df.copy()
+    df["item"] = item
+    df["month_end"] = _date(df["month_end"])
+    df["release_date"] = _date(df["release_date"])
+    df["withheld"] = df["withheld"].astype(bool).astype(int)
+    missing = [c for c in _NASS_FATS_OILS_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"save_nass_fats_oils: frame missing columns {missing}")
+    _save("nass_fats_oils", df[_NASS_FATS_OILS_COLUMNS], ["month_end", "item"], f"nass_fats_oils/{item}")
+
+
 def save_sea_india_rates(series: str, df: pd.DataFrame):
     """Write SEA weekly comparative rates → 'sea_india_rates' (Layer 32).
 

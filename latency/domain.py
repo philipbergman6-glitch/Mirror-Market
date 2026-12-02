@@ -530,6 +530,12 @@ LAYER_LATENCIES: tuple[LayerLatency, ...] = (
         "month_end and carrying no time.",
     ),
     LayerLatency(
+        "nass_fats_oils", LatencyClass.FUNDAMENTALS, ObservationClock(), timedelta(days=31),
+        "NASS releases a month's Fats & Oils around the 1st of the month after "
+        "next (15:00 ET, from its own calendar), dated by month_end and "
+        "carrying no time.",
+    ),
+    LayerLatency(
         "gtr_vessels", LatencyClass.FUNDAMENTALS, ObservationClock(), timedelta(days=4),
         "The GTR vessel lineup is weekly, published for the week just ended.",
     ),

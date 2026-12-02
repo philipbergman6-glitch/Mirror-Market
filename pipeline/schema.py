@@ -158,6 +158,26 @@ CREATE TABLE IF NOT EXISTS brazil_exports (
 );
 """
 
+# Layer 38 — USDA NASS Fats & Oils, the US soybean table (#708). Every US
+# crusher, never NOPA. Values as printed: short tons and thousand lb (the
+# `unit` key, pipeline/units.py). `value` is NULL only where NASS printed
+# "(D)" — withheld to avoid disclosing individual operations — and then
+# `withheld` is 1; a withheld cell is never a zero. `release_date` is the
+# release the value was last read from: a later release repeating the month
+# overwrites it, which is how a revision lands.
+_CREATE_NASS_FATS_OILS = """
+CREATE TABLE IF NOT EXISTS nass_fats_oils (
+    month_end    TEXT    NOT NULL,
+    item         TEXT    NOT NULL,
+    value        REAL,
+    withheld     INTEGER NOT NULL CHECK (withheld IN (0, 1)),
+    unit         TEXT    NOT NULL,
+    release_date TEXT    NOT NULL,
+    PRIMARY KEY (month_end, item),
+    CHECK ((value IS NULL) = (withheld = 1))
+);
+"""
+
 # Layer 32 — SEA India weekly comparative rates (#72). One row per series per
 # sheet date, in the unit the sheet's section heading states (USD/MT or
 # INR/MT). Exported to data/history/ while config.SEA_PUBLISH is True
@@ -1010,6 +1030,7 @@ ALL_SCHEMAS = (
     _CREATE_WORLDBANK,
     _CREATE_EC_OILSEED_PRICES,
     _CREATE_BRAZIL_EXPORTS,
+    _CREATE_NASS_FATS_OILS,
     _CREATE_SEA_INDIA_RATES,
     _CREATE_SOPA_CROP_ESTIMATES,
     _CREATE_MATIF_FUTURES,

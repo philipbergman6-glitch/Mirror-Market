@@ -233,6 +233,26 @@ def lakh_tonnes_to_metric_tons(lakh_t: float) -> float:
     return lakh_t * MT_PER_LAKH_TONNE
 
 
+# US crush statistics (Layer 38, NASS Fats & Oils; NOPA, hand-entered; #708).
+# NASS prints soybeans crushed in "tons" — US short tons of 2,000 lb — and oil
+# in "1,000 pounds". NOPA prints bushels and pounds. The bushel figure for a
+# NASS row is derived here, at the 60 lb legal soybean bushel, and labelled
+# derived wherever it is shown: NASS does not publish it.
+POUNDS_PER_SHORT_TON = 2000.0
+POUNDS_PER_THOUSAND_POUNDS = 1000.0
+SOYBEAN_BUSHELS_PER_SHORT_TON = POUNDS_PER_SHORT_TON / POUNDS_PER_SOYBEAN_BUSHEL
+
+
+def short_tons_to_soybean_bushels(value: _Num) -> _Num:
+    """Short tons of soybeans → 60 lb bushels (7,134,098 t → 237.8 million bu)."""
+    return value * SOYBEAN_BUSHELS_PER_SHORT_TON
+
+
+def thousand_pounds_to_pounds(value: _Num) -> _Num:
+    """NASS "1,000 pounds" → pounds."""
+    return value * POUNDS_PER_THOUSAND_POUNDS
+
+
 def to_metric_tons(value: float, commodity: str) -> float | None:
     """
     Convert a single price value from native exchange units to USD/MT.
@@ -347,6 +367,11 @@ UNIT_KEY_LABELS: dict[str, str] = {
     "cents_per_bushel": "cents/bu",
     "cents_per_pound": "cents/lb",
     "mt": "MT",
+    "short_tons": "short tons",
+    "thousand_lb": "1,000 lb",
+    "bushels": "bu",
+    "lb": "lb",
+    "lb_per_bushel": "lb/bu",
     "pct": "%",
     "sigma": "σ",
 }
