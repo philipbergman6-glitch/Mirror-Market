@@ -310,3 +310,38 @@ def test_a_gap_between_projected_months_is_drawn_missing_not_skipped(ctx):
     assert "Oct 2026" in october["reason"]
     # Its shipped total still shows: ANEC closed October in week 45.
     assert _value(data, october, "shipped", "Soybeans") == 6_003_836
+
+
+def test_a_printed_dash_renders_as_zero_and_a_blank_cell_as_the_dash(ctx):
+    # ANEC's printed "-" is stored as 0 (its zero); a cell it left blank has
+    # no row. The page must not collide them: 0 renders "0", no row renders
+    # the "—" the caption defines as "not printed / not held".
+    oct_ = ("2026-10-18", "2026-10-24")
+    _projection(ctx.conn, "2026-10-01", "Soybeans", 6_401_519, 41, oct_)
+    _projection(ctx.conn, "2026-10-01", "Soybean Meal", 0, 41, oct_)     # printed "-"
+    # Maize: no projection row (blank)
+    _month_total(ctx.conn, "2026-10-01", "Soybeans", 6_003_836, 45, **W45)
+    _month_total(ctx.conn, "2026-10-01", "Maize", 0, 45, **W45)          # printed "-"
+    # Soybean Meal: no shipped month-total row (blank)
+    ctx.conn.commit()
+    sd, xp = _block(ctx)
+    data = xp["data"]
+    row = _row(data, "2026-10")
+    assert _value(data, row, "projected", "Soybean Meal") == 0
+    assert _value(data, row, "projected", "Maize") is None
+    assert _value(data, row, "shipped", "Maize") == 0
+    assert _value(data, row, "shipped", "Soybean Meal") is None
+
+    html = _html(sd)
+    start = html.index("<td>Oct 2026</td>")
+    tr = html[start:html.index("</tr>", start)]
+    cells = [c.split("</td>")[0] for c in tr.split('<td class="num">')[1:]]
+    by_col = dict(zip(
+        [(c, side) for c in data["commodities"] for side in ("projected", "shipped")], cells, strict=True,
+    ))
+    dash = '<span class="muted">—</span>'
+    assert by_col[("Soybean Meal", "projected")] == "0"
+    assert by_col[("Maize", "shipped")] == "0"
+    assert by_col[("Maize", "projected")] == dash
+    assert by_col[("Soybean Meal", "shipped")] == dash
+    assert "a 0 is ANEC&#39;s printed &#34;-&#34;" in html

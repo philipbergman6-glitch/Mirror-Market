@@ -3867,8 +3867,8 @@ def _export_projection(market: Market, ctx: SiteContext) -> dict | None:
         "projection_note": proj["projection_note"],
         "shipped_note": proj["shipped_note"],
         "unit_note": (
-            f"Tonnes as {publisher} prints them; a dash is a figure {publisher} did not print "
-            "or we do not hold."
+            f"Tonnes as {publisher} prints them; a 0 is {publisher}'s printed \"-\"; a dash is "
+            f"a figure {publisher} did not print or we do not hold."
         ),
         "attribution": spec["attribution"],
     }
