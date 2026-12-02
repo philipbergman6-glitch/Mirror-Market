@@ -1,4 +1,4 @@
-"""US crush pace (#708): NASS Fats & Oils (Layer 38) beside NOPA (hand-entered).
+"""US crush pace (#708): NASS Fats & Oils (Layer 39) beside NOPA (hand-entered).
 
 The two are different measures and never mix: NASS counts every US crusher
 and is fetched; NOPA counts its members, is not public, and is typed in by the
@@ -99,6 +99,17 @@ def test_an_item_never_stored_is_absent_not_zero(conn):
     assert august["derived"]["oil_yield_lb_per_bu"] is None
 
 
+def test_a_zero_crush_withholds_the_yield_with_its_reason(conn):
+    conn.execute(
+        "UPDATE nass_fats_oils SET value = 0 WHERE month_end = '2026-10-31' AND item = 'soybeans_crushed'"
+    )
+    october = pace.nass_months(conn, as_of=date(2026, 12, 2))[0]
+    assert october["cells"]["soybeans_crushed"]["value"] == 0.0
+    assert october["derived"]["crush_bushels"] == 0.0
+    assert october["derived"]["oil_yield_lb_per_bu"] is None
+    assert "zero" in october["derived"]["withheld_reason"]
+
+
 def test_a_release_after_as_of_is_not_shown(conn):
     months = pace.nass_months(conn, as_of=date(2026, 11, 30))
     assert [m["month"] for m in months] == ["2026-08"]
@@ -153,14 +164,22 @@ def test_nopa_view_shows_entered_rows_and_names_the_missing_release(tmp_path):
     view = pace.nopa_view(releases, as_of=date(2026, 12, 16))
     assert [r["report_month"] for r in view["rows"]] == ["2026-10"]
     assert view["rows"][0]["release_date"] == "2026-11-16"
-    assert view["missing_release"] == "2026-12-15"
-    assert "not entered" in view["missing_reason"]
+    # The last three scheduled releases by as_of: 15 Oct (Sep), 16 Nov (Oct), 15 Dec (Nov).
+    assert view["missing_releases"] == ["2026-12-15", "2026-10-15"]
+    assert "2026-10-15" in view["missing_reason"] and "not entered" in view["missing_reason"]
 
 
-def test_nopa_view_before_the_next_release_reports_nothing_missing(tmp_path):
+def test_nopa_view_names_every_unentered_release_in_its_window(tmp_path):
     releases = pace.load_nopa_releases(_nopa(tmp_path, HEADER + OCT_ROW))
     view = pace.nopa_view(releases, as_of=date(2026, 12, 2))
-    assert view["missing_release"] is None
+    # 15 Oct and 15 Sep (the Sep and Aug reports) are inside the window and not entered.
+    assert view["missing_releases"] == ["2026-10-15", "2026-09-15"]
+    full = pace.load_nopa_releases(_nopa(
+        tmp_path, HEADER + "2026-09,2026-10-15,196300000,1053000000,https://example.org/sep\n" + OCT_ROW
+        + "2026-08,2026-09-15,190000000,1100000000,https://example.org/aug\n"))
+    complete = pace.nopa_view(full, as_of=date(2026, 12, 2))
+    assert complete["missing_releases"] == []
+    assert complete["missing_reason"] is None
     # A row released after as_of is not shown on a page built for as_of.
     early = pace.nopa_view(releases, as_of=date(2026, 11, 15))
     assert early["rows"] == []
@@ -207,7 +226,7 @@ def test_the_real_release_stores_and_reads_back_including_a_withheld_cell(patche
     assert months[1]["derived"]["oil_yield_lb_per_bu"] is None
 
 
-def test_a_database_from_before_layer_38_reads_as_nothing_stored():
+def test_a_database_from_before_layer_39_reads_as_nothing_stored():
     bare = sqlite3.connect(":memory:")
     try:
         assert pace.nass_months(bare, as_of=date(2026, 12, 2)) == ()

@@ -108,7 +108,7 @@ LAYER_MIN_KEYS = {
     # all three every month, so a missing product is a parse or filter fault,
     # never a quiet month.
     "comexstat": 3,          # of 3 products
-    # NASS Fats & Oils (Layer 38): four items out of one table in one zip.
+    # NASS Fats & Oils (Layer 39): four items out of one table in one zip.
     # A missing item is a renamed row, never a month NASS skipped.
     "nass_fats_oils": 4,     # of 4 items
     # Both Mississippi gauges come out of the same NWPS API on the same run.
@@ -183,7 +183,7 @@ PRODUCTION_LAYERS = (
     # (tests/test_reliability.py); none carries it now.
     ("matif", "37", "Euronext MiFIR delayed trades + ESMA FIRDS", "Daily",
      "MATIF rapeseed (ECO) last trade by contract month"),
-    ("nass_fats_oils", "38", "USDA NASS Fats & Oils", "Monthly",
+    ("nass_fats_oils", "39", "USDA NASS Fats & Oils", "Monthly",
      "US soybean crush, oil and meal output and oil stocks — all US crushers"),
 )
 PRODUCTION_LAYER_KEYS = tuple(layer[0] for layer in PRODUCTION_LAYERS)
@@ -1127,7 +1127,7 @@ MATIF_SESSION_CLOSE_LOCAL = (20, 15)
 MATIF_SESSION_WEEKDAYS = (0, 1, 2, 3, 4)
 
 # ---------------------------------------------------------------------------
-# Layer 38 — USDA NASS Fats & Oils: Oilseed Crushings (no API key, #708)
+# Layer 39 — USDA NASS Fats & Oils: Oilseed Crushings (no API key, #708)
 #
 # The government's monthly US crush: every US crusher, not NOPA's members, and
 # published about two weeks after NOPA (research/2026-12-02-issue-708-nopa-
@@ -1145,13 +1145,24 @@ NASS_FATS_OILS_CALENDAR_TITLE = "Fats & Oils"
 NASS_FATS_OILS_ZIP_URL = "https://release.nass.usda.gov/reports/cafo{mm:02d}{yy:02d}.zip"
 NASS_FATS_OILS_RELEASE_TZ = "America/New_York"
 NASS_FATS_OILS_LABEL = "NASS, all US crushers"
+NOPA_LABEL = "NOPA members, entered by the desk"
 # NOPA's monthly crush is not public; the desk types each release in here
 # (bushels and pounds, with the URL it was read from). Read by
 # analysis/us_crush_pace.py, which hard-fails on anything ambiguous.
 NOPA_RELEASES_FILE = "data/reference/nopa/releases.csv"   # as named on pages
 NOPA_RELEASES_PATH = os.path.join(os.path.dirname(__file__), *NOPA_RELEASES_FILE.split("/"))
-# The stored item keys (fetchers/nass_fats_oils.ITEMS maps each to its row).
-NASS_FATS_OILS_ITEMS = ("soybeans_crushed", "crude_oil_produced", "meal_produced", "crude_oil_stocks")
+# The one item map, in display order: stored key → (the exact NASS row label,
+# the unit NASS must print beside it, the label shown on pages, the stored
+# unit key in pipeline.units.UNIT_KEY_LABELS). The fetcher hard-fails when a
+# row label or unit differs from this; the workstation reads the same map.
+NASS_FATS_OILS_ITEMS: dict[str, tuple[str, str, str, str]] = {
+    "soybeans_crushed": ("Soybeans crushed", "tons", "Soybeans crushed", "short_tons"),
+    "crude_oil_produced": ("Crude oil produced", "1,000 pounds", "Crude oil produced", "thousand_lb"),
+    "meal_produced": ("Cake and meal produced", "tons", "Cake and meal produced", "short_tons"),
+    "crude_oil_stocks": (
+        "Crude oil on hand end of month", "1,000 pounds", "Crude oil stocks, end of month", "thousand_lb",
+    ),
+}
 
 # ---------------------------------------------------------------------------
 # Layer 31 — Brazil customs exports, MDIC/SECEX Comex Stat (no API key, #351)

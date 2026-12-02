@@ -12,7 +12,7 @@ URLs, and one outlet in three printed wrong September 2026 figures with no
 correction. No parseable public source exists. See
 `research/2026-12-02-issue-708-nopa-crush-source.md`.
 
-The fetched government series, USDA NASS Fats & Oils (Layer 38), counts
+The fetched government series, USDA NASS Fats & Oils (Layer 39), counts
 **every** US crusher and lands two weeks later. It is a different measure and
 is never written here or mixed with these rows.
 
@@ -48,6 +48,18 @@ the build** on:
 A NOPA release the calendar says is out and this file does not hold is shown on
 the workstation as **not entered**, and nothing is shown in its place: an older
 row is never carried forward as if it were the newest.
+
+## Where it is rendered
+
+* **Workstation, section "US crush pace"** (`app/workstation_page.py`
+  `_crush_pace_section`): the newest three rows released on or before the
+  page's date, beside — never merged with — the NASS table. Each row links to
+  its `source_url`. Every NOPA release in that three-release window with no row
+  here is named as not entered.
+* **Workstation release calendar**, the NOPA row: links to the newest entered
+  row ("October 2026: 234,191,000 bu crushed (entered)").
+
+Nothing else reads this file: no briefing, no analysis, no history CSV.
 
 ## Cross-check before entering
 

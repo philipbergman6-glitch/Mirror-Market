@@ -150,7 +150,7 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 35 | JTWC | Tropical-cyclone forecast tracks — West Pacific, Indian Ocean, Southern Hemisphere ports |
 | 36 | AFEX (Africa Exchange)‡ | Nigeria's daily soybean reference price — not a settlement |
 | 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month, EUR/t |
-| 38 | USDA NASS Fats & Oils | Monthly US soybean crush, oil output and oil stocks — all US crushers, not NOPA |
+| 39 | USDA NASS Fats & Oils | Monthly US soybean crush, oil output and oil stocks — all US crushers, not NOPA |
 
 \* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **36 of 42 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
 † stored and analysed, but the raw table is never published: the publisher's terms allow use, not redistribution. Only derived readings (a year-on-year change, a state share) render.

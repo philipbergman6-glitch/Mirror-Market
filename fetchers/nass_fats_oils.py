@@ -1,5 +1,5 @@
 """
-Layer 38 — USDA NASS "Fats and Oils: Oilseed Crushings, Production,
+Layer 39 — USDA NASS "Fats and Oils: Oilseed Crushings, Production,
 Consumption and Stocks" (cafo), the US soybean table (#708).
 
 What it is: the government's monthly census of **every US crusher** — beans
@@ -61,26 +61,11 @@ from pipeline.results import ScraperShapeError
 
 logger = logging.getLogger(__name__)
 
-NASS_CALENDAR_URL = NASS_FATS_OILS_CALENDAR_URL
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; MirrorMarket/1.0)"}
 _RELEASE_TZ = ZoneInfo(NASS_FATS_OILS_RELEASE_TZ)
 
 _TABLE_TITLE = "Soybean Crushing, Production, Consumption and Stocks – United States: "
 _ALL_TABLES = "cafo_all_tables.csv"
-
-#: NASS unit string → stored unit key (labels in pipeline.units.UNIT_KEY_LABELS).
-_UNIT_KEYS = {"tons": "short_tons", "1,000 pounds": "thousand_lb"}
-
-#: Stored item key → (exact NASS row label, the unit NASS must print for it).
-ITEMS: dict[str, tuple[str, str]] = {
-    "soybeans_crushed": ("Soybeans crushed", "tons"),
-    "crude_oil_produced": ("Crude oil produced", "1,000 pounds"),
-    "meal_produced": ("Cake and meal produced", "tons"),
-    "crude_oil_stocks": ("Crude oil on hand end of month", "1,000 pounds"),
-}
-
-if tuple(ITEMS) != NASS_FATS_OILS_ITEMS:
-    raise RuntimeError("fetchers.nass_fats_oils.ITEMS and config.NASS_FATS_OILS_ITEMS disagree")
 
 WITHHELD = "(D)"
 _RELEASED_RE = re.compile(r"Released ([A-Z][a-z]+ \d{1,2}, \d{4})")
@@ -153,7 +138,7 @@ def _rows(zip_bytes: bytes) -> list[list[str]]:
 
 
 def parse_cafo(zip_bytes: bytes, *, released_on: date) -> dict[str, pd.DataFrame]:
-    """The US soybean table, one frame per item in :data:`ITEMS`.
+    """The US soybean table, one frame per item in ``config.NASS_FATS_OILS_ITEMS``.
 
     Each frame: ``month_end``, ``value`` (float, NaN when withheld),
     ``withheld`` (bool), ``unit`` (stored unit key), ``release_date``.
@@ -193,7 +178,7 @@ def parse_cafo(zip_bytes: bytes, *, released_on: date) -> dict[str, pd.DataFrame
         )
 
     frames: dict[str, pd.DataFrame] = {}
-    for key, (label, nass_unit) in ITEMS.items():
+    for key, (label, nass_unit, _shown, unit_key) in NASS_FATS_OILS_ITEMS.items():
         matches = [r for r in table if len(r) >= 3 and r[1] == "d" and r[2] == label]
         if len(matches) != 1:
             raise ScraperShapeError(f"NASS cafo: expected one {label!r} row, found {len(matches)}")
@@ -213,7 +198,7 @@ def parse_cafo(zip_bytes: bytes, *, released_on: date) -> dict[str, pd.DataFrame
                 raise ScraperShapeError(f"NASS cafo: {label!r} {month_end:%B %Y} cell {cell!r} is not a number or (D)")
             records.append({
                 "month_end": month_end, "value": value, "withheld": withheld,
-                "unit": _UNIT_KEYS[nass_unit], "release_date": pd.Timestamp(released),
+                "unit": unit_key, "release_date": pd.Timestamp(released),
             })
         frames[key] = pd.DataFrame.from_records(records)
     return frames
@@ -232,7 +217,7 @@ def _get(url: str) -> requests.Response:
 def fetch_nass_fats_oils(now: datetime | None = None) -> dict[str, pd.DataFrame]:
     """The release NASS's calendar says is newest at ``now``, parsed."""
     now = now or datetime.now(UTC)
-    releases = parse_release_calendar(_get(NASS_CALENDAR_URL).content.decode("utf-8"))
+    releases = parse_release_calendar(_get(NASS_FATS_OILS_CALENDAR_URL).content.decode("utf-8"))
     release = latest_release(releases, now=now)
     url = cafo_url(release.date())
     logger.info("NASS Fats & Oils: release of %s → %s", release.date(), url)
@@ -245,8 +230,6 @@ def fetch_nass_fats_oils(now: datetime | None = None) -> dict[str, pd.DataFrame]
 
 
 __all__ = [
-    "ITEMS",
-    "NASS_CALENDAR_URL",
     "WITHHELD",
     "cafo_url",
     "fetch_nass_fats_oils",

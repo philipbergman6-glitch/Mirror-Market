@@ -4,11 +4,11 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
-## Unreleased — US crush pace: NASS Fats & Oils (Layer 38) and hand-entered NOPA (#708, 2026-12-02)
+## Unreleased — US crush pace: NASS Fats & Oils (Layer 39) and hand-entered NOPA (#708, 2026-12-02)
 
 - **Research.** No public, keyless, parseable NOPA source exists (`research/2026-12-02-issue-708-nopa-crush-source.md`):
   NOPA's report is sold through LSEG/Refinitiv, and press copies are prose that disagreed on September 2026.
-- **Layer 38, NASS Fats & Oils.** Every US crusher's monthly soybean crush, oil and meal output and crude oil
+- **Layer 39, NASS Fats & Oils.** Every US crusher's monthly soybean crush, oil and meal output and crude oil
   stocks, keyless. NASS's own release calendar (ICS) picks the zip, and the file's printed release date must
   match it. Stored as printed (short tons, thousand lb) through `pipeline/units.py`. `(D)` is NULL plus a
   `withheld` flag, never 0. Budget 95 days on `month_end`.

@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS brazil_exports (
 );
 """
 
-# Layer 38 — USDA NASS Fats & Oils, the US soybean table (#708). Every US
+# Layer 39 — USDA NASS Fats & Oils, the US soybean table (#708). Every US
 # crusher, never NOPA. Values as printed: short tons and thousand lb (the
 # `unit` key, pipeline/units.py). `value` is NULL only where NASS printed
 # "(D)" — withheld to avoid disclosing individual operations — and then

@@ -861,7 +861,7 @@ _NASS_FATS_OILS_COLUMNS = ["month_end", "item", "value", "withheld", "unit", "re
 
 
 def save_nass_fats_oils(item: str, df: pd.DataFrame):
-    """Write one NASS Fats & Oils item → 'nass_fats_oils' (Layer 38, #708).
+    """Write one NASS Fats & Oils item → 'nass_fats_oils' (Layer 39, #708).
 
     A plain upsert on (month_end, item): each release repeats the prior month
     and the year-ago month, and the newer release's figure and release date

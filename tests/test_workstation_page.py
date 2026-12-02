@@ -554,7 +554,7 @@ def test_a_contract_past_its_first_notice_day_is_flagged_on_the_curve(conn, empt
 
 
 # ---------------------------------------------------------------------------
-# US crush pace (#708): NASS (Layer 38) beside NOPA (hand-entered), never mixed
+# US crush pace (#708): NASS (Layer 39) beside NOPA (hand-entered), never mixed
 # ---------------------------------------------------------------------------
 
 NOPA_HEADER = "report_month,release_date,crush_bu,oil_stocks_lb,source_url\n"
@@ -605,7 +605,8 @@ def test_crush_pace_shows_nass_labelled_and_nopa_separately(conn, empty_position
     assert nass["months"][0]["cells"]["crude_oil_stocks"]["state"] == "withheld"
     # AS_OF 2026-08-18: the July report (17 Aug) is out and entered; nothing missing.
     assert [r["report_month"] for r in s["data"]["nopa"]["rows"]] == ["2026-07"]
-    assert s["data"]["nopa"]["missing_release"] is None
+    # AS_OF 2026-08-18: Jun (15 Jul) and May (15 Jun) reports are due too and not entered.
+    assert s["data"]["nopa"]["missing_releases"] == ["2026-07-15", "2026-06-15"]
 
 
 def test_crush_pace_renders_the_label_release_dates_and_derived_words(conn, empty_positions, tmp_path):
@@ -625,7 +626,8 @@ def test_crush_pace_renders_the_label_release_dates_and_derived_words(conn, empt
     assert "withheld" in text
     assert "derived" in text
     # NOPA's own release of 17 Aug is out by AS_OF and not entered: named, not filled.
-    assert "2026-08-17 is not entered" in text
+    assert "2026-08-17" in text and "not entered" in text
+    assert "Crush, bu derived" in text
     nass_card = block.select_one(".nass-card")
     assert "NOPA" not in nass_card.get_text(" ").replace("never NOPA", "")
 

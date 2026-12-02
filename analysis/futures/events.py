@@ -114,7 +114,7 @@ EVENT_SOURCES: tuple[EventSource, ...] = (
         cadence="monthly, around the 1st, 15:00 ET",
         what_moves="US crush volumes and stocks of oil and meal — the demand side of the board crush",
         monthly_window=(1, 3),
-        # Layer 38 stores the release each figure came from: the newest one is
+        # Layer 39 stores the release each figure came from: the newest one is
         # our newest observation of this release, and its gap the cadence.
         observation_table="nass_fats_oils", observation_column="release_date",
     ),

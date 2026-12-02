@@ -233,7 +233,7 @@ def lakh_tonnes_to_metric_tons(lakh_t: float) -> float:
     return lakh_t * MT_PER_LAKH_TONNE
 
 
-# US crush statistics (Layer 38, NASS Fats & Oils; NOPA, hand-entered; #708).
+# US crush statistics (Layer 39, NASS Fats & Oils; NOPA, hand-entered; #708).
 # NASS prints soybeans crushed in "tons" — US short tons of 2,000 lb — and oil
 # in "1,000 pounds". NOPA prints bushels and pounds. The bushel figure for a
 # NASS row is derived here, at the 60 lb legal soybean bushel, and labelled

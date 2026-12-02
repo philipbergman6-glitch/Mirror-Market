@@ -2,7 +2,7 @@
 
 Two different measures of the same industry, kept apart on purpose:
 
-* **NASS** (Layer 38, ``nass_fats_oils``) — every US crusher, fetched, about
+* **NASS** (Layer 39, ``nass_fats_oils``) — every US crusher, fetched, about
   the 1st of the month after next. Stored as printed: short tons of beans,
   thousand pounds of oil. Bushels and oil yield are *derived* here through
   ``pipeline/units.py`` and carry that word on every surface.
@@ -37,15 +37,10 @@ from pipeline.units import (
 
 log = logging.getLogger(__name__)
 
-#: NASS items in display order, with the unit key each is stored in.
+#: NASS items in display order → (label shown, stored unit key), from the one map in config.
 NASS_ITEMS: dict[str, tuple[str, str]] = {
-    "soybeans_crushed": ("Soybeans crushed", "short_tons"),
-    "crude_oil_produced": ("Crude oil produced", "thousand_lb"),
-    "meal_produced": ("Cake and meal produced", "short_tons"),
-    "crude_oil_stocks": ("Crude oil stocks, end of month", "thousand_lb"),
+    key: (shown, unit) for key, (_nass, _nass_unit, shown, unit) in config.NASS_FATS_OILS_ITEMS.items()
 }
-if tuple(NASS_ITEMS) != config.NASS_FATS_OILS_ITEMS:
-    raise RuntimeError("analysis.us_crush_pace.NASS_ITEMS and config.NASS_FATS_OILS_ITEMS disagree")
 
 NASS_NOTE = (
     "USDA NASS Fats & Oils counts every US crusher; NOPA counts its members only. "
@@ -64,11 +59,11 @@ def nass_months(conn: sqlite3.Connection, *, as_of: date, limit: int = 3) -> tup
             (as_of.isoformat(),),
         ).fetchall()
     except sqlite3.OperationalError as exc:
-        # A database from before Layer 38 (pipeline/query.py's missing_ok
+        # A database from before Layer 39 (pipeline/query.py's missing_ok
         # stance): nothing stored is what it holds, and the page says so.
         if "no such table" not in str(exc):
             raise
-        log.warning("nass_fats_oils table missing — Layer 38 has never run against this database")
+        log.warning("nass_fats_oils table missing — Layer 39 has never run against this database")
         return ()
     by_month: dict[str, dict[str, tuple]] = {}
     for month_end, item, value, withheld, unit, release_date in rows:
@@ -105,17 +100,19 @@ def nass_months(conn: sqlite3.Connection, *, as_of: date, limit: int = 3) -> tup
 def _derived(cells: dict[str, dict[str, Any]]) -> dict[str, Any]:
     crush = cells["soybeans_crushed"]
     oil = cells["crude_oil_produced"]
-    bushels = short_tons_to_soybean_bushels(crush["value"]) if crush["value"] else None
+    bushels = None if crush["value"] is None else short_tons_to_soybean_bushels(crush["value"])
     yield_lb = None
     reason = None
-    if bushels and oil["value"] is not None:
+    if bushels is not None and bushels > 0 and oil["value"] is not None:
         yield_lb = thousand_pounds_to_pounds(oil["value"]) / bushels
     else:
         gaps = [
             f"{NASS_ITEMS[k][0].lower()} {cells[k]['state']}"
             for k in ("soybeans_crushed", "crude_oil_produced") if cells[k]["value"] is None
         ]
-        reason = "oil yield not derived: " + "; ".join(gaps) if gaps else None
+        if bushels == 0:
+            gaps.insert(0, "soybeans crushed zero")
+        reason = "oil yield not derived: " + "; ".join(gaps)
     return {
         "crush_bushels": bushels,
         "crush_bushels_unit": unit_key_label("bushels"),
@@ -213,7 +210,11 @@ def load_nopa_releases(path: str | Path | None = None) -> tuple[NopaRelease, ...
 
 
 def nopa_view(releases: tuple[NopaRelease, ...], *, as_of: date, limit: int = 3) -> dict[str, Any]:
-    """Entered NOPA rows released by ``as_of`` (newest first) and the newest release not entered."""
+    """Entered NOPA rows released by ``as_of`` (newest first), and every release not entered.
+
+    The window is NOPA's last ``limit`` scheduled releases on or before
+    ``as_of``; each one the file does not hold is named, newest first.
+    """
     shown = [r for r in releases if r.release_date <= as_of]
     shown.sort(key=lambda r: r.report_month, reverse=True)
     rows = [{
@@ -228,18 +229,26 @@ def nopa_view(releases: tuple[NopaRelease, ...], *, as_of: date, limit: int = 3)
     } for r in shown[:limit]]
 
     entered = {r.release_date for r in releases}
-    out_by_now = [d for d in PUBLISHED_DATES["nopa"] if d <= as_of]
-    newest_due = max(out_by_now) if out_by_now else None
-    missing = newest_due if newest_due is not None and newest_due not in entered else None
+    window = sorted((d for d in PUBLISHED_DATES["nopa"] if d <= as_of), reverse=True)[:limit]
+    missing = [d.isoformat() for d in window if d not in entered]
     return {
         "rows": rows,
-        "missing_release": missing.isoformat() if missing else None,
+        "missing_releases": missing,
         "missing_reason": (
-            f"NOPA's release of {missing.isoformat()} is not entered in "
-            f"{config.NOPA_RELEASES_FILE}; nothing is shown in its place."
+            f"NOPA's {'releases' if len(missing) > 1 else 'release'} of {', '.join(missing)} "
+            f"{'are' if len(missing) > 1 else 'is'} not entered in {config.NOPA_RELEASES_FILE}; "
+            "nothing is shown in their place."
             if missing else None
         ),
     }
+
+
+def nopa_stored_value_text(view: dict[str, Any]) -> str | None:
+    """One line naming the newest entered NOPA crush, for the release calendar."""
+    if not view["rows"]:
+        return None
+    newest = view["rows"][0]
+    return f"{newest['month_label']}: {newest['crush_bu']:,} {newest['crush_unit']} crushed (entered)"
 
 
 def stored_value_text(months: tuple[dict[str, Any], ...]) -> str | None:
@@ -260,6 +269,7 @@ __all__ = [
     "NopaRelease",
     "load_nopa_releases",
     "nass_months",
+    "nopa_stored_value_text",
     "nopa_view",
     "stored_value_text",
 ]

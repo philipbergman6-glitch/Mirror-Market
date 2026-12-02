@@ -670,12 +670,12 @@ def _crush_pace_section(conn, *, as_of: date, nopa_path: str | None) -> dict[str
             "months": months,
             "columns": [(key, label) for key, (label, _unit) in pace_mod.NASS_ITEMS.items()],
             "reason": None if months else (
-                f"no NASS Fats & Oils release stored on or before {as_of.isoformat()} (Layer 38)"
+                f"no NASS Fats & Oils release stored on or before {as_of.isoformat()} (Layer 39)"
             ),
         },
         "nopa": {
             **nopa,
-            "label": "NOPA members, entered by the desk",
+            "label": config.NOPA_LABEL,
             "file": config.NOPA_RELEASES_FILE,
         },
         "note": pace_mod.NASS_NOTE,
@@ -690,12 +690,12 @@ def _calendar_stored_values(pace_section: dict[str, Any]) -> dict[str, dict[str,
     nass_text = pace_mod.stored_value_text(data["nass"]["months"])
     if nass_text:
         out["nass_crush"] = {"stored_value": nass_text, "stored_href": href}
-    if data["nopa"]["rows"]:
-        newest = data["nopa"]["rows"][0]
+    nopa_text = pace_mod.nopa_stored_value_text(data["nopa"])
+    if nopa_text:
         out["nopa"] = {
-            "stored_value": f"{newest['month_label']}: {newest['crush_bu']:,} {newest['crush_unit']} crushed (entered)",
+            "stored_value": nopa_text,
             "stored_href": href,
-            "last_observed": newest["release_date"],
+            "last_observed": data["nopa"]["rows"][0]["release_date"],
         }
     return out
 

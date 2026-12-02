@@ -914,7 +914,7 @@ def clean_epa_rfs(key: str, df: pd.DataFrame) -> pd.DataFrame:
 
 def clean_nass_fats_oils(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Clean one NASS Fats & Oils item (Layer 38, #708).
+    Clean one NASS Fats & Oils item (Layer 39, #708).
 
     The fetcher has already hard-failed on every shape break and flagged each
     withheld "(D)" cell, so this only types the columns and sorts. A withheld

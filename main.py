@@ -955,7 +955,7 @@ def _build_dict_layers(history_period: str = DEFAULT_HISTORY_PERIOD) -> list[Dic
             # grading: the fetcher bounds the data at MDIC's declared month.
         ),
         DictLayer(
-            "nass_fats_oils", "Layer 38", "USDA NASS Fats & Oils US soybean crush",
+            "nass_fats_oils", "Layer 39", "USDA NASS Fats & Oils US soybean crush",
             fetch=lambda: fetch_nass_fats_oils(),
             save=lambda n, d: save_nass_fats_oils(n, d),
             clean=lambda n, d: clean_nass_fats_oils(d),

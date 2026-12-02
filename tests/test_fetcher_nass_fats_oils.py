@@ -1,4 +1,4 @@
-"""Layer 38 — USDA NASS Fats & Oils (cafo), all US crushers (#708).
+"""Layer 39 — USDA NASS Fats & Oils (cafo), all US crushers (#708).
 
 The fixtures are the real files as served on 2026-12-02:
 ``nass_cafo1226.zip`` (released 1 Dec 2026, October 2026 data) and the NASS
@@ -27,6 +27,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+import config
 from fetchers import nass_fats_oils as nfo
 from pipeline.results import ScraperShapeError
 
@@ -94,7 +95,7 @@ def test_zip_url_is_named_by_the_release_month():
 
 def test_parses_the_us_soybean_table_in_its_published_units():
     frames = nfo.parse_cafo(ZIP_1226, released_on=date(2026, 12, 1))
-    assert sorted(frames) == sorted(nfo.ITEMS)
+    assert sorted(frames) == sorted(config.NASS_FATS_OILS_ITEMS)
     crush = frames["soybeans_crushed"].set_index("month_end")
     assert crush.loc[pd.Timestamp("2026-10-31"), "value"] == 7134098
     assert crush.loc[pd.Timestamp("2026-09-30"), "value"] == 5964861
@@ -161,7 +162,7 @@ def test_fetch_reads_the_calendar_then_the_due_zip(monkeypatch):
 
     def fake_get(url, **_kw):
         seen.append(url)
-        if url == nfo.NASS_CALENDAR_URL:
+        if url == config.NASS_FATS_OILS_CALENDAR_URL:
             return _Resp(200, ICS_2026.encode())
         if url.endswith("cafo1226.zip"):
             return _Resp(200, ZIP_1226)
@@ -169,13 +170,13 @@ def test_fetch_reads_the_calendar_then_the_due_zip(monkeypatch):
 
     monkeypatch.setattr(nfo.requests, "get", fake_get)
     frames = nfo.fetch_nass_fats_oils(now=datetime(2026, 12, 2, 12, tzinfo=UTC))
-    assert seen == [nfo.NASS_CALENDAR_URL, "https://release.nass.usda.gov/reports/cafo1226.zip"]
+    assert seen == [config.NASS_FATS_OILS_CALENDAR_URL, "https://release.nass.usda.gov/reports/cafo1226.zip"]
     assert frames["soybeans_crushed"]["month_end"].max() == pd.Timestamp("2026-10-31")
 
 
 def test_a_scheduled_release_whose_zip_is_missing_fails_loudly(monkeypatch):
     def fake_get(url, **_kw):
-        return _Resp(200, ICS_2026.encode()) if url == nfo.NASS_CALENDAR_URL else _Resp(404)
+        return _Resp(200, ICS_2026.encode()) if url == config.NASS_FATS_OILS_CALENDAR_URL else _Resp(404)
 
     monkeypatch.setattr(nfo.requests, "get", fake_get)
     with pytest.raises(RuntimeError, match="HTTP 404"):
