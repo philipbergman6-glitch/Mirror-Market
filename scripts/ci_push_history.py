@@ -58,7 +58,12 @@ def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 def _remove_worktree(repo: Path, worktree: Path) -> None:
-    _git(repo, "worktree", "remove", "--force", str(worktree), check=False)
+    # Only a path that exists can be removed: asking for one that does not
+    # made git print "fatal: … is not a working tree" on every green run
+    # (deploy run 46966523372). `prune` drops a registration whose directory
+    # has gone.
+    if worktree.exists():
+        _git(repo, "worktree", "remove", "--force", str(worktree), check=False)
     _git(repo, "worktree", "prune", check=False)
 
 
