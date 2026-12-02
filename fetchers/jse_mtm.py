@@ -137,7 +137,7 @@ class MtmFile:
 # ── parsing ─────────────────────────────────────────────────────────────────
 def is_xls(content: bytes | None) -> bool:
     """Whether the bytes are a legacy .xls (OLE compound file) at all."""
-    return bool(content) and content[: len(_OLE_MAGIC)] == _OLE_MAGIC
+    return content is not None and content[: len(_OLE_MAGIC)] == _OLE_MAGIC
 
 
 def _text(value: Any) -> str:
@@ -306,7 +306,8 @@ def _headline_flags(frame: pd.DataFrame) -> pd.Series:
     for _, group in frame.groupby("commodity"):
         held = group[group["open_interest"] > 0]
         if held.empty:
-            logger.warning("JSE MTM: %s has no open interest in any month — no headline month", group["commodity"].iloc[0])
+            logger.warning("JSE MTM: %s has no open interest in any month — no headline month",
+                           group["commodity"].iloc[0])
             continue
         best = held.sort_values(["open_interest", "contract_month"], ascending=[False, True]).index[0]
         flags.loc[best] = 1
@@ -374,7 +375,7 @@ def download(url: str) -> bytes | None:
 
 def _by_commodity(parsed: MtmFile) -> dict[str, pd.DataFrame]:
     return {
-        name: group.reset_index(drop=True)
+        str(name): group.reset_index(drop=True)
         for name, group in parsed.rows.groupby("commodity", sort=False)
     }
 

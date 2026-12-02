@@ -77,7 +77,7 @@ def test_zero_volume_month_keeps_its_mark_and_says_it_did_not_trade():
 def test_headline_is_the_month_with_the_largest_open_interest():
     rows = jse_mtm.parse_mtm_workbook(_read("dayagr_2026-12-01.xls")).rows
     heads = rows[rows["headline"] == 1]
-    assert dict(zip(heads["commodity"], heads["contract"])) == {SOY: "MAR27", SUN: "MAR27"}
+    assert dict(zip(heads["commodity"], heads["contract"], strict=True)) == {SOY: "MAR27", SUN: "MAR27"}
 
 
 # ── the archive's older shapes ──────────────────────────────────────────────

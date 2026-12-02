@@ -66,13 +66,13 @@ from fetchers.fred import is_configured as fred_configured
 from fetchers.gtr import fetch_gtr_ocean_freight, fetch_gtr_vessel_activity
 from fetchers.gulf_bids import fetch_gulf_bids
 from fetchers.india_prices import fetch_india_domestic
+from fetchers.jse_mtm import fetch_jse_mtm
 from fetchers.magyp_fob import fetch_magyp_fob
 from fetchers.matif import fetch_matif_trades
 from fetchers.processor_cash import fetch_processor_cash
 from fetchers.processor_cash import is_configured as processor_cash_configured
 from fetchers.psd import fetch_psd_all
 from fetchers.river import fetch_ina_gauges, fetch_nwps_gauges
-from fetchers.jse_mtm import fetch_jse_mtm
 from fetchers.safex import fetch_safex
 from fetchers.sagis import fetch_sagis_deliveries, fetch_sagis_supply_demand
 from fetchers.sea import fetch_sea_rates
@@ -151,6 +151,7 @@ from pipeline.store import (
     save_india_domestic,
     save_inspection_destinations,
     save_inspections,
+    save_jse_mtm,
     save_matif_futures,
     save_nigeria_spot,
     save_ocean_freight,
@@ -160,7 +161,6 @@ from pipeline.store import (
     save_processor_cash,
     save_psd_data,
     save_river_levels,
-    save_jse_mtm,
     save_safex,
     save_sagis_deliveries,
     save_sagis_smd,
