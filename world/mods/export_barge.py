@@ -28,7 +28,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import requests  # noqa: E402
 
 from pipeline.units import usd_per_short_ton_to_usd_mt  # noqa: E402

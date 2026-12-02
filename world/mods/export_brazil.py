@@ -37,14 +37,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import requests  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
 
 import config  # noqa: E402
-from app.block_builders import SiteContext, _fx_fields  # noqa: E402
 from analysis.futures.domain import MONTH_ABBR  # noqa: E402
 from analysis.futures.providers import open_provider  # noqa: E402
+from app.block_builders import SiteContext, _fx_fields  # noqa: E402
 from app.markets import load_markets  # noqa: E402
 from fetchers import agrural as AG  # noqa: E402
 from fetchers.cepea import _parse_brl_price  # noqa: E402

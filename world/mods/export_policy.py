@@ -32,7 +32,6 @@ import base64
 import hashlib
 import html
 import io
-import json
 import re
 import sys
 import time
@@ -41,7 +40,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import pypdf  # noqa: E402
 import requests  # noqa: E402
 
@@ -81,7 +79,7 @@ class Unreachable(Exception):
     """The publisher did not answer. Not a format change: the item goes n/a with this reason."""
 
 
-MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
 def hd(iso: str | None) -> str:

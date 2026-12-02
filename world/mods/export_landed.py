@@ -44,7 +44,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import openpyxl  # noqa: E402
 import pypdf  # noqa: E402
 import requests  # noqa: E402
@@ -54,13 +53,32 @@ import config  # noqa: E402
 import fetchers.ec_oilseeds as EC  # noqa: E402
 from analysis.origins import comparison as C  # noqa: E402
 from analysis.origins.assumptions import (  # noqa: E402
-    AssumptionMiss, AssumptionSet, default_expiry, load_assumptions, parse_assumption,
+    AssumptionMiss,
+    AssumptionSet,
+    default_expiry,
+    load_assumptions,
+    parse_assumption,
 )
 from analysis.origins.domain import (  # noqa: E402
-    USD, Carrier, Comparability, CostComponent, Freshness, Grade, Incoterm, OriginQuote, QuoteKind,
-    ShipmentWindow, SourceRef, usd_mt,
+    USD,
+    Carrier,
+    Comparability,
+    CostComponent,
+    Freshness,
+    Grade,
+    Incoterm,
+    OriginQuote,
+    QuoteKind,
+    ShipmentWindow,
+    SourceRef,
+    usd_mt,
 )
-from analysis.origins.landed_cost import COMPONENT_LABELS, bridge_components, compute_landed_cost, window_verdict  # noqa: E402
+from analysis.origins.landed_cost import (  # noqa: E402
+    COMPONENT_LABELS,
+    bridge_components,
+    compute_landed_cost,
+    window_verdict,
+)
 from analysis.origins.sources import _descriptor, port_for, read_origin_quotes  # noqa: E402
 from app.block_builders import _unit_value  # noqa: E402
 from pipeline.units import to_metric_tons  # noqa: E402

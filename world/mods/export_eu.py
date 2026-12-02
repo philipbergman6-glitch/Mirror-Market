@@ -37,15 +37,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import pandas as pd  # noqa: E402
 import requests  # noqa: E402
 
 import config  # noqa: E402
 from app.markets import Source  # noqa: E402
+from pipeline.units import kg_to_metric_tons, kg_to_million_metric_tons  # noqa: E402
 from pricing.fx_alignment import align_fx  # noqa: E402
 from pricing.semantics import QUOTE_KIND_LABELS  # noqa: E402
-from pipeline.units import kg_to_metric_tons, kg_to_million_metric_tons  # noqa: E402
 
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36", "Accept": "application/json"}

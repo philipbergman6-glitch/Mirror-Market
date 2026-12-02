@@ -28,9 +28,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).parent))
-import export_intraday as X  # noqa: E402  (imports _edition: cwd must be the repo root)
-
 import _edition as E  # noqa: E402
+import export_intraday as X  # noqa: E402  (imports _edition: cwd must be the repo root)
 import yfinance as yf  # noqa: E402
 
 from analysis.futures.privacy import assert_no_client_records  # noqa: E402

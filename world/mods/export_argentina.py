@@ -37,7 +37,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import pandas as pd  # noqa: E402
 import pypdf  # noqa: E402
 import requests  # noqa: E402

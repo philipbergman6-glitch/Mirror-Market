@@ -36,7 +36,6 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import requests  # noqa: E402
 
 import config  # noqa: E402

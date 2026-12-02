@@ -27,10 +27,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import _edition as E  # noqa: E402
-
 import json  # noqa: E402
 
+import _edition as E  # noqa: E402
 import requests  # noqa: E402
 
 import config  # noqa: E402
@@ -77,10 +76,11 @@ def pct(a, b):
 
 # ── 1. EIA feedstock ─────────────────────────────────────────────────────────
 def feedstock() -> dict:
-    if not config.EIA_API_KEY:
+    key = config.EIA_API_KEY
+    if not key:
         return na("EIA_API_KEY is not set in the repo config")
     r = requests.get(f"{config.EIA_BASE_URL}{EIA_ROUTE}/data/", params={
-        "api_key": getattr(config, "EIA_API_KEY"), "frequency": "monthly", "data[0]": "value",
+        "api_key": key, "frequency": "monthly", "data[0]": "value",
         "facets[series][]": list(EIA_SERIES.values()), "start": f"{TODAY.year - 2}-01",
         "sort[0][column]": "period", "sort[0][direction]": "desc", "length": 500}, timeout=60)
     if r.status_code != 200:

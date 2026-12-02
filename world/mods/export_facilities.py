@@ -28,7 +28,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import yaml  # noqa: E402
 
 REGISTER = E.BUILD / "mods" / "facilities_register.yaml"

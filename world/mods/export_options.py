@@ -60,6 +60,7 @@ from analysis.futures.options import (  # noqa: E402
 )
 from pricing.semantics import PriceType  # noqa: E402
 
+
 def _books_dir() -> Path:
     """--books DIR, else the Mac build's mods/options_raw. A named dir that is missing hard-fails."""
     if "--books" not in sys.argv:

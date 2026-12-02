@@ -33,14 +33,14 @@ from analysis.futures.crush import CrushWithheld, named_board_crush  # noqa: E40
 from analysis.futures.curve import analyse_curve, build_spread  # noqa: E402
 from analysis.futures.domain import MONTH_ABBR, named_contract  # noqa: E402
 from analysis.futures.providers import open_provider  # noqa: E402
+from analysis.loaders import load_prices  # noqa: E402
 from analysis.soy_analytics import relative_value_analysis  # noqa: E402
 from config import CURVE_STEEP_CARRY_ANNUALISED_PCT, FORWARD_CURVE_CONTRACTS, FRED_SERIES  # noqa: E402
-from analysis.loaders import load_prices  # noqa: E402
-from pipeline.units import to_metric_tons  # noqa: E402
 from pipeline.connection import managed_connection  # noqa: E402
 from pipeline.query import get_connection, read_economic  # noqa: E402
-from pipeline.units import unit_key_label  # noqa: E402
+from pipeline.units import to_metric_tons, unit_key_label  # noqa: E402
 from pricing.semantics import quote_kind_label  # noqa: E402
+
 
 def _edition_date() -> date:
     """The edition this export describes: ``--edition YYYY-MM-DD``, else the newest layer

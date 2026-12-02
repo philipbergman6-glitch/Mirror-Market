@@ -156,8 +156,9 @@ def test_room_ports_hard_fails_on_a_graded_port_no_leg_prices():
 
 # ── Regions: the EU room's member list comes from config.MARKETS through world.json ──────────
 def test_country_regions_lists_each_registry_region_with_its_members_and_market():
-    from app.markets import load_markets
     from edition_views import country_regions
+
+    from app.markets import load_markets
 
     regions = country_regions(load_markets())
     assert list(regions) == ["EU"]

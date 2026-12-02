@@ -33,7 +33,6 @@ from urllib.parse import quote_plus, urljoin
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import requests  # noqa: E402
 from lxml import etree  # noqa: E402
 from lxml import html as lhtml  # noqa: E402
@@ -240,7 +239,8 @@ def when(s: str) -> datetime | None:
 
 
 SPANISH_MONTHS = {m: i for i, m in enumerate(
-    "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(), 1)}
+    ["enero", "febrero", "marzo", "abril", "mayo", "junio",
+     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"], 1)}
 
 
 def parse_rss(raw: bytes, src: dict) -> list[dict]:

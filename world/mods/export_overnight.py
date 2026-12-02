@@ -29,14 +29,14 @@ import json
 import math
 import sqlite3
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
 
-import config  # noqa: E402
 import app.markets as _am  # noqa: E402
+import config  # noqa: E402
 
 if hasattr(_am, "DB_PATH"):
     _am.DB_PATH = str(E.DB)
