@@ -288,25 +288,32 @@ def test_an_article_that_fails_keeps_its_stored_rows(patched_db):
     # The weekly article's PDF stops answering after a good first run. Its
     # rows were stored under its own article key, so the partial run's save
     # neither drops them nor lets another issue overwrite them.
-    from pipeline.query import read_brazil_port_flows
-    from pipeline.store import save_brazil_port_flows
+    from pipeline.query import read_brazil_export_projections, read_brazil_port_flows
+    from pipeline.store import save_brazil_export_projections, save_brazil_port_flows
 
     first = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame())
     save_brazil_port_flows("port_flows", first.data["port_flows"])
+    save_brazil_export_projections(anec.PROJECTION_FRAME, first.data[anec.PROJECTION_FRAME])
     before = read_brazil_port_flows()
+    projected_before = read_brazil_export_projections()
 
     moved = (FIXTURES / "anec_sitemap_biblioteca.xml").read_text().replace(
         "2026-11-19T19:31:55+00:00", "2026-11-26T10:00:00+00:00",
     )
     web = _Web(sitemap=moved)
     web.pages[WEEKLY_PDF] = b"<html>maintenance</html>"
-    again = anec.fetch_anec_port_flows(get=web, stored=before)
+    again = anec.fetch_anec_port_flows(get=web, stored=before, stored_projections=projected_before)
     assert again.status == "failed" and again.data["port_flows"]["report_week"].ne(45).all()
     save_brazil_port_flows("port_flows", again.data["port_flows"])
+    save_brazil_export_projections(anec.PROJECTION_FRAME, again.data[anec.PROJECTION_FRAME])
 
     after = read_brazil_port_flows()
     assert len(after) == len(before)
     assert (after["report_week"] == 45).sum() == (before["report_week"] == 45).sum()
+    # Its November projection survives the failed re-read the same way.
+    projected_after = read_brazil_export_projections()
+    assert len(projected_after) == len(projected_before)
+    assert (projected_after["report_week"] == 45).sum() > 0
 
 
 def test_an_article_missing_from_the_sitemap_is_refused_and_the_rest_kept():

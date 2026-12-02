@@ -541,12 +541,12 @@ def _parse_monthly_page(rows: list[list[_Cell]], page_no: int) -> _MonthlyPage:
             counts[columns[col]] += 1
             if columns[col] != _TOTAL_PRODUCTS:
                 printed.setdefault(i, {})[columns[col]] = mt
-    for col in columns:
+    for name in columns:
         # Whole tonnes rounded from fractional ones, as in the port table.
-        slack = (counts[col] + 1) // 2 + 1
-        if abs(sums[col] - totals[col]) > slack:
+        slack = (counts[name] + 1) // 2 + 1
+        if abs(sums[name] - totals[name]) > slack:
             raise ScraperShapeError(
-                f"ANEC: {where} {col} months sum to {sums[col]:,}, 'Total of the Year' prints {totals[col]:,}"
+                f"ANEC: {where} {name} months sum to {sums[name]:,}, 'Total of the Year' prints {totals[name]:,}"
             )
     star = starred[0]
     later = [_MONTH_NAMES[i] for i in printed if i > star]
@@ -714,7 +714,10 @@ def fetch_anec_port_flows(
     except requests.RequestException as exc:
         return FetchResult.failed(f"ANEC: listing: {exc}")
 
-    frames, projection_frames, shipment_frames, errors = [], [], [], []
+    frames: list[pd.DataFrame] = []
+    projection_frames: list[pd.DataFrame] = []
+    shipment_frames: list[pd.DataFrame] = []
+    errors: list[str] = []
     for article in articles:
         lastmod = lastmods.get(article.url)
         if lastmod is None:
