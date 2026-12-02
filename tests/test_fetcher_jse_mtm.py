@@ -149,7 +149,7 @@ def test_2013_mini_soya_bean_is_the_domestic_bean_that_year():
 
 
 def test_2024_spec_changeover_the_successor_section_wins_a_shared_month():
-    """Sep 2024 → Mar 2025 the old 'SOYA FUTURE' and its successor 'SOYA
+    """2024-08-05 → 2025-03-24 the old 'SOYA FUTURE' and its successor 'SOYA
     BEANS FUTURE' are both listed. On 2024-09-02 both list May-25 (MTM 7,635
     each; OI 13 old, 80 new): the successor's row is kept, the old spec's
     other months stand, and every row names its section."""

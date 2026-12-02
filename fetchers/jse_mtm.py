@@ -86,8 +86,8 @@ SUN = "Sunflower (SAFEX)"
 # CONTRACT" and "SOYBEAN OIL CONTRACT" all share the prefix and none of them
 # is the domestic bean.
 SECTION_ALIASES: dict[str, str] = {
-    "SOYA BEANS FUTURE": SOY,       # Sep 2024 on (the successor spec)
-    "SOYA FUTURE": SOY,             # 2014-04-14 - Mar 2025
+    "SOYA BEANS FUTURE": SOY,       # 2024-08-05 on (the successor spec)
+    "SOYA FUTURE": SOY,             # 2014-04-14 - 2025-03-24
     "SOYA BEAN FUTURE (50T)": SOY,  # 2014-02-24 - 2014-04-11: the full-size lot again
     "MINI SOYA BEAN (25T)": SOY,    # 2013-04-08 - 2014-02-21: the only domestic soy listed
     "SOYBEAN FUTURE": SOY,          # 2009 - 2013-04-05
@@ -95,7 +95,7 @@ SECTION_ALIASES: dict[str, str] = {
 }
 
 # A contract-spec changeover lists the old and the new section side by side
-# (Sep 2024 - Mar 2025: "SOYA FUTURE" running off, "SOYA BEANS FUTURE"
+# (2024-08-05 - 2025-03-24: "SOYA FUTURE" running off, "SOYA BEANS FUTURE"
 # listing). Old title → its successor. Both are read; in a month both list,
 # the successor's row is kept (on 2024-09-02 both marked May-25 at 7,635).
 # Any other pair of sections for one commodity is shape drift and fails.
