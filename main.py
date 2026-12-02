@@ -72,6 +72,7 @@ from fetchers.processor_cash import fetch_processor_cash
 from fetchers.processor_cash import is_configured as processor_cash_configured
 from fetchers.psd import fetch_psd_all
 from fetchers.river import fetch_ina_gauges, fetch_nwps_gauges
+from fetchers.jse_mtm import fetch_jse_mtm
 from fetchers.safex import fetch_safex
 from fetchers.sagis import fetch_sagis_deliveries, fetch_sagis_supply_demand
 from fetchers.sea import fetch_sea_rates
@@ -159,6 +160,7 @@ from pipeline.store import (
     save_processor_cash,
     save_psd_data,
     save_river_levels,
+    save_jse_mtm,
     save_safex,
     save_sagis_deliveries,
     save_sagis_smd,
@@ -1184,6 +1186,15 @@ def _run_custom_layers(results: dict[str, bool]) -> None:
         save=lambda n, d: save_safex(n, d),
         clean=lambda d: clean_safex(d),
         empty_fails=False,
+    )
+    # Layer 18b: the JSE's own MTM file (#706) — what the South Africa page
+    # reads. Layer 18 above stays as the fallback source. The fetcher returns
+    # rows on a JSE holiday (the previous session, under its own date), so an
+    # empty result is never a normal outcome here.
+    results["jse_mtm"] = _run_scraper_layer(
+        "jse_mtm", "Layer 18b", "JSE MTM file (SAFEX soy and sunflower)",
+        fetch=lambda: fetch_jse_mtm(),
+        save=lambda n, d: save_jse_mtm(n, d),
     )
     results["agrural"] = _run_scraper_layer(
         "agrural", "Layer 19", "AgRural Paranaguá port soy bid",

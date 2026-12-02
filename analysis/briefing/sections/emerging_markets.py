@@ -77,9 +77,9 @@ def _format_india_domestic(em_countries: dict) -> str:
 def _format_sa_deliveries(info: dict) -> list[str]:
     """South Africa physical-flow lines — SAGIS weekly producer deliveries.
 
-    The SA leg is a flow page, not a price page: the SAFEX print above is a
-    last-traded number with no settlement behind it, while these tonnages are
-    the physical flow (#202). Comparisons are stated at the same
+    The SA leg is a flow page as much as a price page: the SAFEX number above
+    is the JSE's own MTM (Layer 18b, #706), the exchange's mark rather than a
+    proven settlement, while these tonnages are the physical flow (#202). Comparisons are stated at the same
     *week number*, which is how SAGIS itself frames them.
     """
     deliveries = info.get("south_africa_deliveries", {})
@@ -332,7 +332,9 @@ def format() -> str:  # noqa: A001
             basis = dom_sa.get("safex_cbot_basis_usd")
             if safex_zar:
                 usd_str = f" / ${safex_usd:,.1f}/MT" if safex_usd else ""
-                lines.append(f"    SAFEX Soybean: R{safex_zar:,.0f}/MT{usd_str}")
+                month = dom_sa.get("soybean_safex_contract")
+                month_str = f" {month}" if month else ""
+                lines.append(f"    SAFEX Soybean (JSE MTM{month_str}): R{safex_zar:,.0f}/MT{usd_str}")
             if basis is not None:
                 lines.append(
                     f"    SAFEX-CBOT Basis: ${basis:+.1f}/MT"

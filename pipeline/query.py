@@ -439,6 +439,19 @@ def read_safex(commodity: str | None = None) -> pd.DataFrame:
     return _read_table("safex_prices", "commodity", commodity)
 
 
+def read_jse_mtm(commodity: str | None = None) -> pd.DataFrame:
+    """Read the JSE MTM headline month per session (Layer 18b, ZAR/MT).
+
+    The JSE's own mark-to-market — never a settlement (quote_kind board_mtm).
+    """
+    return _read_table("jse_mtm_prices", "commodity", commodity)
+
+
+def read_jse_mtm_curve(commodity: str | None = None) -> pd.DataFrame:
+    """Read every listed month of the JSE MTM file (Layer 18b, ZAR/MT)."""
+    return _read_table("jse_mtm_curve", "commodity", commodity)
+
+
 def read_sagis_deliveries(commodity: str | None = None) -> pd.DataFrame:
     """Read SAGIS South Africa weekly producer deliveries (MT) from SQLite.
 

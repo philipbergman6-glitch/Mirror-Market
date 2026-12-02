@@ -213,6 +213,9 @@ CLAIM_SUPPORTED_BY: dict[ClaimKind, frozenset[PriceType]] = {
     ClaimKind.TRADED_PRICE: frozenset({
         PriceType.SETTLEMENT,
         PriceType.ATTESTED_SETTLEMENT,
+        # The JSE MTM is struck from the session's closing market (five
+        # snapshots in its last five minutes), so trade set it.
+        PriceType.EXCHANGE_MARK,
         PriceType.DELAYED_CLOSE,
         PriceType.LAST_TRADE,
     }),

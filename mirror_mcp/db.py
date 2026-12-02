@@ -65,6 +65,9 @@ ALLOWED: dict[str, TableSpec] = {
     "india_domestic_prices": TableSpec("commodity", "Date"),
     "brazil_spot_prices": TableSpec("commodity", "Date"),
     "safex_prices": TableSpec("commodity", "Date"),
+    # Layer 18b, the JSE MTM file (#706): the exchange's mark, never a settlement.
+    "jse_mtm_prices": TableSpec("commodity", "Date"),
+    "jse_mtm_curve": TableSpec("commodity", "Date"),
     # Layer 37, public since 2026-12-01 (EUR/t last trades, never a settlement).
     "matif_futures": TableSpec("contract_month", "Date"),
     "nigeria_spot_prices": TableSpec("commodity", "Date"),

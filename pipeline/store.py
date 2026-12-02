@@ -1661,6 +1661,40 @@ def save_safex(commodity: str, df: pd.DataFrame):
           ["Date", "commodity"], f"safex/{commodity}")
 
 
+_JSE_MTM_CURVE_COLUMNS = [
+    "Date", "commodity", "contract", "contract_month", "mtm", "change", "bid", "offer",
+    "high", "low", "volume", "open_interest", "headline", "unit", "quote_kind",
+]
+
+
+def save_jse_mtm(commodity: str, df: pd.DataFrame):
+    """Write Layer 18b (the JSE MTM file, ZAR/MT) → 'jse_mtm_curve' + 'jse_mtm_prices'.
+
+    Every month goes to the curve, keyed (Date, commodity, contract); the
+    month flagged ``headline`` (largest open interest, fetchers.jse_mtm) goes
+    to the prices table the South Africa page reads, keyed (Date, commodity).
+    A frame missing a parsed column is refused rather than stored with gaps.
+    """
+    if df.empty:
+        return
+    missing = [c for c in _JSE_MTM_CURVE_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"jse_mtm_curve: frame lacks column(s) {missing}")
+    df = df.copy()
+    if set(df["commodity"]) != {commodity}:
+        raise ValueError(f"jse_mtm_curve: frame for {commodity!r} carries {sorted(set(df['commodity']))}")
+    df["Date"] = _date(df["Date"])
+    _save("jse_mtm_curve", df[_JSE_MTM_CURVE_COLUMNS], ["Date", "commodity", "contract"], f"jse_mtm/{commodity}")
+    head = df[df["headline"] == 1].rename(columns={"mtm": "Close", "volume": "Volume"})
+    if head.duplicated(["Date"]).any():
+        raise ValueError(f"jse_mtm_prices: two headline months for {commodity} on one session")
+    _save(
+        "jse_mtm_prices",
+        head[["Date", "commodity", "Close", "Volume", "open_interest", "contract", "unit", "quote_kind"]],
+        ["Date", "commodity"], f"jse_mtm_head/{commodity}",
+    )
+
+
 _MATIF_COLUMNS = [
     "Date", "contract_month", "isin", "firds_name", "expiry_date",
     "open", "high", "low", "last", "vwap", "lots", "trade_count", "last_trade_at",

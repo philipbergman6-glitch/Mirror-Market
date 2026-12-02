@@ -92,6 +92,7 @@ def stub_fetchers(monkeypatch, tmp_path):
         "fetch_export_inspections": FetchResult.empty(),
         "fetch_conab_estimates": FetchResult.empty(),
         "fetch_safex": FetchResult.empty(),
+        "fetch_jse_mtm": FetchResult.empty(),
         "fetch_agrural": FetchResult.empty(),
         "fetch_cepea": FetchResult.empty(),
         "fetch_gulf_bids": FetchResult.empty(),

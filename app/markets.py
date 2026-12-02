@@ -110,7 +110,10 @@ CRUSH_YIELD_SETS = {
 #                      close*, not the exchange's settlement. Neither provider
 #                      publishes settlements and neither claims to, so nothing
 #                      on this site may call one a settlement.
-#   board_last_traded  traded, but the last print of the session (SAFEX)
+#   board_last_traded  traded, but the last print of the session (SAFEX via
+#                      Grain SA, MATIF)
+#   board_mtm          the exchange's own daily mark-to-market, from the
+#                      file the venue publishes (JSE MTM, Layer 18b)
 #   physical           cash/spot assessment (CEPEA, mandi)
 #   administered       official minimum export value (Argentina, Ley 21.453)
 #   weekly_assessment  weekly physical assessment (EC Oilseeds Observatory)
@@ -576,6 +579,7 @@ _LAYER_BY_TABLE = {
     "brazil_spot_prices": "cepea",
     "india_domestic_prices": "india_domestic",
     "safex_prices": "safex",
+    "jse_mtm_prices": "jse_mtm",
     "gulf_bids": "gulf_bids",
     "sagis_deliveries": "sagis",
 }

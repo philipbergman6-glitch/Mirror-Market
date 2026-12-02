@@ -1,0 +1,95 @@
+# One-shot, manually dispatched backfill of the JSE MTM archive (Layer 18b,
+# #706). data/history/*.csv is written only by CI (the history-guard job
+# blocks it in PRs), so the backfill runs on a runner, stores into a DB seeded
+# from the committed CSVs, and lets export_history + the snapshot commit
+# persist what it fetched. A local run of scripts/backfill_jse_mtm.py fills a
+# local DB and persists nothing.
+name: Backfill JSE MTM
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: 'Start date (ISO). The archive begins 2009-01-02.'
+        default: '2009-01-01'
+        required: true
+      end:
+        description: 'End date (ISO). Empty = today.'
+        default: ''
+        required: false
+
+permissions:
+  contents: write
+
+# Same group as the deploy workflow: both commit data/history back to main,
+# so they queue rather than race. Never cancels a deploy in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    # ~4,400 sessions 2009-2026 at a 0.5 s polite delay plus ~0.5 s a file is
+    # ~75 min; a narrower window is proportionally quicker.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Seed the empty runner DB from the committed CSVs first, so
+      # export_history below sees existing rows + backfill, never a shrink.
+      - name: Seed DB from committed history
+        run: |
+          python -c "
+          from pipeline.store import init_database
+          from pipeline.history import import_history
+          init_database()
+          import_history()
+          "
+
+      # Exit 1 when any listed day failed to parse; the rows that did parse
+      # are still exported below, and the failed days are named in the log.
+      - name: Run backfill
+        id: backfill
+        continue-on-error: true
+        env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: python scripts/backfill_jse_mtm.py "$START" ${END:+"$END"}
+
+      - name: Export history
+        run: python -c "from pipeline.history import export_history; export_history()"
+
+      - name: Commit history snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/history
+          if git diff --staged --quiet; then
+            echo "No history changes — nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore(data): backfill JSE MTM history [skip ci]"
+          for attempt in 1 2 3; do
+            if git push origin main; then
+              exit 0
+            fi
+            echo "Push rejected (attempt $attempt) — rebasing onto moved main."
+            git pull --rebase -X theirs --autostash origin main
+          done
+          echo "Push failed after 3 attempts." >&2
+          exit 1
+
+      - name: Fail when any day failed
+        if: steps.backfill.outcome == 'failure'
+        run: |
+          echo "::error::scripts/backfill_jse_mtm.py reported failed days — see the Run backfill log."
+          exit 1

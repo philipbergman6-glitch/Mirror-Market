@@ -1,0 +1,254 @@
+"""Layer 18b — the JSE's own daily mark-to-market file (#706).
+
+Every expected value below was read off the fixture by eye (xlrd dump,
+2026-12-02), not recomputed the way the parser computes it.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from fetchers import jse_mtm
+from pipeline.results import ScraperShapeError
+
+FIXTURES = Path(__file__).parent / "fixtures" / "jse_mtm"
+SOY = "Soybean (SAFEX)"
+SUN = "Sunflower (SAFEX)"
+
+
+def _read(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
+
+
+def _row(frame, commodity: str, contract: str) -> dict:
+    hit = frame[(frame["commodity"] == commodity) & (frame["contract"] == contract)]
+    assert len(hit) == 1, f"{commodity} {contract}: {len(hit)} rows"
+    return hit.iloc[0].to_dict()
+
+
+# ── the parser, on the file as the JSE serves it today ─────────────────────
+def test_current_file_carries_its_own_session_date():
+    parsed = jse_mtm.parse_mtm_workbook(_read("dayagr_2026-12-01.xls"))
+    assert parsed.session == date(2026, 12, 1)
+
+
+def test_current_file_soy_and_sunflower_by_contract_month():
+    rows = jse_mtm.parse_mtm_workbook(_read("dayagr_2026-12-01.xls")).rows
+
+    mar = _row(rows, SOY, "MAR27")
+    assert mar["contract_month"] == "2027-03"
+    assert mar["mtm"] == 9269.0
+    assert mar["volume"] == 1986.0
+    assert mar["open_interest"] == 5490.0
+    assert mar["bid"] == 9267.0 and mar["offer"] == 9279.0
+    assert mar["high"] == 9290.0 and mar["low"] == 9257.0
+    assert mar["change"] == -30.0
+
+    sun = _row(rows, SUN, "DEC26")
+    assert (sun["mtm"], sun["volume"], sun["open_interest"]) == (10185.0, 497.0, 1052.0)
+
+    assert sorted(rows[rows["commodity"] == SOY]["contract"]) == sorted(
+        ["DEC26", "JAN27", "MAR27", "MAY27", "JUL27", "SEP27", "DEC27"]
+    )
+    assert len(rows[rows["commodity"] == SUN]) == 6
+
+
+def test_cbot_referenced_soybean_contract_is_never_read_as_domestic_soy():
+    """'SOYBEAN CONTRACT' (MTM 8050 for Mar-27) is the JSE's cash-settled
+    CBOT soybean in rand, not the domestic SOYB bean (9269)."""
+    rows = jse_mtm.parse_mtm_workbook(_read("dayagr_2026-12-01.xls")).rows
+    assert 8050.0 not in set(rows["mtm"])
+    assert set(rows["commodity"]) == {SOY, SUN}
+
+
+def test_zero_volume_month_keeps_its_mark_and_says_it_did_not_trade():
+    rows = jse_mtm.parse_mtm_workbook(_read("dayagr_2026-12-01.xls")).rows
+    jul = _row(rows, SOY, "JUL27")
+    assert jul["mtm"] == 9040.0
+    assert jul["volume"] == 0.0
+    # High/Low print 0.00 on an untraded month: that is "no trade", never a price.
+    assert pd.isna(jul["high"]) and pd.isna(jul["low"])
+
+
+def test_headline_is_the_month_with_the_largest_open_interest():
+    rows = jse_mtm.parse_mtm_workbook(_read("dayagr_2026-12-01.xls")).rows
+    heads = rows[rows["headline"] == 1]
+    assert dict(zip(heads["commodity"], heads["contract"])) == {SOY: "MAR27", SUN: "MAR27"}
+
+
+# ── the archive's older shapes ──────────────────────────────────────────────
+def test_2009_file_date_serial_months_and_old_section_title():
+    """2009: header on row 1 in mixed case, months as Excel date serials,
+    domestic soy titled 'SOYBEAN FUTURE', open interest a float."""
+    parsed = jse_mtm.parse_mtm_workbook(_read("agr_2009-01-05.xls"))
+    assert parsed.session == date(2009, 1, 5)
+    mar = _row(parsed.rows, SOY, "MAR09")
+    assert (mar["contract_month"], mar["mtm"], mar["volume"], mar["open_interest"]) == (
+        "2009-03", 3599.0, 13.0, 1401.0,
+    )
+    assert _row(parsed.rows, SUN, "MAR09")["mtm"] == 3510.0
+    assert len(parsed.rows[parsed.rows["commodity"] == SOY]) == 4
+
+
+def test_2015_file_soya_future_title_and_padded_open_interest():
+    parsed = jse_mtm.parse_mtm_workbook(_read("agr_2015-06-01.xls"))
+    assert parsed.session == date(2015, 6, 1)
+    jul = _row(parsed.rows, SOY, "JUL15")
+    assert (jul["mtm"], jul["volume"], jul["open_interest"]) == (4710.0, 950.0, 3846.0)
+    # 'SOYBEAN CONTRACT' (CBOT in rand, 4188 for Jul-15) stays out here too.
+    assert 4188.0 not in set(parsed.rows["mtm"])
+
+
+# ── shape drift hard-fails ──────────────────────────────────────────────────
+def _sheet(name: str = "dayagr_2026-12-01.xls") -> list[list]:
+    import xlrd
+
+    sheet = xlrd.open_workbook(FIXTURES / name).sheet_by_index(0)
+    return [sheet.row_values(r) for r in range(sheet.nrows)]
+
+
+def _find(rows: list[list], text: str) -> int:
+    return next(i for i, r in enumerate(rows) if isinstance(r[0], str) and r[0].strip() == text)
+
+
+def test_untouched_rows_parse():
+    assert jse_mtm.parse_mtm_rows(_sheet()).session == date(2026, 12, 1)
+
+
+def test_renamed_mtm_column_fails_naming_it():
+    rows = _sheet()
+    rows[_find(rows, "Contract")][4] = "Mark"
+    with pytest.raises(ScraperShapeError, match="mtm"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
+def test_missing_date_header_fails():
+    rows = _sheet()
+    rows[2][0] = "DOMESTIC FUTURES PRICES"
+    with pytest.raises(ScraperShapeError, match="DOMESTIC FUTURES PRICES"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
+def test_renamed_soy_section_fails_rather_than_matching_loosely():
+    rows = _sheet()
+    rows[_find(rows, "SOYA BEANS FUTURE")][0] = "SOYBEANS FUTURE (DOMESTIC)"
+    with pytest.raises(ScraperShapeError, match="Soybean"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
+def test_two_domestic_soy_sections_fail():
+    rows = _sheet()
+    rows[_find(rows, "SOYBEAN CONTRACT")][0] = "SOYA FUTURE"
+    with pytest.raises(ScraperShapeError, match="two sections"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
+def test_missing_mtm_on_a_tracked_month_fails():
+    rows = _sheet()
+    rows[_find(rows, "SOYA BEANS FUTURE") + 1][4] = ""
+    with pytest.raises(ScraperShapeError, match="no MTM"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
+def test_non_numeric_open_interest_fails():
+    rows = _sheet()
+    rows[_find(rows, "SUNFLOWER SEEDS FUTURE") + 1][9] = "*"
+    with pytest.raises(ScraperShapeError, match="open interest"):
+        jse_mtm.parse_mtm_rows(rows)
+
+
+def test_html_answer_is_not_a_file():
+    with pytest.raises(ScraperShapeError, match="not an .xls"):
+        jse_mtm.parse_mtm_workbook(_read("missing_day_soft404.html"))
+
+
+# ── the run: the file's own date against the expected session ───────────────
+class _Resp:
+    def __init__(self, content: bytes, status: int = 200, url: str = ""):
+        self.content, self.status_code, self.url = content, status, url
+
+
+def _serve(monkeypatch, daily: bytes | None, archive: dict[str, bytes] | None = None):
+    """Stub the network: the fixed daily URL, and archive files by AGR name."""
+    import requests
+
+    asked: list[str] = []
+
+    def fake_get(url, **_):
+        asked.append(url)
+        if url == jse_mtm.JSE_MTM_URL:
+            if daily is None:
+                raise requests.ConnectionError("down")
+            return _Resp(daily, url=url)
+        name = url.rsplit("/", 1)[-1]
+        return _Resp((archive or {}).get(name, _read("missing_day_soft404.html")), url=url)
+
+    monkeypatch.setattr(jse_mtm.requests, "get", fake_get)
+    monkeypatch.setattr(jse_mtm, "retry_sleep", lambda attempt: None)
+    return asked
+
+
+def _utc(*args) -> datetime:
+    return datetime(*args, tzinfo=timezone.utc)
+
+
+def test_file_for_the_expected_session_is_ok(monkeypatch):
+    asked = _serve(monkeypatch, _read("dayagr_2026-12-01.xls"))
+    # Wed 2 Dec 06:13 UTC: Tuesday's file is the newest one out.
+    result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 6, 13))
+    assert result.status == "ok"
+    assert set(result.data) == {SOY, SUN}
+    assert set(result.data[SOY]["Date"]) == {"2026-12-01"}
+    assert asked == [jse_mtm.JSE_MTM_URL]   # no archive call on the happy path
+
+
+def test_frozen_daily_file_fails_when_the_archive_has_the_session(monkeypatch):
+    # Wed 2 Dec 18:00 SAST: Wednesday's file is due; the fixed URL still serves
+    # Tuesday while the archive already holds AGR1202.
+    _serve(monkeypatch, _read("dayagr_2026-12-01.xls"), {"AGR1202.xls": _read("dayagr_2026-12-01.xls")})
+    result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 16, 0))
+    assert result.status == "failed"
+    assert "frozen" in result.error and "2026-12-02" in result.error
+
+
+def test_no_file_anywhere_for_the_session_returns_the_old_rows_under_their_own_date(monkeypatch):
+    """A JSE holiday (or a late file): nothing for 2 Dec in the archive either."""
+    _serve(monkeypatch, _read("dayagr_2026-12-01.xls"))
+    result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 16, 0))
+    assert result.status == "ok"
+    assert set(result.data[SUN]["Date"]) == {"2026-12-01"}
+
+
+def test_header_dated_after_today_fails(monkeypatch):
+    _serve(monkeypatch, _read("dayagr_2026-12-01.xls"))
+    result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 11, 30, 6, 0))
+    assert result.status == "failed"
+    assert "2026-12-01" in result.error
+
+
+def test_transport_failure_fails(monkeypatch):
+    _serve(monkeypatch, None)
+    assert jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 6, 13)).status == "failed"
+
+
+def test_html_on_the_daily_url_fails(monkeypatch):
+    _serve(monkeypatch, _read("missing_day_soft404.html"))
+    result = jse_mtm.fetch_jse_mtm(now=_utc(2026, 12, 2, 6, 13))
+    assert result.status == "failed" and "not an .xls" in result.error
+
+
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        (_utc(2026, 12, 2, 14, 59), date(2026, 12, 1)),   # 16:59 SAST Wed: Tuesday's
+        (_utc(2026, 12, 2, 15, 0), date(2026, 12, 2)),    # 17:00 SAST Wed: Wednesday's
+        (_utc(2026, 12, 5, 12, 0), date(2026, 12, 4)),    # Saturday: Friday's
+        (_utc(2026, 12, 7, 6, 0), date(2026, 12, 4)),     # Monday morning: still Friday's
+    ],
+)
+def test_expected_session(now, expected):
+    assert jse_mtm.expected_session(now) == expected

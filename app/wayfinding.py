@@ -47,6 +47,9 @@ _QUOTE_KIND_MEANINGS: dict[str, str] = {
              "official settlement — nothing on this site is a settlement.",
     "board_last_traded": "The last trade an exchange reported, not a close. It can be hours "
                          "older than the session and may not match any settlement.",
+    "board_mtm": "The exchange's own daily mark-to-market for a contract month, from the "
+                 "file the JSE publishes (SAFEX). The price open positions are margined at; "
+                 "not called an official settlement here.",
     "physical": "An assessment of the cash market by a reporting agency or a public market "
                 "record (CEPEA Paranaguá, AMS Gulf bids, Indian mandi arrivals). An observation "
                 "of trading, not a quote you can hit.",

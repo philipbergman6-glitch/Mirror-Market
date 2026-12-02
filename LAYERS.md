@@ -1,6 +1,6 @@
 # LAYERS.md — Data Source Reference
 
-The complete per-layer reference: what each of the 41 operational layers fetches, its unit and cadence, and — most importantly — the **traps** each source has already sprung. Every trap here burned a real session and most carry an issue number. Read the entry for a layer before touching its fetcher.
+The complete per-layer reference: what each of the 42 operational layers fetches, its unit and cadence, and — most importantly — the **traps** each source has already sprung. Every trap here burned a real session and most carry an issue number. Read the entry for a layer before touching its fetcher.
 
 See `ARCHITECTURE.md` for the pipeline that runs these layers and `CLAUDE.md` for the project's invariants.
 
