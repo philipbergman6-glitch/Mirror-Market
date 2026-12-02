@@ -18,7 +18,9 @@ is the same computation over the record without this run's rows, so the
 relay needs no memory of its own.
 
 Like ``scripts/ci_layer_alert.py`` it is a relay: the workflow step is
-``continue-on-error`` and a broken relay never reddens a run.
+``continue-on-error`` and a broken relay never reddens a run. A relay that
+cannot decide (no row for this run, a ``gh`` call failing) says so as an
+``::error`` annotation on the run page and exits 1 — never a guess.
 
 Usage:
     python scripts/ci_dead_source.py [--history-dir PATH]
@@ -52,11 +54,48 @@ def _gh(*args: str) -> str:
     return result.stdout
 
 
+class RelayUndecided(RuntimeError):
+    """The relay cannot tell what to do; said on the run page, never guessed."""
+
+
 def find_open_issue() -> int | None:
+    """The open dead-source issue, by label, else by its exact title.
+
+    The label listing can lag: run 46942332473 (2026-12-02 19:00:44Z) listed
+    no open ``ci-dead-source`` issue 33 minutes after #725 was opened and
+    labelled. The exact title over the REST listing of open issues is a
+    second lookup that needs no label index, so the relay neither misses an
+    issue it should close nor opens a duplicate of one it cannot see.
+    """
     out = _gh("issue", "list", "--label", DEAD_LABEL, "--state", "open",
               "--json", "number", "--limit", "1")
     issues = json.loads(out)
-    return issues[0]["number"] if issues else None
+    if issues:
+        return int(issues[0]["number"])
+    listed = json.loads(_gh("api", "repos/{owner}/{repo}/issues?state=open&per_page=100"))
+    titled = sorted(int(i["number"]) for i in listed if i.get("title") == DEAD_TITLE)
+    if titled:
+        logger.warning("Label listing shows no open %s issue but #%d carries its title — using it",
+                       DEAD_LABEL, titled[0])
+        return titled[0]
+    return None
+
+
+def this_runs_roster(rows: list[layer_runs.LayerRun], run_id: str) -> tuple[str, ...]:
+    """The layers this run filed rows under — the roster it ran, not the checkout's.
+
+    The snapshot step's rebase can move the checkout onto a main whose roster
+    gained a layer mid-run (run 46935847855 → #725: `nass_fats_oils` judged
+    dead over 33 sessions no run had carried it). The record step has just
+    written one row per layer of the run's own roster, so those rows are it.
+    """
+    roster = tuple(sorted({r.layer_name for r in rows if r.run_id == run_id}))
+    if not roster:
+        raise RelayUndecided(
+            f"the record holds no row for this run ({run_id}) though the record step succeeded — "
+            "refusing to judge a roster this run did not run"
+        )
+    return roster
 
 
 def run_url() -> str:
@@ -110,6 +149,19 @@ def build_body(now: dict[str, Streak], newly: list[str], recovered: dict[str, St
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _relay(argv)
+    except (RelayUndecided, layer_runs.LayerRunsError, subprocess.CalledProcessError,
+            json.JSONDecodeError, KeyError, ValueError) as exc:
+        detail = getattr(exc, "stderr", None) or ""
+        # One line: a workflow command ends at the newline.
+        message = " ".join(f"{exc} {detail}".split())
+        print(f"::error title=Dead-source relay could not decide::{message}")
+        logger.error("Dead-source relay could not decide: %s", message)
+        return 1
+
+
+def _relay(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--history-dir", type=Path, default=None,
                         help="the data/history/ holding layer_runs.csv (default: config.HISTORY_DIR)")
@@ -119,9 +171,10 @@ def main(argv: list[str] | None = None) -> int:
 
     rows = layer_runs.read_runs()
     run_id, _workflow = layer_runs.run_identity(os.environ)
-    now = reliability.dead_layers(rows)
+    roster = this_runs_roster(rows, run_id)
+    now = reliability.dead_layers(rows, layers=roster)
     earlier = [r for r in rows if r.run_id != run_id]
-    before = reliability.dead_layers(earlier)
+    before = reliability.dead_layers(earlier, layers=roster)
     newly = sorted(set(now) - set(before))
     # A layer with no row before this run is appearing, not recovering (#633
     # review): "before" had nothing of it to count, so the streak it read there
