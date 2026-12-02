@@ -14,8 +14,8 @@ Every number comes from a repo builder; this file only selects and labels.
   soy/corn ratio     relative_value_analysis()["bean_corn_ratio"] (same-date join inside the builder);
                      new-crop named pair checked on the stored curve
   MATIF rapeseed     analysis.matif_curve.latest_curve (Layer 37, refreshed into this copy through
-                     E.refresh("matif"), which runs main._run_scraper_layer with main.py's own arguments; EUR/t only, the builder
-                     prints no USD/MT)
+                     E.refresh("matif"), which runs main._run_scraper_layer with main.py's own arguments;
+                     EUR/t only, the builder prints no USD/MT)
   dollar index       pipeline.query.read_economic() "US Dollar Index" (FRED DTWEXBGS), change
                      as in analysis.briefing.sections.market_drivers._dollar_driver
 No unit is converted here. A spread or ratio is only published when every leg shares one session.
@@ -33,14 +33,14 @@ from analysis.futures.crush import CrushWithheld, named_board_crush  # noqa: E40
 from analysis.futures.curve import analyse_curve, build_spread  # noqa: E402
 from analysis.futures.domain import MONTH_ABBR, named_contract  # noqa: E402
 from analysis.futures.providers import open_provider  # noqa: E402
+from analysis.loaders import load_prices  # noqa: E402
 from analysis.soy_analytics import relative_value_analysis  # noqa: E402
 from config import CURVE_STEEP_CARRY_ANNUALISED_PCT, FORWARD_CURVE_CONTRACTS, FRED_SERIES  # noqa: E402
-from analysis.loaders import load_prices  # noqa: E402
-from pipeline.units import to_metric_tons  # noqa: E402
 from pipeline.connection import managed_connection  # noqa: E402
 from pipeline.query import get_connection, read_economic  # noqa: E402
-from pipeline.units import unit_key_label  # noqa: E402
+from pipeline.units import to_metric_tons, unit_key_label  # noqa: E402
 from pricing.semantics import quote_kind_label  # noqa: E402
+
 
 def _edition_date() -> date:
     """The edition this export describes: ``--edition YYYY-MM-DD``, else the newest layer
@@ -301,7 +301,8 @@ def soy_corn(provider, rv: dict) -> dict:
         bl = _named_leg("Soybeans", front["as_of"], None, unit_mt=False)
         cl = _named_leg("Corn", front["as_of"], None, unit_mt=False)
         if abs(bl["close"] / cl["close"] - front["current"]) > 1e-9:
-            raise SystemExit(f"soy/corn: {bl['close']}/{cl['close']} does not reproduce the builder's {front['current']}")
+            raise SystemExit(f"soy/corn: {bl['close']}/{cl['close']} does not reproduce the builder's "
+                             f"{front['current']}")
         front_d = {
             "state": "ok", "ratio": front["current"], "session": front["as_of"],
             "min_1y": front["min_1y"], "max_1y": front["max_1y"], "avg_1y": front["avg_1y"],
@@ -318,7 +319,8 @@ def _freshness(layer: str) -> dict | None:
     with managed_connection(get_connection()) as conn:
         row = conn.execute("SELECT last_success, last_attempt, status, observed_at FROM data_freshness "
                            "WHERE layer_name = ?", (layer,)).fetchone()
-    return None if row is None else dict(zip(("last_success", "last_attempt", "status", "observed_at"), row))
+    return None if row is None else dict(
+        zip(("last_success", "last_attempt", "status", "observed_at"), row, strict=False))
 
 
 def dollar(refresh: dict) -> dict:

@@ -35,7 +35,7 @@ flowchart LR
     F --> C["pipeline/<br/>clean · validate · units → USD/MT"]
     C --> D[("SQLite<br/>+ git-committed CSV history")]
     D --> A["analysis/<br/>crush · basis · signals · briefing"]
-    A --> R["scripts/generate_site.py<br/>13 pages → private candidate"]
+    A --> R["scripts/generate_site.py<br/>15 pages → private candidate"]
     R --> G{"promotion contract<br/>smoke_site.py"}
     G -- pass --> P["GitHub Pages<br/>public site"]
     G -- fail --> K["candidate discarded<br/>yesterday's verified edition stays up"]
@@ -144,16 +144,15 @@ Each market page is **tiered from the data every run** — a full page, a brief,
 | 29 | US EPA | Renewable Fuel Standard: RIN generation, RIN prices, volume obligations |
 | 30 | USDA AMS MARS* | Weekly US processor cash soybean oil and meal |
 | 31 | MDIC/SECEX Comex Stat | Brazil's monthly soy, meal and oil exports by destination |
-| 32 | SEA India† | Weekly India meal FAS and oil import price legs |
-| 33 | SOPA† | India's state-by-state soybean crop estimate |
+| 32 | SEA India | Weekly India meal FAS and oil import price legs |
+| 33 | SOPA | India's state-by-state soybean crop estimate |
 | 34 | NOAA NHC | Tropical-cyclone forecast tracks — Atlantic and East Pacific ports |
 | 35 | JTWC | Tropical-cyclone forecast tracks — West Pacific, Indian Ocean, Southern Hemisphere ports |
 | 36 | AFEX (Africa Exchange)‡ | Nigeria's daily soybean reference price — not a settlement |
 | 37 | Euronext MiFIR delayed trades + ESMA FIRDS§ | MATIF rapeseed (ECO) last trade by contract month, EUR/t |
 
 \* needs a free API key (`USDA_API_KEY`, `FRED_API_KEY`, `FAS_API_KEY`, `EIA_API_KEY`, `MARS_API_KEY`). **35 of 41 operational layers need no key at all**; `python main.py --doctor` names what each missing key costs. If any one source fails, the rest still run and the degradation stays visible on the page.
-† stored and analysed, but the raw table is never published: the publisher's terms allow use, not redistribution. Only derived readings (a year-on-year change, a state share) render.
-‡ published by owner decision (2026-11-05) although the exchange's terms reserve redistribution; `config.AFEX_PUBLISH_RAW` withdraws it in one flip.
+‡ published since 2026-11-05 (owner decision); `config.AFEX_PUBLISH_RAW` withdraws it in one flip.
 § public by owner decision (2026-12-01; a private desk layer from 2026-11-05): runs in CI like every layer and its table is in the history export (`config.MATIF_PUBLISH`). Stored in EUR/t; USD/MT is printed only at the ECB EUR/USD rate of the same session (Layer 7 stores it since 2026-12-01), never another day's. Not a settlement: the rows are last on-book trades.
 
 `config.PRODUCTION_LAYERS` is the one roster; this table is checked against it in CI.
