@@ -1145,6 +1145,11 @@ NASS_FATS_OILS_CALENDAR_TITLE = "Fats & Oils"
 NASS_FATS_OILS_ZIP_URL = "https://release.nass.usda.gov/reports/cafo{mm:02d}{yy:02d}.zip"
 NASS_FATS_OILS_RELEASE_TZ = "America/New_York"
 NASS_FATS_OILS_LABEL = "NASS, all US crushers"
+# NOPA's monthly crush is not public; the desk types each release in here
+# (bushels and pounds, with the URL it was read from). Read by
+# analysis/us_crush_pace.py, which hard-fails on anything ambiguous.
+NOPA_RELEASES_FILE = "data/reference/nopa/releases.csv"   # as named on pages
+NOPA_RELEASES_PATH = os.path.join(os.path.dirname(__file__), *NOPA_RELEASES_FILE.split("/"))
 # The stored item keys (fetchers/nass_fats_oils.ITEMS maps each to its row).
 NASS_FATS_OILS_ITEMS = ("soybeans_crushed", "crude_oil_produced", "meal_produced", "crude_oil_stocks")
 

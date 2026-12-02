@@ -10,10 +10,10 @@ WASDE_URL = (
     "https://www.usda.gov/about-usda/general-information/staff-offices/"
     "office-chief-economist/commodity-markets/wasde-report"
 )
-NOPA_URL = (
-    "https://www.nopa.org/wp-content/uploads/2026/02/"
-    "NOPA-ONLY-Crush-Reporting-Release-Dates-2026-FINAL.pdf"
-)
+# nopa.org left WordPress for Squarespace in 2026: the old wp-content/uploads
+# link 404s, and the same PDF (same dates) is served from /s/ (checked
+# 2026-12-02, #708).
+NOPA_URL = "https://www.nopa.org/s/NOPA-ONLY-Crush-Reporting-Release-Dates-2026-FINAL.pdf"
 
 PUBLISHED_DATES = {
     "wasde": tuple(
