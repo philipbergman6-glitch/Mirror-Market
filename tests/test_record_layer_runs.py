@@ -314,13 +314,19 @@ def test_record_refuses_incomplete_or_stale_evidence(
 @pytest.fixture
 def gh(monkeypatch: pytest.MonkeyPatch):
     calls: list[tuple[str, ...]] = []
-    state: dict = {"open_issue": None}
+    # open_issue: what the label listing returns; titled_issue: an open issue
+    # carrying the relay's exact title that the label listing cannot see yet.
+    state: dict = {"open_issue": None, "titled_issue": None}
 
     def fake_gh(*args: str) -> str:
         calls.append(args)
         if args[:2] == ("issue", "list"):
             n = state["open_issue"]
             return json.dumps([{"number": n}] if n else [])
+        if args[:1] == ("api",):
+            titled = [n for n in (state["open_issue"], state["titled_issue"]) if n]
+            return json.dumps([{"number": n, "title": relay.DEAD_TITLE} for n in titled]
+                              + [{"number": 1, "title": "unrelated"}])
         return ""
 
     monkeypatch.setattr(relay, "_gh", fake_gh)
@@ -458,7 +464,7 @@ def test_relay_does_nothing_when_nothing_is_or_was_dead(history_dir: Path, gh) -
     calls, _ = gh
     _seed(["success", "failed", "success"])
     relay.main([])
-    assert _cmds(calls) == [("issue", "list")]
+    assert _cmds(calls) == [("issue", "list"), ("api", calls[1][1])]
 
 
 # ── manifest block ─────────────────────────────────────────────────────────
@@ -519,3 +525,73 @@ def test_record_and_relay_write_to_the_given_history_dir(
     assert recorder.main(_args(tmp_path, "--history-dir", str(target))) == 0
     assert (target / "layer_runs.csv").exists()
     assert relay.main(["--history-dir", str(target)]) == 0
+
+
+# ── relay: the run's own roster, and a lagging label index (2026-12-02) ────
+
+
+def test_relay_judges_this_runs_roster_not_a_rebased_checkouts(
+    history_dir: Path, gh, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Run 46935847855: main.py ran 0eeb2f7's 43-layer roster, the snapshot
+    # rebase moved the checkout onto #722's 44, and the relay opened #725 for
+    # `nass_fats_oils` — "unavailable at least 33 consecutive sessions" for a
+    # layer no recorded run had ever carried. The relay judges the roster this
+    # run filed rows under, whatever the checkout's config now says.
+    calls, _ = gh
+    _seed(["success"] * 4)
+    monkeypatch.setattr(config, "PRODUCTION_LAYER_KEYS", (*config.PRODUCTION_LAYER_KEYS, "added_after_this_run"))
+    assert relay.main([]) == 0
+    assert ("issue", "create") not in _cmds(calls)
+
+
+def test_relay_refuses_when_this_run_filed_no_rows(history_dir: Path, gh, capsys) -> None:
+    # The step runs only after the record step succeeded, so a record with no
+    # row for this run is a contradiction: say so, never judge some other roster.
+    calls, _ = gh
+    _seed(["success"] * 3)
+    rows = [r for r in layer_runs.read_runs() if r.run_id != "777"]
+    (history_dir / "layer_runs.csv").unlink()
+    layer_runs.append_runs(layer_runs.RunEvidence(
+        started_at=datetime(2026, 10, 5, 20, tzinfo=timezone.utc), roster=config.PRODUCTION_LAYER_KEYS,
+        unconfigured=frozenset(), private=frozenset(config.PRIVATE_LAYERS),
+    ), rows)
+    assert relay.main([]) == 1
+    assert "::error" in capsys.readouterr().out
+    assert ("issue", "create") not in _cmds(calls)
+
+
+def test_relay_finds_the_open_issue_by_title_when_the_label_listing_lags(history_dir: Path, gh) -> None:
+    # Run 46942332473 (19:00:44Z) logged "no open ci-dead-source issue" 33 min
+    # after #725 was opened and labelled: the label listing lagged. The exact
+    # title on an open issue is a second, label-free way to find it.
+    calls, state = gh
+    state["titled_issue"] = 725
+    _seed(["failed", "failed", "failed", "failed", "success"])
+    assert relay.main([]) == 0
+    assert ("issue", "close") in _cmds(calls)
+    close = next(c for c in calls if c[:2] == ("issue", "close"))
+    assert close[2] == "725"
+
+
+def test_relay_never_opens_a_duplicate_while_the_label_listing_lags(history_dir: Path, gh) -> None:
+    calls, state = gh
+    state["titled_issue"] = 725
+    _seed(["success", "failed", "failed", "failed", "failed"])
+    relay.main([])
+    assert ("issue", "create") not in _cmds(calls)
+
+
+def test_relay_says_loudly_when_it_cannot_look_the_issue_up(
+    history_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys,
+) -> None:
+    import subprocess
+
+    def broken_gh(*args: str) -> str:
+        raise subprocess.CalledProcessError(1, ["gh", *args], stderr="HTTP 502")
+
+    monkeypatch.setattr(relay, "_gh", broken_gh)
+    _seed(["success", "failed", "failed", "failed"])
+    assert relay.main([]) == 1
+    out = capsys.readouterr().out
+    assert "::error" in out and "HTTP 502" in out
