@@ -186,7 +186,7 @@ def paranagua() -> dict:
             hdr = rows[1]
             odd = [x for x in rows[2:] if len(x) != len(hdr)]
             need(not odd, f"APPA {rows[0][0]}: {len(odd)} rows with {len(odd[0]) if odd else 0} cells, header has {len(hdr)}")
-            sections[rows[0][0]] = [{**dict(zip(hdr, x)), "_raw": " ".join(x)} for x in rows[2:]]
+            sections[rows[0][0]] = [{**dict(zip(hdr, x, strict=False)), "_raw": " ".join(x)} for x in rows[2:]]
             if sections[rows[0][0]] or len(rows) > 2:
                 need({"EMBARCAÇÃO", "PRODUTOS", "TONS PREV"} <= set(hdr), f"APPA {rows[0][0]}: header {hdr}")
     need(any(k.startswith("LINE UP") for k in sections) and "ATRACADOS" in sections,

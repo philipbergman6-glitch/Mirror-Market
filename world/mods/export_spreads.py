@@ -318,7 +318,7 @@ def _freshness(layer: str) -> dict | None:
     with managed_connection(get_connection()) as conn:
         row = conn.execute("SELECT last_success, last_attempt, status, observed_at FROM data_freshness "
                            "WHERE layer_name = ?", (layer,)).fetchone()
-    return None if row is None else dict(zip(("last_success", "last_attempt", "status", "observed_at"), row))
+    return None if row is None else dict(zip(("last_success", "last_attempt", "status", "observed_at"), row, strict=False))
 
 
 def dollar(refresh: dict) -> dict:

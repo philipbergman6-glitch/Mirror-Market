@@ -146,7 +146,7 @@ def ecb_rates() -> tuple[dict, list[tuple[date, float]]]:
     raw = raw.dropna(subset=["OBS_VALUE"]).sort_values("TIME_PERIOD")
     if raw.empty or (raw["OBS_VALUE"] <= 0).any():
         raise ShapeError("ECB EXR: empty or non-positive series")
-    rows = [(date.fromisoformat(d), float(v)) for d, v in zip(raw["TIME_PERIOD"], raw["OBS_VALUE"])]
+    rows = [(date.fromisoformat(d), float(v)) for d, v in zip(raw["TIME_PERIOD"], raw["OBS_VALUE"], strict=False)]
     lines = r.text.strip().splitlines()
     latest, prior = rows[-1], rows[-2] if len(rows) > 1 else None
     return {

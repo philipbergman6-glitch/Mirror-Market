@@ -80,7 +80,7 @@ def build() -> dict:
     hist = [{"week": r.Date.date().isoformat(), "usd_t": float(r.price_usd),
              "chg": round(float(r.price_usd) - float(p.price_usd), 2) if (r.Date - p.Date).days == 7 else None,
              "chg_vs": p.Date.date().isoformat()}
-            for p, r in zip(tail, tail[1:])]
+            for p, r in zip(tail, tail[1:], strict=False)]
     others = []
     for col, name in OTHERS.items():
         df = parsed.get(col)

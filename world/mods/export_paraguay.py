@@ -103,13 +103,13 @@ def bcr_paraguay() -> dict:
     if len({len(rows[i]), len(port), len(months), len(bid), len(offer)}) != 1:
         raise ScraperShapeError(f"BCR FOB/FAS: soybean block rows are not cell-aligned ({len(rows[i])}, {len(port)}, {len(months)}, {len(bid)}, {len(offer)})")
     groups, cur = [], ""
-    for c, com in zip(port[1:], rows[i][1:]):
+    for c, com in zip(port[1:], rows[i][1:], strict=False):
         cur = c or cur
         groups.append(cur if (not com or "Soja" in com) else None)
     if "Paraguay" not in groups:
         raise ScraperShapeError(f"BCR FOB/FAS: no Paraguay column in the soybean block (groups {sorted(set(g for g in groups if g))})")
     cells = []
-    for g, m, b, o in zip(groups, months[1:], bid[1:], offer[1:]):
+    for g, m, b, o in zip(groups, months[1:], bid[1:], offer[1:], strict=False):
         if g != "Paraguay":
             continue
         cells.append({"ship": ship_month(m) if m else None, "ship_label": m, "bid_usd_mt": num(b), "offer_usd_mt": num(o)})

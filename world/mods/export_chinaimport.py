@@ -318,7 +318,7 @@ def port_spot(conn) -> dict:
     if t_day == bday:  # during China's trading day the trend lags the basis row by one day
         need(float(trend[-1]["futuresPrice"]) == float(b["futuresPrice"]), "10jqka bean trend's last row disagrees with the basis row")
     steps = [(jq_day(n["tranDate"]), float(p["futuresPrice"]), float(n["futuresPrice"]))
-             for p, n in zip(trend, trend[1:]) if p["futuresPrice"] != n["futuresPrice"]]
+             for p, n in zip(trend, trend[1:], strict=False) if p["futuresPrice"] != n["futuresPrice"]]
     if steps:
         bean["last_change"] = {"date": steps[-1][0], "from": steps[-1][1], "to": steps[-1][2]}
         bean["unchanged_sessions"] = sum(1 for x in trend if jq_day(x["tranDate"]) >= steps[-1][0]) - 1
@@ -577,7 +577,7 @@ def flash() -> dict:
     inwin = sorted(items.values(), key=lambda x: x["released"])
     # Completeness: FAS-ESR ids run in sequence. A missing id inside the window is named, never skipped.
     seqs = sorted({(i["esr_year"], i["esr_seq"]) for i in inwin})
-    missing = [f"FAS-ESR-{s}-{y}" for (y, lo), (y2, hi) in zip(seqs, seqs[1:]) if y == y2 for s in range(lo + 1, hi)]
+    missing = [f"FAS-ESR-{s}-{y}" for (y, lo), (y2, hi) in zip(seqs, seqs[1:], strict=False) if y == y2 for s in range(lo + 1, hi)]
     days = []
     for day in window:
         its = [i for i in inwin if i["date"] == day.isoformat()]

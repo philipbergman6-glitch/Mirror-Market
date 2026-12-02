@@ -196,7 +196,7 @@ def djve_stats() -> dict:
                 by = []
                 if len(months) != len(vals):
                     raise ScraperShapeError(f"DJVE stats {camp}: {len(months)} month headers for {len(vals)} cells")
-                for lab, v in zip(months, vals):
+                for lab, v in zip(months, vals, strict=False):
                     mm = re.fullmatch(r"([a-z]{3})-(\d{4})", lab)
                     # A header that is not a known 'mmm-yyyy' month (e.g. 'Sep-2026') is a layout change: its
                     # tonnage would be kept with no shipment month, so the table refuses rather than guesses.
@@ -350,7 +350,7 @@ def compras() -> dict:
         if row[0].startswith("("):
             if cur is None or len(row) != 7:
                 raise ScraperShapeError(f"Compras Soja: stray year-ago row {row}")
-            cur["year_ago"] = dict(zip(COMPRAS_COLS, (num_ar(v) for v in row)))
+            cur["year_ago"] = dict(zip(COMPRAS_COLS, (num_ar(v) for v in row), strict=False))
             cur["raw"] += " // " + " | ".join(row)
             continue
         if not re.fullmatch(r"\d\d/\d\d", row[0]):
@@ -366,8 +366,8 @@ def compras() -> dict:
         if len(row) != 8:
             raise ScraperShapeError(f"Compras Soja: row width changed {row}")
         harvest = row[0]
-        cur = {"now": dict(zip(COMPRAS_COLS, (num_ar(v) for v in row[1:]))), "raw": f"{label} | " + " | ".join(row)}
-        revised += [f"{sector} {harvest} {col}" for col, v in zip(COMPRAS_COLS, row[1:]) if "(*)" in v]
+        cur = {"now": dict(zip(COMPRAS_COLS, (num_ar(v) for v in row[1:]), strict=False)), "raw": f"{label} | " + " | ".join(row)}
+        revised += [f"{sector} {harvest} {col}" for col, v in zip(COMPRAS_COLS, row[1:], strict=False) if "(*)" in v]
         out.setdefault(sector, {})[harvest] = cur
     if set(out) != {"exporters", "industry", "total"} or not cut:
         raise ScraperShapeError(f"Compras Soja: sectors {sorted(out)} / cut {head[0]!r}")
@@ -433,7 +433,7 @@ def dex() -> dict:
             vals, snip = annex_row(pages[pg], key, must)
             if len(cols) != len(vals):
                 raise ScraperShapeError(f"DEX: page {pg + 1} has {len(cols)} column headers but {len(vals)} rates for {key}: {cols}")
-            sched += [{"from": c, "pct": v} for c, v in zip(cols, vals)]
+            sched += [{"from": c, "pct": v} for c, v in zip(cols, vals, strict=False)]
             snips.append(snip)
         rows[name] = {"ncm": key, "schedule": sched, "snippet": " / ".join(snips)}
     for name in rows:
@@ -611,7 +611,7 @@ def magyp_progress() -> dict:
             raise ScraperShapeError(f"MAGyP weekly {rep}: TOTAL PAÍS {m.group(1)} carries a value outside 0..100: {vals}")
         out[key] = {"campaign": m.group(1), "area_ha": num_ar(m.group(2)), "pct": vals[-1],
                     "series": [{"week": f"{rep.year if int(d[3:]) <= rep.month else rep.year - 1}-{d[3:]}-{d[:2]}", "pct": v}
-                               for d, v in zip(dates, vals)]}
+                               for d, v in zip(dates, vals, strict=False)]}
     want = camp.group(1)[2:]
     if out["now"]["campaign"] != want:
         raise ScraperShapeError(f"MAGyP weekly {rep}: first TOTAL PAÍS row is {out['now']['campaign']}, table says campaign {want}")

@@ -109,11 +109,11 @@ def build() -> dict:
         p, t = pct[loc], ton[seg]
         cur = p.get(latest)
         hist = [p.get(d) for d in prior]
-        missing = [d.isoformat() for d, v in zip(prior, hist) if v is None]
+        missing = [d.isoformat() for d, v in zip(prior, hist, strict=False) if v is None]
         avg = round(sum(hist) / 4, 4) if not missing else None
         tcur = t.get(latest)
         thist = [t.get(d) for d in prior]
-        tmissing = [d.isoformat() for d, v in zip(prior, thist) if v is None]
+        tmissing = [d.isoformat() for d, v in zip(prior, thist, strict=False) if v is None]
         tavg = sum(thist) / 4 if not tmissing else None
         out.append({
             "location": loc, "label": label, "segment": seg,

@@ -147,7 +147,7 @@ def fetch(inst: dict, now: datetime) -> dict:
     sess = [session_date(t, inst["kind"]) for t in idx]
     keep = sorted(set(sess))[-2:]  # last 2 sessions
     bars = [(t, s, o, h, lo, c) for t, s, o, h, lo, c in
-            zip(idx, sess, df["Open"], df["High"], df["Low"], df["Close"]) if s in keep]
+            zip(idx, sess, df["Open"], df["High"], df["Low"], df["Close"], strict=False) if s in keep]
     t0, sd, *_ = bars[-1]
     last = float(bars[-1][5])
     cur = [b for b in bars if b[1] == sd]

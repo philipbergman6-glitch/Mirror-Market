@@ -288,7 +288,7 @@ def _book_rows(tv: dict, root: str, expiry: date) -> tuple[list[dict], dict]:
     rows, dropped = [], {"one_sided_or_empty": 0, "spread_too_wide": 0}
     modes = set()
     for s in tv["response"]["symbols"]:
-        f = dict(zip(cols, s["f"]))
+        f = dict(zip(cols, s["f"], strict=False))
         if f["root"] != root or f["expiration"] != want:
             continue
         modes.add(f["update_mode"])
@@ -350,7 +350,7 @@ def build_series(con, commodity, root, und, tv_sym, mmy, prf, session, retrieved
 
     by = {}
     unvalued = []
-    for v, r in zip(valued, rows):
+    for v, r in zip(valued, rows, strict=False):
         if not v["valued"]:
             unvalued.append({"strike": r["strike"], "right": r["right"], "reason": v["reason"]})
             continue

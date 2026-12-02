@@ -382,7 +382,7 @@ def conab() -> dict:
                 raise SystemExit(f"CONAB: {x[0]} carries a value above 1.0; the sheet's fraction format changed: {x!r}")
             vals = [None if c is None else round(float(c) * 100, 1) for c in x[1:]]
             rec = {"name": x[0], "year_ago": vals[0], "prior_week": vals[1], "this_week": vals[2], "avg5": vals[3],
-                   "blank": [k for k, v in zip(("year_ago", "prior_week", "this_week", "avg5"), vals) if v is None],
+                   "blank": [k for k, v in zip(("year_ago", "prior_week", "this_week", "avg5"), vals, strict=False) if v is None],
                    "snippet": repr([x[0]] + vals)}
             if re.match(r"^\d+ estados$", x[0]):
                 if rec["blank"]:
@@ -660,7 +660,7 @@ def anec() -> dict:
     if "*Based on shipment schedule" not in p1:
         raise SystemExit("ANEC: current-week footnote missing")
     vals = [_anec_num(t) for t in toks]
-    last, cur = dict(zip(ANEC_COLS, vals[:6])), dict(zip(ANEC_COLS, vals[6:]))
+    last, cur = dict(zip(ANEC_COLS, vals[:6], strict=False)), dict(zip(ANEC_COLS, vals[6:], strict=False))
     if not re.search(r"Monthly shipments\s+" + str(y), p2) or "Total Products" not in p2:
         raise SystemExit("ANEC: monthly table header changed")
     mrow = re.search(r"^\s*([A-Z][a-z]+)\*\s+(.+)$", p2, re.M)
@@ -669,7 +669,7 @@ def anec() -> dict:
     mt = mrow.group(2).split()
     if len(mt) != 7:
         raise SystemExit(f"ANEC: month row has {len(mt)} cells, expected 7 (6 products + total): {mt}")
-    month = dict(zip(ANEC_COLS + ["Total"], [_anec_num(t) for t in mt]))
+    month = dict(zip(ANEC_COLS + ["Total"], [_anec_num(t) for t in mt], strict=False))
     # Same month a year earlier, from ANEC's own 2025 x 2026 comparison page (soy and maize left, meal and wheat below).
     mname = mrow.group(1)
     # Pairs in page order: soybeans, maize (top row), soybean meal, wheat (bottom row); each is 2025 then 2026.
