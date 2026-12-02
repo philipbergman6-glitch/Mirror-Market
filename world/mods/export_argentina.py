@@ -37,7 +37,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import pandas as pd  # noqa: E402
 import pypdf  # noqa: E402
 import requests  # noqa: E402
@@ -150,7 +149,8 @@ def na(reason: str, **kw) -> dict:
 def djve_rows(content: bytes, where: str) -> pd.DataFrame:
     x = pd.read_excel(io.BytesIO(content))
     x.columns = [" ".join(str(c).split()) for c in x.columns]
-    need = ["Nº DJVE SIM", "FECHA DE REGISTRO", "PRODUCTO", "TN", "FECHA DE INICIO PER.", "FECHA DE FIN PER.", "RAZON SOCIAL"]
+    need = ["Nº DJVE SIM", "FECHA DE REGISTRO", "PRODUCTO", "TN", "FECHA DE INICIO PER.", "FECHA DE FIN PER.",
+            "RAZON SOCIAL"]
     miss = [c for c in need if c not in x.columns]
     if miss:
         raise ScraperShapeError(f"DJVE {where}: columns changed, missing {miss} (have {list(x.columns)})")
@@ -168,7 +168,8 @@ def xrow(df: pd.DataFrame) -> str:
     """The last soy-complex row of a DJVE file, cell by cell as read (verbatim)."""
     soy = df[df["PRODUCTO"].isin(DJVE_PRODUCTS)]
     r = (soy if len(soy) else df).iloc[-1]
-    cols = ["Nº DJVE SIM", "FECHA DE REGISTRO", "PRODUCTO", "TN", "FECHA DE INICIO PER.", "FECHA DE FIN PER.", "RAZON SOCIAL"]
+    cols = ["Nº DJVE SIM", "FECHA DE REGISTRO", "PRODUCTO", "TN", "FECHA DE INICIO PER.", "FECHA DE FIN PER.",
+            "RAZON SOCIAL"]
     return " | ".join(f"{c}: {r[c]}" for c in cols)
 
 
@@ -182,7 +183,8 @@ def djve_stats() -> dict:
     camps = {}
     keep = {f"{stamp.year + k - 1}/{stamp.year + k}" for k in (-1, 0, 1)}
     for t in soup.find_all("table"):
-        rows = [[re.sub(r"\s+", " ", c.get_text(" ", strip=True)) for c in tr.find_all(["td", "th"])] for tr in t.find_all("tr")]
+        rows = [[re.sub(r"\s+", " ", c.get_text(" ", strip=True)) for c in tr.find_all(["td", "th"])]
+                for tr in t.find_all("tr")]
         if not rows or not rows[0] or not rows[0][0].startswith("PRODUCTO"):
             continue
         camp = rows[0][1].split("CAMPAÑA")[-1].strip()
@@ -197,7 +199,7 @@ def djve_stats() -> dict:
                 by = []
                 if len(months) != len(vals):
                     raise ScraperShapeError(f"DJVE stats {camp}: {len(months)} month headers for {len(vals)} cells")
-                for lab, v in zip(months, vals):
+                for lab, v in zip(months, vals, strict=False):
                     mm = re.fullmatch(r"([a-z]{3})-(\d{4})", lab)
                     # A header that is not a known 'mmm-yyyy' month (e.g. 'Sep-2026') is a layout change: its
                     # tonnage would be kept with no shipment month, so the table refuses rather than guesses.
@@ -206,8 +208,10 @@ def djve_stats() -> dict:
                     if v is None:
                         continue
                     by.append({"ship": f"{mm.group(2)}-{MES3[mm.group(1)]:02d}", "label": lab, "t": v})
-                if total is not None and abs(sum(b["t"] for b in by) - total) > max(5, 1e-5 * total):  # publisher rounding
-                    raise ScraperShapeError(f"DJVE stats {camp} {row[0]}: months sum {sum(b['t'] for b in by)} != TOTAL {total}")
+                # publisher rounding
+                if total is not None and abs(sum(b["t"] for b in by) - total) > max(5, 1e-5 * total):
+                    raise ScraperShapeError(
+                        f"DJVE stats {camp} {row[0]}: months sum {sum(b['t'] for b in by)} != TOTAL {total}")
                 prods[STATS_PRODUCTS[row[0]]] = {"source_name": row[0], "total_t": total, "by_ship": by,
                                                  "raw": " | ".join(c for c in row if c)}
         if prods:
@@ -236,9 +240,11 @@ def djve_stats() -> dict:
         if cships and (min(cships) < wins[cur][0] or max(cships) > wins[cur][1]):
             raise ScraperShapeError(f"DJVE stats {cur}: soy months {min(cships)}..{max(cships)} outside {wins[cur]}")
     return {"stamp": stamp.isoformat(), "current": cur, "previous": prev,
-            "windows": wins, "campaigns": {k: camps[k] for k in (prev, cur, f"{stamp.year}/{stamp.year + 1}") if k in camps},
+            "windows": wins,
+            "campaigns": {k: camps[k] for k in (prev, cur, f"{stamp.year}/{stamp.year + 1}") if k in camps},
             "source": src(DJVE_STATS, snip, unit="t", note="Tonnes by shipment month within each commercial campaign. "
-                          "Page footnote: Con la entrada en Vigencia de la Resolución 184/2025, los volúmenes publicados pueden sufrir cambios "
+                          "Page footnote: Con la entrada en Vigencia de la Resolución 184/2025, "
+                          "los volúmenes publicados pueden sufrir cambios "
                           "debido a la modificación del inicio de período de embarque.")}
 
 
@@ -292,7 +298,8 @@ def djve() -> dict:
         rows_all = pd.concat([prev2, prev, cur, day]).drop_duplicates(subset=["Nº DJVE SIM"], keep="last")
         rows_all = rows_all[rows_all["PRODUCTO"].isin(DJVE_PRODUCTS)]
         if min(rows_all["reg"]) > date(year - 2, 1, 15):
-            raise ScraperShapeError(f"DJVE {year - 2} file starts {min(rows_all['reg'])}: the prior campaign's early registrations are missing")
+            raise ScraperShapeError(f"DJVE {year - 2} file starts {min(rows_all['reg'])}: "
+                                    "the prior campaign's early registrations are missing")
         (ca, cb), (pa, pb) = W[stats["current"]], W[stats["previous"]]
         pc = {}
         for name, key in DJVE_PRODUCTS.items():
@@ -302,28 +309,34 @@ def djve() -> dict:
             st_tot = stats["campaigns"][stats["current"]][key]["total_t"]
             pc[key] = {"t": float(a), "t_year_ago": float(b), "stats_total_t": st_tot,
                        "check_gap_t": None if st_tot is None else float(a - st_tot)}
-        camp = {"state": "ok", "current": stats["current"], "previous": stats["previous"], "window": [ca, cb], "window_prev": [pa, pb],
+        camp = {"state": "ok", "current": stats["current"], "previous": stats["previous"], "window": [ca, cb],
+                "window_prev": [pa, pb],
                 "to": last_reg.isoformat(), "year_ago_to": ya_cut.isoformat(), "products": pc,
-                "method": "Row-level approved DJVE (files for three registration years plus the latest day), shipment window "
-                          "opening inside each campaign's months, registered up to the same date. check_gap_t is this sum "
-                          "less the campaign total on MAGyP's statistics page."}
+                "method": "Row-level approved DJVE (files for three registration years plus the latest day), "
+                          "shipment window opening inside each campaign's months, registered up to the same date. "
+                          "check_gap_t is this sum less the campaign total on MAGyP's statistics page."}
     return {
         "state": "ok", "unit": "t",
         "stats": stats,
         "last_registration": last_reg.isoformat(),
         "week": {"from": days[0].isoformat(), "to": days[-1].isoformat(), "n_days": len(days), "products": week},
-        "campaign": camp if camp else na("the statistics page gave no month headers for the current and prior campaign"),
-        "ytd": {"from": date(year, 1, 1).isoformat(), "to": last_reg.isoformat(), "year_ago_to": ya_cut.isoformat(), "products": ytd},
+        "campaign": (camp if camp
+                     else na("the statistics page gave no month headers for the current and prior campaign")),
+        "ytd": {"from": date(year, 1, 1).isoformat(), "to": last_reg.isoformat(), "year_ago_to": ya_cut.isoformat(),
+                "products": ytd},
         "latest_day": {"date": latest_day[-1].isoformat() if latest_day else None,
-                       "soy_t": {DJVE_PRODUCTS[p]: float(day[day["PRODUCTO"] == p]["TN"].sum()) for p in DJVE_PRODUCTS}},
+                       "soy_t": {DJVE_PRODUCTS[p]: float(day[day["PRODUCTO"] == p]["TN"].sum())
+                                 for p in DJVE_PRODUCTS}},
         "sources": {
             "latest_day": src(DJVE_DAY, xrow(day), unit="t", rows=len(day)),
             "year": src(DJVE_YEAR.format(y=year), xrow(cur), unit="t", rows=len(cur)),
             "year_ago": src(DJVE_YEAR.format(y=year - 1), xrow(prev), unit="t", rows=len(prev)),
             "two_years_ago": src(DJVE_YEAR.format(y=year - 2), xrow(prev2), unit="t", rows=len(prev2)),
         },
-        "method": "Row-level approved DJVE (one row per declaration), latest-day file and year-to-date file unioned on Nº DJVE SIM. "
-                  "Shipment window is the declared FECHA DE INICIO PER. month. Year-earlier figures use the same rows, registered 1 Jan to the same day a year before.",
+        "method": "Row-level approved DJVE (one row per declaration), latest-day file and year-to-date file "
+                  "unioned on Nº DJVE SIM. "
+                  "Shipment window is the declared FECHA DE INICIO PER. month. Year-earlier figures use the same rows, "
+                  "registered 1 Jan to the same day a year before.",
     }
 
 
@@ -335,12 +348,15 @@ def compras() -> dict:
     r = get(COMPRAS)
     soup = BeautifulSoup(r.content, "lxml")
     tabs = [x.get_text(strip=True) for x in soup.select(".TabbedPanelsTab")]
-    tables = [t for t in soup.find_all("table") if t.find("tr") and "Compras y DJVE AL" in t.find("tr").get_text(" ", strip=True)]
+    tables = [t for t in soup.find_all("table") if t.find("tr")
+              and "Compras y DJVE AL" in t.find("tr").get_text(" ", strip=True)]
     if len(tables) != 7 or len(tabs) < 6 or tabs[5] != "Soja":
         raise ScraperShapeError(f"Compras: expected 7 tables with Soja 6th (tabs={tabs}, tables={len(tables)})")
-    rows = [[re.sub(r"\s+", " ", c.get_text(" ", strip=True)) for c in tr.find_all(["td", "th"])] for tr in tables[5].find_all("tr")]
+    rows = [[re.sub(r"\s+", " ", c.get_text(" ", strip=True)) for c in tr.find_all(["td", "th"])]
+            for tr in tables[5].find_all("tr")]
     head = rows[0]
-    exp_head = ["Cosecha", "Semanal", "Total Comprado (1)", "Total Precio Hecho (2)", "Total a Fijar (3)", "Total Fijado (4)", "Saldo a Fijar (5)", "DJVE Acumulado (6)"]
+    exp_head = ["Cosecha", "Semanal", "Total Comprado (1)", "Total Precio Hecho (2)", "Total a Fijar (3)",
+                "Total Fijado (4)", "Saldo a Fijar (5)", "DJVE Acumulado (6)"]
     if head[1:] != exp_head:
         raise ScraperShapeError(f"Compras Soja: header changed {head[1:]}")
     cut = re.search(r"AL (\d\d)/(\d\d)/(\d{4})", head[0])
@@ -351,12 +367,13 @@ def compras() -> dict:
         if row[0].startswith("("):
             if cur is None or len(row) != 7:
                 raise ScraperShapeError(f"Compras Soja: stray year-ago row {row}")
-            cur["year_ago"] = dict(zip(COMPRAS_COLS, (num_ar(v) for v in row)))
+            cur["year_ago"] = dict(zip(COMPRAS_COLS, (num_ar(v) for v in row), strict=False))
             cur["raw"] += " // " + " | ".join(row)
             continue
         if not re.fullmatch(r"\d\d/\d\d", row[0]):
             label = row[0]
-            sector = "exporters" if label.startswith("Compras Sector Exportador") else "industry" if label.startswith("Compras de la Industria") \
+            sector = "exporters" if label.startswith("Compras Sector Exportador") \
+                else "industry" if label.startswith("Compras de la Industria") \
                 else "total" if label == "Total" else None
             if sector is None:
                 raise ScraperShapeError(f"Compras Soja: unknown sector {label!r}")
@@ -367,8 +384,9 @@ def compras() -> dict:
         if len(row) != 8:
             raise ScraperShapeError(f"Compras Soja: row width changed {row}")
         harvest = row[0]
-        cur = {"now": dict(zip(COMPRAS_COLS, (num_ar(v) for v in row[1:]))), "raw": f"{label} | " + " | ".join(row)}
-        revised += [f"{sector} {harvest} {col}" for col, v in zip(COMPRAS_COLS, row[1:]) if "(*)" in v]
+        cur = {"now": dict(zip(COMPRAS_COLS, (num_ar(v) for v in row[1:]), strict=False)),
+               "raw": f"{label} | " + " | ".join(row)}
+        revised += [f"{sector} {harvest} {col}" for col, v in zip(COMPRAS_COLS, row[1:], strict=False) if "(*)" in v]
         out.setdefault(sector, {})[harvest] = cur
     if set(out) != {"exporters", "industry", "total"} or not cut:
         raise ScraperShapeError(f"Compras Soja: sectors {sorted(out)} / cut {head[0]!r}")
@@ -387,7 +405,8 @@ def compras() -> dict:
             "new_crop": sorted(harvests)[2], "old_crop": sorted(harvests)[0], "sectors": out, "revised_cells": revised,
             "age_days": (EDITION - date.fromisoformat(cut_date)).days,
             "source": src(COMPRAS, snip, unit="miles de t (thousand t)",
-                          note="Weekly cut on Wednesday. Values in parentheses are the same date a year earlier. (*) marks a revised cell. "
+                          note="Weekly cut on Wednesday. Values in parentheses are the same date a year earlier. "
+                               "(*) marks a revised cell. "
                                "Total Comprado = Precio Hecho + a Fijar; Saldo a Fijar = a Fijar not yet priced.")}
 
 
@@ -415,7 +434,8 @@ def annex_row(lines: list[str], key: str, must: tuple[str, ...]) -> tuple[list[f
                     for code in must:
                         if code not in lab:
                             raise ScraperShapeError(f"Anexo II row {key}: {code} not in the row label {lab!r}")
-                    return [float(v.replace(",", ".")) for v in (m.group(1) + m.group(2)).split()], re.sub(r"\s+", " ", lab + " " + m.group(0)).strip()
+                    return ([float(v.replace(",", ".")) for v in (m.group(1) + m.group(2)).split()],
+                            re.sub(r"\s+", " ", lab + " " + m.group(0)).strip())
     raise ScraperShapeError(f"Anexo II: row {key} not found")
 
 
@@ -433,8 +453,9 @@ def dex() -> dict:
             cols = annex_columns(pages[pg])
             vals, snip = annex_row(pages[pg], key, must)
             if len(cols) != len(vals):
-                raise ScraperShapeError(f"DEX: page {pg + 1} has {len(cols)} column headers but {len(vals)} rates for {key}: {cols}")
-            sched += [{"from": c, "pct": v} for c, v in zip(cols, vals)]
+                raise ScraperShapeError(f"DEX: page {pg + 1} has {len(cols)} column headers "
+                                        f"but {len(vals)} rates for {key}: {cols}")
+            sched += [{"from": c, "pct": v} for c, v in zip(cols, vals, strict=False)]
             snips.append(snip)
         rows[name] = {"ncm": key, "schedule": sched, "snippet": " / ".join(snips)}
     for name in rows:
@@ -456,7 +477,8 @@ def dex() -> dict:
     try:
         il = get(INFOLEG, retry=False)
         il_text = re.sub(r"\s+", " ", BeautifulSoup(il.content, "lxml").get_text(" ", strip=True))
-        mm = re.search(r"Esta norma (no )?(es complementada|ha sido modificada|es modificada)[^.]*\.", il_text) or re.search(r"[^.]{0,60}modificad[^.]{0,80}\.", il_text)
+        mm = re.search(r"Esta norma (no )?(es complementada|ha sido modificada|es modificada)[^.]*\.",
+                       il_text) or re.search(r"[^.]{0,60}modificad[^.]{0,80}\.", il_text)
         infoleg = {"state": "ok", "unamended": bool(mm and "no es complementada ni modificada" in mm.group(0)),
                    "source": src(INFOLEG, mm.group(0) if mm else il_text[:200])}
     except requests.RequestException as exc:
@@ -491,7 +513,8 @@ def dex() -> dict:
         "basis": "Rate by the shipment start date declared in the DJVE (Art. 2). Levied on the official FOB.",
         "today": {"beans": at("beans", ym), "meal": at("meal_oil", ym), "oil": at("meal_oil", ym)},
         "rows": rows, "infoleg": infoleg, "bora_scan": bora,
-        "source": src(BO + "/pdf/download_anexo", rows["beans"]["snippet"][:180] + " | " + rows["meal_oil"]["snippet"][:200],
+        "source": src(BO + "/pdf/download_anexo",
+                      rows["beans"]["snippet"][:180] + " | " + rows["meal_oil"]["snippet"][:200],
                       method="POST " + urllib.parse.urlencode(DEX_ANNEX), annex="Anexo II (IF-2026-53831692)"),
     }
 
@@ -517,16 +540,19 @@ def molienda() -> dict:
     page = get(MOL_PAGE)
     pt, _ = page_text(page.content)
     stamp = re.search(r"Datos corregidos al (\d\d)/(\d\d)/(\d{4})", pt)
-    months = [{"m": f"{int(a.year)}-{int(a.month):02d}", "crush_t": int(a.crush_t), "oil_t": int(a.oil_t), "meal_t": int(a.meal_t)}
+    months = [{"m": f"{int(a.year)}-{int(a.month):02d}", "crush_t": int(a.crush_t), "oil_t": int(a.oil_t),
+               "meal_t": int(a.meal_t)}
               for a in d.tail(25).itertuples()]
     return {"state": "ok", "unit": "t", "month": f"{ly}-{lm:02d}",
             "latest": {"crush_t": int(last.crush_t), "oil_t": int(last.oil_t), "meal_t": int(last.meal_t)},
-            "year_ago": {"crush_t": int(ya.crush_t.iloc[0]), "oil_t": int(ya.oil_t.iloc[0]), "meal_t": int(ya.meal_t.iloc[0])},
+            "year_ago": {"crush_t": int(ya.crush_t.iloc[0]), "oil_t": int(ya.oil_t.iloc[0]),
+                         "meal_t": int(ya.meal_t.iloc[0])},
             "ytd": {"crush_t": int(ytd.crush_t.sum()), "crush_t_year_ago": int(ytd_ya.crush_t.sum()), "months": lm},
             "months": months,
             "revised": f"{stamp.group(3)}-{stamp.group(2)}-{stamp.group(1)}" if stamp else None,
             "why": {} if stamp else {"revised": "no 'Datos corregidos al' stamp on the MAGyP page"},
-            "source": src(MOL_XLSX, " | ".join(f"{x.iloc[3, c] if c in (9, 16) else ''} {x.iloc[4, c]}: {x.iloc[d.index[-1], c]}".strip() for c in (0, 1, 2, 9, 16))
+            "source": src(MOL_XLSX, " | ".join(f"{x.iloc[3, c] if c in (9, 16) else ''} {x.iloc[4, c]}: "
+                                               f"{x.iloc[d.index[-1], c]}".strip() for c in (0, 1, 2, 9, 16))
                           + (f"; page: {stamp.group(0)}" if stamp else ""), unit="t", page=MOL_PAGE,
                           note="Cifras provisorias: MAGyP revises recent months.")}
 
@@ -571,18 +597,22 @@ def magyp_progress() -> dict:
         for href, d, m, y in MAGYP_WEEKLY.findall(page.text):
             found[date(int(y), int(m), int(d))] = href
     if not found:
-        raise ScraperShapeError("MAGyP estimaciones: no 'Informe Semanal al dd_mm_yyyy.pdf' link in this or last month's listing")
+        raise ScraperShapeError("MAGyP estimaciones: no 'Informe Semanal al dd_mm_yyyy.pdf' link "
+                                "in this or last month's listing")
     rep = max(found)
     href = found[rep]
     url = MAGYP_EST_HOST + urllib.parse.quote(href) if href.startswith("/") else href
     raw = get(url).content
     if not raw.startswith(b"%PDF"):
         raise ScraperShapeError(f"MAGyP weekly {rep}: link is not a PDF")
-    txt = subprocess.run(["pdftotext", "-layout", "-", "-"], input=raw, capture_output=True, check=True).stdout.decode("utf-8", "replace")
+    txt = subprocess.run(["pdftotext", "-layout", "-", "-"], input=raw, capture_output=True,
+                         check=True).stdout.decode("utf-8", "replace")
     title = re.search(r"Informe Semanal al (\d{1,2} de \w+ de \d{4})", txt)
     if not title or fecha_es(title.group(1)) != rep:
-        raise ScraperShapeError(f"MAGyP weekly: title date {title.group(1) if title else None!r} does not match the file date {rep}")
-    page = next((p for p in txt.split("\f") if "AVANCE DE LA SIEMBRA DE SOJA" in p and re.search(r"^\s*TOTAL PA[IÍ]S\s*$", p, re.M)), None)
+        raise ScraperShapeError(f"MAGyP weekly: title date {title.group(1) if title else None!r} "
+                                f"does not match the file date {rep}")
+    page = next((p for p in txt.split("\f") if "AVANCE DE LA SIEMBRA DE SOJA" in p
+                 and re.search(r"^\s*TOTAL PA[IÍ]S\s*$", p, re.M)), None)
     if page is None:
         raise ScraperShapeError(f"MAGyP weekly {rep}: no soy planting page with a TOTAL PAÍS row")
     lines = page.splitlines()
@@ -607,25 +637,31 @@ def magyp_progress() -> dict:
     for key, m in (("now", cur), ("year_ago", ago)):
         vals = [num_ar(v) for v in m.group(3).split()]
         if len(vals) != len(dates):
-            raise ScraperShapeError(f"MAGyP weekly {rep}: TOTAL PAÍS {m.group(1)} has {len(vals)} cells for {len(dates)} weeks")
+            raise ScraperShapeError(f"MAGyP weekly {rep}: TOTAL PAÍS {m.group(1)} has {len(vals)} cells "
+                                    f"for {len(dates)} weeks")
         if any(v is None or not 0 <= v <= 100 for v in vals):
-            raise ScraperShapeError(f"MAGyP weekly {rep}: TOTAL PAÍS {m.group(1)} carries a value outside 0..100: {vals}")
+            raise ScraperShapeError(f"MAGyP weekly {rep}: TOTAL PAÍS {m.group(1)} carries a value "
+                                    f"outside 0..100: {vals}")
         out[key] = {"campaign": m.group(1), "area_ha": num_ar(m.group(2)), "pct": vals[-1],
-                    "series": [{"week": f"{rep.year if int(d[3:]) <= rep.month else rep.year - 1}-{d[3:]}-{d[:2]}", "pct": v}
-                               for d, v in zip(dates, vals)]}
+                    "series": [{"week": f"{rep.year if int(d[3:]) <= rep.month else rep.year - 1}-{d[3:]}-{d[:2]}",
+                                "pct": v}
+                               for d, v in zip(dates, vals, strict=False)]}
     want = camp.group(1)[2:]
     if out["now"]["campaign"] != want:
-        raise ScraperShapeError(f"MAGyP weekly {rep}: first TOTAL PAÍS row is {out['now']['campaign']}, table says campaign {want}")
+        raise ScraperShapeError(f"MAGyP weekly {rep}: first TOTAL PAÍS row is {out['now']['campaign']}, "
+                                f"table says campaign {want}")
     try:
         ya_date = rep.replace(year=rep.year - 1)
     except ValueError:
         ya_date = rep.replace(year=rep.year - 1, day=28)
     return {"state": "ok", "report_date": rep.isoformat(), "campaign": camp.group(1), "unit": "% of area to sow",
             "planted_pct": out["now"]["pct"], "area_ha": out["now"]["area_ha"], "series": out["now"]["series"],
-            "year_ago": {"campaign": out["year_ago"]["campaign"], "pct": out["year_ago"]["pct"], "area_ha": out["year_ago"]["area_ha"],
+            "year_ago": {"campaign": out["year_ago"]["campaign"], "pct": out["year_ago"]["pct"],
+                         "area_ha": out["year_ago"]["area_ha"],
                          "date_approx": ya_date.isoformat(),
                          "note": "MAGyP prints last campaign's row under the same week-date header"},
-            "source": src(url, f"{title.group(0)} · AVANCE DE LA SIEMBRA DE SOJA · TOTAL PAÍS · {hdr.strip()} · {cur_raw.strip()} · {ago_raw.strip()}",
+            "source": src(url, f"{title.group(0)} · AVANCE DE LA SIEMBRA DE SOJA · TOTAL PAÍS · {hdr.strip()} · "
+                               f"{cur_raw.strip()} · {ago_raw.strip()}",
                           page=MAGYP_EST_LIST.format(ym=rep.strftime('%Y-%m')), unit="hectares; % of area to sow")}
 
 
@@ -638,7 +674,8 @@ def bcr() -> dict:
     try:
         r = get(BCR_EST)
         t, page = page_text(r.content)
-        soy = re.search(r"Soja Area Sembrada Rinde Produccion 2026/2027 ([\d,]*) ?MILLONES HA ([\d,]*) ?QQ/HA ([\d,]*) ?MILLONES TN "
+        soy = re.search(r"Soja Area Sembrada Rinde Produccion 2026/2027 ([\d,]*) ?MILLONES HA "
+                        r"([\d,]*) ?QQ/HA ([\d,]*) ?MILLONES TN "
                         r"2025/2026 ([\d,]*) ?MILLONES HA ([\d,]*) ?QQ/HA ([\d,]*) ?MILLONES TN", t)
         rep = re.search(r"Descargar - (\d{1,2} de \w+ de \d{4})", t)
         hor, soy_para = bcr_soy_horizon(page)
@@ -649,8 +686,10 @@ def bcr() -> dict:
         hor_ctx = re.search(r"[^.]*hay implantadas [^.]+\.", soy_para) if soy_para else None
         out["national"] = {
             "state": "ok", "report_date": fecha_es(rep.group(1)).isoformat(),
-            "new": {"campaign": "2026/2027", "area_mha": f(soy.group(1)), "yield_qq_ha": f(soy.group(2)), "prod_mt": f(soy.group(3))},
-            "old": {"campaign": "2025/2026", "area_mha": f(soy.group(4)), "yield_qq_ha": f(soy.group(5)), "prod_mt": f(soy.group(6))},
+            "new": {"campaign": "2026/2027", "area_mha": f(soy.group(1)), "yield_qq_ha": f(soy.group(2)),
+                    "prod_mt": f(soy.group(3))},
+            "old": {"campaign": "2025/2026", "area_mha": f(soy.group(4)), "yield_qq_ha": f(soy.group(5)),
+                    "prod_mt": f(soy.group(6))},
             "horizon_mt": f(hor.group(1)) if hor else None,
             "planted_pct": float(plant.group(1)) if plant else None,
             "why": {k: v for k, v in {
@@ -658,7 +697,8 @@ def bcr() -> dict:
                 "yield_qq_ha": "BCR's table leaves the 2026/27 yield cell blank" if not soy.group(2) else None,
                 "horizon_mt": "no soy production horizon sentence in this report's soy paragraph" if not hor else None,
                 "planted_pct": "no national planting sentence in this report" if not plant else None}.items() if v},
-            "source": src(BCR_EST, " ".join(x.group(0) for x in (soy, plant, hor_ctx, hor) if x), unit="million ha, qq/ha, million t"),
+            "source": src(BCR_EST, " ".join(x.group(0) for x in (soy, plant, hor_ctx, hor) if x),
+                          unit="million ha, qq/ha, million t"),
         }
     except requests.RequestException as exc:
         out["national"] = na(f"BCR national estimate page unreachable ({exc})")
@@ -672,13 +712,16 @@ def bcr() -> dict:
         raw = get(url).content
         pt = re.sub(r"\s+", " ", " ".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(raw)).pages))
         wk = re.search(r"Semana al (\d{1,2} de \w+ de \d{4})", pt)
-        m = re.search(r"La siembra de soja de 1ra alcanza el (\d+)% del área intencionada en la región núcleo[^.]*\.", pt)
+        m = re.search(r"La siembra de soja de 1ra alcanza el (\d+)% del área intencionada en la región núcleo[^.]*\.",
+                      pt)
         if not wk:
             raise ScraperShapeError("BCR weekly PDF: no 'Semana al' stamp")
         out["core"] = {"state": "ok", "week": fecha_es(wk.group(1)).isoformat(),
                        "first_soy_planted_pct": float(m.group(1)) if m else None,
-                       "why": {} if m else {"first_soy_planted_pct": "this week's report has no first-crop soy planting sentence"},
-                       "source": src(url, (wk.group(0) + " " + (m.group(0) if m else "")), page=BCR_WK, unit="% of intended area, core zone")}
+                       "why": ({} if m else
+                               {"first_soy_planted_pct": "this week's report has no first-crop soy planting sentence"}),
+                       "source": src(url, (wk.group(0) + " " + (m.group(0) if m else "")), page=BCR_WK,
+                                     unit="% of intended area, core zone")}
     except requests.RequestException as exc:
         out["core"] = na(f"BCR weekly core-zone report unreachable ({exc})")
     # BCBA: primary only. The hunt found it behind a Cloudflare block; news reprints are one-off URLs, not reproducible.
@@ -686,9 +729,11 @@ def bcr() -> dict:
         rr = S.get(BCBA, timeout=REQUEST_TIMEOUT)
         snippet = page_text(rr.content)[0][:160]
         blocked = "blocked" in snippet.lower()
-        out["bcba"] = na(f"the Bolsa de Cereales site refused this edition (HTTP {rr.status_code}{', a Cloudflare block' if blocked else ''}). "
+        out["bcba"] = na("the Bolsa de Cereales site refused this edition "
+                         f"(HTTP {rr.status_code}{', a Cloudflare block' if blocked else ''}). "
                          "News reprints are one-off articles, so they are not used" if rr.status_code != 200 else
-                         "Bolsa de Cereales primary site answered, but no parser exists for it yet (it was blocked when the source was proven)",
+                         "Bolsa de Cereales primary site answered, but no parser exists for it yet "
+                         "(it was blocked when the source was proven)",
                          source=src(BCBA, snippet, status=rr.status_code))
     except requests.RequestException as exc:
         out["bcba"] = na(f"Bolsa de Cereales primary site unreachable ({exc})")

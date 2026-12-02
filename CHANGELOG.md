@@ -4,6 +4,28 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — licence gates removed (#705, docs #709, 2026-12-02)
+
+Owner rule 2026-12-01: licensing never gates, hides or caveats data. Attribution lines and
+software licences stay.
+
+- **Comex Stat unit value.** `COMEXSTAT_PUBLISH_UNIT_VALUE`, the feed's `unit_value_gate` and its
+  withheld note are deleted; every block-07 row prints `Unit value, USD/MT` with its trend and the
+  "average … not a price" caveat. The globe's Comex Stat note no longer says "withheld".
+- **AgRural BRL quote.** A new `AgRural soybean` card shows the raw R$ BRL/MT print with its own date,
+  beside the USD and basis cards (`agrural_soy_brl` / `agrural_soy_date`).
+- **Verifier withholding.** `verify/licence.py` is gone: every accuracy record keeps `displayed_value`
+  and `source_value`. `verify/publishers.py` holds only each publisher's attribution line; an unknown
+  publisher still fails with `RecordError`.
+- **AFEX reason.** The Nigeria price leg's withdrawal reason no longer cites AFEX's terms; it names the
+  switch (`config.AFEX_PUBLISH_RAW`), which stays on.
+- **Docs (#709).** Licence-risk wording dropped from README (SEA/SOPA † footnote, which was false since
+  2026-10-21, and the AFEX ‡ caveat), `LAYERS.md` (SAGIS, AFEX, Agmarknet) and `ARCHITECTURE.md`
+  (SEA/SOPA). The capability table's globe row moves to operationally verified (world-edition run
+  46817227046, deploy run 46819351502); README's deploy diagram counts 15 pages.
+- **Tests.** `tests/test_brazil_export_flows.py`, `tests/test_agrural_brl_quote.py` and
+  `tests/test_verify_record.py` pin the open state in place of the gates.
+
 ## Unreleased — globe perf, assets and the last visual gaps (Fix E, 2026-12-02)
 
 - **Plotly self-hosted (M15).** The scan loads a partial Plotly bundle (`assets/plotly-finance-2.35.0.min.js`,

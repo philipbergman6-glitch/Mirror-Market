@@ -134,5 +134,7 @@ def baseline() -> dict:
 
 if __name__ == "__main__":
     b = baseline()
-    E.write("intraday", {**b, "feed": {"state": "not_running", "reason": "written by export_intraday.py: no intraday fetch has run"},
-                         "instruments": [{**i, "state": "not_running", "reason": "feed not running"} for i in b["instruments"]]})
+    E.write("intraday", {**b, "feed": {"state": "not_running",
+                                       "reason": "written by export_intraday.py: no intraday fetch has run"},
+                         "instruments": [{**i, "state": "not_running", "reason": "feed not running"}
+                                         for i in b["instruments"]]})
