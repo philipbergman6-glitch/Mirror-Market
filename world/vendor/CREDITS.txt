@@ -17,12 +17,24 @@ countries-110m.json
   (curl in its session log, 2026-11-29), and the file is byte-identical to it
   today (sha256 2516c915…94eee8).
 
-earth/blue-marble.webp
-  Blue Marble imagery: NASA Earth Observatory / NASA Visible Earth.
+earth/blue-marble-ng.webp
+  NASA Blue Marble: Next Generation (BMNG), the cloud-free composite (#710,
+  QA M6: the earlier texture had clouds painted in, which read as live
+  weather; the day's real clouds are now their own dated layer, see
+  world/clouds.py). NASA Earth Observatory / NASA Visible Earth, served by
+  NASA GIBS as layer BlueMarble_NextGeneration ("Blue Marble (MODIS)").
   NASA imagery is not copyrighted; credit "NASA" is requested.
-  Re-encoded 2026-12-02 (QA M17) from the 4096x2048 blue-marble.jpg first
-  committed in f40bb23 (still in git history): cwebp -q 82 -m 6 -sharp_yuv,
-  same pixel size, 1.46 MB -> 0.67 MB.
+  Fetched 2026-12-02 as one 4096x2048 PNG (EPSG:4326, -180..180, 90..-90) from
+  https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=4096&HEIGHT=2048&FORMAT=image/png&LAYERS=BlueMarble_NextGeneration&STYLES=
+  (PNG sha256 15e36af6…4162e; GIBS tiles it from JPEG, so the PNG is not
+  lossless at source). Encoded: cwebp -q 82 -m 6 -sharp_yuv, 7.5 MB -> 0.64 MB.
+  It replaces blue-marble.webp (clouds baked in), still in git history.
+
+data/clouds.webp (in each edition's bundle, not in vendor/)
+  The day's clouds: NASA GIBS, VIIRS on NOAA-20, Band I5 brightness
+  temperature (layers VIIRS_NOAA20_Brightness_Temp_BandI5_Night and _Day).
+  Fetched by the morning build (world/mods/export_clouds.py), never by the
+  page. Credit: NASA EOSDIS GIBS / LANCE.
 
 earth/topology.webp
   Relief (bump) texture used by the "?earth=real" view: the example image

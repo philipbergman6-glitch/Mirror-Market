@@ -137,10 +137,12 @@
     // ── the globe layers (this module is their only owner) ───────────────
     const REAL = MW.REAL, RM = MW.RM;
     const COL = REAL
-      ? { track: 'rgba(255,200,95,0.95)', trackDim: 'rgba(255,200,95,0.55)', wind: 'rgba(255,170,80,0.9)', eye: '#FFC14D', ring: t => `rgba(255,193,77,${(1 - t) * 0.8})`, clear: '#A6F0C2', hollow: 'rgba(255,255,255,0.75)', unread: '#F4D58A', alert: '#FF7A66', warning: '#FFC14D', info: '#F4D58A' }
-      : { track: 'rgba(168,115,10,0.95)', trackDim: 'rgba(168,115,10,0.55)', wind: 'rgba(194,59,46,0.75)', eye: '#A8730A', ring: t => `rgba(168,115,10,${(1 - t) * 0.7})`, clear: '#2D6A4F', hollow: '#7D857F', unread: '#A8730A', alert: '#C23B2E', warning: '#A8730A', info: '#8B6914' };
+      ? { track: 'rgba(255,200,95,0.95)', trackDim: 'rgba(255,200,95,0.55)', wind: 'rgba(255,170,80,0.9)', cone: 'rgba(255,170,80,0.5)', eye: '#FFC14D', ring: t => `rgba(255,193,77,${(1 - t) * 0.8})`, clear: '#A6F0C2', hollow: 'rgba(255,255,255,0.75)', unread: '#F4D58A', alert: '#FF7A66', warning: '#FFC14D', info: '#F4D58A' }
+      : { track: 'rgba(168,115,10,0.95)', trackDim: 'rgba(168,115,10,0.55)', wind: 'rgba(194,59,46,0.75)', cone: 'rgba(194,59,46,0.4)', eye: '#A8730A', ring: t => `rgba(168,115,10,${(1 - t) * 0.7})`, clear: '#2D6A4F', hollow: '#7D857F', unread: '#A8730A', alert: '#C23B2E', warning: '#A8730A', info: '#8B6914' };
     const ALT = 0.018;
     const pin = html => `<div class="pin" style="transform:none">${html}</div>`;
+    // Every drawn thing carries its words twice: as the hover label, and as `info` for the card a click pins.
+    const tag = (d, info) => Object.assign(d, { info, label: pin(info) });
 
     // A point at `km` along bearing `brg` from (lat, lon), on the repo's own sphere (hazards.EARTH_RADIUS_KM).
     const R = C.geometry.earth_radius_km, NM = C.geometry.nm_to_km, rad = Math.PI / 180;
@@ -174,18 +176,27 @@
       const when = `${esc(s.source)}${s.advisory ? ` advisory ${esc(s.advisory)}` : ''}, issued ${esc(s.issued_label)}`;
       const t = s.track || [];
       if (t.length > 1) {
-        paths.push({ pts: t.map(p => [p.lat, p.lon, ALT]), kind: 'track', label: pin(`<b style="font-family:var(--f-display)">${name}</b><small>Forecast track to +${t[t.length - 1].tau_h} h · ${when}. A forecast, not an observed path.</small>`) });
+        paths.push(tag({ pts: t.map(p => [p.lat, p.lon, ALT]), kind: 'track' }, `<b style="font-family:var(--f-display)">${name}</b><small>Forecast track to +${t[t.length - 1].tau_h} h · ${when}. A forecast, not an observed path.</small>`));
       }
       const t0 = t.find(p => p.tau_h === 0) || t[0];
-      const r34 = t0?.radii_nm?.['34'];
+      const radii = p => p?.radii_nm?.['34'];
+      const r34 = radii(t0);
       if (t0 && r34 && r34.some(v => has(v) && v > 0)) {
-        const label = pin(`<b style="font-family:var(--f-display)">${name}: 34 kt wind field</b><small>Quadrant radii as published, ${esc(r34.map(v => v ?? 'n/a').join(' / '))} nm (NE / SE / SW / NW) · ${when}</small>`);
-        for (const pts of windOutlines(t0, r34)) paths.push({ pts, kind: 'wind', label });
+        const info = `<b style="font-family:var(--f-display)">${name}: 34 kt wind field</b><small>Quadrant radii as published, ${esc(r34.map(v => v ?? 'n/a').join(' / '))} nm (NE / SE / SW / NW) · ${when}</small>`;
+        for (const pts of windOutlines(t0, r34)) paths.push(tag({ pts, kind: 'wind' }, info));
       }
-      for (const p of t) if (p.tau_h > 0) points.push({ lat: p.lat, lng: p.lon, r: 0.32, h: 0.02, c: COL.trackDim, label: pin(`<b style="font-family:var(--f-display)">${name} +${p.tau_h} h</b><small>Forecast position · <span class="num">${p.vmax_kt}</span> kt · ${when}</small>`) });
+      // The cone: the agency's forecast 34 kt radii at each forecast hour, each its own outline. Where a forecast
+      // hour publishes no radii, nothing is drawn for it (never widened from a neighbour).
+      for (const p of t) {
+        const q = radii(p);
+        if (p === t0 || !p.forecast || !q || !q.some(v => has(v) && v > 0)) continue;
+        const info = `<b style="font-family:var(--f-display)">${name} +${p.tau_h} h: forecast 34 kt wind field</b><small>Quadrant radii ${esc(q.map(v => v ?? 'n/a').join(' / '))} nm (NE / SE / SW / NW) · ${when}. A forecast, not an observation.</small>`;
+        for (const pts of windOutlines(p, q)) paths.push(tag({ pts, kind: 'cone' }, info));
+      }
+      for (const p of t) if (p.tau_h > 0) points.push(tag({ lat: p.lat, lng: p.lon, r: 0.32, h: 0.02, c: COL.trackDim }, `<b style="font-family:var(--f-display)">${name} +${p.tau_h} h</b><small>Forecast position · <span class="num">${p.vmax_kt}</span> kt · ${when}</small>`));
       const lat = t0?.lat ?? s.lat, lng = t0?.lon ?? s.lon;
       if (lat !== null && lat !== undefined && lng !== null && lng !== undefined) {
-        points.push({ lat, lng, r: 0.75, h: 0.032, c: COL.eye, label: pin(`<b style="font-family:var(--f-display)">${name}</b><small>${esc(s.class_label)}${s.vmax_kt !== null ? ` · <span class="num">${s.vmax_kt}</span> kt` : ''} · position at ${when}</small>`) });
+        points.push(tag({ lat, lng, r: 0.75, h: 0.032, c: COL.eye }, `<b style="font-family:var(--f-display)">${name}</b><small>${esc(s.class_label)}${s.vmax_kt !== null ? ` · <span class="num">${s.vmax_kt}</span> kt` : ''} · position at ${when}</small>`));
         if (!RM) rings.push({ lat, lng });
       }
     }
@@ -193,24 +204,42 @@
       const name = `<b style="font-family:var(--f-display)">${esc(p.short)}</b>`;
       if (p.state === 'not_covered' || p.state === 'failed' || p.state === 'stale') {
         const why = p.state === 'not_covered' ? `Not covered: ${tidy(p.reason)}` : `Not assessed: ${tidy(p.reason)}`;
-        paths.push({ pts: circle(p.lat, p.lon, 1.1), kind: p.state === 'not_covered' ? 'hollow' : 'unread', label: pin(`${name}<small>${why}</small>`) });
+        paths.push(tag({ pts: circle(p.lat, p.lon, 1.1), kind: p.state === 'not_covered' ? 'hollow' : 'unread' }, `${name}<small>${why}</small>`));
       } else {
         const c = p.state === 'clear' ? COL.clear : COL[p.severity] || COL.info;
         const what = p.state === 'clear' ? `Checked: no storm within ${C.lookahead_h} h` : tidy(p.chip || p.sentence);
-        points.push({ lat: p.lat, lng: p.lon, r: 0.6, h: 0.022, c, label: pin(`${name}<small>${what}</small>`) });
+        points.push(tag({ lat: p.lat, lng: p.lon, r: 0.6, h: 0.022, c }, `${name}<small>${what}</small>`));
       }
     }
 
     G.pathPoints('pts').pathPointLat(p => p[0]).pathPointLng(p => p[1]).pathPointAlt(p => p[2])
-      .pathColor(p => p.kind === 'track' ? COL.track : p.kind === 'wind' ? COL.wind : p.kind === 'unread' ? COL.unread : COL.hollow)
-      .pathStroke(p => p.kind === 'track' ? 1.8 : 1.3)
+      .pathColor(p => p.kind === 'track' ? COL.track : p.kind === 'wind' ? COL.wind : p.kind === 'cone' ? COL.cone : p.kind === 'unread' ? COL.unread : COL.hollow)
+      .pathStroke(p => p.kind === 'track' ? 1.8 : p.kind === 'cone' ? 1.0 : 1.3)
       .pathDashLength(p => p.kind === 'track' ? 0.025 : 1).pathDashGap(p => p.kind === 'track' ? 0.012 : 0)
       .pathDashAnimateTime(0).pathTransitionDuration(0)
-      .pathLabel(p => p.label);
+      .pathLabel(p => p.label).onPathClick(d => pick(d.info));
     G.pointLat('lat').pointLng('lng').pointRadius('r').pointAltitude('h').pointColor('c')
-      .pointResolution(16).pointsMerge(false).pointsTransitionDuration(0).pointLabel('label');
+      .pointResolution(16).pointsMerge(false).pointsTransitionDuration(0).pointLabel('label').onPointClick(d => pick(d.info));
     G.ringLat('lat').ringLng('lng').ringColor(() => COL.ring).ringMaxRadius(3.2)
       .ringPropagationSpeed(1.2).ringRepeatPeriod(1800).ringAltitude(ALT);
+
+    // ── on the globe: one line for the storm check, and the card a click pins (#710) ─────
+    const note = document.getElementById('mod-cyclones-globe');
+    const noteLine = !answered.length
+      ? '<span class="withheld"><b>n/a</b></span> Storms: no cyclone source could be read today.'
+      : !storms.length
+        ? `Storms: no active tropical cyclone ${stamp(true)}.`
+        : `Storms: ${storms.length === 1 ? 'one active tropical cyclone' : `${storms.length} active tropical cyclones`}, agency forecast tracks and 34 kt wind fields drawn. Select a storm for its advisory. ${stamp()}`;
+    function pick(info) {
+      if (!note || !info) return;
+      note.querySelector('.mod-cyclones-pick')?.remove();
+      const card = document.createElement('div');
+      card.className = 'mod-cyclones-pick';
+      card.innerHTML = `<div class="mod-cyclones-pick-body">${info}</div><button type="button" class="mod-cyclones-pick-close" aria-label="Close storm detail">Close</button>`;
+      card.querySelector('button').addEventListener('click', () => card.remove());
+      note.append(card);
+    }
+    if (note) note.innerHTML = `<p class="mod-cyclones-globe-line">${noteLine}</p>`;
 
     let shown = null;
     const sync = () => {
@@ -218,6 +247,7 @@
       if (on === shown) return;
       shown = on;
       G.pathsData(on ? paths : []).pointsData(on ? points : []).ringsData(on ? rings : []);
+      if (note) { note.hidden = !on; if (!on) note.querySelector('.mod-cyclones-pick')?.remove(); }
     };
     MW.on('wp', sync);
     MW.on('room', sync);

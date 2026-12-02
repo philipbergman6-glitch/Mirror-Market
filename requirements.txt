@@ -27,3 +27,5 @@ boto3~=1.43.0
 # Loads the local .env before config.py binds its key constants. Inert in CI,
 # which sets its keys from GitHub secrets and ships no .env.
 python-dotenv~=1.2.3
+# The globe's daily cloud layer (world/clouds.py, #710) decodes NASA GIBS PNGs and encodes WebP.
+pillow~=12.3.0

@@ -201,7 +201,7 @@
   function guardPins() {
     const pins = [...document.querySelectorAll('#globe .pin')];
     const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    const block = [document.querySelector('.route'), document.querySelector('.wp.is-on'), document.querySelector('.mast'), document.querySelector('.sheet-handle.is-on'), document.querySelector('#tide.is-on')]
+    const block = [document.querySelector('.route'), document.querySelector('.wp.is-on'), document.querySelector('.mast'), document.querySelector('.sheet-handle.is-on'), document.querySelector('#tide.is-on'), document.querySelector('#globe-notes')]
       .map(e => e && e.getBoundingClientRect()).filter(r => r && r.width && r.height);
     const shown = [];
     for (const el of pins) {
@@ -280,10 +280,10 @@
       .arcLabel(a => `<div class="pin" style="transform:none;translate:none">${esc(a.label)}</div>`);
     if (REAL) {
       // NASA Blue Marble (public domain) + relief bump; no key, no tiles, nothing fetched from a map vendor.
-      // WebP (M17): 0.67 MB and 0.07 MB, from a 1.46 MB JPEG and a 0.38 MB PNG at the same 4096 and 2048 px.
+      // WebP (M17): the cloud-free Blue Marble NG (#710) 0.64 MB and the bump map 0.07 MB, at 4096 and 2048 px.
       // The colour map loads first (world.html.j2 preloads it from <head>); the bump map only once it has
       // arrived, so the relief never competes with the picture for the first seconds of bandwidth.
-      const EARTH = BASE + 'vendor/earth/blue-marble.webp';
+      const EARTH = BASE + 'vendor/earth/blue-marble-ng.webp';
       G.globeImageUrl(EARTH);
       const colour = new Image();
       colour.crossOrigin = 'anonymous'; // the same request three.js makes, so the browser serves one download

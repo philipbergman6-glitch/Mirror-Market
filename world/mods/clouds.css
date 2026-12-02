@@ -1,0 +1,15 @@
+/* Mirror World mod: clouds (#710). Scope every rule under #mod-clouds (or .mod-clouds-*).
+   The caption sits in #globe-notes (world.css places that plate over the globe). */
+#mod-clouds .mod-clouds-line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0; }
+#mod-clouds .mod-clouds-label { font-weight: 600; color: #F2F1EA; }
+#mod-clouds .mod-clouds-line b { color: #F4D58A; font-weight: 600; }
+#mod-clouds .mod-clouds-toggle { font: 600 11px/1 var(--f-text); color: #8FD9AE; background: none; border: 1px solid rgba(143,217,174,.45); border-radius: 10px; padding: 3px 8px; cursor: pointer; }
+#mod-clouds .mod-clouds-toggle:hover { border-color: #8FD9AE; }
+#mod-clouds .mod-clouds-more { margin-top: 2px; }
+#mod-clouds .mod-clouds-more summary { cursor: pointer; color: #A9B4B0; font-size: 11px; }
+#mod-clouds .mod-clouds-more p { margin: 4px 0 0; color: #C9D2CE; font-size: 11px; line-height: 1.45; }
+@media (max-width: 860px) {
+  #mod-clouds .mod-clouds-more { display: none; }
+  /* a long reason would cover the globe: three lines, the whole of it in the title */
+  #mod-clouds .mod-clouds-withheld { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+}

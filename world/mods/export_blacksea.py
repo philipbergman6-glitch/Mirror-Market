@@ -27,7 +27,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import openpyxl  # noqa: E402
 
 import config  # noqa: E402
@@ -81,7 +80,7 @@ def build() -> dict:
     hist = [{"week": r.Date.date().isoformat(), "usd_t": float(r.price_usd),
              "chg": round(float(r.price_usd) - float(p.price_usd), 2) if (r.Date - p.Date).days == 7 else None,
              "chg_vs": p.Date.date().isoformat()}
-            for p, r in zip(tail, tail[1:])]
+            for p, r in zip(tail, tail[1:], strict=False)]
     others = []
     for col, name in OTHERS.items():
         df = parsed.get(col)
@@ -97,7 +96,8 @@ def build() -> dict:
            "publisher": "European Commission, Oilseeds Market Observatory, World oilseed prices (FOB)"}
     if age > BUDGET_DAYS:
         return {"state": "stale", "week": week.isoformat(), "age_days": age, "age_budget_days": BUDGET_DAYS,
-                "reason": f"the newest EC week ({week.isoformat()}) is {age} days old, past the {BUDGET_DAYS}-day budget",
+                "reason": f"the newest EC week ({week.isoformat()}) is {age} days old, "
+                          f"past the {BUDGET_DAYS}-day budget",
                 "source": src}
     return {
         "state": "ok", "week": week.isoformat(), "published": update.isoformat(),

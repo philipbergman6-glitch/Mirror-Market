@@ -35,8 +35,6 @@ extend-exclude = [
     ".venv",
     "docs",
     "data",
-    # temporary until world/ is wired into the site (issue #701)
-    "world",
 ]
 
 [tool.ruff.lint]

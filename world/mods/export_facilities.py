@@ -28,7 +28,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import _edition as E  # noqa: E402
-
 import yaml  # noqa: E402
 
 REGISTER = E.BUILD / "mods" / "facilities_register.yaml"
@@ -122,9 +121,11 @@ def main() -> None:
         k_name = (r["player"], r["type"], " ".join(str(r["name"]).casefold().split()), r["country"])
         k_pt = (r["player"], r["type"], round(lat, 3), round(lon, 3))
         if k_name in seen_name:
-            flags.append({"id": fid, "flag": "duplicate", "detail": f"same player, type and name as row {seen_name[k_name]}"})
+            flags.append({"id": fid, "flag": "duplicate",
+                          "detail": f"same player, type and name as row {seen_name[k_name]}"})
         if k_pt in seen_pt and r.get("precision") == "site":
-            flags.append({"id": fid, "flag": "duplicate", "detail": f"same player and type at the same site as row {seen_pt[k_pt]}"})
+            flags.append({"id": fid, "flag": "duplicate",
+                          "detail": f"same player and type at the same site as row {seen_pt[k_pt]}"})
         seen_name.setdefault(k_name, i)
         seen_pt.setdefault(k_pt, i)
 
@@ -155,7 +156,8 @@ def main() -> None:
         }
         if age > budget:
             withheld.append({"id": fid, "player": item["player"], "name": item["name"], "country": item["country"],
-                             "reason": f"checked {checked.isoformat()}, {age} days ago, past the {budget}-day budget for this register"})
+                             "reason": f"checked {checked.isoformat()}, {age} days ago, "
+                                       f"past the {budget}-day budget for this register"})
             continue
         out.append(item)
     _fail(errors)

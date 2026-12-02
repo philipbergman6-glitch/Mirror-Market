@@ -42,13 +42,13 @@ Narrow the claim. Keep the ambition on a documented track.
 Two failure modes were available and both were rejected:
 
 - **Quietly delete the ambition.** Loses the reason half the architecture
-  exists — the price-type vocabulary, the trust registry, the same-session
-  join rule and the licence gate were all built *because* someone intends to
+  exists — the price-type vocabulary, the trust registry and the same-session
+  join rule were all built *because* someone intends to
   sell this. Deleting the destination makes those look like over-engineering.
 - **Keep the claim and build toward it.** Costs money before there is anyone to
   charge. Every item below needs paid data (CME/DCE/MATIF settlements, Platts,
-  Baltic) or a counterparty network. Licensing gates publishing, not
-  building; this is the same rule pointed at scope.
+  Baltic) or a counterparty network. Spend follows a paying customer, not
+  the other way round.
 
 ### What is on the expansion track
 
