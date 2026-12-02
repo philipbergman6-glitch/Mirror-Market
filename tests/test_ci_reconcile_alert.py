@@ -284,7 +284,7 @@ def test_the_workflow_wires_the_alarm_without_gating_or_reddening_the_publish() 
     job = jobs["reconcile-trusted"]
 
     assert job["continue-on-error"] is True
-    assert job["needs"] == "check"
+    assert job["needs"] == ["resolve", "check"]  # Q3: still gated on a green check, of the resolved commit
     assert "reconcile-trusted" not in str(jobs["build-deploy"].get("needs"))
 
     steps = {step.get("id") or step.get("name"): step for step in job["steps"]}
