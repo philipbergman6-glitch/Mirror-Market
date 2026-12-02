@@ -36,10 +36,14 @@ WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi"
 #: Night passes first; the day passes fill what the night composite does not reach.
 PRODUCTS = ("VIIRS_NOAA20_Brightness_Temp_BandI5_Night", "VIIRS_NOAA20_Brightness_Temp_BandI5_Day")
 COLORMAP_URL = "https://gibs.earthdata.nasa.gov/colormaps/v1.3/VIIRS_Brightness_Temp_BandI5.xml"
-TIMEOUT_S = 60.0
+TIMEOUT_S = 40.0
 #: Seconds to wait before each further try of a failure the server may not repeat (#710: GIBS' WMS
 #: answered five of six requests with a ServiceException on 2 Dec 2026, then drew the next one).
-RETRY_WAITS_S = (10.0, 30.0, 60.0)
+#: Every request timing out on every try must still end inside the build's step timeout
+#: (world/build.py TIMEOUTS["clouds"]), so the layer is withheld with GIBS' reason, not a kill.
+RETRY_WAITS_S = (10.0, 30.0)
+#: Requests per build: the colormap, then each product.
+REQUESTS = 1 + len(PRODUCTS)
 #: Brightness temperature (K) at and above which a pixel draws clear, and at and below which opaque.
 WARM_K = 265
 COLD_K = 215
@@ -48,6 +52,7 @@ COLD_K = 215
 MIN_COVERAGE = 0.98
 #: The texture's ceiling (compressed): #710's budget. Over it, the layer is withheld, never shrunk to fit.
 MAX_BYTES = 3_000_000
+CREDIT = "NASA EOSDIS GIBS / LANCE, VIIRS on NOAA-20"
 #: WebP quality of the opacity texture (one grey channel: the page uses it as the alpha map).
 WEBP_QUALITY = 80
 
@@ -208,5 +213,10 @@ def build_layer(day: date, get: Getter, *, width: int = 4096, height: int = 2048
         "source": "NASA GIBS", "products": list(PRODUCTS), "valid_date": day.isoformat(),
         "label": _label(day), "width": width, "height": height, "bytes": len(texture),
         "warm_k": WARM_K, "cold_k": COLD_K, "coverage": round(coverage, 4),
+        "method": (f"VIIRS (NOAA-20) Band I5 infrared brightness temperature, the night overpasses of "
+                   f"{day.isoformat()} UTC filled by its day overpasses. Opaque at {COLD_K} K and colder, "
+                   f"clear at {WARM_K} K and warmer. Cold ground (snow, ice) reads as cloud: infrared sees "
+                   "temperature, not water."),
+        "credit": CREDIT,
     }
     return CloudLayer(texture, meta)

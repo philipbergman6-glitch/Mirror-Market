@@ -4,8 +4,8 @@ Run from the Mirror-Market repo root (`python -m world.build` runs it as a step 
     .venv/bin/python world/mods/export_clouds.py
 
 Writes data/clouds.webp (cloud opacity, one grey channel) and data/clouds.json (what it is: product,
-valid day, label, coverage, thresholds). All the logic is world/clouds.py; this file only dates the
-request and writes the two files.
+valid day, label, coverage, thresholds, method, credit). All the logic and the page's words are
+world/clouds.py; this file only dates the request and writes the two files.
 
 Fetches from NASA GIBS (no key) even under --no-refresh: that flag freezes the edition DB, and this
 step never opens it. If the imagery cannot be had, it exits 1 with the reason as its last line; the
@@ -41,11 +41,6 @@ def main() -> None:
         "texture": tex.name,
         "sha256": hashlib.sha256(layer.texture).hexdigest(),
         "retrieved_at": now.isoformat(timespec="seconds"),
-        "method": (f"VIIRS (NOAA-20) Band I5 infrared brightness temperature, the night overpasses of "
-                   f"{day.isoformat()} UTC filled by its day overpasses. Opaque at {layer.meta['cold_k']} K "
-                   f"and colder, clear at {layer.meta['warm_k']} K and warmer. Cold ground (snow, ice) "
-                   "reads as cloud: infrared sees temperature, not water."),
-        "credit": "NASA EOSDIS GIBS / LANCE, VIIRS on NOAA-20",
     })
     print(f"clouds: {day.isoformat()} UTC, {layer.meta['bytes']:,} bytes, "
           f"{layer.meta['coverage']:.1%} of 60S to 60N covered", file=sys.stderr)

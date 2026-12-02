@@ -236,3 +236,9 @@ def test_the_edition_draws_the_last_complete_utc_day(now, day):
 def test_a_naive_clock_is_refused():
     with pytest.raises(ValueError, match="timezone"):
         C.target_day(datetime(2026, 12, 2, 6, 30))
+
+
+def test_every_request_failing_slowly_on_every_try_still_ends_inside_the_builds_step_timeout():
+    from world import build
+    worst = C.REQUESTS * ((len(C.RETRY_WAITS_S) + 1) * C.TIMEOUT_S + sum(C.RETRY_WAITS_S))
+    assert worst < build.TIMEOUTS["clouds"]

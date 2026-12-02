@@ -280,7 +280,7 @@
       .arcLabel(a => `<div class="pin" style="transform:none;translate:none">${esc(a.label)}</div>`);
     if (REAL) {
       // NASA Blue Marble (public domain) + relief bump; no key, no tiles, nothing fetched from a map vendor.
-      // WebP (M17): 0.67 MB and 0.07 MB, from a 1.46 MB JPEG and a 0.38 MB PNG at the same 4096 and 2048 px.
+      // WebP (M17): the cloud-free Blue Marble NG (#710) 0.64 MB and the bump map 0.07 MB, at 4096 and 2048 px.
       // The colour map loads first (world.html.j2 preloads it from <head>); the bump map only once it has
       // arrived, so the relief never competes with the picture for the first seconds of bandwidth.
       const EARTH = BASE + 'vendor/earth/blue-marble-ng.webp';
