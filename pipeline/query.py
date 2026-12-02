@@ -165,6 +165,16 @@ def read_brazil_exports(product: str | None = None) -> pd.DataFrame:
     return _read_table("brazil_exports", "product", product, date_cols=("month_end",))
 
 
+def read_brazil_port_flows() -> pd.DataFrame:
+    """Read ANEC weekly port flows (Layer 38) from SQLite, dates as ISO strings.
+
+    One row per printed cell; ``basis`` is 'shipped' or 'scheduled' (the
+    line-up — never call it shipments). Strings, not datetimes: the fetcher
+    compares ``article_lastmod`` and the windows exactly as stored.
+    """
+    return _read_table("brazil_port_flows", date_cols=())
+
+
 def read_sea_india_rates(series: str | None = None) -> pd.DataFrame:
     """Read SEA weekly comparative rates (Layer 32) from SQLite.
 

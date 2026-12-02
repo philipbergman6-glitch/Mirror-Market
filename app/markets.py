@@ -513,6 +513,10 @@ class Market:
     # an origin whose customs agency publishes open, CI-reachable monthly data
     # has one, so no absent reason is owed for its absence.
     customs_exports: str | None = None
+    # Layer 38 (#707). A key into config.PORT_FLOWS — weekly shipments and
+    # line-up by port, rendered in block 07 beside the customs exports. None
+    # is the ordinary case, for the same reason as customs_exports.
+    port_flows: str | None = None
     absent_reasons: dict[str, str] = field(default_factory=dict)
     # Wired in a second pass by `load_markets()` — a leg names another market,
     # so every market has to exist before any ledger can be resolved.
@@ -946,6 +950,9 @@ def _market(slug: str, raw: dict) -> Market:
         raise ValueError(
             f"market {slug!r} customs_exports {customs!r} is not in CUSTOMS_EXPORTS"
         )
+    port_flows = raw.get("port_flows")
+    if port_flows is not None and port_flows not in config.PORT_FLOWS:
+        raise ValueError(f"market {slug!r} port_flows {port_flows!r} is not in PORT_FLOWS")
     if raw.get("currency_pair") and raw["currency_pair"] not in config.CURRENCY_TICKERS:
         raise ValueError(
             f"market {slug!r} currency_pair {raw['currency_pair']!r} is not in CURRENCY_TICKERS"
@@ -976,6 +983,7 @@ def _market(slug: str, raw: dict) -> Market:
         weather_roles=weather_roles,
         river_gauges=tuple(raw.get("river_gauges") or ()),
         customs_exports=customs,
+        port_flows=port_flows,
         psd_country=raw.get("psd_country"),
         players_country=raw.get("players_country"),
         absent_reasons=reasons,

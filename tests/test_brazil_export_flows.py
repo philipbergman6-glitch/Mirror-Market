@@ -164,7 +164,9 @@ def test_the_unit_value_reaches_the_markup_with_its_caveat(ctx):
     assert "Unit value, USD/MT" in html
     assert "$487.5<" in html
     assert "not a price" in html
-    assert "withheld" not in html.lower()
+    # Scoped to the customs section: the weekly port block below it (#707)
+    # withholds on its own terms in this fixture, which holds no ANEC rows.
+    assert "withheld" not in html.split("Port shipments and line-up")[0].lower()
 
 
 def test_attribution_reaches_the_markup(ctx):

@@ -116,6 +116,11 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
     # CONAB survey values are stamped with the fetch date; prior surveys
     # are unrecoverable from the source file.
     "brazil_estimates": ("source", "commodity", "crop_year", "attribute", "report_date"),
+    # Layer 38 (#707): ANEC's listing serves the newest weekly article and an
+    # occasional compilation; the 2021→ archive #73 saw is gone, so this CSV
+    # is the only record of every past week. Re-issued windows are replaced
+    # whole by the store, keyed on the cell.
+    "brazil_port_flows": ("week_start", "basis", "port", "commodity", "article_url"),
     # AMS 3147 publishes a daily PDF; only the current report is served.
     "gulf_bids": ("report_date", "commodity", "location", "delivery"),
     # WASDE self-heals 12 months; the CSV preserves revisions beyond that.
