@@ -59,6 +59,7 @@
 .contract-head h3 { font-family: var(--display); font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
 .spec-line { font-size: 11px; color: var(--text-dim); margin-bottom: 10px; overflow-wrap: anywhere; }
 .sym { font-family: var(--mono); font-weight: 500; }
+.pace-date { white-space: nowrap; }
 .ptype { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 1px 6px; border-radius: 3px; background: #E4E8E4; color: var(--text-muted); white-space: nowrap; }
 .incoherent { background: rgba(194,59,46,0.07); border-left: 3px solid var(--bearish); padding: 8px 12px; font-size: 12px; color: var(--bearish); margin-bottom: 10px; overflow-wrap: anywhere; }
 
@@ -420,7 +421,7 @@ tr.tv-panel > td { padding: 0; }
       {% for m in s.data.nass.months %}
         <tr>
           <td>{{ m.month_label }}</td>
-          <td>{% if m.release_is_first %}released {{ m.release_date }}{% else %}as of the {{ m.release_date }} release{% endif %}</td>
+          <td>{% if m.release_is_first %}released <span class="pace-date">{{ m.release_date }}</span>{% else %}as of the <span class="pace-date">{{ m.release_date }}</span> release{% endif %}</td>
           {% for key, label in s.data.nass.columns %}
           <td class="num">{{ pace_cell(m.cells[key]) }} <span class="muted">{{ m.cells[key].unit_label }}</span></td>
           {% endfor %}
