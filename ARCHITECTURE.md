@@ -760,9 +760,12 @@ and blocker escalation. Counts in the review header describe all records;
 metric and dimension denominators describe eligible records.
 
 The workstation calendar now includes source-linked, publisher-scheduled WASDE
-(2026–27) and external-only NOPA (2026), in `analysis/futures/release_schedule.py`.
-The annual schedules were checked on 2026-10-08. Exhausted schedules are omitted
-with a renewal warning, never extrapolated. Scheduled dates, stored observation
+(2026–27), external-only NOPA (2026) and NASS Fats & Oils (2026, from NASS's
+ICS), in `analysis/futures/release_schedule.py`. WASDE and NOPA were checked on
+2026-10-08, NASS on 2026-12-02 (`SCHEDULE_CHECKED_ON`). Exhausted schedules are
+never extrapolated: omitted with a renewal warning, or — where the source also
+has a cadence window (NASS) — a `rule` estimate whose note names the exhausted
+schedule. Scheduled dates, stored observation
 dates and exchange closures are separate concepts. NOPA report values are not
 fetched (no public source, #708): the desk enters them in
 `data/reference/nopa/releases.csv`, and the NOPA and NASS Fats & Oils (Layer 39)

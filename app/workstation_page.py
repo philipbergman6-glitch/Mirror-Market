@@ -669,6 +669,7 @@ def _crush_pace_section(conn, *, as_of: date, nopa_path: str | None) -> dict[str
             "label": config.NASS_FATS_OILS_LABEL,
             "months": months,
             "columns": [(key, label) for key, (label, _unit) in pace_mod.NASS_ITEMS.items()],
+            "release_note": pace_mod.NASS_RELEASE_NOTE,
             "reason": None if months else (
                 f"no NASS Fats & Oils release stored on or before {as_of.isoformat()} (Layer 39)"
             ),

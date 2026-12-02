@@ -181,3 +181,13 @@ def test_a_scheduled_release_whose_zip_is_missing_fails_loudly(monkeypatch):
     monkeypatch.setattr(nfo.requests, "get", fake_get)
     with pytest.raises(RuntimeError, match="HTTP 404"):
         nfo.fetch_nass_fats_oils(now=datetime(2026, 12, 2, 12, tzinfo=UTC))
+
+
+# ---------------------------------------------------------------- the release-calendar row
+
+
+def test_the_release_calendar_row_is_transcribed_from_nass_own_ics():
+    """analysis/futures/release_schedule.py carries NASS's dates, not a cadence guess."""
+    from analysis.futures.release_schedule import PUBLISHED_DATES
+
+    assert PUBLISHED_DATES["nass_crush"] == tuple(r.date() for r in nfo.parse_release_calendar(ICS_2026))

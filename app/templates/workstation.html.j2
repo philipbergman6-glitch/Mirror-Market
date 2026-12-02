@@ -59,6 +59,7 @@
 .contract-head h3 { font-family: var(--display); font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
 .spec-line { font-size: 11px; color: var(--text-dim); margin-bottom: 10px; overflow-wrap: anywhere; }
 .sym { font-family: var(--mono); font-weight: 500; }
+.pace-date { white-space: nowrap; }
 .ptype { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 1px 6px; border-radius: 3px; background: #E4E8E4; color: var(--text-muted); white-space: nowrap; }
 .incoherent { background: rgba(194,59,46,0.07); border-left: 3px solid var(--bearish); padding: 8px 12px; font-size: 12px; color: var(--bearish); margin-bottom: 10px; overflow-wrap: anywhere; }
 
@@ -409,7 +410,7 @@ tr.tv-panel > td { padding: 0; }
     <table class="dtable">
       <thead>
         <tr>
-          <th>Month</th><th>Released</th>
+          <th>Month</th><th>Release</th>
           {% for key, label in s.data.nass.columns %}<th class="num">{{ label }}</th>{% endfor %}
           {% set d0 = s.data.nass.months[0].derived %}
           <th class="num">Crush, {{ d0.crush_bushels_unit }} <span class="muted">derived</span></th>
@@ -420,7 +421,7 @@ tr.tv-panel > td { padding: 0; }
       {% for m in s.data.nass.months %}
         <tr>
           <td>{{ m.month_label }}</td>
-          <td>released {{ m.release_date }}</td>
+          <td>{% if m.release_is_first %}released <span class="pace-date">{{ m.release_date }}</span>{% else %}as of the <span class="pace-date">{{ m.release_date }}</span> release{% endif %}</td>
           {% for key, label in s.data.nass.columns %}
           <td class="num">{{ pace_cell(m.cells[key]) }} <span class="muted">{{ m.cells[key].unit_label }}</span></td>
           {% endfor %}
@@ -431,6 +432,7 @@ tr.tv-panel > td { padding: 0; }
       </tbody>
     </table>
     </div>
+    <div class="note-block">{{ s.data.nass.release_note }}</div>
     {% for m in s.data.nass.months %}{% if m.derived.withheld_reason %}<div class="note-block">{{ m.month_label }}: {{ m.derived.withheld_reason }}</div>{% endif %}{% endfor %}
     {% else %}
     <div class="empty-state state-empty"><span class="es-label">nothing to show</span>{{ s.data.nass.reason }}</div>
