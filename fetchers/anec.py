@@ -242,7 +242,7 @@ def _rows_of_cells(chars: Iterable[dict]) -> list[list[_Cell]]:
 
 
 def _header_labels(cells: list[_Cell]) -> list[_Cell]:
-    """The commodity labels after PORT, with "Soybean" + "meal" as one."""
+    """The header cells after PORT (the tokenizer already joins "Soybean meal")."""
     return [c for c in cells if c.compact.upper() != "PORT"]
 
 
@@ -354,16 +354,16 @@ def _parse_table_page(rows: list[list[_Cell]], page_no: int) -> Report:
             counts[columns[col]] += 1
             records.append({"basis": basis, "port": port, "commodity": commodity, "mt": mt})
 
-    for col in columns:
+    for key in columns:
         # ANEC prints whole tonnes rounded from fractional ones, so a column
         # of n cells may miss its rounded TOTAL by up to (n + 1) / 2 t (week
         # 41/2026 soy: 1,237,000 against 1,236,999). A cell in the wrong
         # column misses by its whole tonnage, thousands at least.
-        slack = (counts[col] + 1) // 2 + 1
-        if abs(sums[col] - totals[col]) > slack:
+        slack = (counts[key] + 1) // 2 + 1
+        if abs(sums[key] - totals[key]) > slack:
             raise ScraperShapeError(
-                f"ANEC: {where} {col[0]} {col[1]} ports sum to {sums[col]:,}, "
-                f"TOTAL prints {totals[col]:,}"
+                f"ANEC: {where} {key[0]} {key[1]} ports sum to {sums[key]:,}, "
+                f"TOTAL prints {totals[key]:,}"
             )
     frame = pd.DataFrame(records, columns=["basis", "port", "commodity", "mt"])
     return Report(year, week, shipped_window, scheduled_window, frame, totals)

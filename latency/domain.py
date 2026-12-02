@@ -530,6 +530,14 @@ LAYER_LATENCIES: tuple[LayerLatency, ...] = (
         "month_end and carrying no time.",
     ),
     LayerLatency(
+        "anec", LatencyClass.FUNDAMENTALS, ObservationClock(), timedelta(0),
+        "ANEC's weekly report is dated by its newest window, the scheduled "
+        "(line-up) week, which it posts mid-week before that week ends — so "
+        "the age is negative on the day it lands. Cadence has been irregular "
+        "since the 2026 site move (week 45 posted 2026-11-19; weeks 42-44 only "
+        "in a compilation). No time of day is printed.",
+    ),
+    LayerLatency(
         "gtr_vessels", LatencyClass.FUNDAMENTALS, ObservationClock(), timedelta(days=4),
         "The GTR vessel lineup is weekly, published for the week just ended.",
     ),

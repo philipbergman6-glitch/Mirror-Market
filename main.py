@@ -46,9 +46,9 @@ from config import (
 from fetchers.afex import fetch_afex
 from fetchers.agrural import fetch_agrural
 from fetchers.akshare import fetch_dce_crush_months, fetch_dce_futures
+from fetchers.anec import fetch_anec_port_flows
 from fetchers.cec import fetch_cec_estimates
 from fetchers.cepea import fetch_cepea
-from fetchers.anec import fetch_anec_port_flows
 from fetchers.comexstat import fetch_brazil_exports
 from fetchers.conab import fetch_conab_estimates
 from fetchers.conab_precos import fetch_conab_farmgate

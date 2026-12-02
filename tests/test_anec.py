@@ -127,8 +127,9 @@ def test_a_column_that_does_not_sum_to_its_total_raises(monkeypatch):
 
 
 def test_a_pdf_with_no_port_table_raises():
-    from pypdf import PdfWriter
     import io
+
+    from pypdf import PdfWriter
 
     blank = PdfWriter()
     blank.add_blank_page(width=200, height=200)
