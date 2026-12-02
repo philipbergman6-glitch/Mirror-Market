@@ -899,6 +899,76 @@ def save_brazil_port_flows(name: str, df: pd.DataFrame):
             tuple(articles),
         ),
     )
+
+
+_BRAZIL_EXPORT_PROJECTION_COLUMNS = [
+    "month", "commodity", "mt", "report_year", "report_week", "lineup_start", "lineup_end",
+    "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
+]
+_BRAZIL_MONTHLY_SHIPMENT_COLUMNS = [
+    "month", "commodity", "mt", "report_year", "report_week",
+    "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
+]
+
+
+def _save_anec_monthly(table: str, columns: list[str], dates: list[str], df: pd.DataFrame):
+    """Article-replaced write of one of ANEC's monthly-page tables.
+
+    Every article the frame carries has its rows cleared and rewritten in one
+    transaction, so a cell a re-issue drops does not linger. Every issue of a
+    month is kept (keyed on the report week); which one a reader draws is the
+    reader's job. An article re-read with *no* monthly page keeps the rows
+    its earlier issue printed — what that issue said.
+    """
+    fn = f"save_{table}"
+    if df.empty:
+        return
+    missing = [c for c in columns if c not in df.columns]
+    if missing:
+        raise ValueError(f"{fn}: frame missing columns {missing}")
+    df = df[columns].copy()
+    for col in dates:
+        df[col] = _date(df[col])
+    if df[dates].isna().any().any():
+        raise ValueError(f"{fn}: undatable {dates}")
+    if (pd.to_datetime(df["month"]).dt.day != 1).any():
+        raise ValueError(f"{fn}: month is not a first-of-month date")
+    if df["mt"].isna().any() or (df["mt"] < 0).any():
+        raise ValueError(f"{fn}: a blank or negative tonnage")
+    key = ["month", "commodity", "report_year", "report_week", "article_url"]
+    if df[key + ["article_lastmod"]].isna().any().any() or (df["article_lastmod"] == "").any():
+        raise ValueError(f"{fn}: a row with no article or no lastmod")
+    if df.duplicated(key).any():
+        raise ValueError(f"{fn}: duplicate (month, commodity, issue, article)")
+    articles = sorted(set(df["article_url"]))
+    _save(
+        table, df, key, f"anec/{table}",
+        clear=(
+            f"DELETE FROM {table} WHERE article_url IN ({','.join('?' * len(articles))})",  # noqa: S608 — placeholders only
+            tuple(articles),
+        ),
+    )
+
+
+def save_brazil_export_projections(name: str, df: pd.DataFrame):
+    """Write ANEC monthly export projections → 'brazil_export_projections' (Layer 38).
+
+    A forecast — the starred month, shipped so far plus the line-up — written
+    to its own table, never to brazil_port_flows or brazil_monthly_shipments.
+    """
+    del name
+    _save_anec_monthly(
+        "brazil_export_projections", _BRAZIL_EXPORT_PROJECTION_COLUMNS,
+        ["month", "lineup_start", "lineup_end"], df,
+    )
+
+
+def save_brazil_monthly_shipments(name: str, df: pd.DataFrame):
+    """Write ANEC's shipped month totals → 'brazil_monthly_shipments' (Layer 38)."""
+    del name
+    _save_anec_monthly("brazil_monthly_shipments", _BRAZIL_MONTHLY_SHIPMENT_COLUMNS, ["month"], df)
+
+
 _NASS_FATS_OILS_COLUMNS = ["month_end", "item", "value", "withheld", "unit", "release_date"]
 
 

@@ -175,6 +175,25 @@ def read_brazil_port_flows() -> pd.DataFrame:
     return _read_table("brazil_port_flows", date_cols=())
 
 
+def read_brazil_export_projections() -> pd.DataFrame:
+    """Read ANEC monthly export projections (Layer 38) from SQLite, dates as ISO strings.
+
+    A forecast — the issue's expected month total, shipped so far plus the
+    line-up — never shipments. Every issue's projection of a month is a row.
+    Strings, not datetimes, for the same reason as read_brazil_port_flows.
+    """
+    return _read_table("brazil_export_projections", date_cols=())
+
+
+def read_brazil_monthly_shipments() -> pd.DataFrame:
+    """Read ANEC's shipped month totals (Layer 38) from SQLite, dates as ISO strings.
+
+    Realised months only — the starred, projected month is in
+    read_brazil_export_projections. Every issue's figure of a month is a row.
+    """
+    return _read_table("brazil_monthly_shipments", date_cols=())
+
+
 def read_sea_india_rates(series: str | None = None) -> pd.DataFrame:
     """Read SEA weekly comparative rates (Layer 32) from SQLite.
 

@@ -185,6 +185,53 @@ CREATE TABLE IF NOT EXISTS brazil_port_flows (
 );
 """
 
+# Layer 38, its forecast half: ANEC's monthly export projection (the starred
+# month of "Monthly shipments YYYY" — "*Monthly total based on shipment
+# schedule": shipped so far plus the line-up). A forecast, so its own table,
+# never a row of brazil_port_flows. One row per printed cell per issue per
+# article: each issue revises the month, and every revision is kept (keyed
+# on report_year/report_week). ``lineup_start``/``lineup_end`` are the issue's
+# line-up week, read off the same issue's port table. A blank cell has no
+# row, never a 0. Article-replaced like brazil_port_flows; readers draw the
+# newest issue of each month (app.block_builders._export_projection).
+_CREATE_BRAZIL_EXPORT_PROJECTIONS = """
+CREATE TABLE IF NOT EXISTS brazil_export_projections (
+    month           TEXT    NOT NULL,
+    commodity       TEXT    NOT NULL,
+    mt              INTEGER NOT NULL CHECK (mt >= 0),
+    report_year     INTEGER NOT NULL,
+    report_week     INTEGER NOT NULL,
+    lineup_start    TEXT    NOT NULL,
+    lineup_end      TEXT    NOT NULL,
+    article_url     TEXT    NOT NULL,
+    article_lastmod TEXT    NOT NULL,
+    pdf_url         TEXT    NOT NULL,
+    pdf_sha256      TEXT    NOT NULL,
+    PRIMARY KEY (month, commodity, report_year, report_week, article_url)
+);
+"""
+
+# Layer 38, ANEC's shipped month totals: the months before the starred one
+# on the same "Monthly shipments YYYY" page — realised, as Cargonave's line-up
+# data closes them. Every issue reprints the year and revises it (July/2026
+# soy 12,040,279 → 12,108,521 at week 35), so every issue's figure is kept,
+# keyed like the projections. A printed "-" is ANEC's zero (stored 0); a blank
+# cell has no row. Never a projection: those live in their own table above.
+_CREATE_BRAZIL_MONTHLY_SHIPMENTS = """
+CREATE TABLE IF NOT EXISTS brazil_monthly_shipments (
+    month           TEXT    NOT NULL,
+    commodity       TEXT    NOT NULL,
+    mt              INTEGER NOT NULL CHECK (mt >= 0),
+    report_year     INTEGER NOT NULL,
+    report_week     INTEGER NOT NULL,
+    article_url     TEXT    NOT NULL,
+    article_lastmod TEXT    NOT NULL,
+    pdf_url         TEXT    NOT NULL,
+    pdf_sha256      TEXT    NOT NULL,
+    PRIMARY KEY (month, commodity, report_year, report_week, article_url)
+);
+"""
+
 # Layer 39 — USDA NASS Fats & Oils, the US soybean table (#708). Every US
 # crusher, never NOPA. Values as printed: short tons and thousand lb (the
 # `unit` key, pipeline/units.py). `value` is NULL only where NASS printed
@@ -1100,6 +1147,8 @@ ALL_SCHEMAS = (
     _CREATE_EC_OILSEED_PRICES,
     _CREATE_BRAZIL_EXPORTS,
     _CREATE_BRAZIL_PORT_FLOWS,
+    _CREATE_BRAZIL_EXPORT_PROJECTIONS,
+    _CREATE_BRAZIL_MONTHLY_SHIPMENTS,
     _CREATE_NASS_FATS_OILS,
     _CREATE_SEA_INDIA_RATES,
     _CREATE_SOPA_CROP_ESTIMATES,

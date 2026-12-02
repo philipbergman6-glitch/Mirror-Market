@@ -43,6 +43,7 @@ from config import (
     missing_api_keys,
     setup_logging,
 )
+from fetchers import anec
 from fetchers.afex import fetch_afex
 from fetchers.agrural import fetch_agrural
 from fetchers.akshare import fetch_dce_crush_months, fetch_dce_futures
@@ -128,6 +129,8 @@ from pipeline.grading import missing_catalog_keys, read_partial_streaks
 from pipeline.history import HistoryImportError, export_history, import_history
 from pipeline.query import (
     captured_contract_tickers,
+    read_brazil_export_projections,
+    read_brazil_monthly_shipments,
     read_brazil_port_flows,
     read_matif_instruments,
     read_prices,
@@ -138,7 +141,9 @@ from pipeline.store import (
     repair_forward_curve,
     save_argentina_fob,
     save_brazil_estimates,
+    save_brazil_export_projections,
     save_brazil_exports,
+    save_brazil_monthly_shipments,
     save_brazil_port_flows,
     save_brazil_spot,
     save_cec_estimates,
@@ -1316,9 +1321,27 @@ def _run_custom_layers(results: dict[str, bool]) -> None:
     # empty return is a broken listing (empty_fails).
     results["anec"] = _run_scraper_layer(
         "anec", "Layer 38", "ANEC Brazil port shipments and line-up",
-        fetch=lambda: fetch_anec_port_flows(stored=read_brazil_port_flows()),
-        save=lambda n, d: save_brazil_port_flows(n, d),
+        fetch=lambda: fetch_anec_port_flows(
+            stored=read_brazil_port_flows(),
+            stored_projections=read_brazil_export_projections(),
+            stored_shipments=read_brazil_monthly_shipments(),
+        ),
+        save=_save_anec,
     )
+
+
+def _save_anec(name: str, df: pd.DataFrame) -> None:
+    """Layer 38's three frames to their three tables: the port flows (shipped
+    and scheduled), the monthly projections (a forecast, never shipments) and
+    ANEC's shipped month totals."""
+    savers = {
+        anec.FRAME: save_brazil_port_flows,
+        anec.PROJECTION_FRAME: save_brazil_export_projections,
+        anec.SHIPMENT_FRAME: save_brazil_monthly_shipments,
+    }
+    if name not in savers:
+        raise ValueError(f"Layer 38: no table for frame {name!r}")
+    savers[name](name, df)
 
 
 # Scraper layers gated like the key-gated DictLayers: the doctor catalog's

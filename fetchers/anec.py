@@ -1,4 +1,4 @@
-"""Layer 38 — ANEC weekly Brazil port shipments by port (#707, reopens #73).
+"""Layer 38 — ANEC weekly Brazil port shipments by port, and the monthly projection (#707, reopens #73).
 
 ANEC (Associação Nacional dos Exportadores de Cereais) republishes
 Cargonave's line-up data as a PDF report per week: tonnes of soybeans,
@@ -27,6 +27,11 @@ gone — the site is WordPress now):
    refused: no lastmod, nothing to skip or rank on.
 3. The article page links one PDF (``/redeilpf_content/<name>.pdf``).
 4. Every page titled "Weekly shipments" holds one week's per-port table.
+5. Every page titled "Monthly shipments YYYY" holds that issue's month table:
+   the starred month is ANEC's projection ("*Monthly total based on
+   shipment schedule" — a forecast, its own frame and table), the months
+   before it ANEC's shipped month totals. Every issue carries one (the
+   weekly report and each week of a compilation).
 
 Traps (LAYERS.md → Layer 38):
 
@@ -87,6 +92,26 @@ COLUMNS = (
 )
 BASES = ("shipped", "scheduled")
 
+# The "Monthly shipments YYYY" page, two frames and two tables:
+# * the starred month — "*Monthly total based on shipment schedule", shipped
+#   so far plus the line-up: a forecast, never a shipment;
+# * every month before it — ANEC's month total shipped (realised).
+# One row per printed cell per issue per article: each issue revises both.
+PROJECTION_FRAME = "export_projections"
+PROJECTION_KEY = ("month", "commodity", "report_year", "report_week", "article_url")
+PROJECTION_COLUMNS = (
+    "month", "commodity", "mt", "report_year", "report_week", "lineup_start", "lineup_end",
+    "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
+)
+SHIPMENT_FRAME = "monthly_shipments"
+# Stamped on every row by _report_frames, after parsing.
+_PROVENANCE = ("article_url", "article_lastmod", "pdf_url", "pdf_sha256")
+SHIPMENT_KEY = PROJECTION_KEY
+SHIPMENT_COLUMNS = (
+    "month", "commodity", "mt", "report_year", "report_week",
+    "article_url", "article_lastmod", "pdf_url", "pdf_sha256",
+)
+
 _WEEKLY_TITLE = re.compile(r"Estat[ií]sticas\s*[–-]\s*Semana\s*(\d{1,2})\s*[–-]\s*(\d{4})", re.I)
 _COMPILATION_TITLE = re.compile(r"Compilado", re.I)
 _STATS_TITLE = re.compile(r"Estat[ií]sticas", re.I)
@@ -95,6 +120,17 @@ _WEEK_ID = re.compile(r"Week(\d{1,2})/(\d{4})")
 _WINDOW = re.compile(r"\((\d{1,2})(?:st|nd|rd|th)to(\d{1,2})(?:st|nd|rd|th)([A-Za-z]{3})[A-Za-z]*\)")
 _MONTHS = {m: i for i, m in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+_MONTH_NAMES = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+_MONTH_ROW = re.compile(rf"({'|'.join(_MONTH_NAMES)})(\*?)")
+_MONTHLY_TITLE = re.compile(r"Monthlyshipments(\d{4})", re.I)
+# The monthly table's header, compacted, and the stored commodity each
+# column carries; "Total Products" is checked, never stored.
+_MONTHLY_HEADER = ("soybean", "soybeanmeal", "maize", "wheat", "ddgs", "sorghum", "totalproducts")
+_TOTAL_PRODUCTS = "Total Products"
+_MONTHLY_FOOTNOTE = "*monthlytotalbasedonshipmentschedule"
 
 # Character grouping on the page, in PDF points. Inside a number the glyphs
 # touch (gap ~0); between words of a port name ~2; between columns ≥ 20.
@@ -287,17 +323,8 @@ def _resolve_windows(
 
 
 def _parse_table_page(rows: list[list[_Cell]], page_no: int) -> Report:
-    where = f"page {page_no}"
-    week_id = None
-    for row in rows:
-        for cell in row:
-            m = _WEEK_ID.search(cell.compact)
-            if m:
-                week_id = (int(m.group(2)), int(m.group(1)))
-    if week_id is None:
-        raise ScraperShapeError(f"ANEC: {where} has no 'Week N/YYYY' stamp")
-    year, week = week_id
-    where = f"week {week}/{year} ({where})"
+    year, week = _week_stamp(rows, f"page {page_no}")
+    where = f"week {week}/{year} (page {page_no})"
 
     header_i = next(
         (i for i, row in enumerate(rows) if row and row[0].compact.upper() == "PORT"), None,
@@ -406,6 +433,151 @@ def _open_pdf(content: bytes):
         raise ScraperShapeError(f"ANEC: not a readable PDF ({exc!r})") from exc
 
 
+def _week_stamp(rows: list[list[_Cell]], where: str) -> tuple[int, int]:
+    """(year, week) from the page's "Week N/YYYY" stamp."""
+    found = None
+    for row in rows:
+        for cell in row:
+            m = _WEEK_ID.search(cell.compact)
+            if m:
+                found = (int(m.group(2)), int(m.group(1)))
+    if found is None:
+        raise ScraperShapeError(f"ANEC: {where} has no 'Week N/YYYY' stamp")
+    return found
+
+
+@dataclass(frozen=True)
+class _MonthlyPage:
+    """One issue's "Monthly shipments" table: the starred month (what ANEC
+    expects it to total) and the months before it (what shipped)."""
+    year: int
+    week: int
+    month: date                            # the starred month
+    projected: dict[str, int]              # its commodity → tonnes, printed cells only
+    shipped: dict[date, dict[str, int]]    # each earlier month's printed cells
+
+
+def _parse_monthly_page(rows: list[list[_Cell]], page_no: int) -> _MonthlyPage:
+    """A "Monthly shipments YYYY" page: the starred month and those before it.
+
+    The page prints the report year's months, one row each, the current
+    month starred — "*Monthly total based on shipment schedule": shipped so
+    far plus the line-up, a forecast that each issue revises. The months
+    before it are ANEC's shipped totals (revised too: July/2026 soy moved
+    12.040.279 → 12.108.521 at week 35); the months after print only a "-"
+    total and are refused if they print tonnage. Every column is checked
+    against "Total of the Year". Above the table sits a second title,
+    "Monthly shipments <year − 1>", over an *image* of last year's table:
+    the year that heads the text table is the title nearest above it.
+    """
+    year, week = _week_stamp(rows, f"page {page_no}")
+    where = f"week {week}/{year} monthly page ({page_no})"
+
+    headers = [
+        i for i, row in enumerate(rows)
+        if tuple(c.compact.lower() for c in row) == _MONTHLY_HEADER
+    ]
+    if len(headers) != 1:
+        raise ScraperShapeError(
+            f"ANEC: {where} has {len(headers)} 'Soybean … Total Products' header rows, expected 1"
+        )
+    header_i = headers[0]
+    titles = [
+        (i, int(m.group(1))) for i, row in enumerate(rows[:header_i]) for c in row
+        if (m := _MONTHLY_TITLE.fullmatch(c.compact))
+    ]
+    if not titles:
+        raise ScraperShapeError(f"ANEC: {where} has no 'Monthly shipments YYYY' title above its table")
+    table_year = titles[-1][1]
+    total_i = next(
+        (i for i, row in enumerate(rows) if i > header_i and row
+         and row[0].compact.lower() == "totaloftheyear"), None,
+    )
+    if total_i is None:
+        raise ScraperShapeError(f"ANEC: {where} has no 'Total of the Year' row")
+    if not any(c.compact.lower() == _MONTHLY_FOOTNOTE for row in rows[total_i:] for c in row):
+        raise ScraperShapeError(
+            f"ANEC: {where} lacks the '*Monthly total based on shipment schedule' footnote — "
+            "the star no longer says what we label it"
+        )
+
+    labels = rows[header_i]
+    columns = [*ANEC_COMMODITIES.values(), _TOTAL_PRODUCTS]
+    total_cells = rows[total_i][1:]
+    if len(total_cells) != len(labels):
+        raise ScraperShapeError(
+            f"ANEC: {where} 'Total of the Year' prints {len(total_cells)} cells, expected {len(labels)}"
+        )
+    anchors = [c.x1 for c in total_cells]
+    for i, label in enumerate(labels):
+        centre = (label.x0 + label.x1) / 2
+        upper = (labels[i + 1].x0 + labels[i + 1].x1) / 2 if i + 1 < len(labels) else float("inf")
+        if not centre < anchors[i] < upper:
+            raise ScraperShapeError(f"ANEC: {where} total cell {i + 1} does not sit under {columns[i]!r}")
+    totals = {col: _number(cell.compact) for col, cell in zip(columns, total_cells, strict=True)}
+
+    month_rows = rows[header_i + 1:total_i]
+    names = [_MONTH_ROW.fullmatch(row[0].compact) if row else None for row in month_rows]
+    if [m.group(1) if m else None for m in names] != list(_MONTH_NAMES):
+        raise ScraperShapeError(
+            f"ANEC: {where} month rows read {[r[0].text for r in month_rows if r]}, expected January–December"
+        )
+    starred = [i for i, m in enumerate(names) if m and m.group(2)]
+    if len(starred) != 1:
+        raise ScraperShapeError(f"ANEC: {where} stars {len(starred)} months, expected exactly 1")
+
+    sums = dict.fromkeys(columns, 0)
+    counts = dict.fromkeys(columns, 0)
+    printed: dict[int, dict[str, int]] = {}
+    for i, row in enumerate(month_rows):
+        taken: set[int] = set()
+        for cell in row[1:]:
+            mt = _number(cell.compact)
+            col = min(range(len(anchors)), key=lambda j: abs(anchors[j] - cell.x1))
+            if abs(anchors[col] - cell.x1) > _ANCHOR_TOLERANCE or col in taken:
+                raise ScraperShapeError(
+                    f"ANEC: {where} {_MONTH_NAMES[i]} cell {cell.text!r} at x={cell.x1:.0f} sits under no column"
+                )
+            taken.add(col)
+            sums[columns[col]] += mt
+            counts[columns[col]] += 1
+            if columns[col] != _TOTAL_PRODUCTS:
+                printed.setdefault(i, {})[columns[col]] = mt
+    for name in columns:
+        # Whole tonnes rounded from fractional ones, as in the port table.
+        slack = (counts[name] + 1) // 2 + 1
+        if abs(sums[name] - totals[name]) > slack:
+            raise ScraperShapeError(
+                f"ANEC: {where} {name} months sum to {sums[name]:,}, 'Total of the Year' prints {totals[name]:,}"
+            )
+    star = starred[0]
+    later = [_MONTH_NAMES[i] for i in printed if i > star]
+    if later:
+        raise ScraperShapeError(
+            f"ANEC: {where} prints tonnage for {later}, after the projected {_MONTH_NAMES[star]}"
+        )
+    return _MonthlyPage(
+        year, week, date(table_year, star + 1, 1), printed.get(star, {}),
+        {date(table_year, i + 1, 1): cells for i, cells in printed.items() if i < star},
+    )
+
+
+def _read_pdf(content: bytes) -> tuple[list[Report], list[_MonthlyPage]]:
+    """Every per-port table and every monthly-projection page, in page order."""
+    reports, projections = [], []
+    with _open_pdf(content) as pdf:
+        for page_no, page in enumerate(pdf.pages, 1):
+            rows = _rows_of_cells(page.chars)
+            compact = {c.compact.lower() for row in rows for c in row}
+            if "weeklyshipments" in compact:
+                reports.append(_parse_table_page(rows, page_no))
+            elif any(_MONTHLY_TITLE.fullmatch(c) for c in compact):
+                projections.append(_parse_monthly_page(rows, page_no))
+    if not reports:
+        raise ScraperShapeError("ANEC: the PDF has no 'Weekly shipments' per-port table")
+    return reports, projections
+
+
 def parse_report(content: bytes) -> list[Report]:
     """Every per-port table in a report PDF, in page order.
 
@@ -413,16 +585,56 @@ def parse_report(content: bytes) -> list[Report]:
     is refused: every ANEC report since 2021 carries one, so its absence is
     a changed report, not a quiet week.
     """
-    reports = []
-    with _open_pdf(content) as pdf:
-        for page_no, page in enumerate(pdf.pages, 1):
-            rows = _rows_of_cells(page.chars)
-            if not any(c.compact.lower() == "weeklyshipments" for row in rows for c in row):
-                continue
-            reports.append(_parse_table_page(rows, page_no))
-    if not reports:
-        raise ScraperShapeError("ANEC: the PDF has no 'Weekly shipments' per-port table")
-    return reports
+    return _read_pdf(content)[0]
+
+
+def _monthly_frames(
+    reports: list[Report], pages: list[_MonthlyPage],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Monthly pages → (projection rows, shipped-month rows), per issue.
+
+    The monthly page prints only "Week N/YYYY"; the same issue's port table
+    in the same PDF carries the line-up window whose schedule the projection
+    is based on, and that window was already checked against the printed
+    days. A monthly page with no port table of its week is refused rather
+    than dated by inference.
+    """
+    windows = {(r.year, r.week): r.scheduled_window for r in reports}
+    projected, shipped = [], []
+    for page in pages:
+        window = windows.get((page.year, page.week))
+        if window is None:
+            raise ScraperShapeError(
+                f"ANEC: week {page.week}/{page.year} prints a monthly projection but no port table to date it"
+            )
+        issue = {"report_year": page.year, "report_week": page.week}
+        for commodity, mt in page.projected.items():
+            projected.append({
+                "month": page.month.isoformat(), "commodity": commodity, "mt": mt, **issue,
+                "lineup_start": window[0].isoformat(), "lineup_end": window[1].isoformat(),
+            })
+        for month, cells in page.shipped.items():
+            for commodity, mt in cells.items():
+                shipped.append({"month": month.isoformat(), "commodity": commodity, "mt": mt, **issue})
+    return (
+        pd.DataFrame(projected, columns=[c for c in PROJECTION_COLUMNS if c not in _PROVENANCE]),
+        pd.DataFrame(shipped, columns=[c for c in SHIPMENT_COLUMNS if c not in _PROVENANCE]),
+    )
+
+
+def parse_months(content: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(projections, shipped months) a report PDF's monthly page prints.
+
+    Every ANEC issue — the weekly report and each week of a compilation —
+    carries a "Monthly shipments YYYY" page. A PDF without one returns two
+    empty frames: absent, not zero.
+    """
+    return _monthly_frames(*_read_pdf(content))
+
+
+def parse_projections(content: bytes) -> pd.DataFrame:
+    """The monthly export projections a report PDF prints, one row per cell."""
+    return parse_months(content)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -435,10 +647,15 @@ def _http_get(url: str) -> bytes:
     return resp.content
 
 
-def _report_frame(article: Article, lastmod: str, pdf_url: str, content: bytes) -> pd.DataFrame:
+def _report_frames(
+    article: Article, lastmod: str, pdf_url: str, content: bytes,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """One article's PDF → (port-flow, projection, shipped-month rows), each
+    stamped with the article, its lastmod, the PDF URL and its SHA-256."""
     digest = hashlib.sha256(content).hexdigest()
+    reports, monthly = _read_pdf(content)
     frames = []
-    for report in parse_report(content):
+    for report in reports:
         for basis, (start, end) in (
             ("shipped", report.shipped_window), ("scheduled", report.scheduled_window),
         ):
@@ -447,25 +664,55 @@ def _report_frame(article: Article, lastmod: str, pdf_url: str, content: bytes) 
             part["report_year"], part["report_week"] = report.year, report.week
             frames.append(part)
     frame = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=COLUMNS)
-    frame["article_url"], frame["article_lastmod"] = article.url, lastmod
-    frame["pdf_url"], frame["pdf_sha256"] = pdf_url, digest
+    projections, months = _monthly_frames(reports, monthly)
+    for f in (frame, projections, months):
+        f["article_url"], f["article_lastmod"] = article.url, lastmod
+        f["pdf_url"], f["pdf_sha256"] = pdf_url, digest
     if frame.duplicated(list(KEY)).any():
         raise ScraperShapeError(f"ANEC: {article.title} prints one window's cell twice")
-    return frame[list(COLUMNS)]
+    if projections.duplicated(list(PROJECTION_KEY)).any() or months.duplicated(list(SHIPMENT_KEY)).any():
+        raise ScraperShapeError(f"ANEC: {article.title} prints one issue's monthly page twice")
+    return frame[list(COLUMNS)], projections[list(PROJECTION_COLUMNS)], months[list(SHIPMENT_COLUMNS)]
 
 
 def fetch_anec_port_flows(
     *,
     get: Callable[[str], bytes] = _http_get,
     stored: pd.DataFrame | None = None,
+    stored_projections: pd.DataFrame | None = None,
+    stored_shipments: pd.DataFrame | None = None,
 ) -> FetchResult:
     """Resolve the listing, read new or re-issued reports, carry the rest.
 
-    ``stored`` is what the table already holds (pipeline.query); an article
-    whose sitemap lastmod equals the lastmod stored with its rows is carried
-    from there without downloading its PDF. Missing state reads everything.
+    Returns three frames: ``port_flows`` (shipped / scheduled cells),
+    ``export_projections`` (the monthly projection — a forecast, kept apart)
+    and ``monthly_shipments`` (ANEC's shipped month totals).
+
+    ``stored`` / ``stored_projections`` / ``stored_shipments`` are what the
+    three tables already hold (pipeline.query). An article whose sitemap
+    lastmod equals the lastmod stored with its port rows is carried from
+    there — its monthly rows with it — without downloading its PDF. Missing
+    port state reads everything; so does an empty projection table, once:
+    the port rows may predate the monthly parser, and only a full read can
+    tell which articles carry a monthly page (a PDF without one returns no
+    monthly rows, so their absence alone is no reason to re-read).
     """
     stored = stored if stored is not None else pd.DataFrame(columns=COLUMNS)
+    stored_projections = (
+        stored_projections if stored_projections is not None
+        else pd.DataFrame(columns=PROJECTION_COLUMNS)
+    )
+    stored_shipments = (
+        stored_shipments if stored_shipments is not None
+        else pd.DataFrame(columns=SHIPMENT_COLUMNS)
+    )
+    projections_known = not stored_projections.empty
+    if not stored.empty and not projections_known:
+        # Once after the monthly parser lands. Should ANEC drop the monthly
+        # page from every issue, this repeats each run — loud, not silent.
+        logger.warning(
+            "ANEC: no monthly projection stored — re-reading every listed PDF for its monthly page",
+        )
     try:
         articles = parse_listing(get(config.ANEC_LISTING_URL).decode("utf-8", "replace"))
         lastmods = parse_sitemap(get(config.ANEC_SITEMAP_URL).decode("utf-8", "replace"))
@@ -475,7 +722,10 @@ def fetch_anec_port_flows(
     except requests.RequestException as exc:
         return FetchResult.failed(f"ANEC: listing: {exc}")
 
-    frames, errors = [], []
+    frames: list[pd.DataFrame] = []
+    projection_frames: list[pd.DataFrame] = []
+    shipment_frames: list[pd.DataFrame] = []
+    errors: list[str] = []
     for article in articles:
         lastmod = lastmods.get(article.url)
         if lastmod is None:
@@ -487,17 +737,28 @@ def fetch_anec_port_flows(
             logger.error("ANEC: %s", message)
             errors.append(message)
             continue
-        if not stored.empty:
+        if not stored.empty and projections_known:
             held = stored[
                 (stored["article_url"] == article.url) & (stored["article_lastmod"] == lastmod)
             ]
             if not held.empty:
                 logger.info("ANEC: %s unchanged since %s — carried from storage", article.title, lastmod)
                 frames.append(held[list(COLUMNS)])
+                for held_frames, table, columns in (
+                    (projection_frames, stored_projections, PROJECTION_COLUMNS),
+                    (shipment_frames, stored_shipments, SHIPMENT_COLUMNS),
+                ):
+                    if not table.empty:
+                        held_frames.append(table[
+                            (table["article_url"] == article.url) & (table["article_lastmod"] == lastmod)
+                        ][list(columns)])
                 continue
         try:
             pdf_url = parse_article(get(article.url).decode("utf-8", "replace"), article.url)
-            frames.append(_report_frame(article, lastmod, pdf_url, get(pdf_url)))
+            flows, projected, shipped = _report_frames(article, lastmod, pdf_url, get(pdf_url))
+            frames.append(flows)
+            projection_frames.append(projected)
+            shipment_frames.append(shipped)
         except (ScraperShapeError, requests.RequestException) as exc:
             # One unreadable article never discards the others' rows, and
             # never passes as complete: the run is graded failed (partial).
@@ -505,9 +766,18 @@ def fetch_anec_port_flows(
             errors.append(f"{article.title}: {exc}")
 
     frame = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    def gather(parts: list[pd.DataFrame], columns: tuple[str, ...]) -> pd.DataFrame:
+        parts = [f for f in parts if not f.empty]
+        return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=columns)
+
+    data = {
+        FRAME: frame,
+        PROJECTION_FRAME: gather(projection_frames, PROJECTION_COLUMNS),
+        SHIPMENT_FRAME: gather(shipment_frames, SHIPMENT_COLUMNS),
+    }
     if errors:
         message = "; ".join(errors)
-        return FetchResult.partial({FRAME: frame}, message) if not frame.empty else FetchResult.failed(message)
+        return FetchResult.partial(data, message) if not frame.empty else FetchResult.failed(message)
     if frame.empty:
         return FetchResult.empty("ANEC: the statistics articles printed no port cells")
-    return FetchResult.ok({FRAME: frame})
+    return FetchResult.ok(data)

@@ -115,3 +115,52 @@
 <div class="caption">{{ p.data.attribution }}</div>
 {% endif %}
 {% endif %}
+{% if d.export_projection %}
+{# ANEC's monthly export projection (Layer 38): a forecast — "monthly total
+   based on shipment schedule" — drawn beside, never inside, what the weekly
+   reports say has shipped. Each projected month names the issue it is as of;
+   a month with no projection says so and why, never 0. #}
+{% set x = d.export_projection %}
+{% if x.state == 'ok' %}
+{% set xp = x.data %}
+<div class="subhdr">{{ xp.label }} — {{ xp.cadence }} · <span class="muted">{{ xp.publisher }}</span></div>
+<div class="table-scroll">
+<table class="dtable">
+  <thead>
+    <tr>
+      <th rowspan="2">Month</th>
+      <th rowspan="2">Projection as of</th>
+      {% for commodity in xp.commodities %}<th class="num" colspan="2">{{ commodity }}, t</th>{% endfor %}
+      <th rowspan="2">Shipped is</th>
+    </tr>
+    <tr>
+      {% for commodity in xp.commodities %}<th class="num">{{ xp.labels.projected }}</th><th class="num">{{ xp.labels.shipped }}</th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in xp.rows %}
+    <tr>
+      <td>{{ r.month_label }}</td>
+      <td>{% if r.state == 'projected' %}{{ r.as_of }} <span class="muted">(line-up {{ r.lineup }})</span>{% else %}<span class="muted">no projection</span>{% endif %}</td>
+      {% for i in range(xp.commodities|length) %}
+      {% set pv = r.projected[i] %}{% set sv = r.shipped[i] %}
+      <td class="num">{% if pv is none %}<span class="muted">—</span>{% else %}{{ '{:,}'.format(pv) }}{% endif %}</td>
+      <td class="num">{% if sv is none %}<span class="muted">—</span>{% else %}{{ '{:,}'.format(sv) }}{% endif %}</td>
+      {% endfor %}
+      <td>{% if r.shipped_basis == 'month_total' %}month total, {{ r.shipped_as_of }}{% elif r.shipped_windows %}so far: {{ r.shipped_windows|join(', ') }} <span class="muted">({{ r.shipped_days }} of {{ r.month_days }} days)</span>{% else %}<span class="muted">so far: no whole week held</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="caption">{{ xp.projection_note }} {{ xp.shipped_note }} {{ xp.unit_note }}</div>
+{% for r in xp.rows if r.state == 'missing' %}
+<div class="caption muted">{{ r.month_label }}: no projection — {{ r.reason }}.</div>
+{% endfor %}
+<div class="caption">{{ xp.attribution }}</div>
+{% else %}
+<div class="subhdr">{{ x.data.label }} — monthly</div>
+<div class="caption muted">Withheld: {{ x.reason }}</div>
+<div class="caption">{{ x.data.attribution }}</div>
+{% endif %}
+{% endif %}
