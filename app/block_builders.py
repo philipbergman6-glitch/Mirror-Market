@@ -3339,10 +3339,10 @@ def _psd_rows(ctx: SiteContext, country: str | None):
 def _flows(market: Market, ctx: SiteContext) -> dict | None:
     """The market's own physical-flow leg, where the registry names one.
 
-    South Africa is the case this exists for: SAFEX is licence-capped to a
-    last-traded print while SAGIS grants reproduction with acknowledgement, so
-    the SA story is tonnage, not price (#157 → #202). The attribution is not
-    optional and travels with the numbers.
+    South Africa is the case this exists for: SAFEX is a last-traded print
+    with no settlement behind it, so the SA story is tonnage, not price
+    (#157 → #202). The attribution is not optional and travels with the
+    numbers.
     """
     source = market.flows
     if source is None:
@@ -3382,15 +3382,14 @@ def _customs_exports(market: Market, ctx: SiteContext) -> dict | None:
     (MDIC revises the current year until February), and the month after it
     is named as unreleased rather than drawn as a zero.
 
-    The customs unit value (FOB ÷ tonnes) is computed only when the feed's
-    publish gate is open: it is our arithmetic on figures licensed CC BY-ND,
-    and a gated number must not reach the page data at all (#351).
+    The customs unit value (FOB ÷ tonnes) is our arithmetic on MDIC's sums,
+    carried with its caveat: an average over the month's cleared contracts,
+    not a price.
     """
     if market.customs_exports is None:
         return None
     spec = config.CUSTOMS_EXPORTS[market.customs_exports]
     layer, focus = spec["layer"], spec["focus_destination"]
-    publish_unit_value = bool(getattr(config, spec["unit_value_gate"]))
     monthly = _customs_monthly(ctx, spec["table"], focus)
     # Our ingest is asked first, rows or no rows: stored rows can outlive the
     # run that wrote them, and drawing them under the "release calendar, not
@@ -3445,9 +3444,8 @@ def _customs_exports(market: Market, ctx: SiteContext) -> dict | None:
             "focus_share_pct": (100.0 * focus_tonnes / tonnes) if tonnes else None,
             "yoy_pct": _pct_change(now["kg"], was["kg"] if was else None),
             "focus_yoy_pct": _pct_change(now["focus_kg"], was["focus_kg"] if was else None),
+            "unit_value_usd_mt": _unit_value(now),
         }
-        if publish_unit_value:
-            row["unit_value_usd_mt"] = _unit_value(now)
         rows.append(row)
 
     data: dict[str, Any] = {
@@ -3470,22 +3468,19 @@ def _customs_exports(market: Market, ctx: SiteContext) -> dict | None:
         "attribution": spec["attribution"],
         "revision_note": spec["revision_note"],
     }
-    if publish_unit_value:
-        window = months[-spec["trend_months"]:]
-        data["unit_value_trend"] = {
-            product: [
-                (_month_iso(month), _unit_value(monthly[(month, product)]))
-                for month in window
-                if (month, product) in monthly
-            ]
-            for product in spec["products"]
-        }
-        data["unit_value_caveat"] = (
-            "Customs unit value: FOB USD ÷ net tonnes, an average over every "
-            "contract that cleared in the month, struck weeks earlier — not a price."
-        )
-    else:
-        data["withheld_note"] = spec["unit_value_withheld_note"]
+    window = months[-spec["trend_months"]:]
+    data["unit_value_trend"] = {
+        product: [
+            (_month_iso(month), _unit_value(monthly[(month, product)]))
+            for month in window
+            if (month, product) in monthly
+        ]
+        for product in spec["products"]
+    }
+    data["unit_value_caveat"] = (
+        "Customs unit value: FOB USD ÷ net tonnes, an average over every "
+        "contract that cleared in the month, struck weeks earlier — not a price."
+    )
     return {"state": STATE_OK, "reason": "", "data": data}
 
 
@@ -3546,7 +3541,7 @@ def _unit_value(month: dict) -> float | None:
 def news_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
     """Never ``ok``: the slot exists so the layout is right when it is filled.
 
-    Choosing sources, licences, parsing and dedupe is a separate map (out of
+    Choosing sources, parsing and dedupe is a separate map (out of
     scope on #142). ``skeleton_blocks`` already renders this absent from the
     registry's own reason; this builder exists so the nine-builder set is
     complete and the reason has exactly one home.

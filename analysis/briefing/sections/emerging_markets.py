@@ -77,9 +77,9 @@ def _format_india_domestic(em_countries: dict) -> str:
 def _format_sa_deliveries(info: dict) -> list[str]:
     """South Africa physical-flow lines — SAGIS weekly producer deliveries.
 
-    The SA leg is a flow page, not a price page: the SAFEX print above is
-    licence-capped to a last-traded number, while these tonnages carry an
-    explicit reproduction grant (#202). Comparisons are stated at the same
+    The SA leg is a flow page, not a price page: the SAFEX print above is a
+    last-traded number with no settlement behind it, while these tonnages are
+    the physical flow (#202). Comparisons are stated at the same
     *week number*, which is how SAGIS itself frames them.
     """
     deliveries = info.get("south_africa_deliveries", {})

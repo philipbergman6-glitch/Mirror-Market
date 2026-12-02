@@ -1980,12 +1980,18 @@ def emerging_markets_analysis() -> dict:
                                 (cepea_brl - farmgate_brl) / farmgate_brl * 100, 1
                             )
 
-                    # AgRural Paranaguá port bid — rendered as USD/MT basis (display
-                    # choice; disposition is ``open``, see config.AGRURAL_PUBLICATION_DISPOSITION).
+                    # AgRural Paranaguá port bid — the raw BRL/MT quote (its own
+                    # latest print) beside the FX-aligned USD/MT basis.
                     agrural_rows = brl_df[
                         brl_df["commodity"] == "Soybean (AgRural Paranaguá FOB)"
                     ].sort_values("Date")
                     if not agrural_rows.empty:
+                        brazil_domestic_entry["agrural_soy_brl"] = round(
+                            float(agrural_rows["price_brl"].iloc[-1]), 2
+                        )
+                        brazil_domestic_entry["agrural_soy_date"] = _asof(
+                            agrural_rows["Date"].iloc[-1]
+                        )
                         # AgRural vs CBOT — same date-aligned join (F1).
                         agrural_row = _latest_aligned_basis(
                             soy_rows, agrural_rows, brl_rows, price_col="price_brl"
@@ -2074,7 +2080,7 @@ def emerging_markets_analysis() -> dict:
 
             # --- SAGIS weekly producer deliveries (physical flow) ---
             # Independent of the SAFEX block above and deliberately outside
-            # its try: the price leg is licence-capped and can be absent,
+            # its try: the price leg is a last-traded print and can be absent,
             # but the flow leg is what the SA page is actually built on
             # (#202), so one must not take the other down.
             try:

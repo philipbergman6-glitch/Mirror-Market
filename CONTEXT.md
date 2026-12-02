@@ -101,8 +101,8 @@ _Avoid_: "mild backwardation", "prompt tightness" for a curve whose nearby pair 
 ## Publishing
 
 **Publication disposition**
-What the public may see of a source's series, fixed by that source's terms and decided per series (A18, 2026-10-13). One of three states: **open** (raw levels public), **derived** (raw levels desk-only; the public sees only our arithmetic on them — spreads against another series, rebased indices, ratios, ranks, percentiles), **withheld** (nothing of the series is public; at most a labelled link to the publisher's own page). An absolute change is not derived — it reconstructs the level. The committed history CSVs are a public surface, so a `derived` or `withheld` series is never exported there. Pre-sale every series is `open` (owner decision 2026-10-13); the other two states exist for the licence flip at sale. The private desk edition is internal use and sees raw levels under every disposition.
-_Avoid_: licence-blocked (a reason, not a state), redacted, hidden
+What the public may see of a source's series, decided per series by the owner (A18, 2026-10-13). One of three states: **open** (raw levels public), **derived** (raw levels desk-only; the public sees only our arithmetic on them — spreads against another series, rebased indices, ratios, ranks, percentiles), **withheld** (nothing of the series is public; at most a labelled link to the publisher's own page). An absolute change is not derived — it reconstructs the level. The committed history CSVs are a public surface, so a `derived` or `withheld` series is never exported there. Every series is `open`: licensing never gates data (owner rule 2026-12-01). The other two states remain as mechanism only. The private desk edition sees raw levels under every disposition.
+_Avoid_: redacted, hidden
 
 ## Verification
 
@@ -155,7 +155,7 @@ A change the provider made to a bar that was already final when we captured it. 
 _Avoid_: revision (on its own)
 
 **Verification record**
-One checked number, written once and never re-graded: what the reader saw (edition, page, value, unit, date, contract or window), what it was checked against (publisher, document, transport, vintage), the conversion, the difference, the grade under a named tolerance version, the disposition, and who or what checked it. It is the accuracy ledger's only input. A value the verifying publisher's terms forbid republishing is never written into it; its difference and grade always are.
+One checked number, written once and never re-graded: what the reader saw (edition, page, value, unit, date, contract or window), what it was checked against (publisher, document, transport, vintage), the conversion, the difference, the grade under a named tolerance version, the disposition, and who or what checked it. It is the accuracy ledger's only input, and it carries every value it checked.
 _Avoid_: check result, test result, log line
 
 **Ledger edition**
@@ -176,5 +176,5 @@ A displayed mean across shipment windows of one session, stating inline "mean of
 _Avoid_: average price, composite, "mean of N quotes" for windows
 
 **Accuracy ledger**
-The published, dated record of a verification pass: sample count per stratum, tolerances, and every discrepancy with its explanation. Shows pass/fail and delta only for licence-restricted series.
+The published, dated record of a verification pass: sample count per stratum, tolerances, and every discrepancy with its explanation, with the displayed and verifying values beside each check.
 _Avoid_: scorecard, accuracy rate

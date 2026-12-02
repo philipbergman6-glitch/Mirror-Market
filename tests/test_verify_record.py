@@ -1,9 +1,9 @@
-"""AL1 #640: the verification record and the licence-safe write (spec #639).
+"""AL1 #640: the verification record and its committed form (spec #639).
 
-Committed records are a publication surface: for each verifying publisher whose
-terms forbid it, no committed record carries the verifying value, and for each
-licence-restricted displayed series none carries the displayed value. The
-deltas and the result always survive.
+Licensing never gates data (owner rule 2026-12-01): a committed record carries
+the verifying value and the displayed value for every publisher and every
+stratum, beside the deltas and the result. The publisher key still names a
+known attribution, or the write is refused rather than guessed.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from dataclasses import fields, replace
 
 import pytest
 
-from verify import licence, record
+from verify import publishers, record
 
 SPEC_FIELDS = (
     "ledger_edition", "site_edition", "page", "page_sha256", "stratum", "series", "displayed_value",
@@ -37,55 +37,46 @@ BASE = record.Record(
 )
 
 
-def test_the_schema_is_the_spec_field_list_in_order_plus_publisher_and_withheld_reason():
+def test_the_schema_is_the_spec_field_list_in_order_plus_publisher():
     names = tuple(f.name for f in fields(record.Record))
-    assert names == (*SPEC_FIELDS, "publisher", "withheld_reason")
+    assert names == (*SPEC_FIELDS, "publisher")
 
 
-RESTRICTED = sorted(name for name, terms in licence.PUBLISHER_TERMS.items() if not terms.show_source_value)
-
-
-def test_the_restricted_publishers_are_the_spec_table():
-    assert set(RESTRICTED) == {"cme_bulletin", "dce", "magyp", "cfets", "sarb", "fbil", "grain_sa_jse"}
-
-
-@pytest.mark.parametrize("publisher", RESTRICTED)
-def test_a_restricted_publishers_value_is_never_committed(publisher):
+@pytest.mark.parametrize("publisher", sorted(publishers.PUBLISHER_ATTRIBUTION))
+def test_every_publishers_value_is_committed(publisher):
     out = record.committed(replace(BASE, stratum="6", series="X/USD", publisher=publisher))
-    assert out["source_value"] is None
-    assert licence.WITHHELD_CAPTION in out["withheld_reason"]
-    # What the reader is owed survives: the deltas and the grade.
+    assert out["source_value"] == 3082.0
+    assert out["displayed_value"] == "3,081.00"
     assert out["delta_native"] == -1.0 and out["delta_usd_mt"] == -0.15
     assert out["result"] == "discrepancy"
+    assert "withheld_reason" not in out
 
 
-@pytest.mark.parametrize("stratum", sorted(licence.RESTRICTED_DISPLAYED_STRATA))
-def test_a_restricted_displayed_series_value_is_never_committed(stratum):
+# The strata whose displayed value was withheld before 2026-12-01 (CBOT, DCE,
+# CEPEA, AgRural, SAFEX): each is now committed like any other.
+FORMERLY_WITHHELD_STRATA = ["1", "1b", "2", "3", "3u", "10"]
+
+
+@pytest.mark.parametrize("stratum", FORMERLY_WITHHELD_STRATA)
+def test_every_displayed_series_value_is_committed(stratum):
     out = record.committed(replace(BASE, stratum=stratum, publisher="usda_ams"))
-    assert out["displayed_value"] is None
-    assert licence.DISPLAYED_WITHHELD in out["withheld_reason"]
+    assert out["displayed_value"] == "3,081.00"
 
 
-def test_an_open_publisher_keeps_its_value():
-    out = record.committed(replace(BASE, stratum="6", series="CNY/USD", publisher="ecb", source_value=0.15004859))
-    assert out["source_value"] == 0.15004859
-    assert out["withheld_reason"] is None
+def test_free_text_may_repeat_the_values():
+    out = record.committed(replace(BASE, conversion="DCE close 3082.00 CNY/MT", explanation="page showed 3,081.00"))
+    assert out["conversion"] == "DCE close 3082.00 CNY/MT"
 
 
-def test_a_withheld_value_leaking_through_free_text_is_refused():
-    leaky = replace(BASE, conversion="DCE close 3082.00 CNY/MT")
-    with pytest.raises(record.RecordError, match="conversion"):
-        record.committed(leaky)
-
-
-def test_a_withheld_displayed_value_leaking_through_free_text_is_refused():
-    leaky = replace(BASE, publisher="usda_ams", explanation="page showed 3,081.00")
-    with pytest.raises(record.RecordError, match="explanation"):
-        record.committed(leaky)
+def test_every_publisher_has_an_attribution_line():
+    assert set(publishers.PUBLISHER_ATTRIBUTION) == {
+        "cme_bulletin", "dce", "cepea", "magyp", "usda_ams", "ecb", "bcb_ptax", "cfets", "sarb", "fbil", "grain_sa_jse",
+    }
+    assert all(line.strip() for line in publishers.PUBLISHER_ATTRIBUTION.values())
 
 
 def test_an_unknown_publisher_is_refused_rather_than_guessed():
-    with pytest.raises(KeyError, match="refusing to guess"):
+    with pytest.raises(record.RecordError, match="refusing to guess"):
         record.committed(replace(BASE, publisher="somebody"))
 
 

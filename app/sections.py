@@ -767,6 +767,7 @@ def _brazil_groups(info: dict) -> list[dict | None]:
     basis = brazil.get("brazil_cbot_basis_usd")
     agrural_date = brazil.get("agrural_basis_date")
     agrural_basis = brazil.get("agrural_cbot_basis_usd")
+    agrural_brl_date = brazil.get("agrural_soy_date")
     return [
         _group("CEPEA farm-gate price", [
             _card("CEPEA soybean", brazil.get("cepea_soy_brl"), places=2, prefix="R$",
@@ -778,9 +779,11 @@ def _brazil_groups(info: dict) -> list[dict | None]:
                   caption=("premium" if (basis or 0) > 0 else "discount")
                   + (f" · as of {basis_date}" if basis_date else "")),
         ]),
-        # AgRural: USD only. The raw BRL/saca quote is not redistributable
-        # under AgRural's terms; the derived USD basis is the publishable one.
+        # AgRural: the raw quote as stored (BRL/MT, converted once from the
+        # 60 kg saca by the fetcher) beside the FX-aligned USD basis.
         _group("AgRural Paranaguá port bid", [
+            _card("AgRural soybean", brazil.get("agrural_soy_brl"), places=2, prefix="R$",
+                  caption=f"BRL/MT{f' · {agrural_brl_date}' if agrural_brl_date else ''}"),
             _card("AgRural (USD)", brazil.get("agrural_soy_usd"), places=1, prefix="$",
                   caption=f"USD/MT{f' · {agrural_date}' if agrural_date else ''}"),
             _card("AgRural−CBOT basis", agrural_basis, places=1, prefix="$",
@@ -800,8 +803,8 @@ def _south_africa_groups(info: dict) -> list[dict | None]:
         basis = safex.get("safex_cbot_basis_usd")
         groups.append(_group(
             # "Last traded", never "settlement": the free Grain SA table has
-            # no settlement column and the JSE's own MTM file is licensed
-            # (#157). The dashboard published the wrong word for months.
+            # no settlement column and the JSE's own MTM file is not ingested
+            # yet (#157, #706). The dashboard published the wrong word for months.
             "SAFEX last-traded prices",
             [
                 _card("SAFEX soybean", safex.get("soybean_safex_zar"), prefix="R",

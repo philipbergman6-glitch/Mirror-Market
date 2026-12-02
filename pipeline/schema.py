@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS brazil_exports (
 # Layer 32 — SEA India weekly comparative rates (#72). One row per series per
 # sheet date, in the unit the sheet's section heading states (USD/MT or
 # INR/MT). Exported to data/history/ while config.SEA_PUBLISH is True
-# (owner decision 2026-10-21; SEA's sheets are all-rights-reserved, risk accepted).
+# (owner decision 2026-10-21).
 _CREATE_SEA_INDIA_RATES = """
 CREATE TABLE IF NOT EXISTS sea_india_rates (
     Date    TEXT NOT NULL,
@@ -178,8 +178,8 @@ CREATE TABLE IF NOT EXISTS sea_india_rates (
 # (crop_year, state, fetched_date). The all-India total is stored as the
 # state config.SOPA_ALL_INDIA. Units are lakh ha / kg/ha / lakh t, proven by
 # the parser on every row. Exported to data/history/ while
-# config.SOPA_PUBLISH is True (owner decision 2026-10-21; SOPA reserves all
-# rights, risk accepted), so the revision path accumulates on CI too.
+# config.SOPA_PUBLISH is True (owner decision 2026-10-21), so the revision
+# path accumulates on CI too.
 _CREATE_SOPA_CROP_ESTIMATES = """
 CREATE TABLE IF NOT EXISTS sopa_crop_estimates (
     crop_year          INTEGER NOT NULL,   -- kharif year, as SOPA labels it

@@ -5,9 +5,8 @@ Source: https://www.sagis.org.za/crop-estimates-committee-2/
 Issuer: the Crop Estimates Committee, a statutory committee of the national
         Department of Agriculture (the department that used to publish as
         DALRRD). SAGIS mirrors every release.
-Licence: SAGIS grants reproduction with acknowledgement of the source; the
-        underlying release is an official government statistic carrying no
-        copyright notice of its own. Every surface renders
+Attribution: SAGIS asks for acknowledgement of the source; the underlying
+        release is an official government statistic. Every surface renders
         ``config.CEC_ATTRIBUTION``, which names both the issuer and the host.
 
 What this is
@@ -111,7 +110,7 @@ from pipeline.results import FetchResult, ScraperShapeError
 logger = logging.getLogger(__name__)
 
 # SAGIS serves both the listing page and the PDFs to a plain project UA
-# (verified 2026-08-12). Named rather than browser-spoofed, per the licence.
+# (verified 2026-08-12). Named rather than browser-spoofed.
 _HEADERS = {
     "User-Agent": (
         "Mirror-Market/1.0 (commodity market research; "

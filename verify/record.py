@@ -2,8 +2,7 @@
 
 It is the verifier's output and the ledger page's only input, so the two
 cannot drift apart. Fields are the spec's list, in its order, plus
-``publisher`` (the key the licence rule and the page's attribution read) and
-``withheld_reason``.
+``publisher`` (the key the page's attribution line reads).
 
 ``None`` means "not learned / does not apply" and is written as JSON ``null``:
 a pass has no disposition, a ``not checked`` record has no delta. A blank is
@@ -14,11 +13,11 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from verify import licence
+from verify import publishers
 
 RESULTS = (
     "pass", "discrepancy", "metadata fail", "unverifiable", "not yet published", "not checked", "nothing to verify",
@@ -32,7 +31,7 @@ _VERIFIER = re.compile(r"^(verify/[\w/]+\.py@[0-9a-f]{7,40}(\+dirty|\+tree-unche
 
 
 class RecordError(ValueError):
-    """A record that would be wrong, or would publish what it must not."""
+    """A record that would be wrong."""
 
 
 @dataclass(frozen=True)
@@ -73,7 +72,6 @@ class Record:
     verifier: str
     verified_at: str
     publisher: str | None
-    withheld_reason: str | None = None
 
 
 def _validate(record: Record) -> None:
@@ -90,6 +88,8 @@ def _validate(record: Record) -> None:
             f"ledger_edition {record.ledger_edition!r} is not L-YYYY-MM-DD-n")
     require(bool(_VERIFIER.match(record.verifier)), f"verifier {record.verifier!r} is not <script>@<sha> or human (XX)")
     require(bool(record.tolerance_version), "no tolerance_version")
+    require(record.publisher is None or record.publisher in publishers.PUBLISHER_ATTRIBUTION,
+            f"no attribution recorded for verifying publisher {record.publisher!r}: refusing to guess")
     if record.result in ("discrepancy", "metadata fail"):
         require(record.material is not None, "a discrepancy must say whether it is material")
         require(record.disposition is not None, "a discrepancy must say explained or unexplained")
@@ -104,34 +104,9 @@ def _validate(record: Record) -> None:
 
 
 def committed(record: Record) -> dict[str, Any]:
-    """The record as it may be written to the public repo, licence rule applied."""
+    """The record as written to the public repo: every field, nothing withheld."""
     _validate(record)
-    withheld: list[str] = []
-    out = record
-    if record.publisher is not None and not licence.terms(record.publisher).show_source_value:
-        if record.source_value is not None:
-            _refuse_leak(record, record.source_value)
-        out = replace(out, source_value=None)
-        withheld.append(licence.WITHHELD_CAPTION)
-    if record.stratum in licence.RESTRICTED_DISPLAYED_STRATA and record.displayed_value is not None:
-        _refuse_leak(record, float(record.displayed_value.replace(",", "")), record.displayed_value)
-        out = replace(out, displayed_value=None)
-        withheld.append(licence.DISPLAYED_WITHHELD)
-    if withheld:
-        out = replace(out, withheld_reason=" ".join(withheld))
-    return asdict(out)
-
-
-def _refuse_leak(record: Record, value: float, shown: str | None = None) -> None:
-    """A withheld value must not survive in a free-text field either."""
-    forms = {f"{value:g}", f"{value:.2f}", f"{value:.4f}", f"{value:,.2f}"} | ({shown} if shown else set())
-    for field in ("conversion", "explanation", "source_vintage", "tolerance"):
-        text = getattr(record, field) or ""
-        leaked = [form for form in forms if form in text]
-        if leaked:
-            raise RecordError(
-                f"{record.series}: field {field!r} repeats a withheld value ({leaked[0]})"
-            )
+    return asdict(record)
 
 
 def write(records: list[Record], directory: Path, name: str) -> Path:

@@ -839,7 +839,7 @@ class Provider:
     display: str
     delayed: bool
     settlement_authoritative: bool
-    #: Free text stating the licence/meaning limits a surface must repeat.
+    #: Free text stating the meaning limits a surface must repeat.
     note: str = ""
 
 
