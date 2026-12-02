@@ -26168,3 +26168,17 @@ report_date,commodity,location,delivery,sale_type,basis_low,basis_high,futures_m
 2026-11-30,Wheat,Gulf Coast Ports,Feb,Bid,85.0,95.0,3,3,UNCH,UP 0.0150,6.74,6.84,6.79,,CIF-B
 2026-11-30,Wheat,Gulf Coast Ports,Jan,Bid,85.0,95.0,3,3,UNCH,UP 0.0150,6.74,6.84,6.79,,CIF-B
 2026-11-30,Wheat,Gulf Coast Ports,Mar,Bid,85.0,95.0,3,3,UNCH,UP 0.0150,6.74,6.84,6.79,,CIF-B
+2026-12-01,Corn,Gulf Coast Ports,Current,Bid,94.0,94.0,12,12,UP 10.00,UP 0.1550,5.4,5.4,5.4,5.22,CIF-B
+2026-12-01,Corn,Gulf Coast Ports,Dec²,Bid,98.0,98.0,12,12,UNCH,UP 0.0550,5.44,5.44,5.44,5.225,CIF-B
+2026-12-01,Corn,Gulf Coast Ports,Feb,Bid,93.0,93.0,3,3,UNCH,UP 0.0375,5.535,5.535,5.535,5.285,CIF-B
+2026-12-01,Corn,Gulf Coast Ports,Jan,Bid,90.0,91.0,3,3,UNCH,UP 0.0375,5.505,5.515,5.51,,CIF-B
+2026-12-01,Corn,Gulf Coast Ports,Mar,Bid,93.0,94.0,3,3,UNCH,UP 0.0375,5.535,5.545,5.54,5.28,CIF-B
+2026-12-01,Soybeans,Gulf Coast Ports,Current,Bid,111.0,112.0,1,1,UP 5.00-UP 4.00,UP 0.1500-UP 0.1400,13.82,13.83,13.825,11.9675,CIF-B
+2026-12-01,Soybeans,Gulf Coast Ports,Dec²,Bid,112.0,112.0,1,1,UNCH,UP 0.1000,13.83,13.83,13.83,12.0025,CIF-B
+2026-12-01,Soybeans,Gulf Coast Ports,Feb,Bid,106.0,108.0,3,3,UNCH,UP 0.0800,13.765,13.785,13.775,12.1,CIF-B
+2026-12-01,Soybeans,Gulf Coast Ports,Jan,Bid,114.0,114.0,1,1,UNCH,UP 0.1000,13.85,13.85,13.85,,CIF-B
+2026-12-01,Soybeans,Gulf Coast Ports,Mar,Bid,104.0,105.0,3,3,UNCH,UP 0.0800,13.745,13.755,13.75,12.1,CIF-B
+2026-12-01,Wheat,Gulf Coast Ports,Current,Bid,75.0,90.0,12,12,UP 20.00-UP 30.00,UP 0.2400-UP 0.3400,6.395,6.545,6.47,6.2775,CIF-B
+2026-12-01,Wheat,Gulf Coast Ports,Feb,Bid,85.0,95.0,3,3,UNCH,UP 0.0275,6.7675,6.8675,6.8175,,CIF-B
+2026-12-01,Wheat,Gulf Coast Ports,Jan,Bid,85.0,95.0,3,3,UNCH,UP 0.0275,6.7675,6.8675,6.8175,,CIF-B
+2026-12-01,Wheat,Gulf Coast Ports,Mar,Bid,85.0,95.0,3,3,UNCH,UP 0.0275,6.7675,6.8675,6.8175,,CIF-B
