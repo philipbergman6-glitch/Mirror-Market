@@ -35,6 +35,8 @@ name: Mirror World Edition
 # some time in the European morning; a dispatch runs it at once.
 
 on:
+  # Schedules re-registered 2026-12-03: no cron fired after 2 Dec 18:21 UTC (GitHub
+  # dropped them after its 2 Dec Actions incident); editing this file re-registers them.
   schedule:
     - cron: '30 6 * * 1-5'
   workflow_dispatch: {}
