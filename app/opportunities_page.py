@@ -94,13 +94,6 @@ ROLE_LABELS = {
     PartyRole.FACILITY: "facility",
 }
 
-#: Which side each rule calls for. Restated from ``scoring._wanted_side`` would
-#: be two sources of truth for one fact, so it is imported from there instead.
-def _role_for(opportunity) -> PartyRole:
-    role, _ = scoring_mod._wanted_side(opportunity)  # noqa: SLF001 — one definition, deliberately
-    return role
-
-
 def _sections_for(audience: str) -> tuple[tuple[str, str, str], ...]:
     return tuple(
         (sid, title, why)
@@ -130,7 +123,9 @@ def _section(section_id: str, *, audience: str, state: str, reason: str = "", da
 def _row(item: engine_mod.ScoredOpportunity, *, audience: str, today: date) -> dict:
     opportunity = item.opportunity
     payload = item.to_dict(audience=audience, today=today)
-    role = _role_for(opportunity)
+    # The detection's own side (#697), the one scoring reads — never the rule's
+    # name, which cannot tell a stronger currency (buyer) from a weaker (seller).
+    role = opportunity.role_wanted
     payload.update({
         "ladder_label": LADDER_LABELS[opportunity.ladder],
         "role": role.value,

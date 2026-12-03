@@ -866,6 +866,11 @@ class Opportunity:
     identity: str
     rule_id: str
     rule_label: str
+    #: The side this opportunity needs somebody on, carried from its
+    #: ``Detection`` (#697). Scoring and the page's "find a buyer / seller"
+    #: label read it; neither keeps a rule-name list beside it, because one
+    #: rule (``currency_shift``) wants either side by direction.
+    role_wanted: PartyRole
     ladder: Ladder
     status: OpportunityStatus
 
@@ -909,6 +914,12 @@ class Opportunity:
     workflow: WorkflowRecord | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
+        if self.role_wanted not in (PartyRole.BUYER, PartyRole.SELLER):
+            raise OpportunityError(
+                f"{self.opportunity_id}: role_wanted {self.role_wanted!r} — an "
+                "opportunity wants a buyer or a seller; scoring and the page read "
+                "no other side"
+            )
         if not self.signals:
             raise OpportunityError(
                 f"{self.opportunity_id}: an opportunity with no signal is an assertion"
@@ -1054,6 +1065,7 @@ class Opportunity:
             "identity": self.identity,
             "rule_id": self.rule_id,
             "rule_label": self.rule_label,
+            "role_wanted": self.role_wanted.value,
             "ladder": self.ladder.value,
             "ladder_meaning": self.ladder.meaning,
             "status": self.status.value,

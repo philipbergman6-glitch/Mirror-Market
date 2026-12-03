@@ -164,11 +164,19 @@ def _wanted_side(opportunity: Opportunity) -> tuple[PartyRole, tuple[Counterpart
     A tight importer needs a buyer named; a cheap origin needs a seller. Scoring
     the union would let five well-researched sellers cover for the fact that
     nobody knows who in China would take it.
+
+    Read from the detection's own ``role_wanted`` (#697), never the rule's name:
+    a stronger-currency ``currency_shift`` wants a buyer and a weaker one a
+    seller, so no rule-name list could be right for both.
     """
-    if opportunity.rule_id in ("supply_deficit", "crush_margin", "destination_flow_shift",
-                               "commitment_shift"):
+    if opportunity.role_wanted is PartyRole.BUYER:
         return PartyRole.BUYER, opportunity.buyers
-    return PartyRole.SELLER, opportunity.sellers
+    if opportunity.role_wanted is PartyRole.SELLER:
+        return PartyRole.SELLER, opportunity.sellers
+    raise ValueError(
+        f"{opportunity.opportunity_id}: role_wanted {opportunity.role_wanted!r} is "
+        "neither buyer nor seller"
+    )
 
 
 def counterparty_score(opportunity: Opportunity, *, today: date) -> tuple[float, str]:
