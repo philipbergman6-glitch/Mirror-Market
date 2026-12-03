@@ -602,10 +602,12 @@
     EDITION = Object.freeze({ date: d10(D.generated_at), session: d10(sess), label: `Edition of ${DOW[gen.getUTCDay()]} ${dLong(D.generated_at)}` });
     $('#stamp').textContent = `${EDITION.label} · prices from the ${dShort(sess)} session · daily, not live`;
   }
+  // The headline's 1-day move on ONE named contract (export_world named_session_moves, #701): never the
+  // continuous front's two prints across a roll. Withheld: the reason, as exported.
   function cbotChange() {
-    const ref = block('cbot', 'ledger')?.data?.reference; if (!ref || ref.usd.length < 2) return null;
-    const n = ref.usd.length, base = Date.parse(ref.origin);
-    return { chg: ref.usd[n - 1] - ref.usd[n - 2], prev: new Date(base + ref.d[n - 2] * 864e5).toISOString().slice(0, 10) };
+    const sm = block('cbot', 'price')?.data?.headline?.session_move; if (!sm) return null;
+    if (!ok(sm.usd_chg)) return sm.reason ? { why: sm.reason } : null;
+    return { chg: sm.usd_chg, prev: sm.prior_as_of, contract: sm.contract };
   }
   // "Jan 2027 beans / Jan 2027 products" (every leg on one month) reads "Jan 2027 contracts"; the meaning is kept.
   const periodShort = l => { const m = String(l || '').match(/^([A-Z][a-z]{2} \d{4}) beans \/ \1 products$/); return m ? `${m[1]} contracts` : String(l || ''); };
@@ -614,7 +616,7 @@
     const cr = block('cbot', 'crush'), crRow = D.crush_board.data.rows.find(r => r.market_slug === 'cbot');
     const lw = weeks[lastRealWeek()];
     $('#orbit-trio').innerHTML = `
-      <div><dt>CBOT soybeans</dt><dd><span class="big">${f1(h.usd_mt)}</span><span class="unit">USD/MT</span><br>${ch ? `${signed(ch.chg)} <span class="fine">vs ${dShort(ch.prev)}</span>` : ''}</dd></div>
+      <div><dt>CBOT soybeans</dt><dd><span class="big">${f1(h.usd_mt)}</span><span class="unit">USD/MT</span><br>${ch?.why ? `<span class="fine">1-day move n/a: ${tidy(ch.why)}</span>` : ch ? `${signed(ch.chg)} <span class="fine">vs ${dShort(ch.prev)}${ch.contract ? `, ${esc(ch.contract)}` : ''}</span>` : ''}</dd></div>
       <div><dt>Board crush</dt><dd><span class="big">${crRow && ok(crRow.margin_usd_mt) ? f1(crRow.margin_usd_mt) : 'n/a'}</span><span class="unit">USD/MT</span><br><span class="fine">${esc(periodShort(cr?.data?.period_label))}</span></dd></div>
       <div><dt>US beans inspected</dt><dd><span class="big">${f0(lw.total / 1000)}</span><span class="unit">kt</span><br><span class="fine">week to ${dShort(lw.w)}</span></dd></div>`;
     $('#orbit-fine').innerHTML = `${chip(block('cbot', 'price').kind_label)} Delayed board closes and public assessments. Nothing here is a settlement or an executable quote.`;

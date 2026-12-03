@@ -44,6 +44,10 @@ if hasattr(_am, "DB_PATH"):
 from app.block_builders import SiteContext, price_block  # noqa: E402
 from app.markets import load_markets  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# The named contract behind a continuous leg, and its move on one contract (shared with export_world).
+from contract_roll import FUTURES_TABLES, leg_contract, own_close, session_move  # noqa: E402,F401
+
 WORLD = json.loads((E.DATA / "world.json").read_text())
 EDITION = datetime.fromisoformat(WORLD["generated_at"])
 TODAY = EDITION.date()
@@ -76,84 +80,11 @@ def editions(conn) -> tuple[dict, dict]:
     return one(rows[0]), one(rows[1])
 
 
-# ── named contract of a continuous leg ───────────────────────────────────────
-# A continuous futures leg (CBOT `prices`, Dalian `dce_futures`, SAFEX `safex_prices`) can switch
-# contracts between two prints. Each table has its own named-contract record:
-#   prices        -> Layer 11 `contract_bars` (ticker, contract_month, Close)
-#   dce_futures   -> `dce_contract_bars` (contract e.g. Y2705, delivery_month YYYY-MM, Close)
-#   safex_prices  -> the row's own `contract` column (JSE MMMYY code); no other contract is stored.
-#   jse_mtm_prices -> the row's own `contract` (the headline month); every month's own MTM is in
-#                    `jse_mtm_curve`, so a roll is measured on the new month's own prior mark.
-MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-FUTURES_TABLES = ("prices", "dce_futures", "safex_prices", "jse_mtm_prices")
-# Tables that store the contract code on the price row itself (JSE MMMYY).
-_ROW_CONTRACT_TABLES = ("safex_prices", "jse_mtm_prices")
-
-
-def contract_label(month_iso: str) -> str:
-    """'2027-05[-01]' -> 'May 2027' (the page's contract wording)."""
-    return f"{MON[int(month_iso[5:7]) - 1]} {month_iso[:4]}"
-
-
-def _jse_month(code: str) -> str:
-    """JSE 'MAR27' -> '2027-03'. Anything else is ambiguous: hard-fail."""
-    m = code.strip().upper()
-    if len(m) != 5 or m[:3].title() not in MON or not m[3:].isdigit():
-        raise SystemExit(f"SAFEX contract code {code!r} is not MMMYY")
-    return f"20{m[3:]}-{MON.index(m[:3].title()) + 1:02d}"
-
-
-def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: float) -> dict:
-    """Which listed contract the continuous leg printed on `day`. CBOT and Dalian: the one named
-    contract whose own close equals the continuous close (zero or several matches is reported,
-    never guessed). SAFEX (Grain SA or the JSE MTM headline): the contract code stored on the same row."""
-    if table in _ROW_CONTRACT_TABLES:
-        r = c.execute(f"SELECT contract, Close FROM {table} WHERE commodity=? AND Date=?", (key, day)).fetchone()
-        if r is None or not r[0]:
-            return {"ticker": None, "month": None, "contract": None,
-                    "reason": "contract not identified (no contract code stored), so a roll cannot be ruled out"}
-        if r[1] is None or abs(r[1] - close) > 1e-6:
-            raise SystemExit(f"{table} {key} {day}: stored close {r[1]} != continuous close {close}")
-        month = _jse_month(r[0])
-        return {"ticker": r[0].upper(), "month": month, "contract": contract_label(month)}
-    if table == "prices":
-        rows = c.execute("SELECT ticker, contract_month, Close FROM contract_bars "
-                         "WHERE commodity=? AND Date=? ORDER BY contract_month", (key, day)).fetchall()
-    elif table == "dce_futures":
-        rows = c.execute("SELECT contract, delivery_month, Close FROM dce_contract_bars "
-                         "WHERE commodity=? AND Date=? ORDER BY delivery_month", (key, day)).fetchall()
-    else:
-        raise SystemExit(f"leg_contract: no named-contract record for table {table!r}")
-    hits = [r for r in rows if abs(r[2] - close) < 1e-6]
-    if len(hits) == 1:
-        return {"ticker": hits[0][0], "month": hits[0][1][:7], "contract": contract_label(hits[0][1])}
-    why = ("no named-contract bar stored" if not rows else
-           "no listed contract closed at the same price" if not hits else
-           f"{len(hits)} contracts closed at the same price")
-    return {"ticker": None, "month": None, "contract": None,
-            "reason": f"contract not identified ({why}), so a roll cannot be ruled out"}
-
-
-def own_close(c: sqlite3.Connection, table: str, ticker: str, day: str, key: str) -> float | None:
-    """The named contract's own close on `day`, or None when it is not stored. `key` is the
-    commodity: a JSE code (MAR27) names soybeans and sunflower alike."""
-    if table == "jse_mtm_prices":
-        r = c.execute("SELECT mtm FROM jse_mtm_curve WHERE commodity=? AND contract=? AND Date=?",
-                      (key, ticker, day)).fetchone()
-    elif table == "prices":
-        r = c.execute("SELECT Close FROM contract_bars WHERE ticker=? AND Date=?", (ticker, day)).fetchone()
-    elif table == "dce_futures":
-        r = c.execute("SELECT Close FROM dce_contract_bars WHERE contract=? AND Date=?", (ticker, day)).fetchone()
-    else:  # safex_prices keeps one contract per commodity per day: another contract is never stored.
-        r = None
-    return r[0] if r else None
-
-
 def same_contract(c, m, ctx, row: dict) -> None:
     """A continuous front leg rolls between listed contracts, so its two prints can be two
-    different contracts. Name the contract on each date; when they differ, measure the latest
-    contract against its OWN prior close (converted by the same registry call), or withhold
-    with the reason."""
+    different contracts. contract_roll.session_move names the contract on each date; across a roll
+    the latest contract is measured against its OWN prior close (converted by the same registry
+    call), or the move is withheld with the reason."""
     table = m.price.table
     now = leg_contract(c, table, row["key"], row["as_of"], row["home_value"])
     row["contract"] = now["contract"]
@@ -162,28 +93,22 @@ def same_contract(c, m, ctx, row: dict) -> None:
         row["contract_reason"] = now["reason"]
     if row["prior_as_of"] is None or row["chg_pct"] is None:
         return
-    was = leg_contract(c, table, row["key"], row["prior_as_of"], row["prior_home_value"])
-    if now["contract"] is None or was["contract"] is None:
-        row.update(chg_pct=None, home_chg_pct=None, usd_chg=None, prior_usd_mt=None,
-                   reason=now.get("reason") or was.get("reason"))
+    mv = session_move(c, table, row["key"], row["as_of"], row["home_value"],
+                      row["prior_as_of"], row["prior_home_value"])
+    if mv["prior_close"] is None:
+        row.update(chg_pct=None, home_chg_pct=None, usd_chg=None, prior_usd_mt=None, reason=mv["reason"])
         return
-    if now["ticker"] == was["ticker"]:
+    if mv["rolled"] is None:
         return
-    rolled = f"rolled from {was['contract']} to {now['contract']}"
-    prior_close = own_close(c, table, now["ticker"], row["prior_as_of"], row["key"])
-    if prior_close is None:
-        row.update(chg_pct=None, home_chg_pct=None, usd_chg=None, prior_usd_mt=None,
-                   reason=f"no like-for-like session move: {rolled} and no {now['contract']} close "
-                          f"is stored for {row['prior_as_of']}")
-        return
+    prior_close = mv["prior_close"]
     prior_usd = m.price.to_usd_mt(prior_close, row["key"],
                                   ctx.fx_on(m.currency_pair, date.fromisoformat(row["prior_as_of"])).rate)
     if prior_usd is None or row["usd_mt"] is None:
-        raise SystemExit(f"{row['slug']}/{row['key']}: {now['contract']} prior close has no USD/MT figure")
+        raise SystemExit(f"{row['slug']}/{row['key']}: {mv['contract']} prior close has no USD/MT figure")
     row.update(prior_home_value=prior_close, prior_usd_mt=prior_usd, usd_chg=row["usd_mt"] - prior_usd,
                chg_pct=(row["usd_mt"] - prior_usd) / abs(prior_usd) * 100.0,
                home_chg_pct=(row["home_value"] - prior_close) / abs(prior_close) * 100.0,
-               move_notes=row["move_notes"] + [f"{rolled}: move measured on {now['contract']} both days"])
+               move_notes=row["move_notes"] + [f"{mv['rolled']}: move measured on {mv['contract']} both days"])
 
 
 # ── price moves ──────────────────────────────────────────────────────────────
