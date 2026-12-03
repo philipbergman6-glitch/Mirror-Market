@@ -307,7 +307,8 @@ def wp_issue() -> dict:
         found = _wp_pdf(newest, url)
         if found:
             return found
-    return {"listed_date": newest, "missing": f"World Perspectives lists {newest.strftime('%-d %b %Y')} but no public PDF at "
+    return {"listed_date": newest,
+            "missing": f"World Perspectives lists {newest.strftime('%-d %b %Y')} but no public PDF at "
                        f"{' or '.join(tried)} (article {listed['article']})"}
 
 
@@ -1277,7 +1278,7 @@ def main() -> None:
     if withheld:  # every freight leg's reason, after any route's own (a route with no rate published says so)
         unsourced["ocean_freight:*:*"] = withheld
         # A ranked route the CDFI covers but does not price today says why, after WP's reason.
-        for code, (o, d, _name, _size) in CDFI_ROUTES.items():
+        for o, d, _name, _size in CDFI_ROUTES.values():
             if (o, d) in APPLIED and (o, d) not in applied:
                 second = cdfi_why or cdfi["missing"].get((o, d))
                 unsourced.setdefault(f"ocean_freight:{o}:{d}", f"{withheld}; second source: {second}")

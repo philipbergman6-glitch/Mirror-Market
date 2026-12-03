@@ -12,10 +12,19 @@ Fixtures are the real pages of 3 Dec 2026 (world/tests/fixtures); see landed_har
 """
 from __future__ import annotations
 
-from world.tests.landed_harness import LISTING, MAIN, WP_PDF, WP_19NOV, env, run, run_raw  # noqa: F401 - env is a fixture
+from pathlib import Path
+
+import pytest
+
+from world.tests.landed_harness import CDFI, LISTING, MAIN, WP_19NOV, WP_PDF, landed_env, run, run_raw
 
 FINDER = ("i = M.wp_issue(); print(json.dumps({'date': i['date'].isoformat() if i.get('date') else None, "
           "'url': i.get('url'), 'withheld': M.freight_withheld(i)}))")
+
+
+@pytest.fixture
+def env(tmp_path: Path) -> dict[str, str]:
+    return landed_env(tmp_path)
 
 
 # ---- 2. listing-aware finder ---------------------------------------------------------------------
@@ -152,14 +161,12 @@ def test_cdfi_unreachable_past_wp_budget_is_a_reason_not_a_crash(env):
 
 
 def test_a_renamed_cdfi_route_is_a_format_change(env):
-    from world.tests.landed_harness import CDFI
     renamed = CDFI.replace("Mississippi(US Gulf)—North China", "Mississippi(US Gulf)—South China")
     r = run_raw(env, MAIN, "2026-12-04", cdfi=renamed)
     assert r.returncode != 0 and "CDFI_CD23" in r.stderr and "(format changed)" in r.stderr, r.stderr[-800:]
 
 
 def test_a_covered_route_with_no_value_that_day_stays_n_a_with_the_reason(env):
-    from world.tests.landed_harness import CDFI
     blank = CDFI.replace('"currentContent":71.5580', '"currentContent":null')
     landed = run(MAIN, env, "2026-12-04", cdfi=blank)
     assert landed["freight_fallback"]["applied"] == []

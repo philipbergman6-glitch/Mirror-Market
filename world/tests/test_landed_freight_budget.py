@@ -14,21 +14,29 @@ network or DB read is stubbed. Nothing opens the network.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
 import yaml
 
-from world.tests.landed_harness import MAIN, MODS, WP_19NOV, env, run  # noqa: F401 - env is a fixture
+from world.tests.landed_harness import MAIN, MODS, WP_19NOV, landed_env, run
 
 OWN_REASON = {u["key"]: u["why"] for u in yaml.safe_load((MODS / "landed_register.yml").read_text())["unsourced"]}
 
 
+@pytest.fixture
+def env(tmp_path: Path) -> dict[str, str]:
+    return landed_env(tmp_path)
+
+
 def test_an_issue_on_the_last_day_of_its_budget_is_used(env):
-    got = run("i = M.wp_issue(); print(json.dumps({'date': i['date'].isoformat(), 'withheld': M.freight_withheld(i)}))",
-              env, "2026-12-03")
+    got = run("i = M.wp_issue(); print(json.dumps({'date': i['date'].isoformat(), "
+              "'withheld': M.freight_withheld(i)}))", env, "2026-12-03")
     assert got == {"date": "2026-11-19", "withheld": None}
 
 
 def test_past_its_budget_freight_is_withheld_with_the_reason_and_the_rest_publishes(env):
-    # The Shanghai CDFI is unreachable here, so no route has a second source (its own tests: test_landed_freight_sources).
+    # The Shanghai CDFI is unreachable here, so no route has a second source (see test_landed_freight_sources).
     landed = run(MAIN, env, "2026-12-04", cdfi=None)
     fr = landed["freight"]
     assert fr["state"] == "n/a"

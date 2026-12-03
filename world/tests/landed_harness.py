@@ -19,8 +19,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 REPO = Path(__file__).resolve().parents[2]
 MODS = REPO / "world" / "mods"
 FIX = Path(__file__).resolve().parent / "fixtures"
@@ -110,8 +108,7 @@ def run(code: str, env: dict[str, str], today: str, **kw) -> dict:
 MAIN = "M.main(); print(open(M.E.DATA / 'landed.json', encoding='utf-8').read())"
 
 
-@pytest.fixture
-def env(tmp_path: Path) -> dict[str, str]:
+def landed_env(tmp_path: Path) -> dict[str, str]:
     """MW_* for one exporter run: an empty edition DB (every DB read is stubbed) and tmp out/work dirs."""
     db = tmp_path / "e.db"
     sqlite3.connect(db).close()
