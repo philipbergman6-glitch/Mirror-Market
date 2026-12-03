@@ -49,3 +49,20 @@ def test_a_close_outside_the_days_range_is_withheld():
     assert why is not None
     assert "outside" in why and "8,400" in why
     assert "stale close" in why
+
+
+def test_a_withheld_leg_publishes_no_move_of_any_kind():
+    from stale_close import stale_close_guard
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE dce_futures (commodity TEXT, Date TEXT, Open REAL, High REAL, Low REAL, "
+                 "Close REAL, Volume REAL)")
+    conn.executemany("INSERT INTO dce_futures VALUES (?,?,?,?,?,?,?)",
+                     [("DCE Soybean Oil", d, 8339, 8369, 8301, 8347, 111935) for d, *_ in Y2705])
+    leg = {"key": "DCE Soybean Oil", "as_of": "2026-12-01", "home_value": 8347.0, "usd_mt": 1180.0,
+           "chg_1_pct": 0.0, "home_chg_1_pct": 0.0,
+           "session_move": {"contract_code": "Y2705", "prior_home_value": 8347.0, "usd_chg": 0.4}}
+    payload = {"markets": {"dalian": {"blocks": {"price": {"data": {"legs": [leg]}}}}}}
+    assert stale_close_guard(payload, conn) == ["dalian:DCE Soybean Oil"]
+    assert leg["usd_mt"] is None and leg["chg_1_pct"] is None
+    assert leg["session_move"] is None

@@ -37,6 +37,8 @@ as before.
   `mods/README.md` is the contract every module follows.
 - `refresh.sh` and `refresh/`: the daily refresh, its smoke check, and the launchd templates.
 - `stale_close.py`, `tests/test_stale_close.py`: the stale-close guard for the Dalian legs, and its test.
+- `contract_roll.py`, `tests/test_contract_roll.py`: the named contract behind a continuous futures leg; its
+  1-, 5- and 21-obs moves are struck on one contract across a roll, or withheld with the reason (invariant 8).
 
 ## Not here, on purpose
 
