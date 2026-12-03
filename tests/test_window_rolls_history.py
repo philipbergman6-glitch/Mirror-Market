@@ -328,13 +328,17 @@ PRE_513_REFERENCE_KEYS = {"leg_id", "label", "origin", "d", "usd", "truncated", 
 
 def test_an_unwindowed_legs_drill_payload_has_exactly_its_old_keys(conn, registry):
     """The payload ships inline in the page, so a new key — even a null one —
-    would change every unwindowed page's bytes."""
+    would change every unwindowed page's bytes. #738: a continuous futures leg
+    adds ``roll_note`` only where it has one — here every CBOT front print
+    (1050) is no named contract's close (ZSX26 closed 1000)."""
     rows = _ledger_rows(conn, registry, slug="cbot")
     drill = rows["cbot:board"]["drill"]
     assert set(drill) == PRE_513_DRILL_KEYS
-    assert all(set(w) == PRE_513_DRILL_WINDOW_KEYS for w in drill["windows"])
+    assert all(set(w) == PRE_513_DRILL_WINDOW_KEYS | {"roll_note"} for w in drill["windows"])
+    assert all(w["roll_note"].startswith("continuous series: ") for w in drill["windows"])
     band = rows["cbot:board"]["band"]
-    assert band["loading_months"] is None and band["window_note"] is None
+    assert band["loading_months"] is None
+    assert band["window_note"].startswith("continuous series: ")
 
 
 def test_an_unwindowed_pinned_overlay_has_exactly_its_old_keys(conn, registry):

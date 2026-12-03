@@ -118,7 +118,8 @@ def generate_briefing_data(*, archive: bool = True) -> BriefingData:
         "psd": psd.format(),
         "worldbank": worldbank.format(),
         "emerging_markets": emerging_markets.format(),
-        "correlations": correlations.format(price_data, currency_data),
+        # #738: returns on the technicals seam's series, never across a roll.
+        "correlations": correlations.format(enriched, currency_data),
         "seasonal": seasonal.format(price_data),
         "market_drivers": market_drivers.format(price_data, enriched, currency_data),
         "signals": signals.format(signal_list),

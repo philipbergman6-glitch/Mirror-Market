@@ -33,6 +33,22 @@ def _daily_returns(series: pd.Series) -> pd.Series:
     return series.dropna().pct_change()
 
 
+def _frame_returns(df: pd.DataFrame) -> pd.Series:
+    """A frame's daily returns, on the technicals seam's series where it came from one (#738).
+
+    A futures frame from ``analysis.loaders.enrich_with_technicals`` carries
+    its own ``daily_pct_change``: continuous across rolls on the named
+    ratio-adjusted series, withheld (NaN) on the provider fallback, whose
+    roll days would otherwise enter as returns. Any other frame (a currency,
+    which does not roll) returns its Close's change.
+    """
+    from analysis.loaders import SERIES_KIND_ATTR
+
+    if SERIES_KIND_ATTR in df.attrs:
+        return df["daily_pct_change"].dropna() / 100
+    return _daily_returns(df["Close"])
+
+
 def commodity_correlation_matrix(price_dict: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """
     Build a daily-return correlation matrix across multiple commodities.
@@ -53,7 +69,7 @@ def commodity_correlation_matrix(price_dict: dict[str, pd.DataFrame]) -> pd.Data
     returns = {}
     for name, df in price_dict.items():
         if not df.empty and "Close" in df.columns:
-            series = _daily_returns(df["Close"])
+            series = _frame_returns(df)
             series.name = name
             returns[name] = series
 
@@ -93,7 +109,7 @@ def commodity_vs_currency(
         return float("nan")
 
     combined = pd.DataFrame({
-        commodity_name: _daily_returns(price_df["Close"]),
+        commodity_name: _frame_returns(price_df),
         currency_name:  _daily_returns(currency_df["Close"]),
     }).dropna()
 

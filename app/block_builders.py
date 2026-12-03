@@ -914,6 +914,39 @@ def _contract_span_note(contracts: dict[date, str], days: list[date]) -> str | N
     )
 
 
+def _named_span_note(
+    ctx: SiteContext, source: Source, key: str, points: list[tuple[date, float]]
+) -> str | None:
+    """A continuous futures line's note on the contracts it spans (#738), or None inside one.
+
+    CBOT ``prices`` and Dalian ``dce_futures`` name no contract per row: each
+    print is named from the named-contract record (``app.contract_roll.
+    leg_contract``). Labelled, not withheld — the range rule (#513, #706):
+    every print stays on the line and the note says where it is several
+    contracts, or that a print no named contract made leaves a roll unplaceable.
+    """
+    if not points:
+        return None
+    def name(day: date, value: float) -> dict:
+        return ctx.cached(("leg_contract", source.table, key, day, value),
+                          lambda: leg_contract(ctx.conn, source.table, key, day.isoformat(), value))
+
+    named = {day: name(day, value) for day, value in points}
+    days = [day for day, _ in points]
+    unnamed = [day for day in days if named[day]["contract"] is None]
+    if not unnamed:
+        return _contract_span_note({day: named[day]["contract"] for day in days}, days)
+    held = [label for _, label in sorted({(named[day]["month"], named[day]["contract"])
+                                          for day in days if named[day]["contract"]})]
+    return (
+        f"continuous series: {len(unnamed)} of {len(days)} "
+        f"prints {'is' if len(unnamed) == 1 else 'are'} no named contract's close, so a "
+        "roll inside the line cannot be placed or ruled out"
+        + (f"; the named prints span {len(held)} contracts ({', '.join(held)})" if len(held) > 1 else "")
+        + "; a roll is a calendar-spread step, not a market move"
+    )
+
+
 def _contract_signals(
     rows: list[tuple[date, float, int]], contracts: dict[date, str], key: str
 ) -> tuple[list[dict], str | None]:
@@ -2126,6 +2159,12 @@ def _leg_drilldown(leg, ctx: SiteContext, prints: list[tuple[date, float, int]])
         elif leg_contracts:
             # #706: the same note for a leg that names its contract per row.
             entry["roll_note"] = _contract_span_note(leg_contracts, drawn)
+        elif leg.source.table in FUTURES_TABLES:
+            # #738: a continuous futures leg is named from its named-contract record.
+            # The key ships only with a note: the payload is inline page bytes.
+            home = {day: value for day, value, _ in kept}
+            if note := _named_span_note(ctx, leg.source, leg.key, [(d, home[d]) for d in drawn]):
+                entry["roll_note"] = note
         windows.append(entry)
 
     payload = {
@@ -2260,6 +2299,11 @@ def _range_band(leg, ctx: SiteContext, prints, current_usd: float | None) -> dic
         band["window_note"] = span.describe()
     elif contract_note := _contract_span_note(ctx.leg_contracts(leg), [day for day, _ in priced]):
         band["window_note"] = contract_note
+    elif leg.source.table in FUTURES_TABLES and not ctx.leg_contracts(leg):
+        # #738: a continuous futures leg is named from its named-contract record.
+        home = {point[0]: point[1] for point in inside}
+        band["window_note"] = _named_span_note(
+            ctx, leg.source, leg.key, [(day, home[day]) for day, _ in priced])
     low, high = min(values), max(values)
     latest = current_usd if current_usd is not None else values[-1]
     band.update({

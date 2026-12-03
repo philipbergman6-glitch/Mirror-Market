@@ -374,15 +374,19 @@ def _correlations_panel() -> dict | None:
     section keeps its currency and COT panels when this cannot be built."""
     try:
         from analysis.correlations import rolling_correlation
-        from analysis.loaders import load_currencies, load_prices
+        from analysis.loaders import adjusted_commodities, load_currencies, load_prices
         from app.charts import build_correlations_chart
 
-        prices = load_prices()
+        # #738: on the named ratio-adjusted series, whose returns are
+        # continuous across rolls; a leg on the provider fallback (whose roll
+        # days would enter as returns) is left out.
+        prices = load_prices(with_technicals=True)
+        named = adjusted_commodities(prices)
         currencies = load_currencies()
         series = {
             name: clip(prices[name])["Close"]
             for name in ("Soybeans", "Soybean Oil", "Corn")
-            if name in prices and not prices[name].empty
+            if name in named and not prices[name].empty
         }
         brl = currencies.get("BRL/USD", pd.DataFrame())
 

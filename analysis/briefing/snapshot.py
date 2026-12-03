@@ -1211,7 +1211,7 @@ def _build_blocks(data: BriefingData) -> dict[str, Any]:
         "emerging_markets": _safe("emerging_markets", _emerging_markets_block, None),
         "correlations": _safe(
             "correlations",
-            lambda: _correlations_block(data.price_data, data.currency_data),
+            lambda: _correlations_block(data.enriched, data.currency_data),
             None,
         ),
         "seasonal": _safe("seasonal", lambda: _seasonal_block(data.price_data), {}),
