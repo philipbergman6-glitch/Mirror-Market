@@ -60,6 +60,8 @@ def seeded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         schema._CREATE_PRICES,
         schema._CREATE_CURRENCIES,
         schema._CREATE_DCE_FUTURES,
+        schema._CREATE_CONTRACT_BARS,
+        schema._CREATE_DCE_CONTRACT_BARS,
         schema._CREATE_ARGENTINA_FOB,
         schema._CREATE_GULF_BIDS,
         schema._CREATE_INDIA_DOMESTIC,

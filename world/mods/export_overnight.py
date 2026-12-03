@@ -42,11 +42,10 @@ if hasattr(_am, "DB_PATH"):
     _am.DB_PATH = str(E.DB)
 
 from app.block_builders import SiteContext, price_block  # noqa: E402
-from app.markets import load_markets  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-# The named contract behind a continuous leg, and its move on one contract (shared with export_world).
-from contract_roll import FUTURES_TABLES, leg_contract, own_close, session_move  # noqa: E402,F401
+# The named contract behind a continuous leg: the rule price_block strikes its moves with (#737).
+from app.contract_roll import FUTURES_TABLES, leg_contract  # noqa: E402
+from app.markets import load_markets  # noqa: E402
 
 WORLD = json.loads((E.DATA / "world.json").read_text())
 EDITION = datetime.fromisoformat(WORLD["generated_at"])
@@ -80,35 +79,14 @@ def editions(conn) -> tuple[dict, dict]:
     return one(rows[0]), one(rows[1])
 
 
-def same_contract(c, m, ctx, row: dict) -> None:
-    """A continuous front leg rolls between listed contracts, so its two prints can be two
-    different contracts. contract_roll.session_move names the contract on each date; across a roll
-    the latest contract is measured against its OWN prior close (converted by the same registry
-    call), or the move is withheld with the reason."""
-    table = m.price.table
-    now = leg_contract(c, table, row["key"], row["as_of"], row["home_value"])
+def name_contract(c, m, row: dict) -> None:
+    """A continuous front leg rolls between listed contracts: name the one it printed on its date
+    (app.contract_roll.leg_contract, the rule price_block measures its moves with), or say why not."""
+    now = leg_contract(c, m.price.table, row["key"], row["as_of"], row["home_value"])
     row["contract"] = now["contract"]
     row["contract_code"] = now["ticker"]
     if now["contract"] is None:
         row["contract_reason"] = now["reason"]
-    if row["prior_as_of"] is None or row["chg_pct"] is None:
-        return
-    mv = session_move(c, table, row["key"], row["as_of"], row["home_value"],
-                      row["prior_as_of"], row["prior_home_value"])
-    if mv["prior_close"] is None:
-        row.update(chg_pct=None, home_chg_pct=None, usd_chg=None, prior_usd_mt=None, reason=mv["reason"])
-        return
-    if mv["rolled"] is None:
-        return
-    prior_close = mv["prior_close"]
-    prior_usd = m.price.to_usd_mt(prior_close, row["key"],
-                                  ctx.fx_on(m.currency_pair, date.fromisoformat(row["prior_as_of"])).rate)
-    if prior_usd is None or row["usd_mt"] is None:
-        raise SystemExit(f"{row['slug']}/{row['key']}: {mv['contract']} prior close has no USD/MT figure")
-    row.update(prior_home_value=prior_close, prior_usd_mt=prior_usd, usd_chg=row["usd_mt"] - prior_usd,
-               chg_pct=(row["usd_mt"] - prior_usd) / abs(prior_usd) * 100.0,
-               home_chg_pct=(row["home_value"] - prior_close) / abs(prior_close) * 100.0,
-               move_notes=row["move_notes"] + [f"{mv['rolled']}: move measured on {mv['contract']} both days"])
 
 
 # ── price moves ──────────────────────────────────────────────────────────────
@@ -131,6 +109,9 @@ def price_moves(markets, ctx) -> tuple[list[dict], list[dict]]:
             if not rows or iso_d(rows[-1][0]) != leg["as_of"]:
                 raise SystemExit(f"{slug}/{leg['key']}: series and price block disagree on the latest print")
             prior = rows[-2] if len(rows) > 1 else None
+            # price_block struck the session move on one named contract (#737): across a roll its
+            # prior print is the newer contract's own close, and `session_move` says which.
+            sm = leg.get("session_move")
             row = {
                 "slug": slug, "iso": wm["iso"], "market": wm["name"], "venue": wm["venue"],
                 "key": leg["key"], "label": leg["label"],
@@ -148,11 +129,13 @@ def price_moves(markets, ctx) -> tuple[list[dict], list[dict]]:
             if prior is None:
                 row["reason"] = "only one print stored: no prior session to compare"
             elif leg["chg_1_pct"] is None:
-                row["reason"] = row["move_notes"][0] if row["move_notes"] else (
-                    "no USD move: one of the two prints has no FX rate inside the cap")
+                row["reason"] = (sm or {}).get("reason") or (row["move_notes"][0] if row["move_notes"] else (
+                    "no USD move: one of the two prints has no FX rate inside the cap"))
                 row["prior_as_of"] = iso_d(prior[0])
             else:
                 pdate, pval = prior[0], prior[1]
+                if sm is not None:
+                    pval = sm["prior_home_value"]
                 # The same two inputs `_usd_move` converts, by the same registry call.
                 was = m.price.to_usd_mt(pval, leg["key"], ctx.fx_on(m.currency_pair, pdate).rate)
                 if was is None or leg["usd_mt"] is None:
@@ -165,9 +148,9 @@ def price_moves(markets, ctx) -> tuple[list[dict], list[dict]]:
                            usd_chg=leg["usd_mt"] - was)
             row["contract"] = None
             # Continuous futures legs (the provider's front, contract not published) name their
-            # contract and are re-measured on one contract across a roll.
+            # contract; price_block already measured the move on it (#737).
             if m.price.table in FUTURES_TABLES:
-                same_contract(bars, m, ctx, row)
+                name_contract(bars, m, row)
             # export_world's stale-close guard is the one judge: a leg it withheld is withheld here too.
             wleg = next((x for x in (pb.get("data") or {}).get("legs") or [] if x.get("key") == leg["key"]), None)
             if wleg and wleg.get("usd_mt") is None and "stale close" in (wleg.get("withheld_note") or ""):

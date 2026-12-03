@@ -46,7 +46,8 @@ TODAY = date(2026, 12, 2)
 
 def _connect(soy=SOY_ROWS, sun=SUN_ROWS) -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
-    for ddl in (schema._CREATE_PRICES, schema._CREATE_CURRENCIES, schema._CREATE_JSE_MTM_PRICES):
+    for ddl in (schema._CREATE_PRICES, schema._CREATE_CONTRACT_BARS, schema._CREATE_CURRENCIES,
+                schema._CREATE_JSE_MTM_PRICES):
         conn.execute(ddl)
     days = sorted({row[0] for row in (*soy, *sun)})
     for day in days:

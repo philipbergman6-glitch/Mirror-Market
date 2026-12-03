@@ -1,4 +1,4 @@
-"""The named contract behind a continuous futures leg, and its one-session move on ONE contract (#701).
+"""The named contract behind a continuous futures leg, and its move on ONE contract (#701, #737).
 
 A continuous front-month series (CBOT `prices`, Dalian `dce_futures`, SAFEX, the JSE MTM headline)
 switches contracts on a roll, so its two latest prints can be two different contracts. Subtracting them
@@ -6,13 +6,14 @@ is cross-contract arithmetic (invariant 8). `session_move` names the contract on
 a roll, returns the newer contract's own prior close, or withholds with the reason. Pure reads on a
 sqlite connection: no unit conversion here (the caller converts with the registry's `Source.to_usd_mt`).
 
-Used by export_world (world.json price legs, the masthead move) and mods/export_overnight.
-Tested in tests/test_contract_roll.py and tests/test_jse_mtm_room.py.
+The one site of this rule: app.block_builders.price_block strikes every lookback move of such a leg through
+`session_move` (the site's market pages, the scan, world.json's price legs and the globe's masthead read
+that block); world/mods/export_overnight reads it too. Tested in tests/test_contract_roll.py,
+tests/test_price_block_named_moves.py and world/tests/test_jse_mtm_room.py.
 """
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
 
 # ── named contract of a continuous leg ───────────────────────────────────────
 # A continuous futures leg (CBOT `prices`, Dalian `dce_futures`, SAFEX `safex_prices`) can switch
@@ -37,7 +38,7 @@ def _jse_month(code: str) -> str:
     """JSE 'MAR27' -> '2027-03'. Anything else is ambiguous: hard-fail."""
     m = code.strip().upper()
     if len(m) != 5 or m[:3].title() not in MON or not m[3:].isdigit():
-        raise SystemExit(f"SAFEX contract code {code!r} is not MMMYY")
+        raise ValueError(f"SAFEX contract code {code!r} is not MMMYY")
     return f"20{m[3:]}-{MON.index(m[:3].title()) + 1:02d}"
 
 
@@ -51,7 +52,7 @@ def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: f
             return {"ticker": None, "month": None, "contract": None,
                     "reason": "contract not identified (no contract code stored), so a roll cannot be ruled out"}
         if r[1] is None or abs(r[1] - close) > 1e-6:
-            raise SystemExit(f"{table} {key} {day}: stored close {r[1]} != continuous close {close}")
+            raise ValueError(f"{table} {key} {day}: stored close {r[1]} != continuous close {close}")
         month = _jse_month(r[0])
         return {"ticker": r[0].upper(), "month": month, "contract": contract_label(month)}
     if table == "prices":
@@ -61,7 +62,7 @@ def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: f
         rows = c.execute("SELECT contract, delivery_month, Close FROM dce_contract_bars "
                          "WHERE commodity=? AND Date=? ORDER BY delivery_month", (key, day)).fetchall()
     else:
-        raise SystemExit(f"leg_contract: no named-contract record for table {table!r}")
+        raise ValueError(f"leg_contract: no named-contract record for table {table!r}")
     hits = [r for r in rows if abs(r[2] - close) < 1e-6]
     if len(hits) == 1:
         return {"ticker": hits[0][0], "month": hits[0][1][:7], "contract": contract_label(hits[0][1])}
@@ -117,38 +118,3 @@ def session_move(c: sqlite3.Connection, table: str, key: str, as_of: str, close:
     out["prior_close"] = own
     return out
 
-
-def measure_leg(c: sqlite3.Connection, table: str, leg: dict, prior_as_of: str, prior_close: float,
-                to_usd: Callable[[float, str], float | None], back: int = 1) -> None:
-    """Rewrite a world.json price leg's `back`-observation move (`chg_<back>_pct`, `home_chg_<back>_pct`)
-    on ONE contract, in place. For the one-session move (back=1) also attach `session_move`: the contract,
-    the prior print on it, and the USD/MT change, or the reason it is withheld.
-
-    `prior_as_of`/`prior_close` are the continuous series' print `back` observations earlier (the same
-    print the block measured against); `to_usd(close, day)` is the registry conversion at that day's FX
-    (Source.to_usd_mt via SiteContext.fx_on), the call the block's own move used. Notes use the block's
-    wording ("session move", "5-obs move"). A move the block already withheld stays withheld."""
-    move = "session move" if back == 1 else f"{back}-obs move"
-    usd_k, home_k = f"chg_{back}_pct", f"home_chg_{back}_pct"
-    mv = session_move(c, table, leg["key"], leg["as_of"], leg["home_value"], prior_as_of, prior_close)
-    sm = {"contract": mv["contract"], "contract_code": mv["contract_code"], "prior_as_of": prior_as_of,
-          "prior_home_value": mv["prior_close"], "prior_usd_mt": None, "usd_chg": None, "rolled": mv["rolled"],
-          "reason": mv["reason"]}
-    if back == 1:
-        leg["session_move"] = sm
-    if mv["prior_close"] is None:
-        leg[usd_k] = leg[home_k] = None
-        leg["move_notes"] = [*leg.get("move_notes", []), f"{move} withheld: {mv['reason']}"]
-        return
-    if leg.get(usd_k) is None or leg.get("usd_mt") is None:
-        return
-    prior_usd = to_usd(mv["prior_close"], prior_as_of)
-    if prior_usd is None:
-        raise ValueError(f"{leg['key']}: {mv['contract']} close on {prior_as_of} has no USD/MT figure, "
-                         "though the block measured a USD move")
-    sm.update(prior_usd_mt=prior_usd, usd_chg=leg["usd_mt"] - prior_usd)
-    if mv["rolled"] is None:
-        return
-    leg[usd_k] = (leg["usd_mt"] - prior_usd) / abs(prior_usd) * 100.0
-    leg[home_k] = (leg["home_value"] - mv["prior_close"]) / abs(mv["prior_close"]) * 100.0
-    leg["move_notes"] = [*leg.get("move_notes", []), f"{move}: {mv['rolled']}, measured on {mv['contract']} both days"]

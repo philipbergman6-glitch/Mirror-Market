@@ -55,6 +55,7 @@ from app.blocks import (
     absent_reason,
     make_block,
 )
+from app.contract_roll import FUTURES_TABLES, session_move
 from app.markets import Market, Source, TierResult, _ingest_status
 from pipeline.units import kg_to_metric_tons, kg_to_million_metric_tons
 from pricing.fx_alignment import FxResolution, align_fx
@@ -1187,6 +1188,43 @@ def _usd_move(
     return _pct_change(now_usd, was_usd)
 
 
+def _one_contract_prior(
+    ctx: SiteContext,
+    source: Source,
+    key: str,
+    currency_pair: str | None,
+    current: tuple[date, float],
+    prior: tuple[date, float],
+    move: str,
+) -> tuple[tuple[date, float] | None, str | None, dict]:
+    """The prior print a continuous futures move is struck against, on ONE contract (#737).
+
+    ``prior`` is the continuous series' print some observations back. Same
+    contract both days: kept. Across a roll: the newer contract's own close
+    that day (``app.contract_roll.session_move``). No like-for-like close, or a
+    contract that cannot be named: None, with the reason. Returns that prior,
+    the move note, and the named-contract record of the move (``session_move``
+    on the leg for the one-session move).
+    """
+    (when, value), (prior_day, prior_close) = current, prior
+    mv = session_move(ctx.conn, source.table, key, when.isoformat(), value,
+                      prior_day.isoformat(), prior_close)
+    measured = {
+        "contract": mv["contract"], "contract_code": mv["contract_code"],
+        "prior_as_of": prior_day.isoformat(), "prior_home_value": mv["prior_close"],
+        "prior_usd_mt": None, "usd_chg": None, "rolled": mv["rolled"], "reason": mv["reason"],
+    }
+    if mv["prior_close"] is None:
+        return None, f"{move} withheld: {mv['reason']}", measured
+    now_usd = source.to_usd_mt(value, key, ctx.fx_on(currency_pair, when).rate)
+    was_usd = source.to_usd_mt(mv["prior_close"], key, ctx.fx_on(currency_pair, prior_day).rate)
+    if now_usd is not None and was_usd is not None:
+        measured.update(prior_usd_mt=was_usd, usd_chg=now_usd - was_usd)
+    note = (f"{move}: {mv['rolled']}, measured on {mv['contract']} both days"
+            if mv["rolled"] else None)
+    return (prior_day, mv["prior_close"]), note, measured
+
+
 def _age_days(today: date, when: date | None) -> int | None:
     return None if when is None else (today - when).days
 
@@ -1228,10 +1266,14 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
         fx = ctx.fx_on(market.currency_pair, when)
         windows = ctx.session_windows(source, key)
         contracts = ctx.session_contracts(source, key)
-        changes = {}
+        # #737: a continuous futures series whose rows name no contract (CBOT
+        # `prices`, Dalian `dce_futures`) is read against its named-contract
+        # record, so every move is one contract's (invariant 8).
+        named_record = source.table in FUTURES_TABLES and not contracts
+        changes: dict[str, Any] = {}
         move_notes: list[str] = []
         for back in CHANGE_LOOKBACK_OBS:
-            prior = rows[-1 - back] if len(rows) > back else None
+            prior: tuple[date, float] | None = rows[-1 - back][:2] if len(rows) > back else None
             # B30 #504 / B39 #540: a move is only a move inside one loading
             # month; withheld across a roll it says so rather than rendering
             # blank, and shown across a band change inside the month it names
@@ -1245,6 +1287,13 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
                 prior = None
             elif prior is not None and (band := _band_note(windows, when, prior[0])):
                 move_notes.append(f"{move}: {band}")
+            elif prior is not None and named_record:
+                prior, note, measured = _one_contract_prior(
+                    ctx, source, key, market.currency_pair, (when, value), (prior[0], prior[1]), move)
+                if note:
+                    move_notes.append(note)
+                if back == 1:
+                    changes["session_move"] = measured
             # The card's % sits beside a USD/MT figure, so it is the USD move —
             # the same number the headline ledger prints (`_usd_move`). The
             # venue's own-unit move rides along for the home-print line, and
@@ -1777,13 +1826,23 @@ def _ledger_row(
     # credited to the market. Across a band change inside the month it is
     # like-for-like: shown, with the bands named.
     rolled = _contract_roll(ctx.leg_contracts(leg), when, prints[-2][0]) if len(prints) > 1 else None
+    # #737: a continuous front naming no contract per row (CBOT `prices`,
+    # Dalian `dce_futures`) is read against its named-contract record, the
+    # price block's rule: across a roll the newer contract's own prior close,
+    # or the move withheld with the reason.
+    named = (
+        _one_contract_prior(ctx, source, leg.key, owner.currency_pair, (when, value), prints[-2][:2], "move")
+        if len(prints) > 1 and source.table in FUTURES_TABLES and not ctx.leg_contracts(leg) else None
+    )
     if len(prints) > 1 and not _same_identity(windows, when, prints[-2][0]):
         row["move_note"] = _roll_note(windows, when, prints[-2][0], "move")
     elif rolled:
         row["move_note"] = f"move withheld: {rolled}"
+    elif named is not None and named[0] is None:
+        row["move_note"] = named[1]
     elif len(prints) > 1:
-        prior_when, prior_value, _ = prints[-2]
-        row["move_note"] = _band_note(windows, when, prior_when)
+        prior_when, prior_value = named[0] if named and named[0] else prints[-2][:2]
+        row["move_note"] = (named and named[1]) or _band_note(windows, when, prior_when)
         row["home_chg_pct"] = _pct_change(value, prior_value)
         row["usd_chg_pct"] = _usd_move(
             source, leg.key, owner.currency_pair, ctx, (when, value), (prior_when, prior_value)

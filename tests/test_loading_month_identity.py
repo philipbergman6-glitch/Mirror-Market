@@ -57,7 +57,8 @@ ROLL = date(2026, 9, 30)
 def _connect(last: date) -> sqlite3.Connection:
     """The circulars up to and including ``last`` — the page as it read that day."""
     conn = sqlite3.connect(":memory:")
-    for ddl in (schema._CREATE_PRICES, schema._CREATE_CURRENCIES, schema._CREATE_ARGENTINA_FOB):
+    for ddl in (schema._CREATE_PRICES, schema._CREATE_CONTRACT_BARS, schema._CREATE_CURRENCIES,
+                schema._CREATE_ARGENTINA_FOB):
         conn.execute(ddl)
     for day in SESSIONS:
         if day > last:
