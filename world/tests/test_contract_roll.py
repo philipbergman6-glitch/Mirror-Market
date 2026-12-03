@@ -21,14 +21,17 @@ DCE_BARS = [
 ]
 # CBOT soybean oil named contracts as stored (contract_bars, Layer 11).
 CBOT_BARS = [
-    ("ZLZ26.CBT", "2026-12", "2026-11-30", 58.4500007629395), ("ZLF27.CBT", "2027-01", "2026-11-30", 58.7900009155273),
-    ("ZLZ26.CBT", "2026-12", "2026-12-01", 59.4099998474121), ("ZLF27.CBT", "2027-01", "2026-12-01", 59.6399993896484),
+    ("ZLZ26.CBT", "2026-12", "2026-11-30", 58.4500007629395),
+    ("ZLF27.CBT", "2027-01", "2026-11-30", 58.7900009155273),
+    ("ZLZ26.CBT", "2026-12", "2026-12-01", 59.4099998474121),
+    ("ZLF27.CBT", "2027-01", "2026-12-01", 59.6399993896484),
 ]
 
 
 def db(dce=DCE_BARS, cbot=CBOT_BARS):
     c = sqlite3.connect(":memory:")
-    c.execute("CREATE TABLE dce_contract_bars (contract TEXT, delivery_month TEXT, Date TEXT, Close REAL, commodity TEXT)")
+    c.execute("CREATE TABLE dce_contract_bars "
+              "(contract TEXT, delivery_month TEXT, Date TEXT, Close REAL, commodity TEXT)")
     c.executemany("INSERT INTO dce_contract_bars VALUES (?,?,?,?,?)", [(*r, OIL) for r in dce])
     c.execute("CREATE TABLE contract_bars (ticker TEXT, contract_month TEXT, Date TEXT, Close REAL, commodity TEXT)")
     c.executemany("INSERT INTO contract_bars VALUES (?,?,?,?,?)", [(*r, "Soybean Oil") for r in cbot])

@@ -77,7 +77,13 @@ if hasattr(_am, "DB_PATH"):
     _am.DB_PATH = str(DB_COPY)
 
 from analysis.futures.privacy import assert_no_client_records  # noqa: E402
-from app.block_builders import CHANGE_LOOKBACK_OBS, SiteContext, build_blocks, headline_crush_board, headline_ledger  # noqa: E402
+from app.block_builders import (  # noqa: E402
+    CHANGE_LOOKBACK_OBS,
+    SiteContext,
+    build_blocks,
+    headline_crush_board,
+    headline_ledger,
+)
 from app.markets import load_markets  # noqa: E402
 from mirror_mcp.envelope import meta_for  # noqa: E402
 
@@ -410,9 +416,9 @@ def layer_health_view(now: datetime) -> dict[str, Any]:
 
 
 # ── Stale-close guard: the rule and its reasons live in stale_close.py (tested in tests/) ──
+from contract_roll import FUTURES_TABLES, measure_leg  # noqa: E402
 from edition_views import country_regions, currency_quote, layer_health, ledger_legs, room_ports  # noqa: E402
 from stale_close import stale_close_guard  # noqa: E402
-from contract_roll import FUTURES_TABLES, measure_leg  # noqa: E402
 
 
 def named_session_moves(payload: dict, markets, ctx, conn) -> None:
@@ -444,7 +450,8 @@ def named_session_moves(payload: dict, markets, ctx, conn) -> None:
                 return m.price.to_usd_mt(close, key, ctx.fx_on(m.currency_pair, date.fromisoformat(day)).rate)
 
             for back in CHANGE_LOOKBACK_OBS:
-                if len(rows) <= back or (leg.get(f"chg_{back}_pct") is None and leg.get(f"home_chg_{back}_pct") is None):
+                withheld = leg.get(f"chg_{back}_pct") is None and leg.get(f"home_chg_{back}_pct") is None
+                if len(rows) <= back or withheld:
                     continue
                 prior_day, prior_close = str(rows[-1 - back][0])[:10], rows[-1 - back][1]
                 measure_leg(conn, m.price.table, leg, prior_day, prior_close, to_usd, back=back)

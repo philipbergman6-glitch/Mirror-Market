@@ -64,8 +64,10 @@ def test_no_refusing_feed_is_read_and_each_is_replaced_or_dropped_with_its_reaso
 
 LISTING = b"""<html><body>
 <a href="/News/SignificantNews/art/2026/art_a.html" title="Vice Premier meets US delegation on trade">x</a>
-<a href="/News/SpokesmansRemarks/art/2026/art_b.html" title="MOFCOM spokesperson on export controls for rare earths">x</a>
-<a href="/News/PressConference/art/2026/art_c.html" title="China extends soybean import tariff exclusion for US cargoes">x</a>
+<a href="/News/SpokesmansRemarks/art/2026/art_b.html"
+   title="MOFCOM spokesperson on export controls for rare earths">x</a>
+<a href="/News/PressConference/art/2026/art_c.html"
+   title="China extends soybean import tariff exclusion for US cargoes">x</a>
 </body></html>"""
 
 
