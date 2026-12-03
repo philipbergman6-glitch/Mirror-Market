@@ -138,7 +138,8 @@ def eudr():
 M.ecb_rates, M.ec_prices, M.imports, M.eudr = fx, prices, imports, eudr
 M.main()
 d = json.loads((E.DATA / "eu.json").read_text())
-print(json.dumps({"order": order, "keys": list(d), "states": {k: d[k]["state"] for k in ("fx", "prices", "imports", "eudr")}}))
+states = {k: d[k]["state"] for k in ("fx", "prices", "imports", "eudr")}
+print(json.dumps({"order": order, "keys": list(d), "states": states}))
 """, env)
     assert got["order"] == ["fx", ["prices", ["rates"]]]
     assert got["keys"][:6] == ["generated_at", "edition", "fx", "prices", "imports", "eudr"]

@@ -82,8 +82,9 @@ def na(reason: str, **extra) -> dict:
 # spent budget is the section's n/a with the source's own failure. Worst case, every source dead and
 # every request costing its full timeout: 90 + 150 + 180 + 90 = 510 s, 390 s inside the 900 s
 # (pinned by world/tests/test_eu_budget.py). That sum is a bound: the sections run side by side
-# (main), so the wall time is the slowest chain, max(90 + 150, 180, 90) = 240 s. The timeout is requests' connect/read timeout, so a source
-# trickling bytes slower than it could still overrun; world.build's 900 s stays the backstop.
+# (main), so the wall time is the slowest chain, max(90 + 150, 180, 90) = 240 s. The timeout is
+# requests' connect/read timeout, so a source trickling bytes slower than it could still overrun;
+# world.build's 900 s stays the backstop.
 BUDGET_S = {"fx": 90, "prices": 150, "imports": 180, "eudr": 90}
 MIN_ATTEMPT_S = 10
 TIMEOUT_S = 45
