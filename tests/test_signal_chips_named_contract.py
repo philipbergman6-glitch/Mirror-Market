@@ -117,3 +117,33 @@ def test_dalian_chips_withheld_after_an_unnamed_print_say_a_roll_is_possible(reg
         "same price), so a roll cannot be ruled out, and May 2027 has 3 sessions of the 60 they need; "
         "read past a possible roll they could call a calendar-spread step a move"
     )
+
+
+# ── the ledger's 30d/1y lines and range band (#738): labelled for the contracts they span ──
+def _dalian_ledger() -> dict:
+    from app.block_builders import ledger_block
+
+    conn = _dalian("dce_soybean_oil")
+    for row in _csv("dce_soybean_no.2_continuous_2026-12-01.csv"):
+        conn.execute("INSERT INTO dce_futures (commodity, Date, Close) VALUES (?, ?, ?)",
+                     (row["commodity"], row["Date"], float(row["Close"])))
+    conn.executemany(
+        "INSERT INTO dce_contract_bars (commodity, contract, delivery_month, Date, Close) VALUES (?,?,?,?,?)",
+        [(r["commodity"], r["contract"], r["delivery_month"], r["Date"], float(r["Close"]))
+         for r in _csv("dce_soybean_no.2_contract_bars_2026-12-01.csv")])
+    registry = load_markets()
+    state, reason, data = ledger_block(registry["dalian"], SiteContext(conn=conn, today=TODAY), markets=registry)
+    assert state == "ok", reason
+    return next(r for r in data["rows"] if r["leg_id"] == "dalian:board")
+
+
+def test_the_dalian_board_line_says_where_a_roll_cannot_be_placed():
+    row = _dalian_ledger()
+    # No.2's 12 Nov close matched two contracts at once, so that print names none.
+    by_label = {w["label"]: w for w in row["drill"]["windows"]}
+    assert by_label["30d"]["roll_note"] == (
+        "continuous series: 1 of 22 prints is no named contract's close, so a roll inside the line cannot be "
+        "placed or ruled out; a roll is a calendar-spread step, not a market move"
+    )
+    assert "the named prints span 2 contracts (Dec 2026, Jan 2027)" in by_label["90d"]["roll_note"]
+    assert row["band"]["window_note"] == by_label["90d"]["roll_note"]
