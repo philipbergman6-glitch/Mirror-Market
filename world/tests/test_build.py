@@ -351,3 +351,82 @@ def test_a_webp_from_an_exporter_that_does_not_ship_one_is_refused(tmp_path, db)
     (out / "data" / "barge.webp").write_bytes(b"?")
     with pytest.raises(B.BuildError, match="not a build output dir"):
         B.build(db, out, root=fake_root(tmp_path), repo=tmp_path)
+
+
+# ── parallel runs (#701 speed): independent exporters overlap; ORDER edges hold ──────────────────
+def timed(name: str, sleep: float = 1.0, exit_code: int = 0) -> str:
+    """A fake that records when it started and ended (wall clock) in its JSON, or exits non-zero."""
+    return textwrap.dedent(f"""
+        import json, os, sys, time
+        from pathlib import Path
+        t0 = time.time()
+        time.sleep({sleep})
+        if {exit_code}:
+            sys.exit({exit_code})
+        out = Path(os.environ["MW_OUT"]) / "data"
+        (out / "{name}.json").write_text(json.dumps({{"start": t0, "end": time.time()}}))
+    """)
+
+
+def span(out: Path, name: str) -> tuple[float, float]:
+    d = json.loads((out / "data" / f"{name}.json").read_text())
+    return d["start"], d["end"]
+
+
+def test_independent_exporters_run_at_the_same_time(tmp_path, db):
+    root = fake_root(tmp_path, barge=timed("barge"), canada=timed("canada"))
+    _, ed, out = run(tmp_path, root, db, no_refresh=True, jobs=2)
+    (b0, b1), (c0, c1) = span(out, "barge"), span(out, "canada")
+    assert b0 < c1 and c0 < b1  # the two intervals overlap
+    assert ed["exporters"]["barge"]["state"] == ed["exporters"]["canada"]["state"] == "ok"
+
+
+def test_every_order_edge_holds_when_steps_run_at_once(tmp_path, db):
+    # world -> {contracts, overnight}; chinaimport -> landed -> calendar. Barge is independent.
+    briefing = "import time; time.sleep(0.5)"
+    root = fake_root(tmp_path, briefing=briefing, contracts=timed("contracts", 0.2),
+                     chinaimport=timed("chinaimport", 0.8), landed=LANDED_OK.replace(
+                         "import json, os", "import json, os, time; time.sleep(0.5)"),
+                     calendar=timed("calendar", 0.2), overnight=timed("overnight", 0.2),
+                     barge=timed("barge", 0.2))
+    _, ed, out = run(tmp_path, root, db, no_refresh=True, jobs=8)
+    assert all(v["state"] == "ok" for v in ed["exporters"].values()), ed["exporters"]
+    china_end = span(out, "chinaimport")[1]
+    landed_written = (out / "data" / "landed.json").stat().st_mtime
+    assert china_end <= landed_written - 0.4  # landed slept 0.5 s after it started
+    assert landed_written <= span(out, "calendar")[0]
+    world_written = (out / "data" / "world.json").stat().st_mtime
+    for mod in ("contracts", "overnight", "barge", "chinaimport"):  # every mod after world and briefing
+        assert span(out, mod)[0] >= world_written + 0.4
+
+
+def test_calendar_still_runs_after_landed_fails_and_only_after_it(tmp_path, db):
+    root = fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=timed("landed", 0.5, exit_code=3),
+                     calendar=timed("calendar", 0.1))
+    t0 = time.time()
+    _, ed, out = run(tmp_path, root, db, no_refresh=True, jobs=4)
+    assert ed["exporters"]["landed"]["state"] == "failed"
+    assert ed["exporters"]["calendar"]["state"] == "ok"
+    assert span(out, "calendar")[0] >= t0 + 0.5
+
+
+def test_edition_json_lists_exporters_in_plan_order_whatever_finished_first(tmp_path, db):
+    root = fake_root(tmp_path, contracts=timed("contracts", 1.0), barge=timed("barge", 0.1),
+                     canada=timed("canada", 0.1))
+    _, ed, _ = run(tmp_path, root, db, no_refresh=True, jobs=4)
+    assert list(ed["exporters"]) == ["world", "briefing", "contracts", "barge", "canada"]
+
+
+def test_more_than_one_job_without_no_refresh_is_refused(tmp_path, db):
+    root = fake_root(tmp_path)
+    with pytest.raises(B.BuildError, match="needs --no-refresh"):
+        B.build(db, tmp_path / "out", root=root, repo=tmp_path, jobs=2)
+    with pytest.raises(B.BuildError, match="at least 1"):
+        B.build(db, tmp_path / "out", root=root, repo=tmp_path, no_refresh=True, jobs=0)
+
+
+def test_a_timeout_is_per_exporter_from_its_own_start(tmp_path, db):
+    # One job: canada queues behind barge's 1.5 s, yet its own 2 s budget starts when it starts.
+    root = fake_root(tmp_path, barge=timed("barge", 1.5), canada=timed("canada", 1.5))
+    _, ed, _ = run(tmp_path, root, db, no_refresh=True, jobs=1, timeout=2)
+    assert ed["exporters"]["barge"]["state"] == ed["exporters"]["canada"]["state"] == "ok"
