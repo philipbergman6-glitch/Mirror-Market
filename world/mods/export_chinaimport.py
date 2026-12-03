@@ -7,6 +7,8 @@ New public sources (proven in sources/markets.md section 7 and sources/fundament
   - feedtrade.com.cn daily CFR premiums and port distribution prices  (probe n07_china_feedtrade.py)
   - 10jqka (iFinD) port spot: imported bean, meal by city, first-grade oil  (probe n07_china_10jqka_spot.py)
   - 100ppi national spot table, cross-check only                           (probe n07_china_100ppi_spot.py)
+    A failed cross-check (not yet published, changed page) is withheld n/a with its reason: it never
+    takes the mod down (#734).
   - GACC English preliminary release, table (6), soybean imports           (probe china_asia_gacc_prelim.py)
   - USDA FAS daily export sales announcements (flash sales)                (probe us_fas_daily_sales.py)
 
@@ -20,7 +22,8 @@ Repo functions reused, never restated:
   - Import crush: config.PHYSICAL_CRUSH['dalian'] and analysis.origins.crush.gross_physical_crush are
     called; the repo declares no China cash legs, so no margin is derived here (see NOTES).
 
-Policy: a network failure renders that block n/a with the error; a changed page format raises.
+Policy: a network failure renders that block n/a with the error; a changed page format raises,
+except in the 100ppi cross-check, which withholds itself with the reason and says so on stderr.
 Every block keeps its source URL, retrieval time and a verbatim snippet.
 """
 from __future__ import annotations
@@ -60,7 +63,7 @@ KINDS = {
 
 
 class FormatChanged(RuntimeError):
-    """The page answered but no longer looks like the proven format. Never caught."""
+    """The page answered but no longer looks like the proven format. Caught only by `cross_check`."""
 
 
 def now_utc() -> str:
@@ -373,8 +376,32 @@ def port_spot(conn) -> dict:
 
 
 # ── 2b. 100ppi national spot, cross-check only ───────────────────────────────
+PPI_UNPUBLISHED = "暂无数据"  # "no data yet": the day page before its table is up (HTTP 200, chrome only)
+
+
+def cross_check(spot: dict) -> dict:
+    """The 100ppi cross-check of the port spot, or n/a with the reason. Never raises FormatChanged.
+
+    A cross-check is scoped: a page it cannot read is withheld (loudly, on stderr) and the primary
+    port spot publishes regardless. No cross-check value is ever substituted.
+    """
+    if spot.get("state") != "ok":
+        return na("no port spot to cross-check")
+    day = spot["as_of"]
+    try:
+        return ppi_check(day, spot)
+    except FormatChanged as exc:
+        url = ppi_url(day)
+        print(f"100ppi cross-check withheld, format changed at {url}: {exc}", file=sys.stderr)
+        return na(f"100ppi format changed: {exc}", url=url)
+
+
+def ppi_url(day: date) -> str:
+    return f"https://www.100ppi.com/sf/day-{day.isoformat()}.html"
+
+
 def ppi_check(day: date, spot: dict) -> dict:
-    url = f"https://www.100ppi.com/sf/day-{day.isoformat()}.html"
+    url = ppi_url(day)
     s = requests.Session()
     s.headers["User-Agent"] = UA
     try:
@@ -388,13 +415,16 @@ def ppi_check(day: date, spot: dict) -> dict:
         r.raise_for_status()
     except requests.RequestException as exc:
         return na(f"100ppi did not answer ({type(exc).__name__}: {exc})", url=url)
-    need("豆粕" in r.text, f"no 豆粕 row on {url} (cookie wall changed?)")
     rows = {}
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, re.S):
         t = re.sub(r"(&nbsp;|\s)+", " ", re.sub(r"<[^>]+>", " ", tr)).strip()
         m = re.match(r"^(豆一|豆二|豆粕|豆油) ([\d.]+) ", t)
         if m:
             rows[m.group(1)] = {"spot_cny_t": float(m.group(2)), "verbatim": t[:120]}
+    if "豆粕" not in rows and PPI_UNPUBLISHED in r.text:
+        return na(f"100ppi has not published the {day.isoformat()} table yet (page says {PPI_UNPUBLISHED})",
+                  url=url, retrieved_at=now_utc())
+    need("豆粕" in r.text, f"no 豆粕 row on {url} (cookie wall changed?)")
     need("豆粕" in rows, "100ppi 豆粕 row did not parse")
     out = {"state": "ok", "date": day, "url": url, "retrieved_at": now_utc(), "rows": rows}
     if spot.get("state") == "ok" and spot["national_meal"]["date"] == day:
@@ -632,7 +662,7 @@ def main() -> None:
         spot = port_spot(conn)
     finally:
         conn.close()
-    cross = ppi_check(spot["as_of"], spot) if spot.get("state") == "ok" else na("no port spot to cross-check")
+    cross = cross_check(spot)
     payload = {
         "state": "ok", "edition_date": EDITION, "kinds": KINDS, "home_currency": HOME,
         "premiums": premiums, "distribution": distribution, "port_spot": spot, "cross_check": cross,
