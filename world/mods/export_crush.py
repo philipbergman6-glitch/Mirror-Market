@@ -263,7 +263,11 @@ def cbot_share(provider) -> dict:
     hist = {}
     for leg in c.legs:
         for q in provider.close_history(leg.contract, as_of=EDITION, sessions=400):
-            if q.observation_date >= since and (q.volume or 0) > 0:
+            # Trade proof (#157): zero volume proves no trade and the session
+            # goes; NULL proves nothing and stays. NULL is how a volume Yahoo
+            # has not finished is stored (#681) — on the newest session nearly
+            # always — and this share is struck on closes, like the headline.
+            if q.observation_date >= since and (q.volume is None or q.volume > 0):
                 hist.setdefault(q.observation_date, {})[leg.role] = q
     pts = []
     for d, qs in sorted(hist.items()):
@@ -288,7 +292,8 @@ def cbot_share(provider) -> dict:
         "age_days": age, "contracts": [leg.symbol for leg in c.legs], "period_label": c.contracts.label,
         "range": rng,
         "range_reason": "" if rng else "fewer than 20 sessions where all three contracts traded in the last year",
-        "range_rule": "the same three contracts, every session all three traded (volume above zero), last 365 days",
+        "range_rule": ("the same three contracts, every session none of the three printed zero volume "
+                       "(a volume not yet final does not exclude its close), last 365 days"),
         "method": "analysis.futures.crush.NamedCrush.oil_value_share: oil leg's USD/MT x yield over oil plus meal",
         "yields": dict(c.yields),
     }
