@@ -33,8 +33,11 @@ import html
 import re
 import sqlite3
 import sys
+import time
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -63,7 +66,10 @@ KINDS = {
 
 
 class FormatChanged(RuntimeError):
-    """The page answered but no longer looks like the proven format. Caught only by `cross_check`."""
+    """The page answered but no longer looks like the proven format.
+
+    Caught only by the scoped sections: `cross_check` and `flash` go n/a with the reason; anywhere else
+    it fails the mod."""
 
 
 def now_utc() -> str:
@@ -551,6 +557,14 @@ def gacc() -> dict:
 FAS = "https://fas-prod.azureedge.us"
 FAS_LIST = FAS + "/newsroom/search?news%5B0%5D=news_type%3A10106"
 FAS_H = {"User-Agent": UA, "Accept-Encoding": "identity"}   # gzip gets a stale CDN variant (probe TRAP)
+#: The listing's own filter. The CDN caches /newsroom/search with the query string ignored (probed 3 Dec
+#: 2026: a `news_type:10101` request, a bare `/newsroom/search` and a random `cb=` all came back TCP_HIT
+#: with the 10106 listing), so an edge answers our page-1 request with whatever request last filled it:
+#: page 71 of this feed (2019 items) at some edges that day. The served page names itself in its pager.
+FAS_FEED = {"news[0]": ["news_type:10106"]}
+FAS_NEUTRAL_KEYS = {"page", "_usda_monitor_ts"}   # pager-link keys that do not change what is listed
+FAS_LIST_TRIES = 8          # each try is a new connection, often a different edge
+FAS_RETRY_PAUSE_S = 2.0
 SOY_CLAUSE = re.compile(
     r"([\d,]+) (?:metric tons|MT) of soybeans(?: received in the reporting period)? (?:for delivery )?to (?:the )?"
     r"([A-Za-z][A-Za-z ]*?) during (?:the )?(?:MY )?(\d{4}/\d{4})(?: marketing year)?")
@@ -561,6 +575,44 @@ def fas_get(path: str) -> str:
     r = requests.get(FAS + path, headers=FAS_H, timeout=TIMEOUT)
     r.raise_for_status()
     return r.text
+
+
+class WrongListing(RuntimeError):
+    """The CDN served another listing than page 1 of the flash-sales feed on every try."""
+
+
+def listing_identity(page: str) -> tuple[int, dict]:
+    """Which listing a served /newsroom/search page is: its page number (from 1) and its filter."""
+    cur = need(re.search(r"Currently on page\s*</span>\s*(\d+)", page), "no current page in the listing's pager")
+    link = need(re.search(r'class="c-pager__link[^"]*" href="\?([^"]+)"', page), "no page link in the listing's pager")
+    q = parse_qs(html.unescape(link.group(1)), keep_blank_values=True)
+    return int(cur.group(1)), {k: v for k, v in q.items() if k not in FAS_NEUTRAL_KEYS}
+
+
+def fas_listing() -> tuple[list[str], int]:
+    """Page 1 of the flash-sales listing: its export-sales item paths and the try that got it.
+
+    Raises WrongListing when every try served another page or filter (named, per try), and
+    FormatChanged when page 1 itself no longer lists export-sales items.
+    """
+    seen = []
+    for k in range(1, FAS_LIST_TRIES + 1):
+        page = fas_get(FAS_LIST.removeprefix(FAS))
+        try:
+            n, filt = listing_identity(page)
+        except FormatChanged as exc:
+            seen.append(f"a page without a readable pager ({exc})")
+        else:
+            if n == 1 and filt == FAS_FEED:
+                hrefs = re.findall(r'href="(/newsroom/export-sales[^"#?]*)"', page)
+                return need(hrefs, "no export-sales items on page 1 of the FAS listing"), k
+            shown = "&".join(f"{key}={v}" for key, vals in sorted(filt.items()) for v in vals) or "no filter"
+            seen.append(f"page {n} of {shown}")
+        if k < FAS_LIST_TRIES:
+            time.sleep(FAS_RETRY_PAUSE_S)
+    tally = "; ".join(f"{what} x{c}" for what, c in Counter(seen).items())
+    raise WrongListing(f"the FAS CDN served another listing than page 1 of news_type 10106 on all {FAS_LIST_TRIES} "
+                       f"tries ({tally}): its cache ignores the query string")
 
 
 def fas_item(path: str, first: date) -> dict:
@@ -589,6 +641,12 @@ def fas_item(path: str, first: date) -> dict:
             "sales": sales, "text": body, "related": related}
 
 
+def flash_withheld(reason: str) -> dict:
+    """Flash sales n/a with the reason, said on the build log. The rest of chinaimport publishes."""
+    print(f"USDA FAS flash sales withheld: {reason}", file=sys.stderr)
+    return na(reason, url=FAS_LIST)
+
+
 def flash() -> dict:
     # USDA posts flashes about 08:00 to 09:00 ET. Today counts only once 10:00 ET has passed, so a run
     # before the release never shows today as a day without a flash.
@@ -602,9 +660,7 @@ def flash() -> dict:
     window.reverse()
     first = window[0]
     try:
-        listing = fas_get(FAS_LIST.removeprefix(FAS))
-        hrefs = re.findall(r'href="(/newsroom/export-sales[^"#?]*)"', listing)
-        need(hrefs, "no export-sales items in the FAS listing")
+        hrefs, tries = fas_listing()
         # The CDN listing can lag (on 2026-11-29 it missed FAS-ESR-109-26 of 20 Nov), so follow each
         # item's own "related news" links too, inside the window.
         seen, queue, items = set(), list(dict.fromkeys(hrefs)), {}
@@ -619,7 +675,11 @@ def flash() -> dict:
             items[p] = it
             queue.extend(x for x in it["related"] if x not in seen)
     except requests.RequestException as exc:
-        return na(f"FAS newsroom did not answer ({type(exc).__name__}: {exc})")
+        return flash_withheld(f"FAS newsroom did not answer ({type(exc).__name__}: {exc})")
+    except WrongListing as exc:
+        return flash_withheld(str(exc))
+    except FormatChanged as exc:
+        return flash_withheld(f"FAS format changed: {exc}")
     got = now_utc()
     inwin = sorted(items.values(), key=lambda x: x["released"])
     # Completeness: FAS-ESR ids run in sequence. A missing id inside the window is named, never skipped.
@@ -650,7 +710,7 @@ def flash() -> dict:
                              if (first + timedelta(days=k)).weekday() < 5
                              and not is_business_day(first + timedelta(days=k))],
         "source": {"name": "USDA FAS newsroom, Export Sales Announcement (news_type 10106), Azure origin",
-                   "url": FAS_LIST, "retrieved_at": got,
+                   "url": FAS_LIST, "retrieved_at": got, "listing_tries": tries,
                    "snippet": inwin[-1]["text"][:240] if inwin else None},
     }
 
