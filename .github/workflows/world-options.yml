@@ -19,6 +19,8 @@ name: Mirror World Option Book
 # session this run read is pushed.
 
 on:
+  # Schedules re-registered 2026-12-03: no cron fired after 2 Dec 18:21 UTC (GitHub
+  # dropped them after its 2 Dec Actions incident); editing this file re-registers them.
   schedule:
     - cron: '35 20-23 * * 1-5'
     - cron: '35 0 * * 2-6'

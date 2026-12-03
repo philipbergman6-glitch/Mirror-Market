@@ -1,6 +1,8 @@
 name: Update Dashboard
 
 on:
+  # Schedules re-registered 2026-12-03: no cron fired after 2 Dec 18:21 UTC (GitHub
+  # dropped them after its 2 Dec Actions incident); editing this file re-registers them.
   schedule:
     # Weekdays, nominally 19:00 UTC. GitHub's scheduler is best-effort and
     # runs late. Re-measured 2026-11-25 (B47 #622, `gh run list`, createdAt
