@@ -255,13 +255,14 @@ def check_world(path: Path, today: date) -> str | None:
 def check_landed(path: Path, today: date) -> str | None:
     """refresh.sh step 8's landed freight check. Freight is either ok (inside its issue-age budget, with an
     expiry) or n/a with the exporter's reason (#742: the mod still publishes, freight legs withheld)."""
-    fr = json.loads(path.read_text()).get("freight") or {}
+    doc = json.loads(path.read_text())
+    fr = doc.get("freight") or {}
     state = fr.get("state")
     if state == "n/a":
         if not fr.get("reason"):
             return "landed.json freight is n/a without a reason"
         print(f"WARNING: landed publishes, {fr['reason']}", file=sys.stderr)
-        return None
+        return check_landed_fallback(doc.get("freight_fallback"), today)
     if state != "ok":
         return f"landed.json freight state is {state}, not ok or n/a"
     if not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
@@ -280,6 +281,32 @@ def check_landed(path: Path, today: date) -> str | None:
                 "but not withheld")
     if left <= 2:
         print(f"WARNING: the freight issue leaves its age budget in {left} days", file=sys.stderr)
+    return None
+
+
+def check_landed_fallback(fb: dict | None, today: date) -> str | None:
+    """With World Perspectives withheld, the second source (Shanghai CDFI, #742) either prices the routes it
+    covers inside its own age budget, or is n/a with its reason. Absent (older files): nothing to check."""
+    if not fb:
+        return None
+    if fb.get("state") == "n/a":
+        if not fb.get("reason"):
+            return "landed.json freight fallback is n/a without a reason"
+        print(f"WARNING: landed second freight source withheld, {fb['reason']}", file=sys.stderr)
+        return None
+    if fb.get("state") != "ok":
+        return f"landed.json freight fallback state is {fb.get('state')}, not ok or n/a"
+    try:
+        day = date.fromisoformat(str(fb["date"])[:10])
+        budget = int(fb["max_age_days"])
+    except (KeyError, TypeError, ValueError) as e:
+        return f"landed.json freight fallback date / max_age_days unreadable: {e!r}"
+    age = today.toordinal() - day.toordinal()
+    n = len(fb.get("applied") or [])
+    print(f"landed freight: {fb.get('publisher')} of {day} prices {n} route{'' if n == 1 else 's'}, "
+          f"{budget - age} days left in its {budget}-day budget", file=sys.stderr)
+    if age > budget:
+        return f"landed.json freight fallback {day} is {age} days old, past its {budget}-day budget, but applied"
     return None
 
 

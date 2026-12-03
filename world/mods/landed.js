@@ -41,18 +41,32 @@
     // Freight withheld (past its issue-age budget, #742). The full reason prints once, in the footer; the lead
     // says it short with the issue linked, and every leg or line it blocks reads "n/a · freight past budget".
     const FW = FR.state === 'n/a' ? FR.reason : null;
-    const FW_SHORT = FR.issue_date ? 'freight past budget' : 'no freight issue';
-    const isFw = why => !!FW && why === FW;
+    const FW_SHORT = FR.issue_date ? 'freight past budget' : FR.listed_date ? 'no public freight PDF' : 'no freight issue';
+    // A leg the second source (Shanghai CDFI, #742) covers but cannot price says WP's reason, then its own.
+    const SECOND = '; second source: ';
+    const isFw = why => !!FW && (why === FW || String(why || '').startsWith(FW + SECOND));
+    const secondWhy = why => (isFw(why) && why !== FW ? why.slice(FW.length + SECOND.length) : null);
     const fwLead = () => FR.issue_date
       ? `freight is past its budget (World Perspectives, ${FR.url ? `<a href="${esc(FR.url)}" target="_blank" rel="noopener">${dShort(FR.issue_date)} issue</a>` : `${dShort(FR.issue_date)} issue`}, ${f0(FR.age_days)} days old; budget ${f0(FR.max_issue_age_days)})`
+      : FR.listed_date ? `World Perspectives lists a ${dShort(FR.listed_date)} issue but no public PDF of it was found`
       : 'no World Perspectives freight issue was found';
+    // The second freight source, used only while World Perspectives is withheld.
+    const FB = L.freight_fallback || null;
+    const FB_ON = FB?.state === 'ok' && (FB.applied || []).length > 0;
+    const srcShort = s => /CDFI/.test(s?.publisher || '') ? 'Shanghai CDFI' : 'World Perspectives';
+    const routeWords = ([o, d]) => `${nm(o)} to ${d === 'cn_north' ? 'North China' : d === 'eu_rotterdam' ? 'Rotterdam' : d}`;
+    const fbLine = () => {
+      if (!FW || !FB) return '';
+      if (FB_ON) return `${FB.applied.map(routeWords).map(esc).join(', ')} ${FB.applied.length === 1 ? 'is' : 'are'} priced from the second source, the <a href="${esc(FB.url)}" target="_blank" rel="noopener">Shanghai CDFI</a> of ${dShort(FB.date)} (${f0(FB.age_days)} ${FB.age_days === 1 ? 'day' : 'days'} old; budget ${f0(FB.max_age_days)}).`;
+      if (FB.state === 'n/a') return `Second source n/a: ${tidy(FB.reason)}.`;
+      return 'The second source, the Shanghai CDFI, covers no ranked route today.';
+    };
     const fwFull = () => FR.url ? tidy(FW).replace(esc(FR.url), `<a href="${esc(FR.url)}" target="_blank" rel="noopener">PDF</a>`) : tidy(FW);
     const fwNa = `${NA} <span class="fine">· ${FW_SHORT}</span>`;
     // The masthead's edition date (core MW.edition when present, else world.json generated_at). A mod's own
     // run time is a fetch time and is labelled "fetched", never "edition".
     const ED = String(MW.edition?.date || (typeof MW.edition === 'string' ? MW.edition : '') || MW.D.generated_at || '').slice(0, 10);
     const daysOld = iso => (ED && iso ? Math.round((Date.parse(ED) - Date.parse(String(iso).slice(0, 10))) / 864e5) : null);
-    const frFine = `World Perspectives, ${dShort(FR.issue_date)}`;
 
     // ---- one ranked or unranked row -------------------------------------------------------------
     const freightLeg = row => row.legs.find(g => g.component === 'ocean_freight');
@@ -60,7 +74,7 @@
       const f = row.fob_leg, g = freightLeg(row);
       const fob = `<dt>FOB vessel</dt><dd>${usdmt(f.usd_mt, 2)} ${chip(f.kind_label)} <span class="fine">${dShort(f.observed)}</span> ${age(f.age_days, f.max_age_days)}</dd>`;
       let fr;
-      if (g?.step) fr = `${usdmt(g.step.amount_usd_mt, 2)} ${chip('freight assessment')} <span class="fine">${dShort(g.source.as_of)} · loading ${span(g.source.window)}</span>`;
+      if (g?.step) fr = `${usdmt(g.step.amount_usd_mt, 2)} ${chip('freight assessment')} <span class="fine">${esc(srcShort(g.source))}, ${dShort(g.source.as_of)} · ${g.source.window ? `loading ${span(g.source.window)}` : 'no loading window named'}</span>`;
       else if (isFw(g?.miss?.why)) fr = fwNa;
       else fr = `${NA} <span class="fine">${tidy(missWhy(row))}</span>`;
       return `<dl class="mod-landed-grid">${fob}<dt><span class="mod-landed-op">+</span>Freight</dt><dd>${fr}</dd></dl>`;
@@ -77,9 +91,10 @@
       out.push(`<li><b>FOB vessel: ${esc(f.label)}</b> ${chip(f.kind_label)} ${chip(dShort(f.observed))}<br><span class="fine">${esc(EC.publisher)}. File updated ${dShort(EC.update)}; no shipment month is named. Fetched ${dShort(EC.retrieved_at)}.</span>${link(EC.url, 'xlsx')}</li>`);
       if (g?.source) {
         const s = g.source;
-        out.push(`<li><b>Freight: ${esc(s.route)}</b> ${chip(dShort(s.as_of))} ${chip('entered assumption')}<br><span class="fine">Published line: "${esc(s.published)}". ${esc(FR.window_sentence)} Fetched ${dShort(s.entered_at)}, usable to ${dShort(s.expires_on)}.</span>${link(s.citation, 'PDF')}${s.caveat ? `<span class="reason">${tidy(s.caveat)}</span>` : ''}</li>`);
+        out.push(`<li><b>Freight: ${esc(s.route)}</b> ${chip(dShort(s.as_of))} ${chip('entered assumption')}<br><span class="fine">${esc(String(s.publisher || '').replace(/\.$/, ''))}. Published line: "${esc(s.published)}". ${esc(s.method || '')} Fetched ${dShort(s.entered_at)}, usable to ${dShort(s.expires_on)}.</span>${link(s.citation, /\.pdf$/i.test(s.citation || '') ? 'PDF' : 'source')}${s.caveat ? `<span class="reason">${tidy(s.caveat)}</span>` : ''}</li>`);
       } else if (isFw(g?.miss?.why)) {
-        out.push(`<li><b>Freight</b> ${fwNa}</li>`);
+        const two = secondWhy(g.miss.why);
+        out.push(`<li><b>Freight</b> ${fwNa}${two ? `<span class="reason">Second source: ${tidy(two)}.</span>` : ''}</li>`);
       } else if (g?.miss) {
         out.push(`<li><b>Freight</b> ${NA}<span class="reason">${tidy(g.miss.why || g.miss.engine_reason)}</span></li>`);
       }
@@ -140,13 +155,16 @@
       const w = B.rows.find(r => r.origin === B.winner), r2 = B.rows.find(r => r.origin === B.runner_up);
       if (!(B.decisive && w && r2)) {
         const one = B.rows.find(r => r.rank === 1);
-        if (!one) return fobOnly(B);
-        return `<p class="mod-landed-lead">No winner named today. Only <b>${esc(nm(one.origin))}</b> can be costed to ${esc(dest)} on one basis (${usdmt(one.cfr_usd_mt)} CFR), and a ranking of one is not a ranking.</p>`;
+        if (!one) return fobOnly(B) + (FW && FB ? `<p class="mod-landed-basis">${fbLine()}</p>` : '');
+        const s1 = freightLeg(one).source;
+        return `<p class="mod-landed-lead">No winner named today. Only <b>${esc(nm(one.origin))}</b> can be costed to ${esc(dest)} on one basis (${usdmt(one.cfr_usd_mt)} CFR), and a ranking of one is not a ranking.</p>
+        ${FW ? `<p class="mod-landed-basis">Freight from World Perspectives is withheld: ${fwLead()}. ${fbLine()}</p>` : `<p class="mod-landed-basis">EC weekly FOB, Wednesday ${dShort(EC.week)}, plus ${esc(srcShort(s1))} freight of ${dShort(s1.as_of)}.</p>`}`;
       }
+      const ws = freightLeg(w).source;
       const holds = B.robust && B.robust.origin === w.origin && B.robust.order_holds
         ? ` It still leads at the top of the up-river freight range (${n1(B.robust.cfr_high, 'no high-range CFR')} USD/MT CFR).` : '';
       return `<p class="mod-landed-lead"><b>${esc(nm(w.origin))}</b> lands cheapest in ${esc(dest)}: ${usdmt(w.cfr_usd_mt)} CFR, ${val(B.advantage_usd_mt)}<span class="unit">USD/MT</span> under ${esc(nm(r2.origin))}.</p>
-        <p class="mod-landed-basis">Same basis for every origin: ${B === L.boards[0] ? 'European Commission (EC)' : 'EC'} weekly FOB, Wednesday ${dShort(EC.week)}, plus ${esc(frFine)} freight for ${esc(place(freightLeg(w).source.window))} loading.${holds}</p>`;
+        <p class="mod-landed-basis">Same basis for every origin: ${B === L.boards[0] ? 'European Commission (EC)' : 'EC'} weekly FOB, Wednesday ${dShort(EC.week)}, plus ${esc(srcShort(ws))} freight of ${dShort(ws.as_of)}${ws.window ? ` for ${esc(place(ws.window))} loading` : ', no loading window named'}.${holds}${FW ? ` ${fbLine()}` : ''}</p>`;
     }
     function boardHtml(B) {
       return `<section class="mod-landed-dest">
@@ -188,10 +206,15 @@
         const fx = ['us_gulf', 'br_paranagua'].map(k => G.newest_china_fixture[k]).filter(Boolean);
         out.push(`<li><b>USDA AMS GTR, Table 20 fixtures</b><br><span class="fine">${fx.map(f => `${esc(f.export)} to ${esc(f.import)} ${n2(f.usd_mt, 'no rate on this fixture')} USD/MT, loading ${esc(f.loading)}, entered ${dShort(f.entry)}`).join('; ')}. ${tidy(G.note)}</span>${link(G.url, 'PDF')}</li>`);
       } else if (G) out.push(`<li><b>USDA AMS GTR</b> ${NA}<span class="reason">${tidy(G.reason)}</span></li>`);
+      const C = X.cdfi;
+      if (C?.state === 'ok') {
+        out.push(`<li><b>Shanghai CDFI, ${dShort(C.date)}</b> ${age(C.age_days, C.max_age_days)}<br><span class="fine">${C.routes.map(r => `${esc(r.cdfi_route)} <span class="num">${np(r.cdfi, 'no CDFI value')}</span> against ${esc(r.wp_route)} ${n2(r.wp, 'not in the table')} (${dShort(r.wp_date)})${ok(r.gap_usd_mt) ? `: ${r.gap_usd_mt >= 0 ? '+' : '−'}${fp(Math.abs(r.gap_usd_mt))}` : ''}`).join('; ')} USD/MT. ${tidy(C.note)}${C.stale_reason ? ` ${tidy(C.stale_reason)}.` : ''}</span>${link(C.url)}</li>`);
+      } else if (C && FB_ON) out.push(`<li><b>Shanghai CDFI</b> ${chip('applied')}<br><span class="fine">No World Perspectives table to compare today; it prices ${FB.applied.map(routeWords).map(esc).join(', ')} instead.</span></li>`);
+      else if (C) out.push(`<li><b>Shanghai CDFI</b> ${isFw(String(C.reason || '').replace(/^no World Perspectives table to compare: /, '')) ? fwNa : `${NA}<span class="reason">${tidy(C.reason)}</span>`}</li>`);
       for (const m of X.manual || []) out.push(`<li><b>${esc(m.publisher)}</b> ${chip(dShort(m.as_of))}<br><span class="fine">${esc(m.route)}: ${np(m.value, 'no value entered')} ${esc(m.unit)}.</span>${link(m.url)}</li>`);
       const S = X.bpi_since_table;
       if (S) out.push(`<li><b>Baltic Panamax index since the table</b> ${S.pct > 3 ? chip('freight firmer', 'chip--warn') : ''}<br><span class="fine">${ok(S.from) ? Math.round(S.from).toLocaleString('en-US') : naWhy('no USGC index level')} points on ${dShort(S.from_date)} (USGC), ${ok(S.to) ? Math.round(S.to).toLocaleString('en-US') : naWhy('no reprinted index level')} on ${dShort(S.to_date)} (${(X.bpi.reprints || []).filter(r => r.bpi).map(r => esc(r.publisher)).join(' and ')}): ${ok(S.pct) ? `${S.pct > 0 ? 'up' : 'down'} ${f1(Math.abs(S.pct))}%` : naWhy('change not derived')}. An index level in points, not USD/MT; the table's rates may now understate freight.</span></li>`);
-      return `<details class="mod-landed-more"><summary>Checks on freight</summary><ul class="mod-landed-legs">${out.join('')}</ul><p class="fine">Not applied. One freight method is used for every ranked route.</p></details>`;
+      return `<details class="mod-landed-more"><summary>Checks on freight</summary><ul class="mod-landed-legs">${out.join('')}</ul><p class="fine">Not applied. One freight method is used for every ranked route: World Perspectives, or the Shanghai CDFI on the routes it covers while World Perspectives is withheld.</p></details>`;
     }
     const routeVal = (o, d) => (FR.routes || []).find(r => r.origin === o && r.destination === d)?.value;
     const gulfRate = () => routeVal('us_gulf', 'cn_north');
@@ -260,7 +283,7 @@
       ${freightChecksHtml()}
       ${datedHtml()}
       ${comexHtml()}
-      <p class="fine">${tidy(L.cfr_note)} ${FW ? `Freight ${NA}: ${fwFull()}.` : `Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}.`} Edition of ${dLong(ED)}.</p>`;
+      <p class="fine">${tidy(L.cfr_note)} ${FW ? `Freight ${NA}: ${fwFull()}. ${fbLine()}` : `Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}.`} Edition of ${dLong(ED)}.</p>`;
     MW.remeasure();
 
     // ---- globe tags: each American origin's ranked CFR, or why it is not ranked, only on this stop ----------

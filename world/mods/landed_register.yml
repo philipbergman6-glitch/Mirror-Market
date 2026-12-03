@@ -1,38 +1,12 @@
 # Mirror World landed mod: freight register. `destinations`, `manual_checks` and `unsourced` are
 # maintained by hand; `fetched` is REWRITTEN by mods/export_landed.py on every run (every route in
-# the newest World Perspectives table, applied or not, with URL, retrieval time and verbatim line).
+# the newest World Perspectives table and the Shanghai CDFI, applied or not, with URL, retrieval time
+# and verbatim line).
 # `assumption_id` links a fetched row to its entry in landed_assumptions/private/ocean_freight.yml.
 destinations:
 - cn_north
 - eu_rotterdam
 manual_checks:
-- origin: us_gulf
-  destination: cn_north
-  route: Mississippi (US Gulf) to North China, 66,000/10% soybean
-  value: 71.185
-  unit: USD/MT
-  as_of: 2026-11-27
-  publisher: Shanghai Shipping Exchange, China Dry Bulk Freight Index (CDFI)
-  url: https://en.sse.net.cn/currentIndex?indexName=cdfi
-  quote: Mississippi(US Gulf)—North China 66000/10% Soybean $/ton 71.185
-- origin: br_paranagua
-  destination: cn_north
-  route: Santos to North China, 66,000/10% soybean
-  value: 51.8
-  unit: USD/MT
-  as_of: 2026-11-27
-  publisher: Shanghai Shipping Exchange, CDFI
-  url: https://en.sse.net.cn/currentIndex?indexName=cdfi
-  quote: Santos(Brazil)— North China 66000/10% Soybean $/ton 51.8
-- origin: us_pnw
-  destination: cn_north
-  route: Tacoma (US PNW) to North China, 63,000/10% soybean
-  value: 34.908
-  unit: USD/MT
-  as_of: 2026-11-27
-  publisher: Shanghai Shipping Exchange, CDFI
-  url: https://en.sse.net.cn/currentIndex?indexName=cdfi
-  quote: Tacoma(West America)—North China 63000/10% Soybean $/ton 34.908
 - origin: br_paranagua
   destination: cn_north
   route: Paranaguá to Shanghai, quarterly average, Q2 2026
