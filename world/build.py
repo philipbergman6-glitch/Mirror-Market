@@ -253,10 +253,19 @@ def check_world(path: Path, today: date) -> str | None:
 
 
 def check_landed(path: Path, today: date) -> str | None:
-    """refresh.sh step 8's landed freight check. An issue past its age budget, or missing fields, fail landed."""
+    """refresh.sh step 8's landed freight check. Freight is either ok (inside its issue-age budget, with an
+    expiry) or n/a with the exporter's reason (#742: the mod still publishes, freight legs withheld)."""
     fr = json.loads(path.read_text()).get("freight") or {}
-    if not fr.get("issue_date") or fr.get("max_issue_age_days") is None:
-        return "landed.json freight lacks issue_date / max_issue_age_days"
+    state = fr.get("state")
+    if state == "n/a":
+        if not fr.get("reason"):
+            return "landed.json freight is n/a without a reason"
+        print(f"WARNING: landed publishes, {fr['reason']}", file=sys.stderr)
+        return None
+    if state != "ok":
+        return f"landed.json freight state is {state}, not ok or n/a"
+    if not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
+        return "landed.json freight lacks issue_date / expires_on / max_issue_age_days"
     try:
         issue = date.fromisoformat(str(fr["issue_date"])[:10])
         budget = int(fr["max_issue_age_days"])
@@ -266,11 +275,9 @@ def check_landed(path: Path, today: date) -> str | None:
     left = budget - age
     print(f"landed freight: World Perspectives issue {issue}, {left} days left in its {budget}-day budget",
           file=sys.stderr)
-    if left < 0:  # the exporter withholds first (#742); this is the gate on the file it wrote
-        return (f"no World Perspectives freight issue inside its {budget}-day budget: the newest, {issue}, "
-                f"is {age} days old")
-    if not fr.get("expires_on"):
-        return "landed.json freight lacks expires_on"
+    if left < 0:
+        return (f"landed.json freight issue {issue} is {age} days old, past its {budget}-day budget, "
+                "but not withheld")
     if left <= 2:
         print(f"WARNING: the freight issue leaves its age budget in {left} days", file=sys.stderr)
     return None

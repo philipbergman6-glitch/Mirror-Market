@@ -38,6 +38,8 @@
     const link = (u, t = 'source') => u ? ` <a class="fine" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : '';
     const ordinal = n => ['first', 'second', 'third', 'fourth', 'fifth'][n - 1] || `#${n}`;
     const EC = L.ec, FR = L.freight;
+    // Freight withheld (past its issue-age budget, #742): every freight leg reads n/a with this reason.
+    const FW = FR.state === 'n/a' ? FR.reason : null;
     // The masthead's edition date (core MW.edition when present, else world.json generated_at). A mod's own
     // run time is a fetch time and is labelled "fetched", never "edition".
     const ED = String(MW.edition?.date || (typeof MW.edition === 'string' ? MW.edition : '') || MW.D.generated_at || '').slice(0, 10);
@@ -51,13 +53,14 @@
       const fob = `<dt>FOB vessel</dt><dd>${usdmt(f.usd_mt, 2)} ${chip(f.kind_label)} <span class="fine">${dShort(f.observed)}</span> ${age(f.age_days, f.max_age_days)}</dd>`;
       let fr;
       if (g?.step) fr = `${usdmt(g.step.amount_usd_mt, 2)} ${chip('freight assessment')} <span class="fine">${dShort(g.source.as_of)} · loading ${span(g.source.window)}</span>`;
-      else fr = `${NA} <span class="fine">${esc(missWhy(row))}</span>`;
+      else fr = `${NA} <span class="fine">${tidy(missWhy(row))}</span>`;
       return `<dl class="mod-landed-grid">${fob}<dt><span class="mod-landed-op">+</span>Freight</dt><dd>${fr}</dd></dl>`;
     }
     function missWhy(row) {
       const g = freightLeg(row);
       if (row.origin === 'br_paranagua') return 'no Paranaguá rate published';
       if (row.origin === 'ua' && row.destination !== 'eu_rotterdam') return 'no Ukraine to China rate published';
+      if (FW && g?.miss) return FW;
       return g?.miss?.code ? 'no rate published for this route' : 'not sourced';
     }
     function sourcesHtml(row) {
@@ -81,7 +84,7 @@
         const w = B.what_if;
         return `<span class="reason">Not ranked: no Paranaguá freight is published. At the Santos rate (${f2(w.freight_usd_mt)} USD/MT, a different port) it would land at ${f1(w.cfr_usd_mt)} USD/MT CFR, ${ordinal(w.would_place)} of ${w.of}.</span>`;
       }
-      if (row.same_basis_block === 'missing_input') return `<span class="reason">Not ranked: ${esc(missWhy(row))}.</span>`;
+      if (row.same_basis_block === 'missing_input') return `<span class="reason">Not ranked: ${tidy(missWhy(row))}.</span>`;
       if (row.same_basis_block === 'stale') return `<span class="reason">Not ranked: the EC quote is past its age budget.</span>`;
       return `<span class="reason">Not ranked: ${esc(row.comparability_words)}.</span>`;
     }
@@ -106,16 +109,16 @@
 
     // ---- the headline ----------------------------------------------------------------------------
     // Why a row is not ranked, in a few words (the panel's reason line says it in full).
-    const outWhy = row => row.same_basis_block === 'missing_input' ? (freightLeg(row)?.step ? 'an input is missing' : 'no freight rate')
+    const outWhy = row => row.same_basis_block === 'missing_input' ? (freightLeg(row)?.step ? 'an input is missing' : FW ? 'freight withheld' : 'no freight rate')
       : row.same_basis_block === 'stale' ? 'FOB quote past its age budget' : 'not on one basis';
     // No route can be costed: the stop still answers, on FOB alone. Every FOB leg is the same EC weekly
     // file, so the order is one basis; it is the exporter's numbers in ascending order, nothing added.
     function fobOnly(B) {
       const dest = place(B.destination_name);
-      const why = B.rows.map(r => `${nm(r.origin)}: ${outWhy(r)}`);
+      const why = FW ? [FW] : B.rows.map(r => `${nm(r.origin)}: ${outWhy(r)}`);
       let fob = B.rows.filter(r => ok(r.fob_leg?.usd_mt)).sort((a, b) => a.fob_leg.usd_mt - b.fob_leg.usd_mt);
       if (new Set(fob.map(r => r.fob_leg.observed)).size > 1) fob = []; // not one week: no order is drawn
-      const lead = `<p class="mod-landed-lead">Landed cost to ${esc(dest)} is withheld today: ${esc(why.join('; ') || 'no route can be costed')}.${fob.length > 1 ? ` On FOB alone, before freight, <b>${esc(nm(fob[0].origin))}</b> is cheapest at ${usdmt(fob[0].fob_leg.usd_mt, 2)}.` : ''}</p>`;
+      const lead = `<p class="mod-landed-lead">Landed cost to ${esc(dest)} is withheld today: ${tidy(why.join('; ') || 'no route can be costed')}.${fob.length > 1 ? ` On FOB alone, before freight, <b>${esc(nm(fob[0].origin))}</b> is cheapest at ${usdmt(fob[0].fob_leg.usd_mt, 2)}.` : ''}</p>`;
       if (fob.length < 2) return lead;
       return `${lead}<p class="mod-landed-basis">FOB vessel, European Commission (EC) file ${chip(fob[0].fob_leg.kind_label)} of ${dShort(fob[0].fob_leg.observed)}. Freight decides the landed order, so this is not a landed ranking.</p>
         <ol class="mod-landed-fob">${fob.map(r => `<li><span class="mod-landed-name">${esc(nm(r.origin))}</span><span class="num">${f2(r.fob_leg.usd_mt)}</span><span class="unit">USD/MT FOB</span></li>`).join('')}</ol>`;
@@ -185,10 +188,12 @@
       const R = L.dated;
       if (!R) return '';
       const items = R.rows.map(r => {
+        const miss = r.legs.filter(g => g.miss), fw = FW && miss.some(g => g.component === 'ocean_freight');
+        const rest = miss.filter(g => !(fw && g.component === 'ocean_freight'));
         const why = r.rank ? '' : r.comparability === 'missing_input'
-          ? `no sourced ${r.legs.filter(g => g.miss).map(g => g.label.replace(/\s*\(.*\)/, '').toLowerCase()).join(' or ')} leg`
+          ? [fw ? FW : '', rest.length ? `no sourced ${rest.map(g => g.label.replace(/\s*\(.*\)/, '').toLowerCase()).join(' or ')} leg` : ''].filter(Boolean).join('; ')
           : r.comparability_words;
-        return `<li><b>${r.rank ? `${r.rank}. ` : ''}${esc(nm(r.origin))}</b> ${usdmt(r.cfr_usd_mt)} CFR<br><span class="fine">${esc(r.fob_leg.label)}, ${n1(r.fob_leg.usd_mt, 'no FOB value stored')} USD/MT ${chip(r.fob_leg.kind_label)} ${dShort(r.fob_leg.observed)}, ${esc(winText(r.fob_leg.window))}.</span>${why ? `<span class="reason">Not ranked: ${esc(why)}.</span>` : ''}</li>`;
+        return `<li><b>${r.rank ? `${r.rank}. ` : ''}${esc(nm(r.origin))}</b> ${usdmt(r.cfr_usd_mt)} CFR<br><span class="fine">${esc(r.fob_leg.label)}, ${n1(r.fob_leg.usd_mt, 'no FOB value stored')} USD/MT ${chip(r.fob_leg.kind_label)} ${dShort(r.fob_leg.observed)}, ${esc(winText(r.fob_leg.window))}.</span>${why ? `<span class="reason">Not ranked: ${tidy(why)}.</span>` : ''}</li>`;
       });
       const one = R.rows.filter(r => r.rank).length === 1;
       return `<details class="mod-landed-more"><summary>On dated quotes for ${esc(R.window)} loading</summary>
@@ -242,7 +247,7 @@
       ${freightChecksHtml()}
       ${datedHtml()}
       ${comexHtml()}
-      <p class="fine">${tidy(L.cfr_note)} Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}. Edition of ${dLong(ED)}.</p>`;
+      <p class="fine">${tidy(L.cfr_note)} ${FW ? `Freight ${naWhy(FW)}.` : `Freight: the newest World Perspectives table (${dShort(FR.issue_date)}, ${ok(daysOld(FR.issue_date)) ? daysOld(FR.issue_date) : FR.age_days} days old at the edition), fetched ${dShort(L.edition_date)}, usable to ${dShort(FR.expires_on)}.`} Edition of ${dLong(ED)}.</p>`;
     MW.remeasure();
 
     // ---- globe tags: each American origin's ranked CFR, or why it is not ranked, only on this stop ----------

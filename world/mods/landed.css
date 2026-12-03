@@ -64,3 +64,5 @@
 .mod-landed-tag[data-side="se"] .mod-landed-tag__box { left: 6px; top: 6px; }
 .mod-landed-tag[data-side="nw"] .mod-landed-tag__box { right: 6px; bottom: 6px; }
 .mod-landed-tag[data-side="sw"] .mod-landed-tag__box { right: 6px; top: 6px; }
+/* A withheld reason can carry a source URL (#742): break it inside the panel, never past its edge. */
+#mod-landed .mod-landed-lead, #mod-landed .reason, #mod-landed .withheld, #mod-landed .mod-landed-grid dd { overflow-wrap: anywhere; }

@@ -48,7 +48,7 @@ LANDED_OK = textwrap.dedent("""
     from datetime import date
     from pathlib import Path
     out = Path(os.environ["MW_OUT"]) / "data"
-    (out / "landed.json").write_text(json.dumps({"freight": {
+    (out / "landed.json").write_text(json.dumps({"freight": {"state": "ok", "reason": None,
         "issue_date": date.today().isoformat(), "expires_on": "2099-01-01", "max_issue_age_days": 14}}))
 """)
 
@@ -179,22 +179,45 @@ def test_only_runs_the_named_exporters_and_their_dependencies(tmp_path, db):
     assert rc == 1  # no world.json in this edition
 
 
-def test_landed_is_failed_when_its_freight_lacks_the_age_fields(tmp_path, db):
+def test_landed_is_failed_when_its_freight_has_no_state(tmp_path, db):
     root = fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=mod_ok("landed"))
     _, ed, _ = run(tmp_path, root, db)
+    assert ed["exporters"]["landed"]["reason"] == "landed.json freight state is None, not ok or n/a"
+
+
+def test_landed_is_failed_when_its_ok_freight_lacks_the_age_fields(tmp_path, db):
+    bad = LANDED_OK.replace('"expires_on": "2099-01-01", ', "")
+    _, ed, _ = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=bad), db)
     assert ed["exporters"]["landed"]["reason"] == \
-        "landed.json freight lacks issue_date / max_issue_age_days"
+        "landed.json freight lacks issue_date / expires_on / max_issue_age_days"
 
 
-def test_landed_past_its_freight_budget_is_failed_with_the_stale_reason(tmp_path, db):
-    # #742: on 4 Dec 2026 the newest World Perspectives issue (19 Nov) was 15 days old. The exporter
-    # entered no freight, so expires_on was null and the gate called the file malformed.
-    stale = LANDED_OK.replace("date.today().isoformat()", "date.fromordinal(date.today().toordinal() - 15)"
-                              ".isoformat()").replace('"2099-01-01"', "None")
+# #742: on 4 Dec 2026 the newest World Perspectives issue (19 Nov) was 15 days old against a 14-day budget.
+STALE_ISSUE = "date.fromordinal(date.today().toordinal() - 15).isoformat()"
+
+
+def test_landed_with_its_freight_withheld_is_ok_and_logs_the_reason(tmp_path, db, capsys):
+    withheld = LANDED_OK.replace("date.today().isoformat()", STALE_ISSUE).replace(
+        '"state": "ok", "reason": None', '"state": "n/a", "reason": "freight withheld: 15 days old, past its 14-day budget"'
+    ).replace('"2099-01-01"', "None")
+    _, ed, out = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=withheld), db)
+    assert ed["exporters"]["landed"]["state"] == "ok", ed["exporters"]["landed"]["reason"]
+    assert (out / "data" / "landed.json").exists()
+    assert "freight withheld: 15 days old, past its 14-day budget" in capsys.readouterr().err
+
+
+def test_landed_with_freight_withheld_but_no_reason_is_failed(tmp_path, db):
+    bare = LANDED_OK.replace('"state": "ok", "reason": None', '"state": "n/a", "reason": ""')
+    _, ed, _ = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=bare), db)
+    assert ed["exporters"]["landed"]["reason"] == "landed.json freight is n/a without a reason"
+
+
+def test_landed_with_freight_past_its_budget_and_not_withheld_is_failed(tmp_path, db):
+    stale = LANDED_OK.replace("date.today().isoformat()", STALE_ISSUE)
     _, ed, out = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=stale), db)
     assert ed["exporters"]["landed"]["state"] == "failed"
     reason = ed["exporters"]["landed"]["reason"]
-    assert "15 days old" in reason and "14-day budget" in reason, reason
+    assert "15 days old" in reason and "past its 14-day budget" in reason and "not withheld" in reason, reason
     assert not (out / "data" / "landed.json").exists()
 
 
