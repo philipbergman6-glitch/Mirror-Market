@@ -4,6 +4,21 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — opportunity wanted side read from the detection (#697, 2026-12-03)
+
+- **Bug.** `scoring._wanted_side` picked the buyer side by a rule-name list, so a
+  stronger-currency `currency_shift` row (its detection wants a **buyer**) was scored on its
+  sellers: 40–100 for a side it does not need. The page's "find a buyer / seller" label
+  read the same function, so it said "find a seller".
+- **Fix.** `Opportunity.role_wanted` is required and carried from `Detection`; scoring and
+  the page label read it. No rule-name list remains. A side other than buyer or seller is
+  refused at construction.
+- **Archive.** Every archived row (178, 2026-08-18 → 2026-12-02) keeps its score: all 13
+  `currency_shift` rows are weaker-currency (seller under both methods) and every other
+  rule's detection side equals the old list. `OPPORTUNITY_METHOD_VERSION` 1.1.0 → 1.2.0,
+  because a stronger-currency row now scores differently.
+- Tests: scoring (detection → candidate → score), page (label + score), domain (refusal).
+
 ## Unreleased — US crush pace: NASS Fats & Oils (Layer 39) and hand-entered NOPA (#708, 2026-12-02)
 
 - **Research.** No public, keyless, parseable NOPA source exists (`research/2026-12-02-issue-708-nopa-crush-source.md`):

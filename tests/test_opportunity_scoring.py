@@ -176,14 +176,43 @@ def test_stale_research_costs_twenty():
 
 def test_the_side_scored_is_the_side_the_rule_calls_for():
     """Five well-researched sellers must not cover for nobody knowing the buyer."""
+    from analysis.opportunities.domain import PartyRole
+
     sellers_only = make_opportunity(
         rule_id="supply_deficit",
+        role_wanted=PartyRole.BUYER,
         sellers=tuple(make_counterparty(f"S{n}") for n in range(5)),
         buyers=(),
     )
     value, note = counterparty_score(sellers_only, today=TODAY)
     assert value == 0.0
     assert "no buyer candidate" in note
+
+
+def test_a_stronger_currency_row_scores_the_buyer_side_its_detection_wants():
+    """#697: the side comes from the detection, not the rule's name. A stronger
+    real wants a buyer; Brazil's sellers must not stand in for nobody named."""
+    from opportunity_fixtures import PLAYER_ENTRIES, make_detection
+
+    from analysis.opportunities.domain import PartyRole
+    from analysis.opportunities.rules import build_candidate
+    from analysis.opportunities.signals import country_port
+
+    stronger = build_candidate(
+        make_detection(
+            rule_id="currency_shift",
+            origin=country_port("BR", "Brazil", role="origin"),
+            destination=None,
+            role_wanted=PartyRole.BUYER,
+            without_window=True,
+        ),
+        today=TODAY, entries=PLAYER_ENTRIES,
+    )
+    assert stronger.sellers, "fixture must carry a seller, so a seller-side score would be > 0"
+    assert not stronger.buyers
+    value, note = counterparty_score(stronger, today=TODAY)
+    assert value == 0.0
+    assert note.startswith("no buyer candidate"), note
 
 
 # ---------------------------------------------------------------------------
