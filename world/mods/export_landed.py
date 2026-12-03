@@ -149,6 +149,11 @@ def _pdf_text(content: bytes, url: str) -> str:
     return "\n".join(p.extract_text(extraction_mode="layout") for p in pypdf.PdfReader(io.BytesIO(content)).pages)
 
 
+class FormatChanged(Exception):  # noqa: N818 - the repo's word for it (export_chinaimport)
+    """A freight source's page no longer has the shape this parser reads. Scoped: that source goes n/a with
+    this reason and the rest of the mod publishes (#748 review; as #736/#743)."""
+
+
 def _squash(s: str) -> str:
     return re.sub(r"\s{2,}", " | ", s.strip())
 
@@ -256,10 +261,10 @@ def wp_listing(html: str) -> list[dict]:
         if d > p:  # titled late December, posted early January
             d = d.replace(year=p.year - 1)
         if (p - d).days > 7:
-            raise SystemExit(f"{WP_LIST}: {titled!r} posted {posted}, more than a week apart (format changed)")
+            raise FormatChanged(f"{WP_LIST}: {titled!r} posted {posted}, more than a week apart (format changed)")
         out[d] = {"date": d, "article": article}
     if not out:
-        raise SystemExit(f"{WP_LIST}: no 'Transportation Perspectives' entry parsed (format changed)")
+        raise FormatChanged(f"{WP_LIST}: no 'Transportation Perspectives' entry parsed (format changed)")
     return sorted(out.values(), key=lambda e: e["date"], reverse=True)
 
 
@@ -272,9 +277,11 @@ def _wp_pdf(d: date, url: str) -> dict | None:
     if r.status_code == 404:
         return None
     r.raise_for_status()
+    if not r.content.startswith(b"%PDF"):
+        raise FormatChanged(f"{url}: not a PDF (format changed)")
     text = _pdf_text(r.content, url)
     if f"{d.day} {d.strftime('%B')} {d.year}" not in text:
-        raise SystemExit(f"{url}: issue date {d} not printed in the PDF (format changed)")
+        raise FormatChanged(f"{url}: issue date {d} not printed in the PDF (format changed)")
     return {"date": d, "url": url, "text": text, "retrieved_at": NOW}
 
 
@@ -284,10 +291,20 @@ def wp_issue() -> dict:
     Returns the issue ({date, url, text, retrieved_at}), or {"missing": reason} when the listing names an
     issue with no public PDF (never the older issue instead), or when the listing cannot be read."""
     try:
-        listed = wp_listing(_get(WP_LIST).text)[0]
+        return _wp_find()
+    except requests.RequestException as exc:
+        return {"missing": f"World Perspectives unreachable ({type(exc).__name__}: {exc})"}
+    except FormatChanged as exc:
+        return {"missing": f"World Perspectives format changed: {exc}"}
+
+
+def _wp_find() -> dict:
+    try:
+        html = _get(WP_LIST).text
     except requests.RequestException as exc:
         return {"missing": f"World Perspectives' listing ({WP_LIST}) unreachable ({type(exc).__name__}), so the "
                            "newest issue is unknown"}
+    listed = wp_listing(html)[0]
     newest = listed["date"]
     # An issue posted after the listing was read: its plain dated URL only, newest first.
     for back in range(0, WP_SCAN_DAYS + 1):
@@ -329,24 +346,24 @@ def wp_routes(issue: dict) -> dict:
     i, j = t.find("Grain Vessel Market Indications"), t.find("Source: World Perspectives",
                                                              t.find("Grain Vessel Market Indications"))
     if i < 0 or j < 0:
-        raise SystemExit(f"{issue['url']}: 'Grain Vessel Market Indications' table not found (format changed)")
+        raise FormatChanged(f"{issue['url']}: 'Grain Vessel Market Indications' table not found (format changed)")
     table = t[i:j]
     w = re.search(r"Rates are estimates for the (\d+) to (\d+)-day forward period\.", table)
     if not w:
-        raise SystemExit(f"{issue['url']}: forward-period sentence missing (format changed)")
+        raise FormatChanged(f"{issue['url']}: forward-period sentence missing (format changed)")
     lines = table.splitlines()
     out, missing = {}, []
     for origin, dest, rx, required in WP_ROUTES:
         hit = next((k for k, ln in enumerate(lines) if re.search(rx, ln)), None)
         if hit is None:
             if required:
-                raise SystemExit(f"{issue['url']}: route {rx!r} missing (format changed)")
+                raise FormatChanged(f"{issue['url']}: route {rx!r} missing (format changed)")
             missing.append({"origin": origin, "destination": dest, "reason": "route not printed in this issue"})
             continue
         line = lines[hit]
         m = re.search(r"\$(\d+\.\d{2})", line)
         if not m:
-            raise SystemExit(f"{issue['url']}: no USD/MT figure on {line.strip()!r}")
+            raise FormatChanged(f"{issue['url']}: no USD/MT figure on {line.strip()!r}")
         verbatim = _squash(line)
         extra = None
         if origin == "ar_up_river" and dest == "cn_north":
@@ -354,7 +371,7 @@ def wp_routes(issue: dict) -> dict:
             verbatim = _squash(" ".join(lines[hit:hit + 2]))
             top = re.search(r"Upriver with Top-off,.*?\+\$(\d+\.\d{2})-(\d+\.\d{2})", nxt, re.S)
             if not top:
-                raise SystemExit(f"{issue['url']}: up-river top-off range missing (format changed)")
+                raise FormatChanged(f"{issue['url']}: up-river top-off range missing (format changed)")
             extra = {"deep_draft": float(m.group(1)), "topoff_low": float(top.group(1)),
                      "topoff_high": float(top.group(2))}
         out[(origin, dest)] = {"value": float(m.group(1)), "verbatim": verbatim, "extra": extra}
@@ -470,29 +487,38 @@ def _nospace(s: str | None) -> str:
 
 
 def cdfi_fetch() -> dict:
-    """The newest CDFI soybean routes: {state: ok, date, routes{(o, d): ...}, missing{(o, d): why}} or n/a."""
+    """The newest CDFI soybean routes: {state: ok, date, routes{(o, d): ...}, missing{(o, d): why}} or n/a.
+    Unreachable or a format change: n/a with the reason (the CDFI only, never the mod)."""
+    try:
+        return _cdfi_read()
+    except FormatChanged as exc:
+        return {"state": "n/a", "publisher": CDFI_PUBLISHER, "url": CDFI_URL,
+                "reason": f"Shanghai CDFI format changed: {exc}"}
+
+
+def _cdfi_read() -> dict:
     try:
         raw = _get(CDFI_URL).json()
     except requests.RequestException as exc:
         return {"state": "n/a", "publisher": CDFI_PUBLISHER, "url": CDFI_URL,
                 "reason": f"Shanghai CDFI unreachable ({type(exc).__name__})"}
     except ValueError as exc:
-        raise SystemExit(f"{CDFI_URL}: not JSON ({exc}) (format changed)") from None
+        raise FormatChanged(f"{CDFI_URL}: not JSON ({exc}) (format changed)") from None
     try:
         data = raw["data"]
         day = date.fromisoformat(data["currentDate"])
         lines = {ln["dataItemTypeName"]: ln for ln in data["lineDataList"]}
     except (KeyError, TypeError, ValueError) as exc:
-        raise SystemExit(f"{CDFI_URL}: no currentDate / lineDataList ({exc!r}) (format changed)") from None
+        raise FormatChanged(f"{CDFI_URL}: no currentDate / lineDataList ({exc!r}) (format changed)") from None
     routes, missing = {}, {}
     for code, (origin, dest, name, size) in CDFI_ROUTES.items():
         ln = lines.get(code)
         if ln is None:
-            raise SystemExit(f"{CDFI_URL}: route {code} missing (format changed)")
+            raise FormatChanged(f"{CDFI_URL}: route {code} missing (format changed)")
         p = ln.get("properties") or {}
         got = (_nospace(p.get("lineName_EN")), p.get("sizeMT_EN"), p.get("cargoVesselSize_EN"), p.get("unit_EN"))
         if got != (_nospace(name), size, "Soybean", "$/ton"):
-            raise SystemExit(f"{CDFI_URL}: {code} reads {got}, expected {(name, size, 'Soybean', '$/ton')} "
+            raise FormatChanged(f"{CDFI_URL}: {code} reads {got}, expected {(name, size, 'Soybean', '$/ton')} "
                              "(format changed)")
         label = f"{p['lineName_EN']} {size}"
         if ln.get("currentContent") is None:
@@ -1236,6 +1262,12 @@ def main() -> None:
     ec = ec_fob()
     issue = wp_issue()
     withheld = freight_withheld(issue)
+    parsed = None
+    if not withheld:
+        try:
+            parsed = wp_routes(issue)
+        except FormatChanged as exc:  # the issue is found, its table is not read: WP freight withheld
+            withheld = f"freight withheld: World Perspectives format changed: {exc}"
     cdfi = cdfi_fetch()
     cdfi_why = cdfi_withheld(cdfi)
     fallback = None
@@ -1259,7 +1291,6 @@ def main() -> None:
                + (f"Ocean freight from {cdfi['url']} (retrieved {cdfi['retrieved_at']})," if entries
                   else f"No CDFI entries: {cdfi_why or 'it covers no ranked route today'}"))
     else:
-        parsed = wp_routes(issue)
         entries, fetched = freight_entries(issue, parsed)
         src = f"Ocean freight from {issue['url']} (retrieved {issue['retrieved_at']}),"
     applied = {(e["origin"], e["destination"]) for e in entries if ".cdfi-" in e["id"]}

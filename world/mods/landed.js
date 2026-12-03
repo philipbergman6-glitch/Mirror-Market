@@ -41,15 +41,19 @@
     // Freight withheld (past its issue-age budget, #742). The full reason prints once, in the footer; the lead
     // says it short with the issue linked, and every leg or line it blocks reads "n/a · freight past budget".
     const FW = FR.state === 'n/a' ? FR.reason : null;
-    const FW_SHORT = FR.issue_date ? 'freight past budget' : FR.listed_date ? 'no public freight PDF' : 'no freight issue';
+    // Why WP is withheld: past its age budget, a listed issue with no public PDF, or the source itself
+    // (unreachable, format changed: the reason says which).
+    const PAST = !!FR.issue_date && FR.age_days > FR.max_issue_age_days;
+    const NO_PDF = !FR.issue_date && !!FR.listed_date;
+    const FW_SHORT = PAST ? 'freight past budget' : NO_PDF ? 'no public freight PDF' : 'freight source withheld';
     // A leg the second source (Shanghai CDFI, #742) covers but cannot price says WP's reason, then its own.
     const SECOND = '; second source: ';
     const isFw = why => !!FW && (why === FW || String(why || '').startsWith(FW + SECOND));
     const secondWhy = why => (isFw(why) && why !== FW ? why.slice(FW.length + SECOND.length) : null);
-    const fwLead = () => FR.issue_date
+    const fwLead = () => PAST
       ? `freight is past its budget (World Perspectives, ${FR.url ? `<a href="${esc(FR.url)}" target="_blank" rel="noopener">${dShort(FR.issue_date)} issue</a>` : `${dShort(FR.issue_date)} issue`}, ${f0(FR.age_days)} days old; budget ${f0(FR.max_issue_age_days)})`
-      : FR.listed_date ? `World Perspectives lists a ${dShort(FR.listed_date)} issue but no public PDF of it was found`
-      : 'no World Perspectives freight issue was found';
+      : NO_PDF ? `World Perspectives lists a ${dShort(FR.listed_date)} issue but no public PDF of it was found`
+      : `World Perspectives freight is withheld (${tidy(String(FW).replace(/^freight withheld: /, ''))})`;
     // The second freight source, used only while World Perspectives is withheld.
     const FB = L.freight_fallback || null;
     const FB_ON = FB?.state === 'ok' && (FB.applied || []).length > 0;

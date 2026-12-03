@@ -257,6 +257,9 @@ def check_landed(path: Path, today: date) -> str | None:
     expiry) or n/a with the exporter's reason (#742: the mod still publishes, freight legs withheld)."""
     doc = json.loads(path.read_text())
     fr = doc.get("freight") or {}
+    cross = (doc.get("freight_checks") or {}).get("cdfi") or {}
+    if cross.get("state") == "n/a" and not doc.get("freight_fallback"):  # the fallback logs its own reason
+        print(f"WARNING: landed CDFI cross-check n/a, {cross.get('reason')}", file=sys.stderr)
     state = fr.get("state")
     if state == "n/a":
         if not fr.get("reason"):

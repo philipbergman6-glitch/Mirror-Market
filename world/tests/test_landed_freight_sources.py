@@ -72,7 +72,7 @@ def test_the_issue_date_is_the_title_date_not_the_post_date(env):
     assert len(got) == 12
 
 
-def test_an_unreadable_listing_is_a_format_change_not_an_empty_week(env):
+def test_an_unparseable_listing_is_a_format_change(env):
     r = run_raw(env, "M.wp_listing('<html>no entries</html>')")
     assert r.returncode != 0 and "no 'Transportation Perspectives' entry parsed (format changed)" in r.stderr
 
@@ -160,12 +160,6 @@ def test_cdfi_unreachable_past_wp_budget_is_a_reason_not_a_crash(env):
                                           "reason": "Shanghai CDFI unreachable (ConnectionError)"}
 
 
-def test_a_renamed_cdfi_route_is_a_format_change(env):
-    renamed = CDFI.replace("Mississippi(US Gulf)—North China", "Mississippi(US Gulf)—South China")
-    r = run_raw(env, MAIN, "2026-12-04", cdfi=renamed)
-    assert r.returncode != 0 and "CDFI_CD23" in r.stderr and "(format changed)" in r.stderr, r.stderr[-800:]
-
-
 def test_a_covered_route_with_no_value_that_day_stays_n_a_with_the_reason(env):
     blank = CDFI.replace('"currentContent":71.5580', '"currentContent":null')
     landed = run(MAIN, env, "2026-12-04", cdfi=blank)
@@ -173,3 +167,36 @@ def test_a_covered_route_with_no_value_that_day_stays_n_a_with_the_reason(env):
     leg = _leg(landed["boards"][0], "us_gulf")
     assert leg["step"] is None
     assert "no value for Mississippi(US Gulf)—North China 66000/10% on 2026-12-03" in leg["miss"]["why"], leg["miss"]
+
+
+# ---- a format change in one freight source withholds that source only (scoped, as #736/#743) ----------
+def test_a_cdfi_format_change_withholds_the_cdfi_only(env):
+    renamed = CDFI.replace("Mississippi(US Gulf)—North China", "Mississippi(US Gulf)—South China")
+    # WP current: WP freight and the boards are untouched; the cross-check is n/a with the reason.
+    landed = run(MAIN, env, "2026-12-03", cdfi=renamed, usgc_ok=True)
+    assert landed["freight"]["state"] == "ok" and landed["boards"][0]["ranked_count"] == 2
+    X = landed["freight_checks"]["cdfi"]
+    assert X["state"] == "n/a" and "CDFI_CD23" in X["reason"] and "format changed" in X["reason"], X
+    # WP past budget: the fallback is n/a with the same reason; nothing is priced from it.
+    landed = run(MAIN, env, "2026-12-04", cdfi=renamed)
+    fb = landed["freight_fallback"]
+    assert fb["state"] == "n/a" and "CDFI_CD23" in fb["reason"] and "format changed" in fb["reason"], fb
+    assert landed["boards"][0]["ranked_count"] == 0
+
+
+def test_a_wp_listing_format_change_withholds_wp_freight_and_cdfi_still_prices_its_route(env):
+    landed = run(MAIN, env, "2026-12-03", listing="<html>redesigned, no article-date spans</html>")
+    fr = landed["freight"]
+    assert fr["state"] == "n/a" and "format changed" in fr["reason"], fr
+    assert "no 'Transportation Perspectives' entry parsed" in fr["reason"], fr
+    assert landed["freight_fallback"]["applied"] == [["us_gulf", "cn_north"]]
+    assert landed["ec"]["by_origin"]["us_gulf"]["usd_t"] == 500.82 and landed["duty_cn"]
+
+
+def test_a_wp_table_format_change_withholds_wp_freight_with_that_reason(env):
+    # The PDF serves but its vessel table is gone: the issue is found, its table is not read.
+    code = "M._pdf_text = lambda content, url: 'Transportation Perspectives\\n19 November 2026\\nno table'\n" + MAIN
+    landed = run(code, env, "2026-12-03")
+    fr = landed["freight"]
+    assert fr["state"] == "n/a" and "'Grain Vessel Market Indications' table not found (format changed)" in fr["reason"]
+    assert landed["freight_fallback"]["state"] == "ok"

@@ -306,6 +306,9 @@ for n in ran:  # every exporter that exited 0 must have written its file in this
 # exporter marks freight n/a with its reason and the mod still publishes (#742).
 landed = json.loads((d / "landed.json").read_text())
 fr = landed.get("freight") or {}
+cross = (landed.get("freight_checks") or {}).get("cdfi") or {}
+if cross.get("state") == "n/a" and not landed.get("freight_fallback"):
+    print(f"WARNING: landed CDFI cross-check n/a, {cross.get('reason')}")
 if fr.get("state") == "n/a":
     if fr.get("reason"):
         print(f"WARNING: landed publishes, {fr['reason']}")

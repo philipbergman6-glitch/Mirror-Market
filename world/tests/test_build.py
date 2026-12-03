@@ -261,6 +261,15 @@ def test_landed_with_its_cdfi_fallback_n_a_without_a_reason_is_failed(tmp_path, 
     assert ed["exporters"]["landed"]["reason"] == "landed.json freight fallback is n/a without a reason"
 
 
+def test_landed_with_its_cdfi_cross_check_n_a_logs_the_reason(tmp_path, db, capsys):
+    cross = LANDED_OK.replace('"max_issue_age_days": 14}', '"max_issue_age_days": 14}, "freight_checks": {"cdfi": '
+                              '{"state": "n/a", "reason": "Shanghai CDFI format changed: CDFI_CD23 renamed"}}')
+    _, ed, _ = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=cross), db)
+    assert ed["exporters"]["landed"]["state"] == "ok", ed["exporters"]["landed"]["reason"]
+    assert "WARNING: landed CDFI cross-check n/a, Shanghai CDFI format changed: CDFI_CD23 renamed" in \
+        capsys.readouterr().err
+
+
 def test_a_mod_after_a_failed_dependency_is_not_run(tmp_path, db):
     root = fake_root(tmp_path, chinaimport="import sys; sys.exit(2)", landed=LANDED_OK)
     _, ed, _ = run(tmp_path, root, db)
