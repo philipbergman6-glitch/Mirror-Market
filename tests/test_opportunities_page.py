@@ -523,3 +523,27 @@ def test_an_empty_board_has_no_top_score_and_says_so(tmp_db):
     assert headline["top_score"] is None
     assert headline["top_score_withheld_reason"] is None
     assert headline["lead_sentence"] == "nothing on the board"
+
+
+# ---------------------------------------------------------------------------
+# The wanted side (#697)
+# ---------------------------------------------------------------------------
+def test_a_stronger_currency_row_is_labelled_and_scored_on_the_buyer_side(tmp_db):
+    """The label and the counterparty score read the detection's own side, not
+    the rule's name: a stronger real wants a buyer, so it says "find a buyer"
+    and its Brazilian sellers do not score for it."""
+    seed_currency(tmp_db, pair="BRL/USD", start=0.18, end=0.20,
+                  last_date=TODAY - timedelta(days=1))
+    seed_freshness(tmp_db, "currencies")
+    view = build_view(tmp_db, today=TODAY, archive=False)
+    board = next(s for s in view["sections"] if s["id"] == "board")
+    fx = [row for row in board["data"]["rows"] if row["rule_id"] == "currency_shift"]
+    assert len(fx) == 1, [row["rule_id"] for row in board["data"]["rows"]]
+    row = fx[0]
+    assert row["role"] == row["role_wanted"] == "buyer"
+    assert row["role_label"] == "find a buyer"
+    assert row["sellers"] and not row["buyers"], "real players base must name a BR seller"
+    counterparty = next(c for c in row["score"]["components"] if c["key"] == "counterparty")
+    assert counterparty["value"] == 0.0
+    assert counterparty["note"].startswith("no buyer candidate"), counterparty["note"]
+    assert "find a buyer" in _card(render(view), row["opportunity_id"])

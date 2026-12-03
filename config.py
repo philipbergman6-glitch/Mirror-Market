@@ -4841,7 +4841,11 @@ CRUSH_CASH_LEGS: dict[str, dict[str, Any]] = {
 # opportunity can be read against the method that produced it.
 # 1.1.0 (#672): a detection naming no physical place is a market signal
 # whoever could be called, and a market signal's composite is withheld.
-OPPORTUNITY_METHOD_VERSION = "1.1.0"
+# 1.2.0 (#697): the counterparty component scores the side the detection
+# wants (``role_wanted``), not a side guessed from the rule's name. Only a
+# stronger-currency ``currency_shift`` row moves (seller side → buyer side);
+# no archived row to 2026-12-02 is one, so no archived score changes.
+OPPORTUNITY_METHOD_VERSION = "1.2.0"
 
 # Where the local, private trader workflow lives: status, owner, notes, contact
 # dates, outcomes. This directory is NEVER read by the public page builder and

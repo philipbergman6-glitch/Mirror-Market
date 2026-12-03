@@ -106,6 +106,19 @@ def test_actionable_must_say_what_to_do():
         replace(base, suggested_next_action="")
 
 
+def test_an_opportunity_must_want_a_buyer_or_a_seller():
+    """#697: the wanted side is the detection's, carried — never guessed from
+    the rule's name. A missing or facility side is refused, not defaulted."""
+    from dataclasses import MISSING, fields, replace
+
+    from analysis.opportunities.domain import Opportunity, PartyRole
+
+    role_field = next(f for f in fields(Opportunity) if f.name == "role_wanted")
+    assert role_field.default is MISSING and role_field.default_factory is MISSING
+    with pytest.raises(OpportunityError, match="role_wanted"):
+        replace(make_opportunity(), role_wanted=PartyRole.FACILITY)
+
+
 # ---------------------------------------------------------------------------
 # Evidence and expiry
 # ---------------------------------------------------------------------------

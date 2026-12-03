@@ -50,7 +50,7 @@ def stale_close_guard(payload: dict, conn) -> list[str]:
             why = withheld_reason(conn, "dce_futures", "commodity", key, as_of)
             if why:
                 for k in list(leg):
-                    if k in ("home_value", "usd_mt") or k.endswith("_pct"):
+                    if k in ("home_value", "usd_mt", "session_move") or k.endswith("_pct"):
                         leg[k] = None
                 leg["withheld_note"] = why
                 hits.append(f"{slug}:{key}")

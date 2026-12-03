@@ -1,7 +1,7 @@
 """Build one Mirror World edition (contract C1): world.json, every mod's JSON, edition.json.
 
     python -m world.build --db PATH --out DIR [--no-refresh] [--books DIR] [--prev DIR] [--only a,b]
-                          [--timeout S]
+                          [--timeout S] [--jobs N]
 
 Run from the repo root with the repo's venv. This is refresh.sh steps 5 to 8 in Python, for CI:
 
@@ -11,7 +11,11 @@ Run from the repo root with the repo's venv. This is refresh.sh steps 5 to 8 in 
                 can compare it with the prior edition's row (TZ=UTC, as refresh.sh runs it).
   7. exporters  every mods/export_*.py: ORDER first, then any other exporter alphabetically.
                 One failure is recorded and the rest still run; an exporter whose dependency
-                failed is not run and is recorded failed with that reason.
+                failed is not run and is recorded failed with that reason. Under --no-refresh up to
+                --jobs (default DEFAULT_JOBS) run at once, each when what it waits for has finished
+                (waits_for: DEPS, AFTER, and the DB writers world and briefing); with refreshes, one
+                at a time. Each keeps its own timeout, from its own start. edition.json lists them in
+                plan order, whatever order they finished in.
   8. checks     an exporter is ok only if it exited 0 AND wrote its data/<name>.json in this run
                 AND that file parses (plus world.json's own content checks, and landed's freight
                 fields). Anything else is failed, with the reason.
@@ -55,6 +59,8 @@ import tempfile
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -86,6 +92,17 @@ DEPS: dict[str, tuple[str, ...]] = {
     "crush": ("world",),
     "facilities": ("world",),
 }
+
+#: Ordering only: a step waits for these to finish, whatever their outcome, but still runs when
+#: they fail. calendar after landed is refresh.sh's ORDER (kept; calendar reads no landed file today).
+AFTER: dict[str, tuple[str, ...]] = {"calendar": ("landed",)}
+
+#: Steps that write into --db. Every other step starts only after all of these finished, so no
+#: exporter reads the DB while it is being written (the sequential build's guarantee, kept).
+DB_WRITERS = ("world", "briefing")
+
+#: Steps at once under --no-refresh (a refreshing exporter writes into --db: those run one at a time).
+DEFAULT_JOBS = 6
 
 #: Exporters the build never runs, with the reason (recorded in edition.json).
 SKIP = {
@@ -309,7 +326,7 @@ def command(name: str, root: Path, *, no_refresh: bool, books: Path | None, stor
 # ── the build ───────────────────────────────────────────────────────────────────────────────────
 def build(db: Path, out: Path, *, root: Path = HERE, repo: Path = REPO, no_refresh: bool = False,
           books: Path | None = None, prev: Path | None = None, only: list[str] | None = None,
-          timeout: float = DEFAULT_TIMEOUT) -> int:
+          timeout: float = DEFAULT_TIMEOUT, jobs: int | None = None) -> int:
     db, out = Path(db).resolve(), Path(out).resolve()
     if not db.is_file():
         raise BuildError(f"--db {db} is not a file")
@@ -321,9 +338,15 @@ def build(db: Path, out: Path, *, root: Path = HERE, repo: Path = REPO, no_refre
             raise BuildError("--prev is --out or inside it: the build empties --out before it reads --prev")
     if books is not None and not (Path(books) / "sessions").is_dir():
         raise BuildError(f"--books {books} has no sessions/ dir (layout: sessions/<date>/manifest.json)")
+    if jobs is None:
+        jobs = DEFAULT_JOBS if no_refresh else 1
+    if jobs < 1:
+        raise BuildError(f"--jobs {jobs}: needs at least 1")
+    if jobs > 1 and not no_refresh:
+        raise BuildError(f"--jobs {jobs} needs --no-refresh: an exporter that refreshes writes into --db, "
+                         "and two writers at once would contend for it")
     steps = plan(root, only)
     data = prepare_out(out)
-    results: dict[str, Result] = {}
     today = _now().date()
     with tempfile.TemporaryDirectory(prefix="mw-build-") as work:
         work_dir = Path(work)
@@ -335,18 +358,9 @@ def build(db: Path, out: Path, *, root: Path = HERE, repo: Path = REPO, no_refre
         env.pop("MW_PREV", None)  # never inherited: only --prev names the prior edition
         if prev is not None:
             env["MW_PREV"] = str(prev)
-        for name in steps:
-            failed_deps = [d for d in DEPS.get(name, ()) if d in results and results[d].state != "ok"]
-            if failed_deps:
-                results[name] = Result("failed", f"not run: needs {', '.join(failed_deps)}, which failed", 0.0)
-                print(f"✗ {name}: {results[name].reason}", file=sys.stderr)
-                _keep_prior_state(name, prev, out / "state")
-                continue
-            results[name] = _run_one(name, root=root, repo=repo, env=env, data=data, today=today,
-                                     no_refresh=no_refresh, books=books, store=store,
-                                     timeout=TIMEOUTS.get(name, timeout))
-            if results[name].state != "ok":
-                _keep_prior_state(name, prev, out / "state")
+        results = _run_all(steps, jobs, prev=prev, state=out / "state", run=lambda name: _run_one(
+            name, root=root, repo=repo, env=env, data=data, today=today, no_refresh=no_refresh,
+            books=books, store=store, timeout=TIMEOUTS.get(name, timeout)))
     world = results.get("world")
     edition = {"edition_date": None, "generated_at": None, "session": None,
                "exporters": {n: r.as_json() for n, r in results.items()},
@@ -359,6 +373,51 @@ def build(db: Path, out: Path, *, root: Path = HERE, repo: Path = REPO, no_refre
     (out / "edition.json").write_text(json.dumps(edition, indent=1))
     _summary(results)
     return 0 if world is not None and world.state == "ok" else 1
+
+
+def waits_for(name: str, steps: list[str]) -> tuple[str, ...]:
+    """The planned steps `name` must wait for: its DEPS, its AFTER, and the DB writers."""
+    want = [*DEPS.get(name, ()), *AFTER.get(name, ()), *(() if name in DB_WRITERS else DB_WRITERS)]
+    return tuple(dict.fromkeys(n for n in want if n in steps and n != name))
+
+
+def _run_all(steps: list[str], jobs: int, *, prev: Path | None, state: Path,
+             run: Callable[[str], Result]) -> dict[str, Result]:
+    """Run `steps`, up to `jobs` at once, each once every step it waits for has finished.
+
+    A step whose DEPS failed is not run (failed, with that reason). Ready steps start in plan order.
+    Results come back in plan order, whatever order they finished in."""
+    done: dict[str, Result] = {}
+    pending = list(steps)
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        running: dict[Future[Result], str] = {}
+        while pending or running:
+            moved = True
+            while moved:  # a step marked not-run can release others at once
+                moved = False
+                for name in [n for n in pending if all(w in done for w in waits_for(n, steps))]:
+                    failed_deps = [d for d in DEPS.get(name, ()) if d in done and done[d].state != "ok"]
+                    if failed_deps:
+                        pending.remove(name)
+                        done[name] = Result("failed", f"not run: needs {', '.join(failed_deps)}, which failed",
+                                            0.0)
+                        print(f"✗ {name}: {done[name].reason}", file=sys.stderr)
+                        _keep_prior_state(name, prev, state)
+                        moved = True
+                    elif len(running) < jobs:
+                        pending.remove(name)
+                        running[pool.submit(run, name)] = name
+            if not running:
+                if pending:  # a cycle: never silently skipped
+                    raise RuntimeError(f"steps {pending} wait on steps that cannot run")
+                break
+            finished, _ = wait(running, return_when=FIRST_COMPLETED)
+            for fut in finished:
+                name = running.pop(fut)
+                done[name] = fut.result()
+                if done[name].state != "ok":
+                    _keep_prior_state(name, prev, state)
+    return {n: done[n] for n in steps}
 
 
 def _run_one(name: str, *, root: Path, repo: Path, env: dict[str, str], data: Path, today: date,
@@ -425,13 +484,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prev", type=Path, help="previous edition bundle: exporters read only its state/")
     ap.add_argument("--only", help="comma list of steps (their dependencies run too)")
     ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="seconds per mod exporter")
+    ap.add_argument("--jobs", type=int, help=f"steps at once (default {DEFAULT_JOBS} under --no-refresh, "
+                    "else 1; more than 1 needs --no-refresh)")
     a = ap.parse_args(argv)
     only = [s.strip() for s in a.only.split(",") if s.strip()] if a.only else None
     if a.only is not None and not only:
         ap.error("--only needs at least one name")
     try:
         return build(a.db, a.out, no_refresh=a.no_refresh, books=a.books, prev=a.prev, only=only,
-                     timeout=a.timeout)
+                     timeout=a.timeout, jobs=a.jobs)
     except BuildError as e:
         print(f"world.build: {e}", file=sys.stderr)
         return 2

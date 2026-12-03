@@ -77,7 +77,13 @@ if hasattr(_am, "DB_PATH"):
     _am.DB_PATH = str(DB_COPY)
 
 from analysis.futures.privacy import assert_no_client_records  # noqa: E402
-from app.block_builders import SiteContext, build_blocks, headline_crush_board, headline_ledger  # noqa: E402
+from app.block_builders import (  # noqa: E402
+    CHANGE_LOOKBACK_OBS,
+    SiteContext,
+    build_blocks,
+    headline_crush_board,
+    headline_ledger,
+)
 from app.markets import load_markets  # noqa: E402
 from mirror_mcp.envelope import meta_for  # noqa: E402
 
@@ -410,8 +416,48 @@ def layer_health_view(now: datetime) -> dict[str, Any]:
 
 
 # ── Stale-close guard: the rule and its reasons live in stale_close.py (tested in tests/) ──
+from contract_roll import FUTURES_TABLES, measure_leg  # noqa: E402
 from edition_views import country_regions, currency_quote, layer_health, ledger_legs, room_ports  # noqa: E402
 from stale_close import stale_close_guard  # noqa: E402
+
+
+def named_session_moves(payload: dict, markets, ctx, conn) -> None:
+    """#701, invariant 8: a continuous futures leg's moves are struck on ONE named contract.
+
+    Where the provider names no contract (CBOT `prices`, Dalian `dce_futures`: "contract not published"),
+    the block's `chg_N_pct` subtracts two front-month prints, which are two contracts across a roll
+    (Dalian Y2701 -> Y2705 on 27 Nov). contract_roll.measure_leg re-measures each lookback on the newer
+    contract's own prior close, or withholds it with the reason, and names the contract (`session_move`).
+    The prior prints and the USD conversion are the block's own inputs (SiteContext.series, the lookbacks
+    CHANGE_LOOKBACK_OBS, Source.to_usd_mt at SiteContext.fx_on of each print's date). A leg whose block
+    already names its contract (JSE) is the block's to judge, and a move the block withheld stays so."""
+    for slug, m in markets.items():
+        if m.price is None or m.price.table not in FUTURES_TABLES:
+            continue
+        pb = payload["markets"][slug]["blocks"].get("price") or {}
+        if pb.get("state") != "ok":
+            continue
+        series = ctx.series(m.price)
+        data = pb["data"]
+        for leg in data["legs"]:
+            if leg.get("contract") is not None:
+                continue
+            rows = series.get(leg["key"]) or []
+            if not rows or str(rows[-1][0])[:10] != leg["as_of"]:
+                raise RuntimeError(f"{slug}/{leg['key']}: series and price block disagree on the latest print")
+
+            def to_usd(close: float, day: str, key: str = leg["key"], m=m) -> float | None:
+                return m.price.to_usd_mt(close, key, ctx.fx_on(m.currency_pair, date.fromisoformat(day)).rate)
+
+            for back in CHANGE_LOOKBACK_OBS:
+                withheld = leg.get(f"chg_{back}_pct") is None and leg.get(f"home_chg_{back}_pct") is None
+                if len(rows) <= back or withheld:
+                    continue
+                prior_day, prior_close = str(rows[-1 - back][0])[:10], rows[-1 - back][1]
+                measure_leg(conn, m.price.table, leg, prior_day, prior_close, to_usd, back=back)
+            hl = data.get("headline")
+            if hl and hl.get("key") == leg["key"] and hl.get("as_of") == leg["as_of"]:
+                hl.update({k: v for k, v in leg.items() if k.endswith("_pct") or k in ("move_notes", "session_move")})
 
 
 def main() -> None:
@@ -433,6 +479,7 @@ def main() -> None:
     payload["hedge"] = hedge(conn)
     payload["freshness"] = freshness()
     payload["layer_health"] = layer_health_view(now)
+    named_session_moves(payload, markets, ctx, conn)
     for h in stale_close_guard(payload, conn):
         print(f"stale-close guard withheld {h}", file=sys.stderr)
     conn.close()
