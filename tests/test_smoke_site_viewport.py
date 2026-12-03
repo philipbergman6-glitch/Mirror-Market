@@ -126,3 +126,30 @@ def test_an_unexpected_marker_value_is_unreadable_not_ok(monkeypatch, one_page):
     _browser(monkeypatch, stdout=_page(""))
     failures = smoke_site._viewport_failures("https://example.test/site/", "chrome")
     assert failures[0] == "viewport probe unreadable at 1440px: players.html — marker ''; nothing measured"
+
+
+def test_probes_run_at_once_and_failures_keep_the_page_order(monkeypatch):
+    """#701 speed: 2 widths x 15 pages ran one Chrome after another (51 s on CI run 47059485177).
+
+    The probes are independent, so several run at once; the verdicts still come back in the
+    fixed width-then-page order, whatever order the browsers finished in."""
+    import threading
+    import time
+
+    pages = ["a.html", "b.html", "c.html", "d.html"]
+    monkeypatch.setattr(smoke_site, "expected_site_paths", lambda **_: pages)
+    lock, live, peak = threading.Lock(), [0], [0]
+
+    def run(command, **kwargs):
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+        time.sleep(0.05 if command[-1].endswith("a.html") else 0.01)  # the first page finishes last
+        with lock:
+            live[0] -= 1
+        return subprocess.CompletedProcess(command, 0, stdout=_page("overflow:3"), stderr="")
+
+    monkeypatch.setattr(smoke_site.subprocess, "run", run)
+    failures = smoke_site._viewport_failures("https://example.test/site/", "chrome")
+    assert peak[0] > 1
+    assert failures == [f"viewport overflow at {w}px: {p} (overflow:3)" for w in (1440, 390) for p in pages]
