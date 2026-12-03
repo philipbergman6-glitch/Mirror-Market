@@ -253,21 +253,25 @@ def check_world(path: Path, today: date) -> str | None:
 
 
 def check_landed(path: Path, today: date) -> str | None:
-    """refresh.sh step 8's landed freight check. Warnings print; missing fields fail landed."""
+    """refresh.sh step 8's landed freight check. An issue past its age budget, or missing fields, fail landed."""
     fr = json.loads(path.read_text()).get("freight") or {}
-    if not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
-        return "landed.json freight lacks issue_date / expires_on / max_issue_age_days"
+    if not fr.get("issue_date") or fr.get("max_issue_age_days") is None:
+        return "landed.json freight lacks issue_date / max_issue_age_days"
     try:
         issue = date.fromisoformat(str(fr["issue_date"])[:10])
-        left = issue.toordinal() + int(fr["max_issue_age_days"]) - today.toordinal()
+        budget = int(fr["max_issue_age_days"])
     except (TypeError, ValueError) as e:
         return f"landed.json freight issue_date / max_issue_age_days unreadable: {e}"
-    print(f"landed freight: World Perspectives issue {issue}, {left} days left in its "
-          f"{fr['max_issue_age_days']}-day budget", file=sys.stderr)
-    if left < 0:
-        print("WARNING: no World Perspectives issue inside the age budget: the landed board withholds freight",
-              file=sys.stderr)
-    elif left <= 2:
+    age = today.toordinal() - issue.toordinal()
+    left = budget - age
+    print(f"landed freight: World Perspectives issue {issue}, {left} days left in its {budget}-day budget",
+          file=sys.stderr)
+    if left < 0:  # the exporter withholds first (#742); this is the gate on the file it wrote
+        return (f"no World Perspectives freight issue inside its {budget}-day budget: the newest, {issue}, "
+                f"is {age} days old")
+    if not fr.get("expires_on"):
+        return "landed.json freight lacks expires_on"
+    if left <= 2:
         print(f"WARNING: the freight issue leaves its age budget in {left} days", file=sys.stderr)
     return None
 

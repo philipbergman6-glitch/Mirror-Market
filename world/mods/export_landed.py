@@ -101,7 +101,9 @@ TODAY = date.today()
 NOW = datetime.now(timezone.utc).isoformat(timespec="seconds")
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
-# A freight table older than this is not entered at all (every leg then blocks, fail-closed).
+# A freight table older than this withholds the whole mod (wp_issue exits with the reason; #742). WP
+# publishes weekly, usually Thursday, after the 09:00 UTC build, and skips some weeks (9 Jul, 17 Sep,
+# 26 Nov 2026): one skipped week leaves about a day of this budget.
 FREIGHT_MAX_ISSUE_AGE_DAYS = 14
 
 EXTRA_ORIGINS = {"ua": {"name": "Ukraine", "country": "Ukraine", "country_iso": "UA"}}
@@ -229,6 +231,8 @@ WP_ROUTES = [
 
 
 def wp_issue() -> dict:
+    """The newest issue, found by its dated PDF URL. Past FREIGHT_MAX_ISSUE_AGE_DAYS it exits: no freight
+    is entered, so no board can price a leg, and the mod goes n/a with this reason, never shown as current."""
     for back in range(0, 22):
         d = TODAY - timedelta(days=back)
         url = WP_URL.format(d=d.day, m=d.strftime("%b").lower(), y=d.year)
@@ -239,6 +243,10 @@ def wp_issue() -> dict:
         text = _pdf_text(r.content, url)
         if f"{d.day} {d.strftime('%B')} {d.year}" not in text:
             raise SystemExit(f"{url}: issue date {d} not printed in the PDF (format changed)")
+        if back > FREIGHT_MAX_ISSUE_AGE_DAYS:
+            raise SystemExit(f"freight withheld: the newest World Perspectives issue, {d.isoformat()} ({url}), is "
+                             f"{back} days old, past its {FREIGHT_MAX_ISSUE_AGE_DAYS}-day budget; no newer issue "
+                             "at its dated PDF URL")
         return {"date": d, "url": url, "text": text, "retrieved_at": NOW}
     raise SystemExit("no World Perspectives Transportation Perspectives issue in the last 21 days")
 
@@ -308,8 +316,6 @@ CAVEATS = {
 
 def freight_entries(issue: dict, parsed: dict) -> tuple[list[dict], list[dict]]:
     """Assumption entries (repo shape) for the applied routes, plus register rows for every route found."""
-    age = (TODAY - issue["date"]).days
-    stale = age > FREIGHT_MAX_ISSUE_AGE_DAYS
     w = parsed["window"]
     entries, register = [], []
     for (origin, dest), r in parsed["routes"].items():
@@ -324,7 +330,7 @@ def freight_entries(issue: dict, parsed: dict) -> tuple[list[dict], list[dict]]:
         else:
             cav = CAVEATS.get((origin, dest))
         aid = f"ocean_freight.{origin}.{dest}.wp-{issue['date'].isoformat()}"
-        applied = (origin, dest) in APPLIED and not stale
+        applied = (origin, dest) in APPLIED
         register.append({
             "assumption_id": aid if applied else None, "origin": origin, "destination": dest,
             "route": ROUTE_NAMES[(origin, dest)], "value": value, "published": r["verbatim"], "unit": "USD/MT",
@@ -332,8 +338,7 @@ def freight_entries(issue: dict, parsed: dict) -> tuple[list[dict], list[dict]]:
             "url": issue["url"], "retrieved_at": issue["retrieved_at"], "quote": r["verbatim"],
             "range": r.get("range"), "caveat": cav,
             "not_applied_why": None if applied else (
-                f"the newest issue is {age} days old, past the {FREIGHT_MAX_ISSUE_AGE_DAYS}-day limit" if stale
-                else "no FOB quote on the same basis for this port" if origin == "us_pnw"
+                "no FOB quote on the same basis for this port" if origin == "us_pnw"
                 else ("a Santos rate, not a Paranaguá rate" if dest == "cn_north" else "a North Brazil rate, not a "
                                                                                        "Paranaguá rate")
                 if origin == "br_paranagua"
@@ -1001,8 +1006,8 @@ def main() -> None:
         config.DESTINATION_PORTS.setdefault(key, d)     # in memory only
     window = C.default_window(TODAY)
 
+    issue = wp_issue()  # first: a stale table withholds the mod before anything else is fetched
     ec = ec_fob()
-    issue = wp_issue()
     parsed = wp_routes(issue)
     entries, fetched = freight_entries(issue, parsed)
     write_freight_yml(entries, issue)

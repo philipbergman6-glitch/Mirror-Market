@@ -183,7 +183,19 @@ def test_landed_is_failed_when_its_freight_lacks_the_age_fields(tmp_path, db):
     root = fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=mod_ok("landed"))
     _, ed, _ = run(tmp_path, root, db)
     assert ed["exporters"]["landed"]["reason"] == \
-        "landed.json freight lacks issue_date / expires_on / max_issue_age_days"
+        "landed.json freight lacks issue_date / max_issue_age_days"
+
+
+def test_landed_past_its_freight_budget_is_failed_with_the_stale_reason(tmp_path, db):
+    # #742: on 4 Dec 2026 the newest World Perspectives issue (19 Nov) was 15 days old. The exporter
+    # entered no freight, so expires_on was null and the gate called the file malformed.
+    stale = LANDED_OK.replace("date.today().isoformat()", "date.fromordinal(date.today().toordinal() - 15)"
+                              ".isoformat()").replace('"2099-01-01"', "None")
+    _, ed, out = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=stale), db)
+    assert ed["exporters"]["landed"]["state"] == "failed"
+    reason = ed["exporters"]["landed"]["reason"]
+    assert "15 days old" in reason and "14-day budget" in reason, reason
+    assert not (out / "data" / "landed.json").exists()
 
 
 def test_a_mod_after_a_failed_dependency_is_not_run(tmp_path, db):

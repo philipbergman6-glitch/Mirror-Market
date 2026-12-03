@@ -302,20 +302,23 @@ for n in ran:  # every exporter that exited 0 must have written its file in this
     if not p.exists() or p.stat().st_mtime < start:
         bad.append(f"{n} exited 0 but {n}.json was not written by this run")
 # Landed freight. `expires_on` is entry + 7 days and the entry is re-made every run, so it rolls
-# forward; the real limit is the issue-age budget (landed withholds freight past it).
+# forward; the real limit is the issue-age budget (past it the exporter exits and landed is n/a).
 fr = json.loads((d / "landed.json").read_text()).get("freight") or {}
-if not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
-    bad.append("landed.json freight lacks issue_date / expires_on / max_issue_age_days")
+if not fr.get("issue_date") or fr.get("max_issue_age_days") is None:
+    bad.append("landed.json freight lacks issue_date / max_issue_age_days")
 else:
     t = date.fromisoformat(today)
     issue = date.fromisoformat(fr["issue_date"][:10])
     last_ok = issue.toordinal() + int(fr["max_issue_age_days"])
     left = last_ok - t.toordinal()
     print(f"landed freight: World Perspectives issue {issue}, loading {fr.get('window_start')} to {fr.get('window_end')}, "
-          f"entry expires {fr['expires_on']}, issue within its {fr['max_issue_age_days']}-day budget until "
+          f"entry expires {fr.get('expires_on')}, issue within its {fr['max_issue_age_days']}-day budget until "
           f"{date.fromordinal(last_ok)} ({left} days)")
-    if left < 0:
-        print("WARNING: no World Perspectives issue inside the age budget: the landed board withholds freight until one is published")
+    if left < 0:  # the exporter withholds first (#742)
+        bad.append(f"no World Perspectives freight issue inside its {fr['max_issue_age_days']}-day budget: "
+                   f"the newest, {issue}, is {-left + int(fr['max_issue_age_days'])} days old")
+    elif not fr.get("expires_on"):
+        bad.append("landed.json freight lacks expires_on")
     elif left <= 2:
         print(f"WARNING: the freight issue leaves its age budget in {left} days and no newer issue is published yet")
 for b in bad:
