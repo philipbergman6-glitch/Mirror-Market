@@ -32,6 +32,7 @@ import json
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -80,7 +81,8 @@ def na(reason: str, **extra) -> dict:
 # starts only with MIN_ATTEMPT_S left, its timeout and any backoff are capped at what is left, and a
 # spent budget is the section's n/a with the source's own failure. Worst case, every source dead and
 # every request costing its full timeout: 90 + 150 + 180 + 90 = 510 s, 390 s inside the 900 s
-# (pinned by world/tests/test_eu_budget.py). The timeout is requests' connect/read timeout, so a source
+# (pinned by world/tests/test_eu_budget.py). That sum is a bound: the sections run side by side
+# (main), so the wall time is the slowest chain, max(90 + 150, 180, 90) = 240 s. The timeout is requests' connect/read timeout, so a source
 # trickling bytes slower than it could still overrun; world.build's 900 s stays the backstop.
 BUDGET_S = {"fx": 90, "prices": 150, "imports": 180, "eudr": 90}
 MIN_ATTEMPT_S = 10
@@ -415,10 +417,20 @@ def eudr() -> dict:
     }
 
 
+def _fx_and_prices() -> tuple[dict, dict]:
+    fx, rates = ecb_rates()
+    return fx, ec_prices(rates)
+
+
 def main() -> None:
     previous = E.read_state("eu")  # {"pull_log": ...} from the prior edition, or None
-    fx, rates = ecb_rates()
-    payload = {"edition": TODAY, "fx": fx, "prices": ec_prices(rates), "imports": imports(previous), "eudr": eudr(),
+    # The sections share nothing but prices' FX rates, so fx -> prices, imports and EUDR run side by
+    # side (#701 speed): the mod takes its slowest section's time, not the sum. Each keeps its own
+    # budget. A ShapeError in any of them still fails the export (Future.result re-raises it).
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fp, im, pol = pool.submit(_fx_and_prices), pool.submit(imports, previous), pool.submit(eudr)
+        (fx, prices), imp, policy = fp.result(), im.result(), pol.result()
+    payload = {"edition": TODAY, "fx": fx, "prices": prices, "imports": imp, "eudr": policy,
                "prior": E.prior_note("eu", previous)}
     E.write("eu", payload)
     E.write_state("eu", {"pull_log": payload["imports"]["pull_log"]})

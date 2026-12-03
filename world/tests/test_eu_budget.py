@@ -116,3 +116,49 @@ print(json.dumps({"spent": clock.t, "budgets": M.BUDGET_S,
     assert DEFAULT_TIMEOUT - worst >= 300  # room for parsing and a slow first byte, not just the waits
     assert got["states"] == {"fx": "n/a", "prices": "n/a", "eudr": "n/a"}
     assert got["series"] == ["n/a", "n/a"]
+
+
+def test_the_sections_run_at_once_and_prices_still_follow_fx(env):
+    """#701 speed: on CI run 47059485177 eu took 192 s, 180 of it TAXUD's imports budget, with fx,
+    prices and EUDR waiting their turn behind it. The sections share nothing but prices' FX rates,
+    so fx -> prices, imports and EUDR run side by side. Each fake section waits at one 3-party
+    barrier: run one after another, the barrier breaks and this fails."""
+    got = run("""
+import threading
+gate = threading.Barrier(3, timeout=5)
+order = []
+def fx():
+    order.append("fx"); gate.wait(); return {"state": "ok", "usd_per_eur": 1.16}, ["rates"]
+def prices(rates):
+    order.append(("prices", rates)); return {"state": "ok", "series": []}
+def imports(previous):
+    gate.wait(); return {"state": "ok", "series": [], "pull_log": {}}
+def eudr():
+    gate.wait(); return {"state": "ok"}
+M.ecb_rates, M.ec_prices, M.imports, M.eudr = fx, prices, imports, eudr
+M.main()
+d = json.loads((E.DATA / "eu.json").read_text())
+print(json.dumps({"order": order, "keys": list(d), "states": {k: d[k]["state"] for k in ("fx", "prices", "imports", "eudr")}}))
+""", env)
+    assert got["order"] == ["fx", ["prices", ["rates"]]]
+    assert got["keys"][:6] == ["generated_at", "edition", "fx", "prices", "imports", "eudr"]
+    assert got["states"] == {"fx": "ok", "prices": "ok", "imports": "ok", "eudr": "ok"}
+
+
+def test_a_changed_format_in_one_section_still_fails_the_export(env):
+    """A ShapeError raised in a section's thread is the mod's failure, with its message (invariant 1)."""
+    code = f"import sys; sys.path.insert(0, {str(MODS)!r}); import export_eu as M\n" + FAKE + """
+M.ecb_rates = lambda: ({"state": "ok"}, [])
+def prices(rates):
+    raise M.ShapeError("EC prices soy_meal_nl: price 'n.a.' is not '€<number>'")
+M.ec_prices = prices
+M.imports = lambda previous: {"state": "ok", "series": [], "pull_log": {}}
+M.eudr = lambda: {"state": "ok"}
+M.main()
+"""
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("MW_")}
+    r = subprocess.run([sys.executable, "-c", code], cwd=REPO, env={**clean, **env},
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 1
+    assert r.stderr.strip().splitlines()[-1] == "EC prices soy_meal_nl: price 'n.a.' is not '€<number>'"
+    assert not (Path(env["MW_OUT"]) / "data" / "eu.json").exists()
