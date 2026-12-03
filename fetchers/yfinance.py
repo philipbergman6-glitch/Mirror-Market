@@ -32,10 +32,12 @@ from config import (
 )
 from fetchers._backoff import retry_sleep
 from fetchers._settlement import (
+    FUTURES_RULES,
     FX_SESSION,
     SessionRule,
     drop_unsettled_session,
     exchange_rule_for,
+    withhold_unfinal_volume,
 )
 from fetchers.bcb_ptax import BRAZIL_TZ, PtaxShapeError, download_ptax, ptax_absence
 from fetchers.ecb_fx import EcbShapeError, download_ecb_cross
@@ -151,14 +153,22 @@ def fetch_one(
     Returns
     -------
     pd.DataFrame
-        Columns: Open, High, Low, Close, Volume
+        Columns: Open, High, Low, Close, Volume. A futures Volume that is
+        not yet final is NaN (``withhold_unfinal_volume``, #681).
         Index: Date
     """
-    return drop_unsettled_session(
+    rule = rule or exchange_rule_for(ticker)
+    frame = drop_unsettled_session(
         download_bars(ticker, period=period, max_retries=max_retries),
         label=ticker,
-        rule=rule or exchange_rule_for(ticker),
+        rule=rule,
     )
+    # A futures bar's volume is final later than its close (#681): Yahoo
+    # serves the prior session's volume on the newest bar. Withheld, not
+    # dropped — the close is final.
+    if rule in FUTURES_RULES:
+        frame = withhold_unfinal_volume(frame, label=ticker)
+    return frame
 
 
 def fetch_all(period: str = DEFAULT_HISTORY_PERIOD) -> dict[str, pd.DataFrame]:
