@@ -169,6 +169,7 @@ def make_counterparty(
 def make_opportunity(
     *,
     rule_id: str = "landed_advantage",
+    role_wanted: PartyRole = PartyRole.SELLER,
     ladder: Ladder = Ladder.ACTIONABLE,
     blockers: tuple[Blocker, ...] = (),
     sellers: tuple[Counterparty, ...] | None = None,
@@ -208,6 +209,7 @@ def make_opportunity(
         identity=identity,
         rule_id=rule_id,
         rule_label="Origin landed advantage",
+        role_wanted=role_wanted,
         ladder=ladder,
         status=status,
         product="beans",

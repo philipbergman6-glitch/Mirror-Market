@@ -580,6 +580,7 @@ def build_candidate(
         rule_label=config.OPPORTUNITY_RULES.get(detection.rule_id, {}).get(
             "label", detection.rule_id
         ),
+        role_wanted=detection.role_wanted,
         ladder=ladder,
         status=OpportunityStatus.DETECTED,
         product=detection.product,
