@@ -134,6 +134,8 @@ run-name: >-
   && format('Refresh Prices ({0})', inputs.layers) || 'Refresh Prices' }}
 
 on:
+  # Schedules re-registered 2026-12-03: no cron fired after 2 Dec 18:21 UTC (GitHub
+  # dropped them after its 2 Dec Actions incident); editing this file re-registers them.
   schedule:
     - cron: '0 8 * * 1-5'
     - cron: '7 20 * * 1-5'

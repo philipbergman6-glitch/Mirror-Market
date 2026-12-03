@@ -37,6 +37,8 @@ name: Retry Failed Pipeline
 #   it cannot be dropped or forgotten.
 
 on:
+  # Schedules re-registered 2026-12-03: no cron fired after 2 Dec 18:21 UTC (GitHub
+  # dropped them after its 2 Dec Actions incident); editing this file re-registers them.
   schedule:
     - cron: '40 20 * * 1-5'
   # For rehearsing the decision by hand; pair with --dry-run below if you
