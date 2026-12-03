@@ -231,6 +231,8 @@ def _two_oil_panel(data: dict | None, *, left: tuple[str, str], right: tuple[str
             "label": f"{label} ({data.get(f'{key}_unit', 'USD/MT')})",
             "value": value,
             "weekly_chg": change,
+            # #738: why the weekly % is blank, or the roll it was measured across.
+            "weekly_note": data.get(f"{key}_weekly_note"),
             "class": _direction(change),
             "as_of": data.get(f"{key}_as_of"),
             "native": data.get(f"{key}_cny") and f"CNY {data[f'{key}_cny']:,.0f}/MT",

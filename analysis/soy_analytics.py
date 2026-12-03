@@ -33,7 +33,13 @@ import config
 from analysis import weather_alerts
 from analysis.crop_year import psd_year_for_crop_year, psd_year_label
 from analysis.futures.domain import contracts_from
-from analysis.loaders import adjusted_commodities, load_currencies, load_prices
+from analysis.loaders import (
+    PCT_WITHHELD_ATTR,
+    adjusted_commodities,
+    load_currencies,
+    load_prices,
+    named_lookback_move,
+)
 from analysis.nass_crush import latest_crush
 from analysis.seasonal import current_vs_seasonal, monthly_seasonal
 from analysis.signals import detect_all_signals, is_near_roll, suppress_near_roll_signals
@@ -151,6 +157,14 @@ def _load_currency_data() -> dict[str, pd.DataFrame]:
 # iloc[-1 - sessions], so 5 sessions ≈ one trading week, 21 ≈ one month.
 _WEEKLY_SESSIONS = 5
 _MONTHLY_SESSIONS = 21
+
+
+def _frame_weekly(frame: pd.DataFrame) -> tuple[float | None, str | None]:
+    """A loader frame's latest weekly % (``enrich_with_technicals``), or None with why (#738)."""
+    weekly = frame.get("weekly_pct_change")
+    if weekly is not None and len(weekly) and pd.notna(weekly.iloc[-1]):
+        return float(weekly.iloc[-1]), None
+    return None, frame.attrs.get(PCT_WITHHELD_ATTR) or "weekly change not computed on this series"
 
 
 def _asof(ts) -> str | None:
@@ -744,8 +758,9 @@ def command_center() -> dict:
             "close": close_mt,
             "close_native": latest["Close"],
             "unit": mt_label(leg),
-            "daily_chg": latest.get("daily_pct_change", 0),
-            "weekly_chg": latest.get("weekly_pct_change", 0),
+            # #738: blank (never 0) where the series' % change is withheld.
+            "daily_chg": None if pd.isna(latest.get("daily_pct_change")) else latest["daily_pct_change"],
+            "weekly_chg": None if pd.isna(latest.get("weekly_pct_change")) else latest["weekly_pct_change"],
             "rsi": latest.get("RSI"),
             "macd_hist": latest.get("MACD_Histogram"),
             "ma_50": ma_50_mt,
@@ -1386,13 +1401,13 @@ def relative_value_analysis() -> dict:
             "palm_oil_unit": mt_label("Palm Oil (CME)"),
             "palm_oil_as_of": _asof(palm.index[-1]),
         }
-        if len(oil) >= 6 and len(palm) >= 6:
-            result["oil_vs_palm"]["soy_oil_weekly_chg"] = (
-                (oil["Close"].iloc[-1] - oil["Close"].iloc[-6]) / oil["Close"].iloc[-6]
-            ) * 100
-            result["oil_vs_palm"]["palm_oil_weekly_chg"] = (
-                (palm["Close"].iloc[-1] - palm["Close"].iloc[-6]) / palm["Close"].iloc[-6]
-            ) * 100
+        # #738: each leg's weekly % is its loader frame's own column — the
+        # named adjusted series' change, or withheld, with the reason, on a
+        # provider front-month series (CME palm has no named-contract series).
+        for prefix, frame in (("soy_oil", oil), ("palm_oil", palm)):
+            chg, note = _frame_weekly(frame)
+            result["oil_vs_palm"][f"{prefix}_weekly_chg"] = chg
+            result["oil_vs_palm"][f"{prefix}_weekly_note"] = note
 
     # --- Soy oil vs CZCE rapeseed oil (cross-oilseed, USD/MT) ---
     # ICE canola (RS=F) has no usable yfinance feed, so the daily rapeseed
@@ -1431,15 +1446,14 @@ def relative_value_analysis() -> dict:
                 fx_pair="CNY/USD",
             )
             if rapeseed_entry is not None:
-                if len(oil) >= 6:
-                    rapeseed_entry["soy_oil_weekly_chg"] = (
-                        (oil["Close"].iloc[-1] - oil["Close"].iloc[-6]) / oil["Close"].iloc[-6]
-                    ) * 100
-                if len(rapeseed) >= 6:
-                    rapeseed_entry["rapeseed_oil_weekly_chg"] = (
-                        (rapeseed["Close"].iloc[-1] - rapeseed["Close"].iloc[-6])
-                        / rapeseed["Close"].iloc[-6]
-                    ) * 100
+                chg, note = _frame_weekly(oil)
+                rapeseed_entry["soy_oil_weekly_chg"] = chg
+                rapeseed_entry["soy_oil_weekly_note"] = note
+                # #738: CZCE's main-contract series rolls unannounced; the
+                # weekly move is one named contract's, or withheld.
+                move = named_lookback_move("dce_futures", "CZCE Rapeseed Oil", _WEEKLY_SESSIONS)
+                rapeseed_entry["rapeseed_oil_weekly_chg"] = move["pct"]
+                rapeseed_entry["rapeseed_oil_weekly_note"] = move["reason"] or move["note"]
                 result["oil_vs_rapeseed"] = rapeseed_entry
 
     # --- Bean/Corn ratio ---

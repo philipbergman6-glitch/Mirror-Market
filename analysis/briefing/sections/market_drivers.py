@@ -21,6 +21,7 @@ net long beside a high RSI is not crowded until it is a historical extreme).
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from math import isfinite
 
@@ -29,6 +30,7 @@ import pandas as pd
 from analysis.briefing.sections.export_sales import soy_marketing_year
 from analysis.futures.curve import GROSS_OF_CARRY_COSTS, CurveAnalysis, CurveStructure
 from analysis.futures.stored_curves import read_stored_curves
+from analysis.loaders import named_lookback_move
 from analysis.spreads import daily_close, strike_cross_venue_spread
 from analysis.weather_alerts import (
     RULE_HEAT,
@@ -58,6 +60,8 @@ from pipeline.query import (
     read_weather,
 )
 from pipeline.units import million_bushels_60lb_to_metric_tons
+
+log = logging.getLogger(__name__)
 
 # Weather rules that can put a premium on the crop this week.
 _PREMIUM_RULES = frozenset({RULE_HEAT, RULE_POD_FILL_HEAT, RULE_HEAVY_RAIN})
@@ -596,11 +600,13 @@ def _rapeseed_driver(
     if cny_df is None or cny_df.empty or len(rapeseed) < 6 or oil_chg is None:
         return None
     rapeseed = rapeseed.sort_values("Date")
-    rape_chg = (
-        (rapeseed["Close"].iloc[-1] - rapeseed["Close"].iloc[-6]) / rapeseed["Close"].iloc[-6]
-    ) * 100
-    if pd.isna(rape_chg):
+    # #738: CZCE's main-contract series rolls unannounced; the weekly move is
+    # one named contract's (the #737 rule), or the driver cannot fire.
+    move = named_lookback_move("dce_futures", "CZCE Rapeseed Oil", 5)
+    if move["pct"] is None:
+        log.info("CZCE rapeseed driver not read — %s", move["reason"])
         return None
+    rape_chg = move["pct"]
     raw_oil = price_data.get("Soybean Oil")
     strike = strike_cross_venue_spread(
         own=(

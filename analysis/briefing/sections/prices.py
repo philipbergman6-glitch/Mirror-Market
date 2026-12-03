@@ -8,7 +8,7 @@ This section is the source of two cross-section dependencies:
 
 import pandas as pd
 
-from analysis.loaders import NAMED_RATIO, SERIES_KIND_ATTR, enrich_with_technicals
+from analysis.loaders import NAMED_RATIO, PCT_WITHHELD_ATTR, SERIES_KIND_ATTR, enrich_with_technicals
 from analysis.signals import detect_all_signals
 from config import RSI_OVERBOUGHT, RSI_OVERSOLD
 from pipeline.units import mt_label, to_metric_tons
@@ -47,6 +47,9 @@ def format(price_data: dict[str, pd.DataFrame]) -> tuple[str, list[dict], dict[s
         if pd.notna(daily_chg):
             sign = "+" if daily_chg >= 0 else ""
             parts.append(f"({sign}{daily_chg:.1f}%)")
+        elif df.attrs.get(PCT_WITHHELD_ATTR):
+            # #738: a blank change on the provider series says why.
+            parts.append("(% change withheld: provider rolls unpublished)")
 
         ma50 = latest.get("MA_50", None)
         ma200 = latest.get("MA_200", None)

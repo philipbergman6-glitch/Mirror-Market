@@ -35,10 +35,25 @@ def _rapeseed_df(dates: list[str], closes: list[float]) -> pd.DataFrame:
 _DATES = [f"2026-01-{d:02d}" for d in (5, 6, 7, 8, 9, 12, 13)]
 
 
+def _one_named_contract(monkeypatch, module, rapeseed_df):
+    """#738: the CZCE weekly move is struck by `named_lookback_move` against the named-contract record
+    (tests/test_weekly_moves_named.py). Here every stubbed CZCE row is one contract's, so the move is the
+    stub's own last-vs-five-back change."""
+    def move(table, key, back):
+        closes = rapeseed_df.sort_values("Date")["Close"].tolist() if not rapeseed_df.empty else []
+        if len(closes) <= back:
+            return {"pct": None, "note": None, "reason": "too few sessions"}
+        return {"pct": (closes[-1] / closes[-1 - back] - 1) * 100, "note": None, "reason": None}
+
+    monkeypatch.setattr(module, "named_lookback_move", move)
+
+
 # ── relative_value_analysis: oil_vs_rapeseed ────────────────────────────
 
 def _stub_rv_inputs(monkeypatch, rapeseed_df, with_cny=True):
     oil = _close_df(_DATES, [45.0, 45.5, 46.0, 46.5, 47.0, 47.5, 48.0])
+    # As the loader hands it over (`enrich_with_technicals`, #738): its own weekly % column.
+    oil["weekly_pct_change"] = oil["Close"].pct_change(periods=5) * 100
     currencies = {}
     if with_cny:
         currencies["CNY/USD"] = _close_df(_DATES, [0.14] * len(_DATES))
@@ -51,6 +66,7 @@ def _stub_rv_inputs(monkeypatch, rapeseed_df, with_cny=True):
     monkeypatch.setattr(
         soy_analytics, "read_dce_futures", lambda commodity=None: rapeseed_df
     )
+    _one_named_contract(monkeypatch, soy_analytics, rapeseed_df)
     return oil
 
 
@@ -72,7 +88,7 @@ def test_oil_vs_rapeseed_conversion_and_spread(monkeypatch):
     assert ovr["spread_usd_mt"] == pytest.approx(expected_rape - expected_soy)
     assert ovr["soy_oil_as_of"] == "2026-01-13"
     assert ovr["rapeseed_oil_as_of"] == "2026-01-13"
-    # Weekly changes: iloc[-1] vs iloc[-6]
+    # Weekly changes: the loader frame's own column; CZCE's on one named contract (#738)
     assert ovr["soy_oil_weekly_chg"] == pytest.approx((48.0 - 45.5) / 45.5 * 100)
     assert ovr["rapeseed_oil_weekly_chg"] == pytest.approx((9600.0 - 9100.0) / 9100.0 * 100)
 
@@ -107,6 +123,7 @@ def _stub_market_driver_reads(monkeypatch, rapeseed_df):
     monkeypatch.setattr(
         market_drivers, "read_dce_futures", lambda commodity=None: rapeseed_df
     )
+    _one_named_contract(monkeypatch, market_drivers, rapeseed_df)
 
 
 def _enriched_oil(weekly_chg_pct: float) -> pd.DataFrame:
@@ -173,6 +190,7 @@ def _stub_rv_inputs_dated(monkeypatch, *, oil_dates, oil_closes, rapeseed_df, fx
     monkeypatch.setattr(soy_analytics, "_load_soy_prices", lambda: {"Soybean Oil": oil})
     monkeypatch.setattr(soy_analytics, "_load_currency_data", lambda: currencies)
     monkeypatch.setattr(soy_analytics, "read_dce_futures", lambda commodity=None: rapeseed_df)
+    _one_named_contract(monkeypatch, soy_analytics, rapeseed_df)
     return oil
 
 
