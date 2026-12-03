@@ -26,7 +26,8 @@ name: Mirror World Edition
 # that short job is cancelled or replaced in the queue, the bundle is
 # already in R2 and the next deploy carries it.
 #
-# The exporters take ~22 min, which is why this is its own workflow and not a
+# The exporters took ~22 min one at a time (~9 min on CI by 3 Dec; #701 runs
+# them side by side), which is why this is its own workflow and not a
 # step of the daily build (30-min job budget).
 #
 # 06:30 UTC is nominal. GitHub starts scheduled runs late (the daily build's

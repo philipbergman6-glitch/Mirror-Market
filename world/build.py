@@ -1,7 +1,7 @@
 """Build one Mirror World edition (contract C1): world.json, every mod's JSON, edition.json.
 
     python -m world.build --db PATH --out DIR [--no-refresh] [--books DIR] [--prev DIR] [--only a,b]
-                          [--timeout S]
+                          [--timeout S] [--jobs N]
 
 Run from the repo root with the repo's venv. This is refresh.sh steps 5 to 8 in Python, for CI:
 
@@ -11,7 +11,11 @@ Run from the repo root with the repo's venv. This is refresh.sh steps 5 to 8 in 
                 can compare it with the prior edition's row (TZ=UTC, as refresh.sh runs it).
   7. exporters  every mods/export_*.py: ORDER first, then any other exporter alphabetically.
                 One failure is recorded and the rest still run; an exporter whose dependency
-                failed is not run and is recorded failed with that reason.
+                failed is not run and is recorded failed with that reason. Under --no-refresh up to
+                --jobs (default DEFAULT_JOBS) run at once, each when what it waits for has finished
+                (waits_for: DEPS, AFTER, and the DB writers world and briefing); with refreshes, one
+                at a time. Each keeps its own timeout, from its own start. edition.json lists them in
+                plan order, whatever order they finished in.
   8. checks     an exporter is ok only if it exited 0 AND wrote its data/<name>.json in this run
                 AND that file parses (plus world.json's own content checks, and landed's freight
                 fields). Anything else is failed, with the reason.
