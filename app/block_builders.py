@@ -55,7 +55,7 @@ from app.blocks import (
     absent_reason,
     make_block,
 )
-from app.contract_roll import FUTURES_TABLES, session_move
+from app.contract_roll import FUTURES_TABLES, leg_contract, session_move
 from app.markets import Market, Source, TierResult, _ingest_status
 from pipeline.units import kg_to_metric_tons, kg_to_million_metric_tons
 from pricing.fx_alignment import FxResolution, align_fx
@@ -1359,6 +1359,10 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
         signals, signals_note = _contract_signals(
             rows_by_key.get(headline["key"]) or [], headline_contracts, headline["key"],
         )
+    elif source.table in FUTURES_TABLES:
+        signals, signals_note = _named_signals(
+            ctx, source, headline["key"], rows_by_key.get(headline["key"]) or [],
+        )
     else:
         signals, signals_note = _windowed_signals(
             rows_by_key.get(headline["key"]) or [],
@@ -1423,7 +1427,93 @@ def _windowed_signals(
     return _signal_chips(run, key), f"signals read on {name} alone — {rolled}"
 
 
-def _signal_chips(rows: list[tuple[date, float, int]], key: str) -> list[dict]:
+def _named_signals(
+    ctx: SiteContext, source: Source, key: str, rows: list[tuple[date, float, int]]
+) -> tuple[list[dict], str | None]:
+    """The chips of a continuous futures leg whose rows name no contract (#738).
+
+    CBOT ``prices`` and Dalian ``dce_futures`` switch contracts on a roll, and
+    an MA crossover or MACD turn read across the switch is a calendar-spread
+    step called a move (A4 #301). The chips read the newest named contract's
+    unbroken run (``app.contract_roll.leg_contract``): a print no named
+    contract made ends the run as surely as a roll does, since a roll there
+    cannot be ruled out. Until the run holds ``SIGNAL_MIN_OBS`` sessions the
+    chips are withheld, with the reason.
+    """
+    if not rows:
+        return [], None
+    if source.table == "prices":
+        adjusted = _named_series_signals(ctx, key, rows)
+        if adjusted is not None:
+            return adjusted
+    named: dict | None = None
+    start, why = len(rows), None
+    for i in range(len(rows) - 1, -1, -1):
+        day, value, _ = rows[i]
+        leg = leg_contract(ctx.conn, source.table, key, day.isoformat(), value)
+        if named is None:
+            if leg["contract"] is None:
+                return [], f"signals withheld — the {day.isoformat()} print's {leg['reason']}"
+            named = leg
+        elif leg["ticker"] != named["ticker"]:
+            why = (f"contract rolled {leg['contract']} → {named['contract']} on {rows[i + 1][0].isoformat()}"
+                   if leg["contract"] else f"the {day.isoformat()} print's {leg['reason']}")
+            break
+        start = i
+    assert named is not None
+    run, current = rows[start:], named["contract"]
+    if why is None:
+        return _signal_chips(run, key, suppress=False), f"signals read on {current}"
+    if len(run) < SIGNAL_MIN_OBS:
+        return [], (
+            f"signals withheld — {why}, and {current} has {len(run)} "
+            f"session{'' if len(run) == 1 else 's'} of the {SIGNAL_MIN_OBS} they need; "
+            + ("read across the roll they would call a calendar-spread step a move"
+               if why.startswith("contract rolled") else
+               "read past a possible roll they could call a calendar-spread step a move")
+        )
+    return _signal_chips(run, key, suppress=False), f"signals read on {current} alone — {why}"
+
+
+def _named_series_signals(
+    ctx: SiteContext, key: str, rows: list[tuple[date, float, int]]
+) -> tuple[list[dict], str] | None:
+    """A CBOT leg's chips on its named ratio-adjusted series (A4 #301, #738), or None.
+
+    ``analysis.loaders.enrich_with_technicals`` is the one technicals seam: it
+    stitches Layer 11b's named-contract bars (on this context's connection, up
+    to the leg's own latest print) into a series whose roll is our written
+    rule and whose gap the ratio adjustment removed, so nothing needs
+    suppressing. None where that series does not exist (too short, or no
+    bars): the caller reads the newest contract's run instead.
+    """
+    from analysis.loaders import NAMED_RATIO, SERIES_KIND_ATTR, enrich_with_technicals
+
+    cols = ("ticker", "contract_month", "Date", "Close", "Volume")
+    found = ctx.conn.execute(
+        f"SELECT {', '.join(cols)} FROM contract_bars WHERE commodity=? AND Date<=? ORDER BY Date",
+        (key, rows[-1][0].isoformat()),
+    ).fetchall()
+    if not found:
+        return None
+    frame = enrich_with_technicals(key, _close_frame(rows), bars=pd.DataFrame(found, columns=list(cols)))
+    if frame.attrs.get(SERIES_KIND_ATTR) != NAMED_RATIO:
+        return None
+    last = frame.index[-1].date().isoformat()
+    return _chips_on(frame, key, suppress=False), (
+        f"signals read on the named-contract series to {last} ({frame['contract'].iloc[-1]}): "
+        f"{frame.attrs['adjustment_note']}"
+    )
+
+
+def _close_frame(rows: list[tuple[date, float, int]]) -> pd.DataFrame:
+    return pd.DataFrame(
+        {"Close": [value for _, value, _ in rows]},
+        index=pd.to_datetime([day for day, _, _ in rows]),
+    )
+
+
+def _signal_chips(rows: list[tuple[date, float, int]], key: str, *, suppress: bool = True) -> list[dict]:
     """M2 #144: signals ride inside block 01 as severity chips, not a tenth block.
 
     Computed from the market's own close series, so every market gets the same
@@ -1432,6 +1522,13 @@ def _signal_chips(rows: list[tuple[date, float, int]], key: str) -> list[dict]:
     """
     if len(rows) < SIGNAL_MIN_OBS:
         return []
+    from analysis.technical import compute_all_technicals
+
+    return _chips_on(compute_all_technicals(_close_frame(rows)), key, suppress=suppress)
+
+
+def _chips_on(frame: pd.DataFrame, key: str, *, suppress: bool) -> list[dict]:
+    """The price-only detectors' chips on an indicator frame."""
     try:
         from analysis.signals import (
             detect_ma_crossovers,
@@ -1439,20 +1536,15 @@ def _signal_chips(rows: list[tuple[date, float, int]], key: str) -> list[dict]:
             detect_rsi_extremes,
             suppress_near_roll_signals,
         )
-        from analysis.technical import compute_all_technicals
 
-        frame = pd.DataFrame(
-            {"Close": [value for _, value, _ in rows]},
-            index=pd.to_datetime([day for day, _, _ in rows]),
-        )
-        frame = compute_all_technicals(frame)
         signals: list[dict] = []
         for detect in (detect_ma_crossovers, detect_rsi_extremes, detect_macd_crossover):
             signals.extend(detect(frame, key))
-        # Chips are computed from the market's own close series, which for a
-        # curve commodity is the provider front-month — near an estimated
-        # roll the chip is withheld, not footnoted (A4 #301).
-        signals = suppress_near_roll_signals(signals)
+        # A provider front-month series near an estimated roll: the chip is
+        # withheld, not footnoted (A4 #301). On one named contract's run, or
+        # the named adjusted series, there is no roll to suppress (#738).
+        if suppress:
+            signals = suppress_near_roll_signals(signals)
     except Exception:  # noqa: BLE001 — chips are decoration; the price is the block
         log.warning("signal chips failed for %s", key, exc_info=True)
         return []

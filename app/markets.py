@@ -600,6 +600,8 @@ _LAYER_BY_TABLE = {
 # over a named CBOT contract's own close (#512, #352).
 _FX_READS = {"currencies": "currencies"}
 _NAMED_CLOSE_READS = {"contract_bars": "contract_bars"}
+# The named-contract record behind each continuous futures table (app.contract_roll).
+_NAMED_RECORD_READS = {"prices": _NAMED_CLOSE_READS, "dce_futures": {"dce_contract_bars": "dce"}}
 
 
 def block_reads(market: Market, block: str, markets: dict[str, Market]) -> dict[str, str]:
@@ -620,7 +622,10 @@ def block_reads(market: Market, block: str, markets: dict[str, Market]) -> dict[
     if block == "price":
         if market.price is None:
             raise ValueError(f"{market.slug} has no price source")
-        return {market.price.table: market.price.layer, **fx}
+        # #737/#738: a continuous futures leg's moves and chips are read against
+        # its named-contract record (app.contract_roll).
+        named = _NAMED_RECORD_READS.get(market.price.table, {})
+        return {market.price.table: market.price.layer, **fx, **named}
     if block == "basis":
         if market.basis is None:
             raise ValueError(f"{market.slug} has no basis source")

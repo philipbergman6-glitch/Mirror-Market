@@ -66,6 +66,7 @@
     <div class="mc-val">{{ '{:,.2f}'.format(leg.value) }}</div>
     <div class="mc-delta {{ leg.class }}">{{ c.pct(leg.weekly_chg) }}</div>
     <div class="caption">{% if leg.native %}{{ leg.native }}{% if leg.as_of %} · {% endif %}{% endif %}{% if leg.as_of %}as of {{ leg.as_of }}{% endif %}</div>
+    {% if leg.weekly_note %}<div class="caption">weekly: {{ leg.weekly_note }}</div>{% endif %}
   </div>
   {% endfor %}
 </div>

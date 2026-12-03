@@ -27,9 +27,13 @@ NAMED_RATIO = "named_ratio"
 #: contaminated fallback; close-derived signals near an estimated roll are
 #: suppressed downstream (analysis.signals.suppress_near_roll_signals).
 PROVIDER_FRONT_MONTH = "provider_front_month"
+#: df.attrs key carrying why the fallback's % change columns are blank (#738).
+PCT_WITHHELD_ATTR = "pct_change_withheld"
 
 
-def enrich_with_technicals(commodity: str, raw: pd.DataFrame) -> pd.DataFrame:
+def enrich_with_technicals(
+    commodity: str, raw: pd.DataFrame, *, bars: pd.DataFrame | None = None
+) -> pd.DataFrame:
     """Indicator columns on the honest series for this commodity (A4 #301).
 
     Preferred input: the ratio-adjusted continuous series stitched from
@@ -38,19 +42,25 @@ def enrich_with_technicals(commodity: str, raw: pd.DataFrame) -> pd.DataFrame:
     levels are the front contract's own real closes. Where that series does
     not exist (no curve config, or history below the floor), the provider
     front-month frame is enriched as before and *labelled* as the
-    contaminated series it is, so downstream suppression can key off it.
+    contaminated series it is, so downstream suppression can key off it,
+    and its % change columns are withheld (``PCT_WITHHELD_ATTR`` says why).
 
     The answer's provenance rides on ``df.attrs``:
         series_kind      — NAMED_RATIO or PROVIDER_FRONT_MONTH
         adjustment_note  — the series' own method sentence
         roll_dates       — ISO dates the named series changed contract
     and, on the named series only, a ``contract`` column names the bar.
+
+    ``bars`` is the commodity's Layer 11b record when the caller already
+    holds it on its own connection (the site's price block, #738); omitted,
+    it is read from the pipeline DB.
     """
     series = None
     try:
         from analysis.futures.continuous import build_from_bars
 
-        bars = read_contract_bars(commodity)
+        if bars is None:
+            bars = read_contract_bars(commodity)
         if not bars.empty:
             series = build_from_bars(bars, commodity, adjustment="ratio")
         # The switch threshold is higher than the series' own existence
@@ -80,6 +90,15 @@ def enrich_with_technicals(commodity: str, raw: pd.DataFrame) -> pd.DataFrame:
             "from moves"
         )
         enriched.attrs["roll_dates"] = []
+        # #738: a % change on this series may straddle a roll it cannot see
+        # (invariant 8), so the change columns are withheld, with the reason;
+        # the indicators stay, labelled, for roll suppression downstream.
+        enriched["daily_pct_change"] = float("nan")
+        enriched["weekly_pct_change"] = float("nan")
+        enriched.attrs[PCT_WITHHELD_ATTR] = (
+            "% change withheld: the provider front-month series does not publish its roll dates, "
+            "so a change on it may be a roll's calendar-spread step, not a move"
+        )
         return enriched
 
     index = pd.DatetimeIndex([pd.Timestamp(day) for day, _ in series.points], name="Date")
@@ -92,7 +111,8 @@ def enrich_with_technicals(commodity: str, raw: pd.DataFrame) -> pd.DataFrame:
     )
     # The assigned contract's own session volume, where Layer 11b holds it.
     # Volumes are counts, not prices — never adjusted.
-    volume = _volume_by_session(commodity, dict(series.contract_by_date))
+    assert bars is not None  # a named series was built from them
+    volume = _volume_by_session(bars, dict(series.contract_by_date))
     frame["Volume"] = [volume.get(day.date()) for day in index]
     enriched = compute_all_technicals(frame)
     enriched.attrs[SERIES_KIND_ATTR] = NAMED_RATIO
@@ -101,8 +121,58 @@ def enrich_with_technicals(commodity: str, raw: pd.DataFrame) -> pd.DataFrame:
     return enriched
 
 
-def _volume_by_session(commodity: str, contract_by_date: dict) -> dict:
-    bars = read_contract_bars(commodity)
+_CONTINUOUS_FUTURES = ("prices", "dce_futures")
+
+
+def named_lookback_move(table: str, key: str, back: int) -> dict:
+    """The % move of continuous futures leg ``key`` over ``back`` sessions, on ONE contract (#738).
+
+    The #737 rule (``app.contract_roll.session_move``): the latest print's
+    named contract, and its own close ``back`` sessions earlier — the series'
+    prior print when no roll happened, the new contract's own stored close
+    across one. Where the contract cannot be named, or its prior close is not
+    stored, ``pct`` is None and ``reason`` says why (invariant 8): a weekly
+    change on a series that may have rolled is a calendar spread, not a move.
+
+    Returns ``{pct, as_of, prior_as_of, contract, note, reason}``; ``note``
+    names a roll measured across.
+    """
+    import os
+
+    from app.contract_roll import session_move
+    from pipeline import query
+    from pipeline.connection import managed_connection
+
+    if table not in _CONTINUOUS_FUTURES:
+        raise ValueError(f"named_lookback_move: {table!r} is not a continuous futures table")
+    what = f"{back}-session move withheld"
+    out: dict[str, Any] = {"pct": None, "as_of": None, "prior_as_of": None, "contract": None,
+                           "note": None, "reason": None}
+    if not os.path.exists(query.DB_PATH):
+        out["reason"] = f"{what}: no database"
+        return out
+    with managed_connection(query.get_connection()) as conn:
+        rows = conn.execute(
+            f"SELECT Date, Close FROM {table} WHERE commodity=? AND Close IS NOT NULL "  # noqa: S608 — table checked above
+            "ORDER BY Date DESC LIMIT ?", (key, back + 1),
+        ).fetchall()
+        if len(rows) <= back:
+            out["reason"] = f"{what}: {len(rows)} session{'' if len(rows) == 1 else 's'} stored"
+            return out
+        (day, close), (prior_day, prior_close) = rows[0], rows[back]
+        day, prior_day = str(day)[:10], str(prior_day)[:10]
+        mv = session_move(conn, table, key, day, close, prior_day, prior_close)
+    out.update(as_of=day, prior_as_of=prior_day, contract=mv["contract"])
+    if mv["prior_close"] is None:
+        out["reason"] = f"{what}: {mv['reason']}"
+        return out
+    out["pct"] = (close / mv["prior_close"] - 1) * 100
+    if mv["rolled"]:
+        out["note"] = f"{mv['rolled']}, measured on {mv['contract']} both days"
+    return out
+
+
+def _volume_by_session(bars: pd.DataFrame, contract_by_date: dict) -> dict:
     if bars.empty or "Volume" not in bars.columns:
         return {}
     out: dict = {}

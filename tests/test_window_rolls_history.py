@@ -254,12 +254,17 @@ def test_chips_on_a_window_long_enough_are_computed_on_it_alone(conn, registry, 
     assert "Oct loading" in data["signals_note"] and "withheld" not in data["signals_note"]
 
 
-def test_an_unwindowed_price_feeds_its_whole_series_to_the_chips(conn, registry, monkeypatch):
+def test_a_front_month_no_named_contract_printed_feeds_no_chips(conn, registry, monkeypatch):
+    """#738: CBOT's front month is read on its named contract; its 1050 close is no stored
+    contract's (ZSX26 closed 1000), so a roll cannot be ruled out and the chips are withheld."""
     seen = _capture_chips(monkeypatch)
     state, reason, data = price_block(registry["cbot"], _ctx(conn), markets=registry)
     assert state == "ok", reason
-    assert [day for day, _, _ in seen[0]] == SESSIONS
-    assert data["signals_note"] is None
+    assert seen == [] and data["signals"] == []
+    assert data["signals_note"] == (
+        f"signals withheld — the {SESSIONS[-1].isoformat()} print's contract not identified (no listed "
+        "contract closed at the same price), so a roll cannot be ruled out"
+    )
 
 
 # ---------------------------------------------------------------------------
