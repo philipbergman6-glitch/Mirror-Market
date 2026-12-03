@@ -236,3 +236,71 @@ def test_captured_tickers_reflects_store(patched_db, bars_frame):
     assert captured_contract_tickers() == frozenset()
     save_contract_bars("Soybeans", bars_frame)
     assert captured_contract_tickers() == frozenset({"ZSQ26.CBT", "ZSN26.CBT"})
+
+
+# ── Wide backfill (#746) ────────────────────────────────────────────
+# Probed 2026-12-03: of every soy-complex month 2024-11 → 2026-11, Yahoo still
+# served only ZSN25, ZSX25, ZLN25 and ZMN25 — all outside the daily 6-month probe.
+
+BACKFILL_DAY = date(2026, 12, 3)
+
+
+def test_the_daily_probe_never_reaches_the_contracts_yahoo_still_serves():
+    out = {c["ticker"] for c in ch._expired_candidates("ZS", "CBT", [1, 3, 5, 7, 8, 9, 11], BACKFILL_DAY)}
+    assert out.isdisjoint({"ZSN25.CBT", "ZSX25.CBT"})
+
+
+def test_a_24_month_probe_does():
+    out = [c["ticker"] for c in
+           ch._expired_candidates("ZS", "CBT", [1, 3, 5, 7, 8, 9, 11], BACKFILL_DAY, 24)]
+    assert {"ZSN25.CBT", "ZSX25.CBT", "ZSF25.CBT"} <= set(out)
+    assert "ZSX24.CBT" not in out  # Nov 2024 is 25 months back
+
+
+def test_backfill_asks_only_expired_months_once_each(monkeypatch):
+    calls: list[tuple[str, int]] = []
+
+    def fake_fetch_one(ticker, period="max", rule=None, max_retries=3):
+        calls.append((ticker, max_retries))
+        return pd.DataFrame()
+
+    monkeypatch.setattr(ch, "fetch_one", fake_fetch_one)
+    ch.fetch_contract_bars("Soybeans", today=BACKFILL_DAY, expired_lookback_months=24,
+                           include_listed=False, already_captured=frozenset({"ZSU26.CBT"}))
+    asked = [t for t, _ in calls]
+    assert "ZSF27.CBT" not in asked and "ZSU26.CBT" not in asked
+    assert {"ZSN25.CBT", "ZSX25.CBT"} <= set(asked)
+    assert {n for _, n in calls} == {1}
+
+
+def test_backfill_script_stores_what_answers_and_skips_what_is_banked(monkeypatch, patched_db):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "backfill_contract_bars", Path(__file__).parent.parent / "scripts" / "backfill_contract_bars.py")
+    assert spec and spec.loader
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    asked: list[str] = []
+
+    def fake_fetch_one(ticker, period="max", rule=None, max_retries=3):
+        asked.append(ticker)
+        if ticker == "ZSX25.CBT":
+            return _bars(["2025-11-13", "2025-11-14"], [1120.0, 1125.5])
+        return pd.DataFrame()
+
+    monkeypatch.setattr(ch, "fetch_one", fake_fetch_one)
+    first = script.backfill(["Soybeans"], 24)
+    assert first == {"Soybeans": ["ZSX25.CBT"]}
+    bars = read_contract_bars("Soybeans")
+    assert sorted(bars["Date"].astype(str).str[:10]) == ["2025-11-13", "2025-11-14"]
+    assert set(bars["contract_month"].astype(str).str[:7]) == {"2025-11"}
+
+    asked.clear()
+    script.backfill(["Soybeans"], 24)
+    assert "ZSX25.CBT" not in asked  # banked: never re-asked
+
+    with pytest.raises(SystemExit):
+        script.backfill(["Plutonium"], 24)

@@ -46,7 +46,7 @@ from config import (
 from fetchers import anec
 from fetchers.afex import fetch_afex
 from fetchers.agrural import fetch_agrural
-from fetchers.akshare import fetch_dce_crush_months, fetch_dce_futures
+from fetchers.akshare import fetch_dce_futures, fetch_dce_named_months
 from fetchers.anec import fetch_anec_port_flows
 from fetchers.cec import fetch_cec_estimates
 from fetchers.cepea import fetch_cepea
@@ -129,6 +129,7 @@ from pipeline.grading import missing_catalog_keys, read_partial_streaks
 from pipeline.history import HistoryImportError, export_history, import_history
 from pipeline.query import (
     captured_contract_tickers,
+    captured_dce_contracts,
     read_brazil_export_projections,
     read_brazil_monthly_shipments,
     read_brazil_port_flows,
@@ -1004,9 +1005,12 @@ def _build_dict_layers(history_period: str = DEFAULT_HISTORY_PERIOD) -> list[Dic
         ),
         DictLayer(
             "dce", "Layer 9", "DCE futures (AKShare)",
-            # Continuous series plus the crush legs' named months (B29 #503),
-            # each its own catalog key so a missing product is a named gap.
-            fetch=lambda: {**fetch_dce_futures(), **fetch_dce_crush_months()},
+            # Continuous series plus the named months behind them (B29 #503,
+            # #746), each product its own catalog key so a missing product is a
+            # named gap. captured_dce_contracts is read at fetch time, so an
+            # expired month already stored (seed or earlier run) is not re-asked.
+            fetch=lambda: {**fetch_dce_futures(),
+                           **fetch_dce_named_months(stored=captured_dce_contracts())},
             save=lambda n, d: (
                 save_dce_contract_bars(DCE_NAMED_MONTH_KEYS[n], d)
                 if n in DCE_NAMED_MONTH_KEYS else save_dce_futures_data(n, d)

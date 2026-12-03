@@ -1,0 +1,123 @@
+# One-shot, manually dispatched backfill of Layer 11b named-contract bars
+# (#746): expired contracts Yahoo still serves beyond the daily run's 6-month
+# expired probe (ZSN25, ZSX25, ZLN25, ZMN25 answered on 2026-12-03).
+# data/history/*.csv is written only by CI (the history-guard job blocks it in
+# PRs), so the backfill runs on a runner, stores into a DB seeded from the
+# committed CSVs, and lets export_history + the snapshot commit persist what it
+# fetched. A local run of scripts/backfill_contract_bars.py fills a local DB
+# and persists nothing.
+name: Backfill contract bars
+
+on:
+  workflow_dispatch:
+    inputs:
+      months_back:
+        description: 'Expired months to probe, counted back from today.'
+        default: '24'
+        required: true
+      commodity:
+        description: 'One Layer 11b commodity (e.g. Soybeans). Empty = all nine.'
+        default: ''
+        required: false
+
+permissions:
+  contents: write
+
+# Its own group, deliberately NOT `pages` (backfill-jse-mtm.yml explains why).
+concurrency:
+  group: backfill-contract-bars
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    # ~100 single-attempt Yahoo probes for all nine commodities at 24 months.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Anything that exports data/history must finish first, or its snapshot —
+      # taken from a DB seeded before our rows existed — lands after ours and
+      # silently shortens the file.
+      - name: Wait for other history writers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 40); do
+            busy=$(gh run list --limit 40 --json workflowName,status --jq '
+              [ .[]
+                | select(.status == "in_progress" or .status == "queued")
+                | select(.workflowName | test("^(Update Dashboard|Refresh Prices|Backfill MAGyP FOB|Backfill Gulf bids \\(MARS\\)|Backfill JSE MTM)$"))
+              ] | length')
+            if [ "$busy" -eq 0 ]; then
+              echo "No other history writer running."
+              exit 0
+            fi
+            echo "$busy history writer(s) active — waiting 30s (attempt $attempt/40)."
+            sleep 30
+          done
+          echo "::error::other history writers still running after 20 minutes; not racing them"
+          exit 1
+
+      # Seed the empty runner DB from the committed CSVs first, so the script
+      # skips every contract already captured and export_history below sees
+      # existing rows + backfill, never a shrink.
+      - name: Seed DB from committed history
+        run: |
+          python -c "
+          from pipeline.store import init_database
+          from pipeline.history import import_history
+          init_database()
+          import_history()
+          "
+
+      - name: Run backfill
+        env:
+          MONTHS_BACK: ${{ inputs.months_back }}
+          COMMODITY: ${{ inputs.commodity }}
+        run: python scripts/backfill_contract_bars.py --months-back "$MONTHS_BACK" ${COMMODITY:+--commodity "$COMMODITY"}
+
+      - name: Export history
+        run: python -c "from pipeline.history import export_history; export_history()"
+
+      - name: Commit history snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/history
+          if git diff --staged --quiet; then
+            echo "No history changes — nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore(data): backfill named-contract bars [skip ci]"
+          for attempt in 1 2 3; do
+            if git push origin main; then
+              exit 0
+            fi
+            echo "Push rejected (attempt $attempt) — rebasing onto moved main."
+            git pull --rebase -X theirs --autostash origin main
+          done
+          echo "Push failed after 3 attempts." >&2
+          exit 1
+
+      # Waiting narrows the race; it does not close it. A deploy that started
+      # during the backfill exports from a DB that predates these rows and can
+      # push a shorter file over ours. Read main back and say so.
+      - name: Verify the snapshot survived
+        run: |
+          exported=$(($(wc -l < data/history/contract_bars.csv) - 1))
+          git fetch --depth=1 origin main
+          on_main=$(($(git show FETCH_HEAD:data/history/contract_bars.csv | wc -l) - 1))
+          echo "exported $exported rows; data/history/contract_bars.csv on main holds $on_main"
+          if [ "$on_main" -lt "$exported" ]; then
+            echo "::error::main holds $on_main rows against the $exported just exported — a concurrent history writer overwrote the backfill. Re-dispatch when the repo is quiet."
+            exit 1
+          fi
