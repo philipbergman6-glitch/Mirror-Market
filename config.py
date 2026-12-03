@@ -368,6 +368,27 @@ EXCHANGE_BAR_CLOSE_DAY_OFFSET = 1  # ... on the label date plus this many days
 ICE_US_YAHOO_EXCHANGE = "NYB"
 ICE_US_BAR_CLOSE_WEEKDAY_OFFSET = 1  # weekdays past the label, before the day offset above
 
+# #681: a futures bar's *volume* is final later than its close. Once the
+# bar labelled D is kept (New York midnight, above), Yahoo serves D-1's
+# volume on it: the newest bar equals the prior bar's volume on 607 / 612
+# CBOT, 247 / 251 CME and 161 / 166 ICE US observations captured 9.5-29.5 h
+# after the session close, across the 101 committed snapshots of
+# contract_bars.csv (2026-08-23 -> 2026-12-02). On Sundays Friday's bar is a
+# partial (~94 % of final) instead. Final first seen 30 h after the close,
+# but carries were still served at 32.3 h (2026-08-28 02:37 UTC), so 19:00
+# CT the next day is no cutoff. The measured one: 00:00 New York ending the
+# next weekday after D (the ICE close rule's instant). Volumes published
+# under it: 11,070, of which 60 differ from final, all 2+ bars back and
+# revised days later; no newest-bar carry.
+EXCHANGE_BAR_VOLUME_WEEKDAY_OFFSET = 1
+# Across a holiday the next weekday is not a session (Thanksgiving: the
+# 11-25 bar was still a carry at 11-27 02:20 UTC, final by 11-28 02:14 UTC),
+# so while the bar is the newest and younger than this many weekdays (to New
+# York midnight), a volume equal to the prior bar's is withheld too. Bounded,
+# because an expired contract's last bar stays the newest forever and an
+# equal pair there is its own history.
+EXCHANGE_BAR_VOLUME_CARRY_WEEKDAYS = 2
+
 # B47 (#622): how far back, by fetched_date, a stored forward_curve leg is
 # corrected to its contract's final bar once contract_bars holds it
 # (pipeline.store.repair_forward_curve). Steady state needs two or three

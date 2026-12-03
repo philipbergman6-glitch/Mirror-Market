@@ -60,6 +60,15 @@ over a different (timezone, close-time, close-day, close-weekday) setting:
     ``currentTradingPeriod``). Its close therefore falls the day *after* its
     label, which is what ``close_day_offset`` expresses.
 
+Volume is final later than the close
+------------------------------------
+A futures bar the guard keeps can still carry the **previous session's
+volume** (#681): Yahoo serves D-1's volume on the newest bar until the next
+weekday's session is over. ``withhold_unfinal_volume`` (also at
+``fetch_one``, futures only) withholds a volume until ``VOLUME_FINAL`` and
+withholds a young newest bar's volume equal to the prior bar's. The bar
+itself stays.
+
 Splitting them is not tidiness. The guard used to ask one question —
 "has Chicago settled?" — and answer it for FX too, which is wrong in both
 directions and was **measured wrong live on 2026-08-19 at 03:45 UTC**
@@ -96,6 +105,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
 from config import (
@@ -103,6 +113,8 @@ from config import (
     EXCHANGE_BAR_CLOSE_DAY_OFFSET,
     EXCHANGE_BAR_CLOSE_LOCAL,
     EXCHANGE_BAR_TIMEZONE,
+    EXCHANGE_BAR_VOLUME_CARRY_WEEKDAYS,
+    EXCHANGE_BAR_VOLUME_WEEKDAY_OFFSET,
     FORWARD_CURVE_CONTRACTS,
     FX_SESSION_CLOSE_DAY_OFFSET,
     FX_SESSION_CLOSE_LOCAL,
@@ -235,6 +247,29 @@ FX_SESSION = SessionRule(
 )
 
 
+# Futures bar *volume* (#681). Final later than the close: 00:00 New York
+# ending the next weekday after the label (config has the measurement). The
+# second rule bounds the carry backstop in ``withhold_unfinal_volume``.
+VOLUME_FINAL = SessionRule(
+    name="exchange bar volume final",
+    timezone=EXCHANGE_BAR_TIMEZONE,
+    close_local=EXCHANGE_BAR_CLOSE_LOCAL,
+    close_day_offset=EXCHANGE_BAR_CLOSE_DAY_OFFSET,
+    close_weekday_offset=EXCHANGE_BAR_VOLUME_WEEKDAY_OFFSET,
+)
+VOLUME_CARRY_WATCH = SessionRule(
+    name="exchange bar volume carry watch",
+    timezone=EXCHANGE_BAR_TIMEZONE,
+    close_local=EXCHANGE_BAR_CLOSE_LOCAL,
+    close_day_offset=EXCHANGE_BAR_CLOSE_DAY_OFFSET,
+    close_weekday_offset=EXCHANGE_BAR_VOLUME_CARRY_WEEKDAYS,
+)
+
+# The rules whose bars are futures bars, so their volume is judged too. Spot
+# FX has no exchange volume to carry.
+FUTURES_RULES: frozenset[SessionRule] = frozenset({EXCHANGE_SESSION, ICE_US_SESSION})
+
+
 def _ice_us_continuous_tickers() -> frozenset[str]:
     return frozenset(
         COMMODITY_TICKERS[commodity]
@@ -352,3 +387,70 @@ def drop_unsettled_session(
             sorted(rule.session_weekdays or ()),
         )
     return df.loc[~(unsettled | off_day)]
+
+
+def withhold_unfinal_volume(
+    df: pd.DataFrame,
+    label: str = "",
+    now: datetime | None = None,
+) -> pd.DataFrame:
+    """Withhold (NaN) every futures bar volume that is not final at ``now``.
+
+    #681. Yahoo's close for the bar labelled D is final at New York midnight
+    (``drop_unsettled_session``); its volume is not. From then until the next
+    weekday's session is over the bar carries D-1's volume, and on a Sunday
+    Friday's bar holds a partial. Two tests, both measured (``config``):
+
+    * the clock: a volume is final from 00:00 New York ending the next
+      weekday after its label (``VOLUME_FINAL``);
+    * the carry backstop: while a bar is the newest in the frame and younger
+      than ``VOLUME_CARRY_WATCH``, a volume equal to the prior bar's is
+      withheld too. Across a holiday the next weekday is not a session, so
+      the clock passes before Yahoo has replaced the carry.
+
+    Only the volume is withheld; the bar and its close stay. NaN is "never
+    learned" (invariant 2): a carried value is not this session's volume.
+    Equal consecutive volumes further back are history, never judged here.
+    The original frame is never mutated.
+    """
+    if df.empty or "Volume" not in df.columns or not isinstance(df.index, pd.DatetimeIndex):
+        return df
+
+    now = _as_aware(now)
+    index = df.index
+    if index.tz is not None:
+        index = index.tz_localize(None)
+    labels = index.normalize()
+    volume = df["Volume"]
+    present = volume.notna().to_numpy(dtype=bool)
+
+    unfinal = (labels > pd.Timestamp(VOLUME_FINAL.last_settled_session(now))) & present
+    carry = np.zeros(len(df), dtype=bool)
+    if len(df) >= 2 and labels[-1] > pd.Timestamp(VOLUME_CARRY_WATCH.last_settled_session(now)):
+        carry[-1] = bool(present[-1] and volume.iloc[-1] == volume.iloc[-2])
+    withheld = unfinal | carry
+    if not withheld.any():
+        return df
+
+    prefix = f"[{label}] " if label else ""
+    reasons = []
+    if unfinal.any():
+        reasons.append(
+            f"{int(unfinal.sum())} volume(s) on {', '.join(str(d.date()) for d in labels[unfinal])} "
+            "read before 00:00 New York ending the next weekday, when Yahoo's bar volume is final"
+        )
+    only_carry = carry & ~unfinal
+    if only_carry.any():
+        reasons.append(
+            f"the newest bar {labels[-1].date()} carries the prior bar's volume "
+            f"{volume.iloc[-1]:,.0f} (a holiday or a late Yahoo update)"
+        )
+    logger.warning(
+        "%sWithholding bar volume (#681): %s. The close is kept; the volume "
+        "appears on a later run.",
+        prefix,
+        "; ".join(reasons),
+    )
+    out = df.copy()
+    out.loc[withheld, "Volume"] = float("nan")
+    return out
