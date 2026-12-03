@@ -565,3 +565,17 @@ def test_the_crush_set_is_the_soy_complex_in_crush_order():
     assert (SOY_CRUSH_SET.bean, SOY_CRUSH_SET.meal, SOY_CRUSH_SET.oil) == (
         "Soybeans", "Soybean Meal", "Soybean Oil"
     )
+
+
+def test_the_newest_session_is_struck_when_its_leg_volumes_were_withheld():
+    """#681: a futures bar's volume is withheld (None) until Yahoo serves its
+    final, which on the newest session is nearly every capture. The board
+    crush is a close-only strike: a leg with no volume is still that session's
+    close, so the crush must not fall back a session or withhold."""
+    provider = september_provider()
+    legs = [leg for obs in provider._curves.values() for leg in obs.legs]
+    assert all(leg.volume is None for leg in legs)
+
+    result = named_board_crush(provider, as_of=AS_OF)
+    assert isinstance(result, NamedCrush)
+    assert result.observation_date == SESSION

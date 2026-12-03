@@ -204,3 +204,62 @@ def test_an_ice_bar_is_provably_final_only_under_the_ice_rule(patched_db, fetche
           [_curve_row("2026-08-21", "CTZ26.NYB", 88.10, observed="2026-08-21", commodity="Cotton")],
           [_bar_row("CTZ26.NYB", "2026-08-21", 88.35, fetched, commodity="Cotton")])
     assert store.repair_forward_curve(today=date(2026, 8, 30)) == repaired
+
+
+# --- #681: volume ------------------------------------------------------------
+# A leg captured since #681 holds no volume for its own session (Yahoo was
+# serving the prior session's); the repair gives it the final one. And the
+# repair never judges a volume by equality with the session before, so equal
+# final volumes stand.
+
+def test_a_withheld_leg_volume_is_filled_from_the_final_bar(patched_db) -> None:
+    """The ticket shape: the 11-25 ZSF27 leg captured on 11-26 had its carry
+    (11-24's 145,735) withheld; the final 11-25 bar, 140,456, is read 11-28."""
+    _seed(str(patched_db),
+          [_curve_row("2026-11-26", "ZSF27.CBT", 1244.0, observed="2026-11-25", volume=None,
+                      commodity="Soybeans")],
+          [_bar_row("ZSF27.CBT", "2026-11-24", 1234.0, "2026-11-28", volume=145735.0,
+                    commodity="Soybeans"),
+           _bar_row("ZSF27.CBT", "2026-11-25", 1244.0, "2026-11-28", volume=140456.0,
+                    commodity="Soybeans")])
+
+    assert store.repair_forward_curve(today=date(2026, 11, 28)) == {"Soybeans": 1}
+    assert _curve(str(patched_db)).volume.tolist() == [140456.0]
+
+
+def test_a_carried_leg_volume_from_before_681_is_replaced_by_the_final(patched_db) -> None:
+    _seed(str(patched_db),
+          [_curve_row("2026-11-26", "ZSF27.CBT", 1244.0, observed="2026-11-25", volume=145735.0,
+                      commodity="Soybeans")],
+          [_bar_row("ZSF27.CBT", "2026-11-25", 1244.0, "2026-11-28", volume=140456.0,
+                    commodity="Soybeans")])
+    store.repair_forward_curve(today=date(2026, 11, 28))
+    assert _curve(str(patched_db)).volume.tolist() == [140456.0]
+
+
+def test_final_volumes_that_legitimately_match_the_prior_session_are_kept(patched_db) -> None:
+    """Equal consecutive final volumes are real (1 in 2,781 in the committed
+    history). A leg already holding its final is untouched — not blanked."""
+    _seed(str(patched_db),
+          [_curve_row("2026-11-20", "ZSF27.CBT", 1220.75, observed="2026-11-19", volume=90000.0,
+                      commodity="Soybeans")],
+          [_bar_row("ZSF27.CBT", "2026-11-18", 1207.5, "2026-11-28", volume=90000.0,
+                    commodity="Soybeans"),
+           _bar_row("ZSF27.CBT", "2026-11-19", 1220.75, "2026-11-28", volume=90000.0,
+                    commodity="Soybeans")])
+    assert store.repair_forward_curve(today=date(2026, 11, 28)) == {}
+    assert _curve(str(patched_db)).volume.tolist() == [90000.0]
+
+
+def test_a_withheld_bar_volume_never_blanks_a_legs_final_volume(patched_db) -> None:
+    """contract_bars re-fetched while the bar was still young stores NULL
+    volume; that is "not learned", and must not erase what the leg holds."""
+    _seed(str(patched_db),
+          [_curve_row("2026-11-26", "ZSF27.CBT", 1243.0, observed="2026-11-25", volume=140456.0,
+                      commodity="Soybeans")],
+          [_bar_row("ZSF27.CBT", "2026-11-25", 1244.0, "2026-11-27", volume=None,
+                    commodity="Soybeans")])
+    assert store.repair_forward_curve(today=date(2026, 11, 28)) == {"Soybeans": 1}
+    out = _curve(str(patched_db))
+    assert out.close.tolist() == [1244.0]
+    assert out.volume.tolist() == [140456.0]
