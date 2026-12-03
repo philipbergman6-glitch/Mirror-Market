@@ -56,6 +56,8 @@ ALLOWED: dict[str, TableSpec] = {
     "forward_curve": TableSpec("commodity", "observation_date"),
     "contract_bars": TableSpec("commodity", "Date"),
     "dce_futures": TableSpec("commodity", "Date"),
+    # Layer 9's named months (Sina YYMM codes) behind each continuous leg (#746).
+    "dce_contract_bars": TableSpec("commodity", "Date"),
     "wasde": TableSpec("commodity", "year"),
     "inspections": TableSpec("commodity", "week_ending"),
     "inspection_destinations": TableSpec("commodity", "week_ending"),
