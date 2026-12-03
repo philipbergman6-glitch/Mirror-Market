@@ -42,7 +42,8 @@ def get(url, **kw):
 M.requests.get = get
 M._pdf_text = lambda content, url: "Transportation Perspectives\\n19 November 2026\\nGrain Vessel Market Indications"
 EC_URL = "https://circabc.europa.eu/sd/a/2ddd7dcd-dff1-41b5-94b9-6cd207181a3c/oliseeds-world-prices.xlsx"
-def col(name, v): return {"column": f"Soyabeans - {name}", "usd_t": v, "reason": None, "prev_week": None, "prev_usd_t": None}
+def col(name, v):
+    return {"column": f"Soyabeans - {name}", "usd_t": v, "reason": None, "prev_week": None, "prev_usd_t": None}
 M.ec_fob = lambda: {"url": EC_URL, "retrieved_at": M.NOW, "update": date(2026, 11, 26), "week": date(2026, 11, 25),
     "snippet": "stub", "publisher": "European Commission", "max_age_days": 21,
     "by_origin": {"us_gulf": col("US Gulf", 500.82), "ar_up_river": col("Argentina, Up River", 486.49),

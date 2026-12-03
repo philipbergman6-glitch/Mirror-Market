@@ -198,7 +198,8 @@ STALE_ISSUE = "date.fromordinal(date.today().toordinal() - 15).isoformat()"
 
 def test_landed_with_its_freight_withheld_is_ok_and_logs_the_reason(tmp_path, db, capsys):
     withheld = LANDED_OK.replace("date.today().isoformat()", STALE_ISSUE).replace(
-        '"state": "ok", "reason": None', '"state": "n/a", "reason": "freight withheld: 15 days old, past its 14-day budget"'
+        '"state": "ok", "reason": None',
+        '"state": "n/a", "reason": "freight withheld: 15 days old, past its 14-day budget"',
     ).replace('"2099-01-01"', "None")
     _, ed, out = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=withheld), db)
     assert ed["exporters"]["landed"]["state"] == "ok", ed["exporters"]["landed"]["reason"]
