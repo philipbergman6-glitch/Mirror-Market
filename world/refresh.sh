@@ -304,12 +304,32 @@ for n in ran:  # every exporter that exited 0 must have written its file in this
 # Landed freight (world/build.py check_landed is the same rule). `expires_on` is entry + 7 days and the
 # entry is re-made every run, so it rolls forward; the real limit is the issue-age budget. Past it the
 # exporter marks freight n/a with its reason and the mod still publishes (#742).
-fr = json.loads((d / "landed.json").read_text()).get("freight") or {}
+landed = json.loads((d / "landed.json").read_text())
+fr = landed.get("freight") or {}
+cross = (landed.get("freight_checks") or {}).get("cdfi") or {}
+if cross.get("state") == "n/a" and not landed.get("freight_fallback"):
+    print(f"WARNING: landed CDFI cross-check n/a, {cross.get('reason')}")
 if fr.get("state") == "n/a":
     if fr.get("reason"):
         print(f"WARNING: landed publishes, {fr['reason']}")
     else:
         bad.append("landed.json freight is n/a without a reason")
+    # World Perspectives withheld: the Shanghai CDFI prices the routes it covers inside its own budget (#742).
+    fb = landed.get("freight_fallback")
+    if fb and fb.get("state") == "n/a":
+        if fb.get("reason"):
+            print(f"WARNING: landed second freight source withheld, {fb['reason']}")
+        else:
+            bad.append("landed.json freight fallback is n/a without a reason")
+    elif fb and fb.get("state") != "ok":
+        bad.append(f"landed.json freight fallback state is {fb.get('state')}, not ok or n/a")
+    elif fb:
+        fage = date.fromisoformat(today).toordinal() - date.fromisoformat(str(fb["date"])[:10]).toordinal()
+        print(f"landed freight: {fb.get('publisher')} of {fb['date']} prices {len(fb.get('applied') or [])} route(s), "
+              f"{int(fb['max_age_days']) - fage} days left in its {fb['max_age_days']}-day budget")
+        if fage > int(fb["max_age_days"]):
+            bad.append(f"landed.json freight fallback {fb['date']} is {fage} days old, past its "
+                       f"{fb['max_age_days']}-day budget, but applied")
 elif fr.get("state") != "ok":
     bad.append(f"landed.json freight state is {fr.get('state')}, not ok or n/a")
 elif not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:

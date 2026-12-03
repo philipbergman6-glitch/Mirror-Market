@@ -222,6 +222,54 @@ def test_landed_with_freight_past_its_budget_and_not_withheld_is_failed(tmp_path
     assert not (out / "data" / "landed.json").exists()
 
 
+# #742 proposal 1: with World Perspectives withheld, the Shanghai CDFI prices the routes it covers, inside
+# its own 7-day budget.
+def _landed_on_cdfi(cdfi_age: int) -> str:
+    return textwrap.dedent(f"""
+        import json, os
+        from datetime import date
+        from pathlib import Path
+        out = Path(os.environ["MW_OUT"]) / "data"
+        cdfi = date.fromordinal(date.today().toordinal() - {cdfi_age}).isoformat()
+        (out / "landed.json").write_text(json.dumps({{
+            "freight": {{"state": "n/a", "reason": "freight withheld: 15 days old, past its 14-day budget"}},
+            "freight_fallback": {{"state": "ok", "publisher": "Shanghai Shipping Exchange, CDFI",
+                                  "date": cdfi, "max_age_days": 7, "expires_on": "2099-01-01",
+                                  "applied": [["us_gulf", "cn_north"]]}}}}))
+    """)
+
+
+def test_landed_on_the_cdfi_inside_its_budget_is_ok_and_logs_both_sources(tmp_path, db, capsys):
+    root = fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=_landed_on_cdfi(1))
+    _, ed, _ = run(tmp_path, root, db)
+    assert ed["exporters"]["landed"]["state"] == "ok", ed["exporters"]["landed"]["reason"]
+    err = capsys.readouterr().err
+    assert "freight withheld: 15 days old" in err
+    assert "landed freight: Shanghai Shipping Exchange, CDFI" in err and "prices 1 route" in err, err
+
+
+def test_landed_on_a_cdfi_past_its_budget_is_failed(tmp_path, db):
+    root = fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=_landed_on_cdfi(8))
+    _, ed, _ = run(tmp_path, root, db)
+    reason = ed["exporters"]["landed"]["reason"]
+    assert "freight fallback" in reason and "8 days old" in reason and "past its 7-day budget" in reason, reason
+
+
+def test_landed_with_its_cdfi_fallback_n_a_without_a_reason_is_failed(tmp_path, db):
+    bad = _landed_on_cdfi(1).replace('"state": "ok", "publisher"', '"state": "n/a", "publisher"')
+    _, ed, _ = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=bad), db)
+    assert ed["exporters"]["landed"]["reason"] == "landed.json freight fallback is n/a without a reason"
+
+
+def test_landed_with_its_cdfi_cross_check_n_a_logs_the_reason(tmp_path, db, capsys):
+    cross = LANDED_OK.replace('"max_issue_age_days": 14}', '"max_issue_age_days": 14}, "freight_checks": {"cdfi": '
+                              '{"state": "n/a", "reason": "Shanghai CDFI format changed: CDFI_CD23 renamed"}}')
+    _, ed, _ = run(tmp_path, fake_root(tmp_path, chinaimport=mod_ok("chinaimport"), landed=cross), db)
+    assert ed["exporters"]["landed"]["state"] == "ok", ed["exporters"]["landed"]["reason"]
+    assert "WARNING: landed CDFI cross-check n/a, Shanghai CDFI format changed: CDFI_CD23 renamed" in \
+        capsys.readouterr().err
+
+
 def test_a_mod_after_a_failed_dependency_is_not_run(tmp_path, db):
     root = fake_root(tmp_path, chinaimport="import sys; sys.exit(2)", landed=LANDED_OK)
     _, ed, _ = run(tmp_path, root, db)

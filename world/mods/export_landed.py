@@ -9,7 +9,11 @@ Two comparisons, both through the repo's own engine (`compute_landed_cost`, `win
    Observatory weekly world price of ONE Wednesday (the workbook the repo's `fetchers.ec_oilseeds`
    already downloads; its download, parse and unit checks are reused, with the soy columns mapped in
    this process only). Freight for every route is ONE publication: World Perspectives, Inc.
-   "Grain Vessel Market Indications", newest issue, fetched and parsed here. Each row is
+   "Grain Vessel Market Indications", the newest issue WP's listing names (a listed issue with no public
+   PDF withholds WP freight; it never falls back to an older issue). While WP is past its budget or
+   withheld, the Shanghai Shipping Exchange CDFI prices the ranked routes it covers (US Gulf to North
+   China), labelled with its own source and date; every other route stays n/a with WP's reason. While WP
+   is current the CDFI is a cross-check on every route it covers (#742). Each row is
    `compute_landed_cost(..., stack=("ocean_freight",))`, i.e. CFR.
    The EC file names no shipment month, so the engine's verdict on each row is `window_unknown`
    against a dated month. The board ranks only rows whose only non-comparable verdict is that shared
@@ -19,7 +23,7 @@ Two comparisons, both through the repo's own engine (`compute_landed_cost`, `win
    the first whole forward month, unchanged, on the dated quotes the repo ingests.
 
 Checks shown, never applied: USGC Market Perspectives reprint of the same freight table, Baltic P7/P8
-(in USGC), USDA AMS GTR Table 20 fixtures, Baltic Panamax index reprints, the Shanghai CDFI (register),
+(in USGC), USDA AMS GTR Table 20 fixtures, Baltic Panamax index reprints, the Shanghai CDFI (fetched),
 and for FOB: AMS Gulf CIF barge, MAGyP official FOB, FAEP/CMA Paranaguá premiums, AgRural on-truck.
 
 Units: EC and freight publish USD/t (= USD/MT). The only conversion is cents/bu to USD/MT for the
@@ -145,6 +149,11 @@ def _pdf_text(content: bytes, url: str) -> str:
     return "\n".join(p.extract_text(extraction_mode="layout") for p in pypdf.PdfReader(io.BytesIO(content)).pages)
 
 
+class FormatChanged(Exception):  # noqa: N818 - the repo's word for it (export_chinaimport)
+    """A freight source's page no longer has the shape this parser reads. Scoped: that source goes n/a with
+    this reason and the rest of the mod publishes (#748 review; as #736/#743)."""
+
+
 def _squash(s: str) -> str:
     return re.sub(r"\s{2,}", " | ", s.strip())
 
@@ -232,34 +241,103 @@ WP_ROUTES = [
 
 
 WP_SCAN_DAYS = 21
+# The listing names every issue (#742 proposal 2). Each entry's date span is the POST date, which can be a
+# day after the issue date (listed "04 September 2026", titled "Transportation Perspectives - 3 September",
+# PDF ...-3sep2026.pdf), so the issue date is read from the title, with the year from the post date.
+WP_LIST = "https://worldperspectives.com/publications/transportation-perspectives"
+WP_LIST_ENTRY = re.compile(
+    r'<span class="article-date">\s*(\d{1,2} [A-Z][a-z]+ \d{4})[^<]*(?:<i class="icon-locked"></i>)?\s*</span>'
+    r'\s*<h2 class="article-title"><a href="([^"]+)">\s*Transportation Perspectives\s*-\s*(\d{1,2} [A-Z][a-z]+)\s*<')
+# A PDF the article page links (unlocked articles only; 12 Nov 2026 links ...-12nov2026v2.pdf).
+WP_ARTICLE_PDF = re.compile(r'href="(https://worldperspectives\.com/storage/media/transportation-perspectives-[^"]+\.pdf)"')
 
 
-def wp_issue() -> dict | None:
-    """The newest issue in the last WP_SCAN_DAYS days, found by its dated PDF URL; None when there is none."""
+def wp_listing(html: str) -> list[dict]:
+    """Issues on WP's listing page, newest first: {date, article}. Zero entries is a format change."""
+    out = {}
+    for posted, article, titled in WP_LIST_ENTRY.findall(html):
+        p = datetime.strptime(posted, "%d %B %Y").date()
+        d = datetime.strptime(f"{titled} {p.year}", "%d %B %Y").date()
+        if d > p:  # titled late December, posted early January
+            d = d.replace(year=p.year - 1)
+        if (p - d).days > 7:
+            raise FormatChanged(f"{WP_LIST}: {titled!r} posted {posted}, more than a week apart (format changed)")
+        out[d] = {"date": d, "article": article}
+    if not out:
+        raise FormatChanged(f"{WP_LIST}: no 'Transportation Perspectives' entry parsed (format changed)")
+    return sorted(out.values(), key=lambda e: e["date"], reverse=True)
+
+
+def _wp_url(d: date, suffix: str = "") -> str:
+    return WP_URL.format(d=d.day, m=d.strftime("%b").lower(), y=d.year).replace(".pdf", f"{suffix}.pdf")
+
+
+def _wp_pdf(d: date, url: str) -> dict | None:
+    r = requests.get(url, headers=UA, timeout=60)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    if not r.content.startswith(b"%PDF"):
+        raise FormatChanged(f"{url}: not a PDF (format changed)")
+    text = _pdf_text(r.content, url)
+    if f"{d.day} {d.strftime('%B')} {d.year}" not in text:
+        raise FormatChanged(f"{url}: issue date {d} not printed in the PDF (format changed)")
+    return {"date": d, "url": url, "text": text, "retrieved_at": NOW}
+
+
+def wp_issue() -> dict:
+    """The newest World Perspectives issue: the listing's newest, or a newer one already at its dated URL.
+
+    Returns the issue ({date, url, text, retrieved_at}), or {"missing": reason} when the listing names an
+    issue with no public PDF (never the older issue instead), or when the listing cannot be read."""
+    try:
+        return _wp_find()
+    except requests.RequestException as exc:
+        return {"missing": f"World Perspectives unreachable ({type(exc).__name__}: {exc})"}
+    except FormatChanged as exc:
+        return {"missing": f"World Perspectives format changed: {exc}"}
+
+
+def _wp_find() -> dict:
+    try:
+        html = _get(WP_LIST).text
+    except requests.RequestException as exc:
+        return {"missing": f"World Perspectives' listing ({WP_LIST}) unreachable ({type(exc).__name__}), so the "
+                           "newest issue is unknown"}
+    listed = wp_listing(html)[0]
+    newest = listed["date"]
+    # An issue posted after the listing was read: its plain dated URL only, newest first.
     for back in range(0, WP_SCAN_DAYS + 1):
         d = TODAY - timedelta(days=back)
-        url = WP_URL.format(d=d.day, m=d.strftime("%b").lower(), y=d.year)
-        r = requests.get(url, headers=UA, timeout=60)
-        if r.status_code == 404:
-            continue
-        r.raise_for_status()
-        text = _pdf_text(r.content, url)
-        if f"{d.day} {d.strftime('%B')} {d.year}" not in text:
-            raise SystemExit(f"{url}: issue date {d} not printed in the PDF (format changed)")
-        return {"date": d, "url": url, "text": text, "retrieved_at": NOW}
-    return None
+        if d <= newest:
+            break
+        found = _wp_pdf(d, _wp_url(d))
+        if found:
+            return found
+    # The listed issue: the PDF its article links, then the plain and the revised (v2) dated URLs.
+    try:
+        linked = WP_ARTICLE_PDF.findall(_get(listed["article"]).text)
+    except requests.RequestException:
+        linked = []
+    tried = list(dict.fromkeys([*linked, _wp_url(newest), _wp_url(newest, "v2")]))
+    for url in tried:
+        found = _wp_pdf(newest, url)
+        if found:
+            return found
+    return {"listed_date": newest,
+            "missing": f"World Perspectives lists {newest.strftime('%-d %b %Y')} but no public PDF at "
+                       f"{' or '.join(tried)} (article {listed['article']})"}
 
 
-def freight_withheld(issue: dict | None) -> str | None:
-    """Why no freight is entered this run, or None. The reason rides on every freight leg (#742)."""
-    if issue is None:
-        return (f"freight withheld: no World Perspectives issue at its dated PDF URL in the last {WP_SCAN_DAYS} "
-                "days")
+def freight_withheld(issue: dict) -> str | None:
+    """Why no WP freight is entered this run, or None. The reason rides on every freight leg (#742)."""
+    if issue.get("missing"):
+        return f"freight withheld: {issue['missing']}"
     age = (TODAY - issue["date"]).days
     if age > FREIGHT_MAX_ISSUE_AGE_DAYS:
         return (f"freight withheld: the newest World Perspectives issue, {issue['date'].isoformat()} "
                 f"({issue['url']}), is {age} days old, past its {FREIGHT_MAX_ISSUE_AGE_DAYS}-day budget; "
-                "no newer issue at its dated PDF URL")
+                "no newer issue is listed")
     return None
 
 
@@ -268,24 +346,24 @@ def wp_routes(issue: dict) -> dict:
     i, j = t.find("Grain Vessel Market Indications"), t.find("Source: World Perspectives",
                                                              t.find("Grain Vessel Market Indications"))
     if i < 0 or j < 0:
-        raise SystemExit(f"{issue['url']}: 'Grain Vessel Market Indications' table not found (format changed)")
+        raise FormatChanged(f"{issue['url']}: 'Grain Vessel Market Indications' table not found (format changed)")
     table = t[i:j]
     w = re.search(r"Rates are estimates for the (\d+) to (\d+)-day forward period\.", table)
     if not w:
-        raise SystemExit(f"{issue['url']}: forward-period sentence missing (format changed)")
+        raise FormatChanged(f"{issue['url']}: forward-period sentence missing (format changed)")
     lines = table.splitlines()
     out, missing = {}, []
     for origin, dest, rx, required in WP_ROUTES:
         hit = next((k for k, ln in enumerate(lines) if re.search(rx, ln)), None)
         if hit is None:
             if required:
-                raise SystemExit(f"{issue['url']}: route {rx!r} missing (format changed)")
+                raise FormatChanged(f"{issue['url']}: route {rx!r} missing (format changed)")
             missing.append({"origin": origin, "destination": dest, "reason": "route not printed in this issue"})
             continue
         line = lines[hit]
         m = re.search(r"\$(\d+\.\d{2})", line)
         if not m:
-            raise SystemExit(f"{issue['url']}: no USD/MT figure on {line.strip()!r}")
+            raise FormatChanged(f"{issue['url']}: no USD/MT figure on {line.strip()!r}")
         verbatim = _squash(line)
         extra = None
         if origin == "ar_up_river" and dest == "cn_north":
@@ -293,7 +371,7 @@ def wp_routes(issue: dict) -> dict:
             verbatim = _squash(" ".join(lines[hit:hit + 2]))
             top = re.search(r"Upriver with Top-off,.*?\+\$(\d+\.\d{2})-(\d+\.\d{2})", nxt, re.S)
             if not top:
-                raise SystemExit(f"{issue['url']}: up-river top-off range missing (format changed)")
+                raise FormatChanged(f"{issue['url']}: up-river top-off range missing (format changed)")
             extra = {"deep_draft": float(m.group(1)), "topoff_low": float(top.group(1)),
                      "topoff_high": float(top.group(2))}
         out[(origin, dest)] = {"value": float(m.group(1)), "verbatim": verbatim, "extra": extra}
@@ -346,7 +424,8 @@ def freight_entries(issue: dict, parsed: dict) -> tuple[list[dict], list[dict]]:
         register.append({
             "assumption_id": aid if applied else None, "origin": origin, "destination": dest,
             "route": ROUTE_NAMES[(origin, dest)], "value": value, "published": r["verbatim"], "unit": "USD/MT",
-            "as_of": issue["date"], "window": w.describe(), "publisher": "World Perspectives, Inc.",
+            "as_of": issue["date"], "window": w.describe(), "method": parsed["window_sentence"],
+            "publisher": "World Perspectives, Inc.",
             "url": issue["url"], "retrieved_at": issue["retrieved_at"], "quote": r["verbatim"],
             "range": r.get("range"), "caveat": cav,
             "not_applied_why": None if applied else (
@@ -376,20 +455,170 @@ def freight_entries(issue: dict, parsed: dict) -> tuple[list[dict], list[dict]]:
     return entries, register
 
 
+# ---------------------------------------------------------------------------------------------
+# Freight, second source: Shanghai Shipping Exchange CDFI soybean routes (#742 proposal 1)
+# ---------------------------------------------------------------------------------------------
+# The English site's JSON behind its CDFI page: today's and the previous day's value for every route. History
+# needs a login (www.sse.net.cn/index/mutipleIndex answers "not logged in"), so only the newest day is read.
+CDFI_URL = "https://en.sse.net.cn/currentIndex?indexName=cdfi"
+CDFI_PUBLISHER = "Shanghai Shipping Exchange, China Import Dry Bulk Freight Index (CDFI)"
+# Cadence, measured 3 Dec 2026: one value per Shanghai business day (currentDate 3 Dec, lastDate 2 Dec; the
+# register's hand-entered lines were dated Fri 27 Nov). No value on Chinese public holidays: a Wayback copy of
+# Mon 12 Feb 2024 (Spring Festival) still showed Fri 9 Feb. 7 days carries a weekend and the 3-to-5-day
+# holidays; the Spring Festival and Golden Week breaks (8 to 10 days) withhold it, with this reason.
+CDFI_MAX_AGE_DAYS = 7
+# dataItemTypeName -> (origin, destination, lineName_EN, sizeMT_EN), as published. The code AND the label are
+# checked: the 55,000 t Gulf (CD12) and 60,000 t Santos (CD10) lines are still listed, with null values.
+CDFI_ROUTES = {
+    "CDFI_CD23": ("us_gulf", "cn_north", "Mississippi(US Gulf)—North China", "66000/10%"),
+    "CDFI_CD11": ("us_pnw", "cn_north", "Tacoma(West America)—North China", "63000/10%"),
+    "CDFI_CD30": ("br_paranagua", "cn_north", "Santos(Brazil)— North China", "66000/10%"),
+}
+CDFI_ROUTE_NAMES = {
+    ("us_gulf", "cn_north"): "Mississippi (US Gulf) to North China, 66,000 t ±10%",
+    ("us_pnw", "cn_north"): "Tacoma (US PNW) to North China, 63,000 t ±10%",
+    ("br_paranagua", "cn_north"): "Santos to North China, 66,000 t ±10%",
+}
+CDFI_METHOD = "A daily index of the spot rate; the publisher names no loading window."
+
+
+def _nospace(s: str | None) -> str:
+    return re.sub(r"\s+", "", s or "")
+
+
+def cdfi_fetch() -> dict:
+    """The newest CDFI soybean routes: {state: ok, date, routes{(o, d): ...}, missing{(o, d): why}} or n/a.
+    Unreachable or a format change: n/a with the reason (the CDFI only, never the mod)."""
+    try:
+        return _cdfi_read()
+    except FormatChanged as exc:
+        return {"state": "n/a", "publisher": CDFI_PUBLISHER, "url": CDFI_URL,
+                "reason": f"Shanghai CDFI format changed: {exc}"}
+
+
+def _cdfi_read() -> dict:
+    try:
+        raw = _get(CDFI_URL).json()
+    except requests.RequestException as exc:
+        return {"state": "n/a", "publisher": CDFI_PUBLISHER, "url": CDFI_URL,
+                "reason": f"Shanghai CDFI unreachable ({type(exc).__name__})"}
+    except ValueError as exc:
+        raise FormatChanged(f"{CDFI_URL}: not JSON ({exc}) (format changed)") from None
+    try:
+        data = raw["data"]
+        day = date.fromisoformat(data["currentDate"])
+        lines = {ln["dataItemTypeName"]: ln for ln in data["lineDataList"]}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise FormatChanged(f"{CDFI_URL}: no currentDate / lineDataList ({exc!r}) (format changed)") from None
+    routes, missing = {}, {}
+    for code, (origin, dest, name, size) in CDFI_ROUTES.items():
+        ln = lines.get(code)
+        if ln is None:
+            raise FormatChanged(f"{CDFI_URL}: route {code} missing (format changed)")
+        p = ln.get("properties") or {}
+        got = (_nospace(p.get("lineName_EN")), p.get("sizeMT_EN"), p.get("cargoVesselSize_EN"), p.get("unit_EN"))
+        if got != (_nospace(name), size, "Soybean", "$/ton"):
+            raise FormatChanged(f"{CDFI_URL}: {code} reads {got}, expected {(name, size, 'Soybean', '$/ton')} "
+                             "(format changed)")
+        label = f"{p['lineName_EN']} {size}"
+        if ln.get("currentContent") is None:
+            missing[(origin, dest)] = f"the Shanghai CDFI published no value for {label} on {day.isoformat()}"
+            continue
+        v = float(ln["currentContent"])
+        routes[(origin, dest)] = {"code": code, "value": round(v, 3), "verbatim": f"{label} Soybean $/ton {v}",
+                                  "prev": ln.get("lastContent")}
+    return {"state": "ok", "publisher": CDFI_PUBLISHER, "url": CDFI_URL, "retrieved_at": NOW, "date": day,
+            "last_date": data.get("lastDate"), "routes": routes, "missing": missing}
+
+
+def cdfi_withheld(cdfi: dict) -> str | None:
+    """Why the CDFI may not price a route this run, or None."""
+    if cdfi["state"] != "ok":
+        return cdfi["reason"]
+    age = (TODAY - cdfi["date"]).days
+    if age > CDFI_MAX_AGE_DAYS:
+        return (f"the Shanghai CDFI of {cdfi['date'].isoformat()} ({cdfi['url']}) is {age} days old, past its "
+                f"{CDFI_MAX_AGE_DAYS}-day budget")
+    return None
+
+
+def cdfi_entries(cdfi: dict) -> list[dict]:
+    """Assumption entries (repo shape) for the ranked routes the CDFI prices. Only called with WP withheld."""
+    out = []
+    for (origin, dest), r in cdfi["routes"].items():
+        if (origin, dest) not in APPLIED:
+            continue
+        out.append({
+            "id": f"ocean_freight.{origin}.{dest}.cdfi-{cdfi['date'].isoformat()}", "component": "ocean_freight",
+            "value": r["value"], "unit": "usd_per_mt", "origin": origin, "destination": dest,
+            "basis": f"{CDFI_PUBLISHER}, {cdfi['date'].isoformat()}: \"{r['verbatim']}\". {CDFI_METHOD}",
+            "source": f"{CDFI_PUBLISHER}, {cdfi['date'].strftime('%-d %b %Y')}",
+            "entered_by": "mirror-world landed exporter, fetched from a public source",
+            "entered_at": TODAY,
+            "expires_on": default_expiry(CostComponent.OCEAN_FREIGHT, entered_at=TODAY, window=None),
+            "confidence": "provisional",
+            "caveat": ("Second source: the World Perspectives table is withheld today, so this route is priced from "
+                       f"the Shanghai CDFI ({CDFI_ROUTE_NAMES[(origin, dest)]}). It names no loading window."),
+            "citation": cdfi["url"],
+        })
+    return out
+
+
+def cdfi_register(cdfi: dict, applied: set, why_not: str) -> list[dict]:
+    """Register rows for every CDFI route fetched. `why_not` is why a ranked route is not applied this run."""
+    if cdfi["state"] != "ok":
+        return []
+    rows = []
+    for (origin, dest), r in cdfi["routes"].items():
+        on = (origin, dest) in applied
+        rows.append({
+            "assumption_id": f"ocean_freight.{origin}.{dest}.cdfi-{cdfi['date'].isoformat()}" if on else None,
+            "origin": origin, "destination": dest, "route": CDFI_ROUTE_NAMES[(origin, dest)], "value": r["value"],
+            "published": r["verbatim"], "unit": "USD/MT", "as_of": cdfi["date"], "window": None,
+            "method": CDFI_METHOD, "publisher": CDFI_PUBLISHER, "url": cdfi["url"],
+            "retrieved_at": cdfi["retrieved_at"], "quote": r["verbatim"], "range": None, "caveat": None,
+            "not_applied_why": None if on else (
+                "no FOB quote on the same basis for this port" if origin == "us_pnw"
+                else "a Santos rate, not a Paranaguá rate" if origin == "br_paranagua" else why_not),
+        })
+    return rows
+
+
+def cdfi_check(cdfi: dict, cdfi_why: str | None, issue: dict, parsed: dict | None, withheld: str | None) -> dict:
+    """The CDFI against the WP table, route by route, while WP is current. Gap and dates only: the two differ
+    in vessel size, date and method, so no agreement is claimed."""
+    if cdfi["state"] != "ok":
+        return {"state": "n/a", "reason": cdfi["reason"]}
+    if withheld:
+        return {"state": "n/a", "reason": f"no World Perspectives table to compare: {withheld}"}
+    out = []
+    for (origin, dest), r in cdfi["routes"].items():
+        wp = parsed["routes"].get((origin, dest))
+        out.append({"origin": origin, "destination": dest, "cdfi_route": CDFI_ROUTE_NAMES[(origin, dest)],
+                    "wp_route": ROUTE_NAMES[(origin, dest)], "cdfi": r["value"], "cdfi_date": cdfi["date"],
+                    "wp": wp["value"] if wp else None, "wp_date": issue["date"],
+                    "gap_usd_mt": round(r["value"] - wp["value"], 3) if wp else None, "quote": r["verbatim"]})
+    return {"state": "ok", "publisher": CDFI_PUBLISHER, "url": cdfi["url"], "date": cdfi["date"],
+            "age_days": (TODAY - cdfi["date"]).days, "max_age_days": CDFI_MAX_AGE_DAYS, "stale_reason": cdfi_why,
+            "routes": out,
+            "missing": [{"origin": o, "destination": d, "reason": w} for (o, d), w in cdfi["missing"].items()],
+            "note": "CDFI minus World Perspectives, USD/MT. Different vessel sizes, days and methods: a gap, not "
+                    "a verdict."}
+
+
 class _NoAlias(yaml.SafeDumper):
     def ignore_aliases(self, data):  # noqa: ARG002 - every entry spelled out in full
         return True
 
 
-def write_freight_yml(entries: list[dict], issue: dict | None, withheld: str | None) -> None:
+def write_freight_yml(entries: list[dict], src: str) -> None:
     """Always rewritten, so a withheld run never leaves an earlier run's entries for the loader to find."""
-    src = (f"# No entries: {withheld}\n" if withheld
-           else f"# Ocean freight from {issue['url']} (retrieved {issue['retrieved_at']}),\n" if issue else "")
+    src = "".join(f"# {ln}\n" for ln in src.splitlines())
     head = (
         "# GENERATED by mods/export_landed.py. Do not edit by hand; re-run the exporter.\n"
         f"{src}"
         "# in the repo's assumption shape (analysis/origins/assumptions.py). One publication for every\n"
-        "# ranked route. Lifetime: config.ASSUMPTION_DEFAULT_LIFETIME_DAYS['ocean_freight'] days from entry.\n"
+        "# priced route. Lifetime: config.ASSUMPTION_DEFAULT_LIFETIME_DAYS['ocean_freight'] days from entry.\n"
         "# The private/ folder name is what the repo loader requires for desk components; no client records.\n"
     )
     body = yaml.dump([{k: v for k, v in e.items() if v is not None} for e in entries], Dumper=_NoAlias,
@@ -702,6 +931,7 @@ def _legs(lc, assumptions, reg_by_id, unsourced) -> list[dict]:
                 raise SystemExit(f"assumption {found.id} has no register row (source URL, route, date, unit)")
             src = {"id": found.id, "value": found.value, "source": found.source, "citation": found.citation,
                    "basis": found.basis, "as_of": r["as_of"], "route": r["route"], "unit": r["unit"],
+                   "publisher": r["publisher"], "method": r.get("method"),
                    "published": r.get("published") or r.get("value"), "range": r.get("range"),
                    "window": found.window.describe() if found.window else None, "expires_on": found.expires_on,
                    "entered_at": found.entered_at, "confidence": found.confidence.value, "caveat": found.caveat}
@@ -981,7 +1211,7 @@ def china_cnf_check(conn) -> dict:
                            "plus freight).")}
 
 
-def freight_checks(issue, parsed, reg, withheld: str | None) -> dict:
+def freight_checks(issue, parsed, reg, withheld: str | None, cdfi: dict) -> dict:
     # USGC reprints the WP table: with the table withheld there is nothing to compare it against.
     usgc = {"state": "n/a", "reason": withheld} if withheld else usgc_check(issue["date"], parsed)
     bpi = bpi_check()
@@ -992,7 +1222,8 @@ def freight_checks(issue, parsed, reg, withheld: str | None) -> dict:
         since = {"from": base, "from_date": usgc["table_date"], "to": newest["bpi"], "to_date": newest["published"],
                  "pct": round((newest["bpi"] / base - 1) * 100, 1), "agree_reprints":
                  len({r["bpi"] for r in bpi["reprints"] if r.get("bpi")}) == 1}
-    return {"usgc": usgc, "gtr": gtr_check(), "bpi": bpi, "bpi_since_table": since, "manual": reg["manual_checks"]}
+    return {"usgc": usgc, "gtr": gtr_check(), "bpi": bpi, "bpi_since_table": since, "cdfi": cdfi,
+            "manual": reg["manual_checks"]}
 
 
 def _register() -> dict:
@@ -1009,7 +1240,8 @@ def write_register(doc: dict, fetched: list[dict]) -> None:
     head = (
         "# Mirror World landed mod: freight register. `destinations`, `manual_checks` and `unsourced` are\n"
         "# maintained by hand; `fetched` is REWRITTEN by mods/export_landed.py on every run (every route in\n"
-        "# the newest World Perspectives table, applied or not, with URL, retrieval time and verbatim line).\n"
+        "# the newest World Perspectives table and the Shanghai CDFI, applied or not, with URL, retrieval time\n"
+        "# and verbatim line).\n"
         "# `assumption_id` links a fetched row to its entry in landed_assumptions/private/ocean_freight.yml.\n"
     )
     keep = {k: doc[k] for k in ("destinations", "manual_checks", "unsourced")}
@@ -1030,13 +1262,42 @@ def main() -> None:
     ec = ec_fob()
     issue = wp_issue()
     withheld = freight_withheld(issue)
+    parsed = None
+    if not withheld:
+        try:
+            parsed = wp_routes(issue)
+        except FormatChanged as exc:  # the issue is found, its table is not read: WP freight withheld
+            withheld = f"freight withheld: World Perspectives format changed: {exc}"
+    cdfi = cdfi_fetch()
+    cdfi_why = cdfi_withheld(cdfi)
+    fallback = None
     if withheld:
         print(f"WARNING: {withheld}", file=sys.stderr)
-        parsed, entries, fetched = None, [], []
+        parsed, fetched = None, []
+        # The CDFI prices the ranked routes it covers (#742); every other route keeps WP's reason.
+        entries = [] if cdfi_why else cdfi_entries(cdfi)
+        fallback = ({"state": "n/a", **{k: cdfi[k] for k in ("publisher", "url")}, "reason": cdfi_why,
+                     **({"date": cdfi["date"]} if cdfi.get("date") else {})} if cdfi_why else
+                    {"state": "ok", "publisher": cdfi["publisher"], "url": cdfi["url"], "date": cdfi["date"],
+                     "retrieved_at": cdfi["retrieved_at"], "age_days": (TODAY - cdfi["date"]).days,
+                     "max_age_days": CDFI_MAX_AGE_DAYS,
+                     "expires_on": entries[0]["expires_on"] if entries else None,
+                     "applied": [[e["origin"], e["destination"]] for e in entries],
+                     "missing": [{"origin": o, "destination": d, "reason": w} for (o, d), w in cdfi["missing"].items()],
+                     "method": CDFI_METHOD})
+        if cdfi_why:
+            print(f"WARNING: second freight source withheld: {cdfi_why}", file=sys.stderr)
+        src = (f"No World Perspectives entries: {withheld}\n"
+               + (f"Ocean freight from {cdfi['url']} (retrieved {cdfi['retrieved_at']})," if entries
+                  else f"No CDFI entries: {cdfi_why or 'it covers no ranked route today'}"))
     else:
-        parsed = wp_routes(issue)
         entries, fetched = freight_entries(issue, parsed)
-    write_freight_yml(entries, issue, withheld)
+        src = f"Ocean freight from {issue['url']} (retrieved {issue['retrieved_at']}),"
+    applied = {(e["origin"], e["destination"]) for e in entries if ".cdfi-" in e["id"]}
+    fetched = fetched + cdfi_register(cdfi, applied, (
+        f"not applied: {cdfi_why}" if cdfi_why else
+        "a cross-check: World Perspectives is the freight method while its issue is inside its budget"))
+    write_freight_yml(entries, src)
     write_register(reg, fetched)
 
     assumptions = load_assumptions(ASSUMPTIONS, audience="private")
@@ -1047,6 +1308,11 @@ def main() -> None:
     unsourced = {u["key"]: u["why"] for u in reg["unsourced"]}
     if withheld:  # every freight leg's reason, after any route's own (a route with no rate published says so)
         unsourced["ocean_freight:*:*"] = withheld
+        # A ranked route the CDFI covers but does not price today says why, after WP's reason.
+        for o, d, _name, _size in CDFI_ROUTES.values():
+            if (o, d) in APPLIED and (o, d) not in applied:
+                second = cdfi_why or cdfi["missing"].get((o, d))
+                unsourced.setdefault(f"ocean_freight:{o}:{d}", f"{withheld}; second source: {second}")
 
     # The Paranaguá what-if set: every applied entry plus the Santos rate as a labelled stand-in.
     santos = parsed["routes"].get(("br_paranagua", "cn_north")) if parsed else None
@@ -1089,18 +1355,20 @@ def main() -> None:
         "freight": {"state": "n/a" if withheld else "ok", "reason": withheld,
                     "publisher": "World Perspectives, Inc.",
                     "title": "Transportation Perspectives, Grain Vessel Market Indications",
-                    "issue_date": issue["date"] if issue else None, "url": issue["url"] if issue else None,
-                    "retrieved_at": issue["retrieved_at"] if issue else None,
+                    "issue_date": issue.get("date"), "url": issue.get("url"), "retrieved_at": issue.get("retrieved_at"),
+                    "listed_date": issue.get("listed_date") or issue.get("date"),
                     "window": parsed["window"].describe() if parsed else None,
                     "window_start": parsed["window"].start if parsed else None,
                     "window_end": parsed["window"].end if parsed else None,
                     "window_sentence": parsed["window_sentence"] if parsed else None,
-                    "age_days": (TODAY - issue["date"]).days if issue else None,
+                    "age_days": (TODAY - issue["date"]).days if issue.get("date") else None,
                     "max_issue_age_days": FREIGHT_MAX_ISSUE_AGE_DAYS,
                     "expires_on": entries[0]["expires_on"] if entries else None,
                     "lifetime_days": config.ASSUMPTION_DEFAULT_LIFETIME_DAYS["ocean_freight"],
                     "routes": fetched, "routes_missing": parsed["missing"] if parsed else []},
-        "freight_checks": freight_checks(issue, parsed, reg, withheld),
+        "freight_fallback": fallback,
+        "freight_checks": freight_checks(issue, parsed, reg, withheld,
+                                         cdfi_check(cdfi, cdfi_why, issue, parsed, withheld)),
         "boards": boards,
         "dated": dated,
         "fob_checks": fob_checks(conn, ec, window),
