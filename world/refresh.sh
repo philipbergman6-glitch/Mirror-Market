@@ -301,10 +301,18 @@ for n in ran:  # every exporter that exited 0 must have written its file in this
     p = d / f"{n}.json"
     if not p.exists() or p.stat().st_mtime < start:
         bad.append(f"{n} exited 0 but {n}.json was not written by this run")
-# Landed freight. `expires_on` is entry + 7 days and the entry is re-made every run, so it rolls
-# forward; the real limit is the issue-age budget (landed withholds freight past it).
+# Landed freight (world/build.py check_landed is the same rule). `expires_on` is entry + 7 days and the
+# entry is re-made every run, so it rolls forward; the real limit is the issue-age budget. Past it the
+# exporter marks freight n/a with its reason and the mod still publishes (#742).
 fr = json.loads((d / "landed.json").read_text()).get("freight") or {}
-if not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
+if fr.get("state") == "n/a":
+    if fr.get("reason"):
+        print(f"WARNING: landed publishes, {fr['reason']}")
+    else:
+        bad.append("landed.json freight is n/a without a reason")
+elif fr.get("state") != "ok":
+    bad.append(f"landed.json freight state is {fr.get('state')}, not ok or n/a")
+elif not fr.get("issue_date") or not fr.get("expires_on") or fr.get("max_issue_age_days") is None:
     bad.append("landed.json freight lacks issue_date / expires_on / max_issue_age_days")
 else:
     t = date.fromisoformat(today)
@@ -315,7 +323,7 @@ else:
           f"entry expires {fr['expires_on']}, issue within its {fr['max_issue_age_days']}-day budget until "
           f"{date.fromordinal(last_ok)} ({left} days)")
     if left < 0:
-        print("WARNING: no World Perspectives issue inside the age budget: the landed board withholds freight until one is published")
+        bad.append(f"landed.json freight issue {issue} is past its {fr['max_issue_age_days']}-day budget, but not withheld")
     elif left <= 2:
         print(f"WARNING: the freight issue leaves its age budget in {left} days and no newer issue is published yet")
 for b in bad:
