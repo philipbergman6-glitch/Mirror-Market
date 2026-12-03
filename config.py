@@ -91,7 +91,7 @@ LAYER_MIN_KEYS = {
     "weather": 18,     # of 24 regions (M14 #207 remapped the set)
     "cot": 7,          # of 10 commodities
     "psd": 5,          # of 10 commodities
-    "dce": 3,          # of 11 frames (6 DCE + 2 CZCE continuous, 3 named-month crush legs)
+    "dce": 3,          # of 14 frames (6 DCE + 2 CZCE continuous, 6 named-month products)
     "usda": 2,         # of 3 stats (production, area harvested, yield)
     "export_sales": 4,  # of 6 commodities
     "forward_curve": 7,  # of 9 commodities
@@ -1552,11 +1552,44 @@ if not DCE_CRUSH_MONTHS:
 # main contract (01/05/09) in the window all year: in July the next five are
 # Aug/Sep/Nov/Dec/Jan, and Jan takes the main from Sep around August.
 DCE_CRUSH_MONTHS_AHEAD = 5
+# #746: every continuous Sina leg the site measures moves on needs the named
+# month it printed on (app.contract_roll.leg_contract), not only the crush
+# legs. Listed months as Sina served them on 2026-12-03: No.1 and CZCE
+# rapeseed oil 1/3/5/7/9/11 (A2602, OI2608 absent), CZCE rapeseed meal
+# 1/3/5/7/8/9/11 (RM2610 absent). Keys are the `dce_futures` commodity
+# whose continuous series each root names.
+DCE_NAMED_MONTH_ROOTS: dict[str, tuple[str, tuple[int, ...]]] = {
+    **DCE_CRUSH_MONTH_ROOTS,
+    "DCE Soybean No.1": ("A", (1, 3, 5, 7, 9, 11)),
+    "CZCE Rapeseed Oil": ("OI", (1, 3, 5, 7, 9, 11)),
+    "CZCE Rapeseed Meal": ("RM", (1, 3, 5, 7, 8, 9, 11)),
+}
+if not set(DCE_NAMED_MONTH_ROOTS) <= set(DCE_CONTRACTS):
+    raise ValueError(
+        "DCE_NAMED_MONTH_ROOTS names a product with no continuous leg in DCE_CONTRACTS: "
+        f"{sorted(set(DCE_NAMED_MONTH_ROOTS) - set(DCE_CONTRACTS))}"
+    )
+# Layer 9 fetches every listed month from the current delivery month through
+# this many calendar months ahead, every run. Measured 2026-12-03 over
+# 2024-12 → 2026-11 (#746): Sina's continuous A0/B0/Y0/M0/OI0/RM0 sat 1–6
+# months ahead of the session, never in its own delivery month. Eight also
+# covers the crush's next DCE_CRUSH_MONTHS_AHEAD crush months in every
+# month of the year (eight months ahead from December).
+DCE_NAMED_MONTHS_AHEAD = 8
+# Listed months up to this many calendar months back are probed while the
+# store holds no bar for them. Sina serves an expired contract's whole life
+# (Y2411, B2402, A2501 all answered 2026-12-03), but only a month that is
+# asked for comes back, and dce_contract_bars is not a history table.
+# Twenty-four months covers every session of a two-year window.
+DCE_NAMED_MONTHS_BACK = 24
+# Back-probes run after the forward roster under their own budget, so the
+# months the crush and today's moves need are never starved by a backfill.
+DCE_NAMED_BACKFILL_BUDGET_S = 120
 # Layer 9 frame key for one product's named months — its own catalog key, so a
 # product whose named months all failed is a named gap in coverage, not a
 # silent one.
 DCE_NAMED_MONTH_KEYS: dict[str, str] = {
-    f"{name} · named months": name for name in DCE_CRUSH_MONTH_ROOTS
+    f"{name} · named months": name for name in DCE_NAMED_MONTH_ROOTS
 }
 
 # ---------------------------------------------------------------------------

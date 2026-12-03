@@ -320,6 +320,19 @@ def captured_contract_tickers() -> frozenset[str]:
     return frozenset(df["ticker"].astype(str))
 
 
+def captured_dce_contracts() -> frozenset[str]:
+    """Sina contract codes (``Y2609``) `dce_contract_bars` already holds rows for.
+
+    Layer 9 back-probes an expired listed month only while it is absent here
+    (#746): its history no longer changes once delivery has passed.
+    """
+    df = _read_table("dce_contract_bars", date_cols=(),
+                     sql="SELECT DISTINCT contract FROM dce_contract_bars")
+    if df.empty or "contract" not in df.columns:
+        return frozenset()
+    return frozenset(df["contract"].astype(str))
+
+
 def read_dce_futures(commodity: str | None = None) -> pd.DataFrame:
     """Read DCE futures data from SQLite."""
     return _read_table("dce_futures", "commodity", commodity, missing_ok=False)

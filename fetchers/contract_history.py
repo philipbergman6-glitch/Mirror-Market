@@ -53,17 +53,17 @@ NUM_LISTED_CONTRACTS = 6
 
 
 def _expired_candidates(root: str, exchange: str, trading_months: list[int],
-                        today: date) -> list[dict]:
+                        today: date, lookback_months: int = EXPIRED_LOOKBACK_MONTHS) -> list[dict]:
     """Contracts whose delivery month fell in the recent past.
 
-    Walks EXPIRED_LOOKBACK_MONTHS calendar months back from today and keeps
+    Walks ``lookback_months`` calendar months back from today and keeps
     the ones this commodity trades. The current month is *not* here — it is
     a listed candidate (it trades into its own delivery month) and belongs
     to the forward roster.
     """
     candidates: list[dict] = []
     year, month = today.year, today.month
-    for _ in range(EXPIRED_LOOKBACK_MONTHS):
+    for _ in range(lookback_months):
         month -= 1
         if month == 0:
             year, month = year - 1, 12
@@ -120,7 +120,9 @@ def _bars_rows(df: pd.DataFrame, commodity: str, contract: dict) -> list[dict]:
 
 
 def fetch_contract_bars(commodity: str, *, already_captured: frozenset[str] = frozenset(),
-                        today: date | None = None) -> pd.DataFrame:
+                        today: date | None = None,
+                        expired_lookback_months: int = EXPIRED_LOOKBACK_MONTHS,
+                        include_listed: bool = True) -> pd.DataFrame:
     """Daily bar history for one commodity's named contracts.
 
     Parameters
@@ -133,6 +135,12 @@ def fetch_contract_bars(commodity: str, *, already_captured: frozenset[str] = fr
         contracts are always re-fetched, because theirs grows daily.
     today : date | None
         Clock injection point for tests; defaults to today.
+    expired_lookback_months : int
+        How far back the expired probe reaches. The daily run keeps the
+        default; scripts/backfill_contract_bars.py widens it once (#746).
+    include_listed : bool
+        False skips the listed roster — a backfill asks only for expired
+        months, the daily run re-fetches the listed ones anyway.
 
     Returns
     -------
@@ -152,9 +160,9 @@ def fetch_contract_bars(commodity: str, *, already_captured: frozenset[str] = fr
         root=spec["root"], exchange=spec["exchange"],
         trading_months=spec["months"], num_contracts=NUM_LISTED_CONTRACTS,
         today=today,
-    )
+    ) if include_listed else []
     expired = _expired_candidates(
-        spec["root"], spec["exchange"], spec["months"], today,
+        spec["root"], spec["exchange"], spec["months"], today, expired_lookback_months,
     )
 
     rows: list[dict] = []

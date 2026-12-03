@@ -28,11 +28,14 @@ import requests
 from config import (
     AKSHARE_CALL_TIMEOUT,
     DCE_CONTRACTS,
-    DCE_CRUSH_MONTH_ROOTS,
     DCE_CRUSH_MONTHS,
     DCE_CRUSH_MONTHS_AHEAD,
     DCE_FETCH_BUDGET_S,
+    DCE_NAMED_BACKFILL_BUDGET_S,
     DCE_NAMED_MONTH_KEYS,
+    DCE_NAMED_MONTH_ROOTS,
+    DCE_NAMED_MONTHS_AHEAD,
+    DCE_NAMED_MONTHS_BACK,
     MAX_RETRIES,
 )
 from fetchers._backoff import retry_sleep
@@ -160,7 +163,8 @@ def crush_delivery_months(today: date, count: int = DCE_CRUSH_MONTHS_AHEAD) -> l
     """The next ``count`` crush months (YYYY-MM) whose delivery has not begun.
 
     Strictly after today's month: the crush never strikes a month in delivery
-    (analysis.futures.crush.strike_month_crush), so fetching one buys nothing.
+    (analysis.futures.crush.strike_month_crush). Layer 9's named-month roster
+    (``named_month_roster``) always covers this window (#746).
     """
     out: list[str] = []
     year, month = today.year, today.month
@@ -173,32 +177,83 @@ def crush_delivery_months(today: date, count: int = DCE_CRUSH_MONTHS_AHEAD) -> l
     return out
 
 
-def fetch_dce_crush_months(today: date | None = None) -> dict[str, pd.DataFrame]:
-    """Named delivery months for the three Dalian crush legs (B29 #503).
+def _month_offset(today: date, offset: int) -> tuple[int, int]:
+    """(year, month) ``offset`` calendar months from today's month."""
+    index = today.year * 12 + today.month - 1 + offset
+    return index // 12, index % 12 + 1
+
+
+def named_month_roster(today: date, stored: frozenset[str] = frozenset()
+                       ) -> dict[str, list[tuple[str, str, bool]]]:
+    """``{product: [(sina_symbol, "YYYY-MM", is_backfill), ...]}`` for Layer 9's named months (#746).
+
+    Forward: every listed month from the current delivery month through
+    ``DCE_NAMED_MONTHS_AHEAD`` months ahead, fetched every run, because a listed
+    contract's history grows daily and the continuous leg can sit on any of
+    them. Back: listed months up to ``DCE_NAMED_MONTHS_BACK`` months back that
+    the store holds no bar for (``stored`` = contract codes already in
+    ``dce_contract_bars``); an expired month's history no longer changes.
+    """
+    roster: dict[str, list[tuple[str, str, bool]]] = {}
+    for name, (root, listed) in DCE_NAMED_MONTH_ROOTS.items():
+        rows: list[tuple[str, str, bool]] = []
+        for offset in range(-DCE_NAMED_MONTHS_BACK, DCE_NAMED_MONTHS_AHEAD + 1):
+            year, month = _month_offset(today, offset)
+            if month not in listed:
+                continue
+            symbol = f"{root}{year % 100:02d}{month:02d}"
+            backfill = offset < 0
+            if backfill and symbol in stored:
+                continue
+            rows.append((symbol, f"{year:04d}-{month:02d}", backfill))
+        roster[name] = rows
+    return roster
+
+
+def fetch_dce_named_months(today: date | None = None,
+                           stored: frozenset[str] = frozenset()) -> dict[str, pd.DataFrame]:
+    """Named delivery months behind each continuous Sina leg (B29 #503, #746).
 
     One frame per product, keyed by ``config.DCE_NAMED_MONTH_KEYS``, every
     row carrying its ``contract`` ("B2611") and ``delivery_month``
-    ("2026-11"). A contract Sina does not answer is logged and left out — the
-    crush then falls to a month that is present, or is withheld naming the
-    gap; it is never filled from the continuous series.
+    ("2026-11"). These feed the crush (B/Y/M) and name the contract a
+    continuous close printed on (``app.contract_roll.leg_contract``). A
+    contract Sina does not answer is logged and left out — the crush then
+    falls to a month that is present, or is withheld naming the gap; a move
+    on that day is withheld; nothing is filled from the continuous series.
+
+    The forward roster runs first under ``DCE_FETCH_BUDGET_S``; back-probes
+    after it under their own ``DCE_NAMED_BACKFILL_BUDGET_S``. A back month the
+    budget did not reach is named in a WARNING and probed by the next run.
     """
     today = today or date.today()
-    months = crush_delivery_months(today)
+    roster = named_month_roster(today, stored)
     names = {name: key for key, name in DCE_NAMED_MONTH_KEYS.items()}
-    results: dict[str, pd.DataFrame] = {}
-    deadline = time.monotonic() + DCE_FETCH_BUDGET_S
-    for name, (root, _) in DCE_CRUSH_MONTH_ROOTS.items():
-        frames = []
-        for delivery_month in months:
-            symbol = f"{root}{delivery_month[2:4]}{delivery_month[5:7]}"
-            logger.info("Fetching %s (DCE %s) ...", name, symbol)
+    frames: dict[str, list[pd.DataFrame]] = {name: [] for name in roster}
+
+    def run(backfill: bool, budget_s: float) -> None:
+        deadline = time.monotonic() + budget_s
+        pending = [(name, symbol, month) for name, rows in roster.items()
+                   for symbol, month, is_back in rows if is_back == backfill]
+        for i, (name, symbol, month) in enumerate(pending):
+            if backfill and time.monotonic() >= deadline:
+                logger.warning(
+                    "DCE named-month backfill budget (%ss) spent — %d month(s) not yet captured, "
+                    "probed again next run: %s", budget_s, len(pending) - i,
+                    ", ".join(s for _, s, _ in pending[i:]),
+                )
+                return
+            logger.info("Fetching %s (DCE %s)%s ...", name, symbol, " [backfill]" if backfill else "")
             df = fetch_one(symbol, deadline=deadline)
             if df.empty:
-                logger.warning("DCE %s returned no bars — %s %s is absent", symbol, name, delivery_month)
+                logger.warning("DCE %s returned no bars — %s %s is absent", symbol, name, month)
                 continue
-            frames.append(df.assign(contract=symbol, delivery_month=delivery_month))
-        results[names[name]] = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-    return results
+            frames[name].append(df.assign(contract=symbol, delivery_month=month))
+
+    run(False, DCE_FETCH_BUDGET_S)
+    run(True, DCE_NAMED_BACKFILL_BUDGET_S)
+    return {names[name]: pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+            for name, parts in frames.items()}
 
 
 # ── Quick self-test ─────────────────────────────────────────────────

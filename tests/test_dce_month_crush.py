@@ -486,7 +486,7 @@ def test_layer9_named_months_round_trip_into_the_crush(monkeypatch, patched_db):
         })
 
     monkeypatch.setattr(akshare, "fetch_one", fake_fetch_one)
-    frames = akshare.fetch_dce_crush_months(date(2026, 10, 18))
+    frames = akshare.fetch_dce_named_months(date(2026, 10, 18))
     assert set(frames) == set(config.DCE_NAMED_MONTH_KEYS)
     assert {"B2611", "Y2611", "M2611", "B2701", "Y2701", "M2701"} <= set(asked)
     for key, frame in frames.items():
@@ -504,4 +504,4 @@ def test_layer9_named_months_round_trip_into_the_crush(monkeypatch, patched_db):
 def test_the_named_month_frames_are_layer9_catalog_keys():
     """A product whose named months all failed is a named coverage gap."""
     assert set(config.DCE_NAMED_MONTH_KEYS) <= set(config.LAYER_KEY_CATALOGS["dce"])
-    assert config.layer_expected_keys("dce") == len(config.DCE_CONTRACTS) + 3
+    assert config.layer_expected_keys("dce") == len(config.DCE_CONTRACTS) + len(config.DCE_NAMED_MONTH_ROOTS)
