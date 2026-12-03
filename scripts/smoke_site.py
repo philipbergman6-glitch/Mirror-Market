@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -225,6 +226,37 @@ def _globe_failure(width: int, path: str, soup: BeautifulSoup) -> str | None:
     return f"globe did not render at {width}px: {path} — {why}"
 
 
+#: Browser probes at once (#701 speed). Each probe is its own headless Chrome on one page at one
+#: width; none shares state with another, so running them together changes no verdict, only the
+#: wall time (51 s one after another on CI run 47059485177, 30 probes).
+VIEWPORT_JOBS = 4
+VIEWPORTS = ((1440, 1000), (390, 844))
+
+
+def _viewport_probe(
+    base_url: str, chrome: str, width: int, height: int, path: str, expected: datetime | None,
+) -> str | None:
+    """One page at one width: None when it measured a fit, else the failure."""
+    command = [
+        # Software WebGL for the globe on a GPU-less runner (tests/test_smoke_site_globe.py
+        # has the measurements); --disable-gpu would leave the page no WebGL context.
+        chrome, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox",
+        "--run-all-compositor-stages-before-draw",
+        f"--virtual-time-budget={VIRTUAL_TIME_BUDGET_MS}",
+        f"--window-size={width},{height}", "--dump-dom",
+        base_url.rstrip("/") + "/" + path,
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        # A hung browser is a verdict, not a crash: name the page and
+        # keep checking the rest, so the run summary shows the extent.
+        return f"browser timed out at {width}px: {path}"
+    if result.returncode:
+        return f"browser failed at {width}px: {path} (exit {result.returncode})"
+    return _probe_failure(width, path, result.stdout, result.stderr or "", expected=expected)
+
+
 def _viewport_failures(
     base_url: str,
     chrome: str,
@@ -232,32 +264,11 @@ def _viewport_failures(
     expected: datetime | None = None,
     with_world: bool = True,
 ) -> list[str]:
-    failures: list[str] = []
-    for width, height in ((1440, 1000), (390, 844)):
-        for path in expected_site_paths(with_world=with_world):
-            command = [
-                # Software WebGL for the globe on a GPU-less runner (tests/test_smoke_site_globe.py
-                # has the measurements); --disable-gpu would leave the page no WebGL context.
-                chrome, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox",
-                "--run-all-compositor-stages-before-draw",
-                f"--virtual-time-budget={VIRTUAL_TIME_BUDGET_MS}",
-                f"--window-size={width},{height}", "--dump-dom",
-                base_url.rstrip("/") + "/" + path,
-            ]
-            try:
-                result = subprocess.run(command, capture_output=True, text=True, timeout=30)
-            except subprocess.TimeoutExpired:
-                # A hung browser is a verdict, not a crash: name the page and
-                # keep checking the rest, so the run summary shows the extent.
-                failures.append(f"browser timed out at {width}px: {path}")
-                continue
-            if result.returncode:
-                failures.append(f"browser failed at {width}px: {path} (exit {result.returncode})")
-                continue
-            failure = _probe_failure(width, path, result.stdout, result.stderr or "", expected=expected)
-            if failure:
-                failures.append(failure)
-    return failures
+    """Every page at every width, VIEWPORT_JOBS at once; failures in width-then-page order."""
+    probes = [(w, h, path) for w, h in VIEWPORTS for path in expected_site_paths(with_world=with_world)]
+    with ThreadPoolExecutor(max_workers=VIEWPORT_JOBS) as pool:
+        verdicts = list(pool.map(lambda pr: _viewport_probe(base_url, chrome, *pr, expected), probes))
+    return [v for v in verdicts if v]
 
 
 def _serve(root: Path):
