@@ -59,15 +59,20 @@ def gnews(q: str, hl: str, gl: str, ceid: str) -> str:
 # home: ISO2 the publisher is national press for (added as a country tag), or None.
 SOURCES = [
     # United States
-    dict(key="usda", name="USDA newsroom", kind="rss", home="US", url="https://www.usda.gov/rss/latest-releases.xml"),
-    dict(key="fas", name="USDA FAS news", kind="rss", home="US",
-         url="https://www.fas.usda.gov/rss/news-and-events.xml"),
+    # usda, fas, sf, reuters, na: the publishers' own feeds refuse automated readers (probed 2026-12-03:
+    # USDA and FAS 403 Akamai, agriculture.com 402, Reuters 401, Notícias Agrícolas 403 Cloudflare), so
+    # their headlines come through Google News, which names the publisher on every item.
+    dict(key="usda", name="Google News: USDA (usda.gov)", kind="gnews", home="US",
+         url=gnews("site:usda.gov", "en-US", "US", "US:en")),
+    dict(key="fas", name="Google News: USDA FAS (fas.usda.gov)", kind="gnews", home="US",
+         url=gnews("site:fas.usda.gov", "en-US", "US", "US:en")),
     dict(key="ams", name="USDA AMS news", kind="rss", home="US", url="https://www.ams.usda.gov/rss.xml"),
     dict(key="farmdoc", name="farmdoc daily", kind="rss", home="US", url="https://farmdocdaily.illinois.edu/feed"),
     dict(key="farmprogress", name="Farm Progress", kind="rss", home="US", url="https://www.farmprogress.com/rss.xml"),
-    dict(key="sf", name="Successful Farming", kind="rss", home="US", url="https://www.agriculture.com/rss"),
-    dict(key="reuters", name="Reuters (direct)", kind="rss", home=None,
-         url="https://www.reuters.com/arc/outboundfeeds/news-sitemap/?outputType=xml"),
+    dict(key="sf", name="Google News: Successful Farming (agriculture.com)", kind="gnews", home="US",
+         url=gnews("site:agriculture.com", "en-US", "US", "US:en")),
+    dict(key="reuters", name="Google News: Reuters (reuters.com)", kind="gnews", home=None,
+         url=gnews("site:reuters.com soybean OR soybeans OR soymeal OR soyoil OR oilseed", "en-US", "US", "US:en")),
     # Global trade press
     dict(key="worldgrain", name="World Grain", kind="rss", home=None, url="https://www.world-grain.com/rss/articles"),
     dict(key="bloomberg", name="Bloomberg Markets", kind="rss", home=None,
@@ -75,16 +80,14 @@ SOURCES = [
     dict(key="hellenic", name="Hellenic Shipping News", kind="rss", home=None,
          url="https://www.hellenicshippingnews.com/feed/"),
     # Brazil
-    dict(key="na", name="Notícias Agrícolas RSS", kind="rss", home="BR",
-         url="https://www.noticiasagricolas.com.br/rss/"),
+    dict(key="na", name="Google News: Notícias Agrícolas (noticiasagricolas.com.br)", kind="gnews", home="BR",
+         url=gnews("site:noticiasagricolas.com.br", "pt-BR", "BR", "BR:pt-419")),
     dict(key="canalrural", name="Canal Rural", kind="rss", home="BR", url="https://www.canalrural.com.br/feed/"),
     # Argentina
     dict(key="bcr", name="Bolsa de Comercio de Rosario", kind="html:bcr", home="AR",
          url="https://www.bcr.com.ar/es/mercados/investigacion-y-desarrollo/informativo-semanal"),
     dict(key="magyp", name="Argentina, Secretaría de Agricultura", kind="html:argob", home="AR",
          url="https://www.argentina.gob.ar/economia/agricultura/noticias"),
-    dict(key="bcba", name="Bolsa de Cereales de Buenos Aires", kind="rss", home="AR",
-         url="https://www.bolsadecereales.com/rss"),
     dict(key="lanacion", name="La Nación Campo", kind="rss", home="AR",
          url="https://www.lanacion.com.ar/arc/outboundfeeds/rss/category/economia/campo/"),
     dict(key="clarin", name="Clarín Rural", kind="rss", home="AR", url="https://www.clarin.com/rss/rural/"),
@@ -136,6 +139,13 @@ SOURCES = [
          url=gnews("soybean Nigeria", "en-NG", "NG", "NG:en")),
     dict(key="gn_policy", name="Google News: soybean tariff, export tax", kind="gnews", home=None,
          url=gnews('soybean tariff OR "export tax" OR "import duty"', "en-US", "US", "US:en")),
+]
+
+# Sources no longer read, each with why: shown on the mod, so a reader knows the gap is known.
+DROPPED = [
+    dict(name="Bolsa de Cereales de Buenos Aires", url="https://www.bolsadecereales.com/rss",
+         reason="HTTP 403 on the feed and the whole site (probed 2026-12-03), and Google News carries no "
+                "headline of it, only page names; Argentina's soy news comes from the other Argentine sources"),
 ]
 
 # Per-source titles that are listings, not headlines (exact prefixes, shown here so nothing is hidden).
@@ -362,13 +372,16 @@ def parse_mofcom(raw: bytes, src: dict) -> list[dict]:
     """Listing gives titles; the listing's own date column is ambiguous (mm/dd vs dd/mm), so the date
     is read from each relevant article's PubDate meta tag (title and date only, no body is kept)."""
     doc = lhtml.fromstring(raw)
-    cands, seen = [], set()
+    cands, seen, out = [], set(), []
     for a in doc.xpath("//a[contains(@href,'/art/')]"):
         t, h = text(a.get("title") or a.text_content()), urljoin(src["url"], a.get("href"))
-        if len(t) > 20 and h not in seen and keep(t):
-            seen.add(h)
+        if len(t) <= 20 or h in seen:
+            continue
+        seen.add(h)
+        if keep(t):
             cands.append((t, h))
-    out = []
+        else:  # read and judged off topic from its title: counted as such, its page never fetched
+            out.append(dict(title=t, link=h, at=None, publisher=None, off_topic=True))
     for t, h in cands[:15]:
         try:
             page = get({**src, "url": h})
@@ -423,10 +436,11 @@ def run(src: dict) -> tuple[dict, list[dict]]:
               kept=0,
               not_reached=0)
     unreached = [r["unreached"] for r in rows if r.get("unreached")]
+    fetched = [r for r in rows if not r.get("off_topic")]  # article pages this source asked for
     if unreached:
         st["not_reached"] = len(unreached)
-        why = f"{len(unreached)} of {len(rows)} article pages not reached ({unreached[0]})"
-        if len(unreached) == len(rows):
+        why = f"{len(unreached)} of {len(fetched)} article pages not reached ({unreached[0]})"
+        if len(unreached) == len(fetched):
             return dict(key=src["key"], name=src["name"], url=src["url"], ok=False, reason=why), []
         st["partial"] = why
     items = []
@@ -434,6 +448,9 @@ def run(src: dict) -> tuple[dict, list[dict]]:
         if r.get("unreached"):
             continue
         if not r["title"] or not r["link"]:
+            continue
+        if r.get("off_topic"):
+            st["off_topic"] += 1
             continue
         if r["at"] is None:
             st["undated"] += 1
@@ -495,6 +512,7 @@ def main() -> None:
         items=items, by_country=by_country, policy_watch=policy, held_back=held,
         sources=sources, failed=[dict(name=s["name"], reason=s["reason"] if not s["ok"] else s["partial"])
                                   for s in sources if not s["ok"] or s.get("partial")],
+        dropped=DROPPED,
     )
     E.write("news", payload)
     print(f"{len(items)} items, {len(held)} held back, {sum(s['ok'] for s in sources)}/{len(sources)} sources answered",

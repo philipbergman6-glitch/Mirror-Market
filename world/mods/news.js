@@ -44,11 +44,15 @@
       const failed = N.failed.length
         ? `<p class="fine mod-news-failed">Not reached on this run: ${N.failed.map(f => `<span title="${esc(f.reason)}">${esc(f.name)} (${esc(shortWhy(f.reason))})</span>`).join(', ')}.</p>`
         : '';
+      // Sources the exporter no longer reads (export_news DROPPED), each with why.
+      const dropped = (N.dropped || []).length
+        ? `<p class="fine mod-news-failed">Not read: ${N.dropped.map(d => `${esc(d.name)} (${tidy(d.reason)})`).join('; ')}.</p>`
+        : '';
       const held = N.held_back.length
         ? `<p class="fine">${N.held_back.length} headline${N.held_back.length === 1 ? '' : 's'} held back by the wording rules (a claim this site does not make).</p>`
         : '';
       return `${head}${lead}${list}
-        <p class="fine">Titles as published: not summaries, not translations. Matched to a country by the words in the title, or the publisher's home country. Dates in UTC. Fetched ${dShort(N.fetched_at)}, ${hhmm(N.fetched_at)} UTC.</p>${held}${failed}`;
+        <p class="fine">Titles as published: not summaries, not translations. Matched to a country by the words in the title, or the publisher's home country. Dates in UTC. Fetched ${dShort(N.fetched_at)}, ${hhmm(N.fetched_at)} UTC.</p>${held}${failed}${dropped}`;
     }
 
     function render(iso) {
