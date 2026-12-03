@@ -602,7 +602,7 @@
     EDITION = Object.freeze({ date: d10(D.generated_at), session: d10(sess), label: `Edition of ${DOW[gen.getUTCDay()]} ${dLong(D.generated_at)}` });
     $('#stamp').textContent = `${EDITION.label} · prices from the ${dShort(sess)} session · daily, not live`;
   }
-  // The headline's 1-day move on ONE named contract (export_world named_session_moves, #701): never the
+  // The headline's 1-day move on ONE named contract (app.block_builders.price_block via app/contract_roll.py, #701/#737): never the
   // continuous front's two prints across a roll. Withheld: the reason, as exported.
   function cbotChange() {
     const sm = block('cbot', 'price')?.data?.headline?.session_move; if (!sm) return null;

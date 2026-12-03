@@ -47,6 +47,7 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> sqlite3.Connection:
         schema._CREATE_CURRENCIES,
         schema._CREATE_DCE_FUTURES,
         schema._CREATE_DCE_CONTRACT_BARS,
+        schema._CREATE_CONTRACT_BARS,
         schema._CREATE_BRAZIL_SPOT,
         schema._CREATE_FORWARD_CURVE,
         schema._CREATE_WEATHER,
