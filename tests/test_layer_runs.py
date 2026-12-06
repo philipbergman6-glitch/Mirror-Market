@@ -2,7 +2,8 @@
 
 Append-only, one row per (run, layer). Every test points
 ``pipeline.history.HISTORY_DIR`` at ``tmp_path`` — the history-write guard
-refuses the real directory, and only the deploy workflow writes there.
+refuses the real directory, and only workflows on main write there (the daily
+deploy and the manual ``backfill-*.yml`` runs).
 """
 
 from __future__ import annotations

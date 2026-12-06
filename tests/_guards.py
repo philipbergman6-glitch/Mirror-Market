@@ -81,7 +81,7 @@ def _is_protected(path: object) -> bool:
 def _refuse(operation: str, path: object) -> None:
     raise HistoryWriteBlocked(
         f"test tried to {operation} {path!r} inside {_PROTECTED_DIR}. "
-        "data/history/ is committed state — only the deploy workflow writes it. "
+        "data/history/ is committed state — only workflows on main write it (daily deploy, backfill-*.yml). "
         "Point pipeline.history.HISTORY_DIR at tmp_path instead."
     )
 

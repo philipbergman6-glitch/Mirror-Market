@@ -29,8 +29,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # data/history/ is CI-owned: the daily deploy workflow snapshots it back to
-  # main. Human branches must never carry CSV edits — a stale local export
+  # data/history/ is CI-owned: only workflows on main write it (the daily
+  # deploy and the manual backfill-*.yml runs). Human branches must never carry CSV edits — a stale local export
   # merged over CI's fresher snapshot silently loses unrecoverable history.
   history-guard:
     if: github.event_name == 'pull_request'
@@ -54,7 +54,7 @@ jobs:
           git fetch origin ${{ github.base_ref }}
           CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD -- data/history/)
           if [ -n "$CHANGED" ]; then
-            echo "::error::data/history/ is written only by the daily deploy workflow. Drop these files from the PR (git checkout origin/${{ github.base_ref }} -- data/history/):"
+            echo "::error::data/history/ is written only by workflows on main (the daily deploy and the manual backfill-*.yml runs). Drop these files from the PR (git checkout origin/${{ github.base_ref }} -- data/history/):"
             echo "$CHANGED"
             exit 1
           fi
