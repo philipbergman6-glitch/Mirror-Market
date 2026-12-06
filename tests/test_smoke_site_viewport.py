@@ -49,7 +49,7 @@ def _browser(monkeypatch, stdout: str, stderr: str = "", returncode: int = 0) ->
         calls.append(command)
         return subprocess.CompletedProcess(command, returncode, stdout=stdout, stderr=stderr)
 
-    monkeypatch.setattr(smoke_site.subprocess, "run", run)
+    monkeypatch.setattr(smoke_site, "_run_browser", run)
     return calls
 
 
@@ -149,7 +149,7 @@ def test_probes_run_at_once_and_failures_keep_the_page_order(monkeypatch):
             live[0] -= 1
         return subprocess.CompletedProcess(command, 0, stdout=_page("overflow:3"), stderr="")
 
-    monkeypatch.setattr(smoke_site.subprocess, "run", run)
+    monkeypatch.setattr(smoke_site, "_run_browser", run)
     failures = smoke_site._viewport_failures("https://example.test/site/", "chrome")
     assert peak[0] > 1
     assert failures == [f"viewport overflow at {w}px: {p} (overflow:3)" for w in (1440, 390) for p in pages]

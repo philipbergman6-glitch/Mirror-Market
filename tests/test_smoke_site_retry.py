@@ -50,7 +50,7 @@ def test_each_probe_gets_its_own_fresh_profile_dir_removed_afterwards(monkeypatc
         (profile / "Default").mkdir()  # Chrome writes into it
         return subprocess.CompletedProcess(command, 0, stdout=OK, stderr="")
 
-    monkeypatch.setattr(smoke_site.subprocess, "run", run)
+    monkeypatch.setattr(smoke_site, "_run_browser", run)
     assert smoke_site._viewport_failures("https://example.test/", "chrome") == []
     assert len(seen) == 6
     assert len({profile for profile, _, _ in seen}) == 6  # never shared
@@ -73,7 +73,7 @@ def _scripted(monkeypatch, outcomes: dict[tuple[int, str], list]) -> list[tuple[
         stdout, stderr = answer if isinstance(answer, tuple) else (answer, "")
         return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr=stderr)
 
-    monkeypatch.setattr(smoke_site.subprocess, "run", run)
+    monkeypatch.setattr(smoke_site, "_run_browser", run)
     return calls
 
 
@@ -129,3 +129,60 @@ def test_a_failure_about_the_page_is_not_rerun(monkeypatch, one_page, capsys, an
     assert len(failures) == 1 and expected in failures[0]
     assert calls.count((1440, "players.html")) == 1
     assert "RETRY" not in capsys.readouterr().out
+
+
+FAKE_CHROME = """\
+#!{python}
+import subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+open({pidfile!r}, "w").write(str(child.pid))
+time.sleep(60)
+"""
+
+
+def _alive(pid: int) -> bool:
+    import os
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # a zombie (killed, not yet reaped by its dead parent's reaper) burns no CPU
+    status = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
+    return bool(status.strip()) and not status.strip().startswith("Z")
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "killpg"), reason="process groups are POSIX")
+def test_a_timed_out_browser_takes_its_children_with_it(monkeypatch, tmp_path):
+    """A timeout used to kill only Chrome's main process; its renderer/GPU children kept the CPU
+    busy through the solo re-run, recreating the starvation the re-run exists to escape."""
+    import sys
+    import time
+
+    pidfile = tmp_path / "child.pid"
+    chrome = tmp_path / "chrome"
+    chrome.write_text(FAKE_CHROME.format(python=sys.executable, pidfile=str(pidfile)))
+    chrome.chmod(0o755)
+    monkeypatch.setattr(smoke_site, "PROBE_TIMEOUT_S", 1)
+
+    probe = smoke_site._viewport_probe("http://127.0.0.1:1/", str(chrome), 390, 844, "a.html", None)
+
+    assert probe.verdict == "browser timed out at 390px: a.html" and probe.transient
+    child = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while _alive(child) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not _alive(child)
+
+
+def test_a_browser_that_finishes_hands_back_its_dump_and_exit_code(tmp_path):
+    import sys
+
+    chrome = tmp_path / "chrome"
+    chrome.write_text(f"#!{sys.executable}\nimport sys\nprint({OK!r})\nprint('warn', file=sys.stderr)\nsys.exit(0)\n")
+    chrome.chmod(0o755)
+    probe = smoke_site._viewport_probe("http://127.0.0.1:1/", str(chrome), 1440, 1000, "a.html", None)
+    assert probe == smoke_site._Probe(None)
+    chrome.write_text(f"#!{sys.executable}\nimport sys\nsys.exit(3)\n")
+    failed = smoke_site._viewport_probe("http://127.0.0.1:1/", str(chrome), 1440, 1000, "a.html", None)
+    assert failed == smoke_site._Probe("browser failed at 1440px: a.html (exit 3)")

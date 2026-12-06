@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -238,7 +241,32 @@ def _globe_failure(width: int, path: str, soup: BeautifulSoup) -> str | None:
 #: 47326755957, 47362569452). 2 keeps part of the gain with headroom per browser; a probe that
 #: still times out is re-run once, alone (_viewport_failures).
 VIEWPORT_JOBS = 2
+#: Wall-clock seconds one browser probe gets before it is a timeout.
+PROBE_TIMEOUT_S = 30
 VIEWPORTS = ((1440, 1000), (390, 844))
+
+
+def _run_browser(command: list[str], *, timeout: float) -> subprocess.CompletedProcess[str]:
+    """Run one browser in its own process group; on timeout kill the whole group, then re-raise.
+
+    subprocess.run's timeout kills only Chrome's main process; its renderer and GPU children
+    outlived it and kept the CPU busy through the solo re-run that exists to escape exactly that
+    contention. POSIX only (os.killpg): the runners are Linux, development is macOS.
+    """
+    proc = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):  # the group exited between the timeout and the kill
+            os.killpg(proc.pid, signal.SIGKILL)
+        try:
+            proc.communicate(timeout=5)  # reap; bounded in case a process outside the group holds a pipe
+        except subprocess.TimeoutExpired:
+            proc.wait()
+        raise
+    return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
 
 
 @dataclass(frozen=True)
@@ -267,7 +295,7 @@ def _viewport_probe(
             base_url.rstrip("/") + "/" + path,
         ]
         try:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            result = _run_browser(command, timeout=PROBE_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             # A hung browser is a verdict, not a crash: name the page and
             # keep checking the rest, so the run summary shows the extent.
@@ -277,7 +305,7 @@ def _viewport_probe(
     load_failed = _PAGE_LOAD_FAILED.search(result.stderr or "")
     return _Probe(
         _probe_failure(width, path, result.stdout, result.stderr or "", expected=expected),
-        transient=bool(load_failed) and load_failed.group(1) in TRANSIENT_LOAD_ERRORS,
+        transient=load_failed is not None and load_failed.group(1) in TRANSIENT_LOAD_ERRORS,
     )
 
 
@@ -296,7 +324,7 @@ def _viewport_failures(
     """
     probes = [(w, h, path) for w, h in VIEWPORTS for path in expected_site_paths(with_world=with_world)]
     with ThreadPoolExecutor(max_workers=VIEWPORT_JOBS) as pool:
-        results = list(pool.map(lambda pr: _viewport_probe(base_url, chrome, *pr, expected), probes))
+        results = list(pool.map(lambda pr: _viewport_probe(base_url, chrome, pr[0], pr[1], pr[2], expected), probes))
     # A transient failure gets one re-run, alone, once the pool is done; its second verdict is final.
     verdicts = []
     for (width, height, path), first in zip(probes, results, strict=True):

@@ -125,7 +125,7 @@ def test_a_hung_browser_is_a_named_failure_not_a_crash(monkeypatch):
         calls.append(command[-1])
         raise subprocess.TimeoutExpired(command, kwargs.get("timeout", 30))
 
-    monkeypatch.setattr(smoke_site.subprocess, "run", fake_run)
+    monkeypatch.setattr(smoke_site, "_run_browser", fake_run)
     monkeypatch.setattr(smoke_site, "expected_site_paths", lambda **_: ("index.html", "briefing.html"))
 
     failures = smoke_site._viewport_failures("http://127.0.0.1:1", "chrome")
