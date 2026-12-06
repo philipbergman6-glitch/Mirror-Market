@@ -65,6 +65,16 @@ def test_a_leg_with_no_named_contract_record_withholds_its_weekly_move(patched_d
     assert move["reason"] == f"5-session move withheld: {NO_RECORD}"
 
 
+def test_a_missing_database_is_an_error_not_a_withheld_move(tmp_path, monkeypatch):
+    """Both callers ask only after reading this leg's rows from the DB (invariant 1)."""
+    from pipeline import query
+
+    monkeypatch.setattr(query, "DB_PATH", str(tmp_path / "absent.db"))
+    with pytest.raises(FileNotFoundError):
+        named_lookback_move("dce_futures", "CZCE Rapeseed Oil", 5)
+    assert not (tmp_path / "absent.db").exists()
+
+
 # ── the relative-value panel (analysis.soy_analytics.relative_value_analysis) ──
 PALM = [("2026-11-18", 1080.75), ("2026-11-19", 1075.0), ("2026-11-20", 1065.25), ("2026-11-23", 1059.25),
         ("2026-11-24", 1065.25), ("2026-11-25", 1065.0), ("2026-11-27", 1067.5), ("2026-11-30", 1066.75)]

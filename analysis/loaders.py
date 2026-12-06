@@ -154,7 +154,7 @@ def named_lookback_move(table: str, key: str, back: int) -> dict:
     change on a series that may have rolled is a calendar spread, not a move.
 
     Returns ``{pct, as_of, prior_as_of, contract, note, reason}``; ``note``
-    names a roll measured across.
+    names a roll measured across. Raises ``FileNotFoundError`` with no DB.
     """
     import os
 
@@ -168,8 +168,9 @@ def named_lookback_move(table: str, key: str, back: int) -> dict:
     out: dict[str, Any] = {"pct": None, "as_of": None, "prior_as_of": None, "contract": None,
                            "note": None, "reason": None}
     if not os.path.exists(query.DB_PATH):
-        out["reason"] = f"{what}: no database"
-        return out
+        # Every caller asks only after reading this leg's rows from the DB, so
+        # a missing file here is a broken run, not a move to withhold (inv. 1).
+        raise FileNotFoundError(f"named_lookback_move: no database at {query.DB_PATH}")
     with managed_connection(query.get_connection()) as conn:
         rows = conn.execute(
             f"SELECT Date, Close FROM {table} WHERE commodity=? AND Close IS NOT NULL "  # noqa: S608 — table checked above
