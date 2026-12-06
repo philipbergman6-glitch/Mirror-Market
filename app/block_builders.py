@@ -55,7 +55,13 @@ from app.blocks import (
     absent_reason,
     make_block,
 )
-from app.contract_roll import FUTURES_TABLES, leg_contract, session_move
+from app.contract_roll import (
+    ADJUSTED_BAR_COLUMNS,
+    FUTURES_TABLES,
+    adjusted_series_bars,
+    leg_contract,
+    session_move,
+)
 from app.markets import Market, Source, TierResult, _ingest_status
 from pipeline.units import kg_to_metric_tons, kg_to_million_metric_tons
 from pricing.fx_alignment import FxResolution, align_fx
@@ -1470,7 +1476,9 @@ def _named_signals(
 
     CBOT ``prices`` and Dalian ``dce_futures`` switch contracts on a roll, and
     an MA crossover or MACD turn read across the switch is a calendar-spread
-    step called a move (A4 #301). The chips read the newest named contract's
+    step called a move (A4 #301). Where the table's ``config.CONTINUOUS_FUTURES``
+    entry declares an adjusted series (CBOT), the chips read that; otherwise,
+    or where it does not exist yet, they read the newest named contract's
     unbroken run (``app.contract_roll.leg_contract``): a print no named
     contract made ends the run as surely as a roll does, since a roll there
     cannot be ruled out. Until the run holds ``SIGNAL_MIN_OBS`` sessions the
@@ -1478,10 +1486,9 @@ def _named_signals(
     """
     if not rows:
         return [], None
-    if source.table == "prices":
-        adjusted = _named_series_signals(ctx, key, rows)
-        if adjusted is not None:
-            return adjusted
+    adjusted = _named_series_signals(ctx, source.table, key, rows)
+    if adjusted is not None:
+        return adjusted
     named: dict | None = None
     start, why = len(rows), None
     for i in range(len(rows) - 1, -1, -1):
@@ -1512,27 +1519,25 @@ def _named_signals(
 
 
 def _named_series_signals(
-    ctx: SiteContext, key: str, rows: list[tuple[date, float, int]]
+    ctx: SiteContext, table: str, key: str, rows: list[tuple[date, float, int]]
 ) -> tuple[list[dict], str] | None:
-    """A CBOT leg's chips on its named ratio-adjusted series (A4 #301, #738), or None.
+    """A leg's chips on its named ratio-adjusted series (A4 #301, #738), or None.
 
     ``analysis.loaders.enrich_with_technicals`` is the one technicals seam: it
-    stitches Layer 11b's named-contract bars (on this context's connection, up
-    to the leg's own latest print) into a series whose roll is our written
-    rule and whose gap the ratio adjustment removed, so nothing needs
-    suppressing. None where that series does not exist (too short, or no
-    bars): the caller reads the newest contract's run instead.
+    stitches the table's named-contract bars (``app.contract_roll.adjusted_series_bars``,
+    on this context's connection, up to the leg's own latest print) into a
+    series whose roll is our written rule and whose gap the ratio adjustment
+    removed, so nothing needs suppressing. None where that series does not
+    exist (the table's map entry declares none, too short, or no bars): the
+    caller reads the newest contract's run instead.
     """
     from analysis.loaders import NAMED_RATIO, SERIES_KIND_ATTR, enrich_with_technicals
 
-    cols = ("ticker", "contract_month", "Date", "Close", "Volume")
-    found = ctx.conn.execute(
-        f"SELECT {', '.join(cols)} FROM contract_bars WHERE commodity=? AND Date<=? ORDER BY Date",
-        (key, rows[-1][0].isoformat()),
-    ).fetchall()
+    found = adjusted_series_bars(ctx.conn, table, key, rows[-1][0].isoformat())
     if not found:
         return None
-    frame = enrich_with_technicals(key, _close_frame(rows), bars=pd.DataFrame(found, columns=list(cols)))
+    frame = enrich_with_technicals(
+        key, _close_frame(rows), bars=pd.DataFrame(found, columns=list(ADJUSTED_BAR_COLUMNS)))
     if frame.attrs.get(SERIES_KIND_ATTR) != NAMED_RATIO:
         return None
     last = frame.index[-1].date().isoformat()
