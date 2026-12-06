@@ -125,15 +125,15 @@ def test_a_hung_browser_is_a_named_failure_not_a_crash(monkeypatch):
         calls.append(command[-1])
         raise subprocess.TimeoutExpired(command, kwargs.get("timeout", 30))
 
-    monkeypatch.setattr(smoke_site.subprocess, "run", fake_run)
+    monkeypatch.setattr(smoke_site, "_run_browser", fake_run)
     monkeypatch.setattr(smoke_site, "expected_site_paths", lambda **_: ("index.html", "briefing.html"))
 
     failures = smoke_site._viewport_failures("http://127.0.0.1:1", "chrome")
 
     assert failures == [
-        "browser timed out at 1440px: index.html",
-        "browser timed out at 1440px: briefing.html",
-        "browser timed out at 390px: index.html",
-        "browser timed out at 390px: briefing.html",
+        "browser timed out at 1440px: index.html (again when re-run alone)",
+        "browser timed out at 1440px: briefing.html (again when re-run alone)",
+        "browser timed out at 390px: index.html (again when re-run alone)",
+        "browser timed out at 390px: briefing.html (again when re-run alone)",
     ]
-    assert len(calls) == 4
+    assert len(calls) == 8  # each probe once in the pool, then once alone (tests/test_smoke_site_retry.py)

@@ -28,7 +28,7 @@ def _browser(monkeypatch, stdout: str) -> list[list[str]]:
         calls.append(command)
         return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
 
-    monkeypatch.setattr(smoke_site.subprocess, "run", run)
+    monkeypatch.setattr(smoke_site, "_run_browser", run)
     return calls
 
 
