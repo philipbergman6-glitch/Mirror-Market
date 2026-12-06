@@ -1,11 +1,12 @@
-"""A price leg whose rows name their contract never moves across a contract change (#706).
+"""A price leg whose rows name their contract never subtracts two contracts (#706, #737).
 
 The JSE MTM headline is the month with the largest open interest, so it rolls
 (Dec-26 → Mar-27) as positions move. A move from a Dec-26 mark to a Mar-27 mark
 is a calendar spread wearing a session-change label (LAYERS.md → roll-day
-discontinuities), so it is withheld with the roll named — the loading-month rule
-(B39 #540) applied to a named contract. Values: the JSE's own AGR files,
-2026-10-28 → 2026-12-01, as stored by scripts/backfill_jse_mtm.py.
+discontinuities). Across a roll the move is struck on the new month's own prior
+mark (`jse_mtm_curve`, tests/test_price_block_jse_roll.py); here the curve holds
+no such mark, so the move is withheld with the reason. Values: the JSE's own AGR
+files, 2026-10-28 → 2026-12-01, as stored by scripts/backfill_jse_mtm.py.
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ TODAY = date(2026, 12, 2)
 def _connect(soy=SOY_ROWS, sun=SUN_ROWS) -> sqlite3.Connection:
     conn = sqlite3.connect(":memory:")
     for ddl in (schema._CREATE_PRICES, schema._CREATE_CONTRACT_BARS, schema._CREATE_CURRENCIES,
-                schema._CREATE_JSE_MTM_PRICES):
+                schema._CREATE_JSE_MTM_PRICES, schema._CREATE_JSE_MTM_CURVE):
         conn.execute(ddl)
     days = sorted({row[0] for row in (*soy, *sun)})
     for day in days:
@@ -78,17 +79,19 @@ def test_the_sa_price_source_names_its_contract_column(registry):
     assert registry["south_africa"].price.contract_column == "contract"
 
 
-def test_a_move_across_a_contract_roll_is_withheld_with_the_roll_named(registry):
+def test_a_move_across_a_roll_without_the_new_months_prior_mark_is_withheld_with_the_reason(registry):
     legs, _ = _legs(registry, _connect())
     soy, sun = legs[SOY], legs[SUN]
     # Session move: MAR27 on both ends — shown. 9269 vs 9299 ZAR at one rate.
     assert soy["home_chg_1_pct"] == pytest.approx((9269 - 9299) / 9299 * 100)
-    # 21 obs back is DEC26 9,072 (2026-10-30): another contract — withheld.
+    # 21 obs back is DEC26 9,072 (2026-10-30): another contract, and no MAR27 mark stored — withheld.
     assert soy["chg_21_pct"] is None and soy["home_chg_21_pct"] is None
-    assert "21-obs move withheld: contract rolled DEC26 → MAR27 on 2026-11-24 — no like-for-like change" in soy["move_notes"]
+    assert ("21-obs move withheld: no like-for-like session move: rolled from Dec 2026 to Mar 2027 "
+            "and no Mar 2027 close is stored for 2026-10-30") in soy["move_notes"]
     # Sunflower rolled on 11-26; 5 obs back is DEC26 on 11-24.
     assert sun["chg_5_pct"] is None
-    assert any("contract rolled DEC26 → MAR27 on 2026-11-26" in note for note in sun["move_notes"])
+    assert ("5-obs move withheld: no like-for-like session move: rolled from Dec 2026 to Mar 2027 "
+            "and no Mar 2027 close is stored for 2026-11-24") in sun["move_notes"]
     assert sun["home_chg_1_pct"] == pytest.approx((9425 - 9218) / 9218 * 100)
     assert (soy["contract"], sun["contract"]) == ("MAR27", "MAR27")
 
@@ -116,11 +119,12 @@ def _ledger_sa(registry, conn, today: date) -> dict:
     return next(r for r in data["rows"] if r["leg_id"] == "south_africa:safex")
 
 
-def test_the_ledger_leg_withholds_a_move_across_a_roll(registry):
+def test_the_ledger_leg_withholds_a_move_across_a_roll_without_the_new_months_prior_mark(registry):
     # Newest soy print 11-24 is MAR27; the one before, 11-23, is DEC26.
     row = _ledger_sa(registry, _connect(soy=SOY_ROWS[:19], sun=SUN_ROWS[:1]), date(2026, 11, 25))
     assert row["usd_chg_pct"] is None and row["home_chg_pct"] is None
-    assert row["move_note"] == "move withheld: contract rolled DEC26 → MAR27 on 2026-11-24 — no like-for-like change"
+    assert row["move_note"] == ("move withheld: no like-for-like session move: rolled from Dec 2026 to Mar 2027 "
+                                "and no Mar 2027 close is stored for 2026-11-23")
 
 
 def test_the_ledger_leg_moves_inside_one_contract(registry):
