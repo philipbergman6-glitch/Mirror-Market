@@ -9,26 +9,106 @@ sqlite connection: no unit conversion here (the caller converts with the registr
 The one site of this rule: app.block_builders.price_block strikes every lookback move of such a leg through
 `session_move` (the site's market pages, the scan, world.json's price legs and the globe's masthead read
 that block), and so does the headline ledger's board leg; world/mods/export_overnight reads it too.
-The JSE MTM headline names its month on its own row, and a roll is measured on the new month's own prior
-mark from `jse_mtm_curve`. Tested in tests/test_contract_roll.py, tests/test_price_block_named_moves.py,
-tests/test_price_block_jse_roll.py and world/tests/test_jse_mtm_room.py (the globe, through the block).
+Where each table names its contract and keeps a contract's own mark is `config.CONTINUOUS_FUTURES`, the
+one declaration of it (the JSE MTM headline names its month on its own row, and a roll is measured on the
+new month's own prior mark from `jse_mtm_curve`). Tested in tests/test_contract_roll.py,
+tests/test_price_block_named_moves.py, tests/test_price_block_jse_roll.py and
+world/tests/test_jse_mtm_room.py (the globe, through the block); the map itself, and the registry's
+refusal of a board-quoted table it lacks, in tests/test_named_record_registry.py.
 """
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 
-# ── named contract of a continuous leg ───────────────────────────────────────
-# A continuous futures leg (CBOT `prices`, Dalian `dce_futures`, SAFEX `safex_prices`) can switch
-# contracts between two prints. Each table has its own named-contract record:
-#   prices        -> Layer 11 `contract_bars` (ticker, contract_month, Close)
-#   dce_futures   -> `dce_contract_bars` (contract e.g. Y2705, delivery_month YYYY-MM, Close)
-#   safex_prices  -> the row's own `contract` column (JSE MMMYY code); no other contract is stored.
-#   jse_mtm_prices -> the row's own `contract` (the headline month); every month's own MTM is in
-#                    `jse_mtm_curve`, so a roll is measured on the new month's own prior mark.
+import config
+
 MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-FUTURES_TABLES = ("prices", "dce_futures", "safex_prices", "jse_mtm_prices")
-# Tables that store the contract code on the price row itself (JSE MMMYY).
-_ROW_CONTRACT_TABLES = ("safex_prices", "jse_mtm_prices")
+
+
+# ── the named-contract record of each continuous table ───────────────────────
+# Declared once in `config.CONTINUOUS_FUTURES` (pointers only; read there for what each field means)
+# and parsed here into a typed view, hard-failing on a malformed entry. Every read of a named-contract
+# record in this module is generic SQL over that view: no table is a code path (invariant 5).
+@dataclass(frozen=True)
+class SideRecord:
+    """A side table of named-contract bars (CBOT Layer 11b, Dalian `dce_contract_bars`)."""
+
+    table: str
+    layer: str
+    contract_column: str
+    month_column: str
+    close_column: str
+    volume_column: str
+
+
+@dataclass(frozen=True)
+class OwnMark:
+    """Where a listed contract's own mark on another day is stored."""
+
+    table: str
+    contract_column: str
+    value_column: str
+    per_commodity: bool
+
+
+@dataclass(frozen=True)
+class NamedRecord:
+    """How one continuous futures table names the contract behind each print."""
+
+    contract_on_row: str | None
+    record: SideRecord | None
+    own_mark: OwnMark | None
+    adjusted_series: bool
+
+
+def _fields(cls, raw: object, where: str) -> dict:
+    names = {f for f in cls.__dataclass_fields__}
+    if not isinstance(raw, dict) or set(raw) != names:
+        got = sorted(raw) if isinstance(raw, dict) else raw
+        raise ValueError(f"{where} has fields {got}, expected exactly {sorted(names)}")
+    return raw
+
+
+def parse_named_records(raw: dict[str, dict]) -> dict[str, NamedRecord]:
+    """``config.CONTINUOUS_FUTURES`` as typed records. Raises on any malformed entry."""
+    out: dict[str, NamedRecord] = {}
+    for table, entry in raw.items():
+        where = f"config.CONTINUOUS_FUTURES[{table!r}]"
+        _fields(NamedRecord, entry, where)
+        record = (SideRecord(**_fields(SideRecord, entry["record"], f"{where}['record']"))
+                  if entry["record"] is not None else None)
+        own = (OwnMark(**_fields(OwnMark, entry["own_mark"], f"{where}['own_mark']"))
+               if entry["own_mark"] is not None else None)
+        if (entry["contract_on_row"] is None) == (record is None):
+            raise ValueError(f"{where} must name its contract in exactly one place: "
+                             "`contract_on_row` (a column on the continuous row) or `record` (a side table)")
+        if entry["adjusted_series"] and record is None:
+            raise ValueError(f"{where}: an adjusted series is stitched from a side `record`, and it names none")
+        out[table] = NamedRecord(entry["contract_on_row"], record, own, bool(entry["adjusted_series"]))
+    return out
+
+
+NAMED_RECORDS: dict[str, NamedRecord] = parse_named_records(config.CONTINUOUS_FUTURES)
+FUTURES_TABLES = tuple(NAMED_RECORDS)
+# The columns `adjusted_series_bars` returns, as analysis.loaders.enrich_with_technicals reads them.
+ADJUSTED_BAR_COLUMNS = ("ticker", "contract_month", "Date", "Close", "Volume")
+
+
+def named_record(table: str) -> NamedRecord:
+    """The named-contract record of continuous table ``table``; raises for any other table."""
+    try:
+        return NAMED_RECORDS[table]
+    except KeyError:
+        raise ValueError(f"no named-contract record for table {table!r} "
+                         f"(config.CONTINUOUS_FUTURES holds {sorted(NAMED_RECORDS)})") from None
+
+
+def record_reads(table: str) -> dict[str, str]:
+    """``{side table: the layer that writes it}`` a continuous leg of ``table`` is read against;
+    empty where the contract is named on the row itself."""
+    record = named_record(table).record
+    return {record.table: record.layer} if record else {}
 
 
 def contract_label(month_iso: str) -> str:
@@ -45,11 +125,13 @@ def _jse_month(code: str) -> str:
 
 
 def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: float) -> dict:
-    """Which listed contract the continuous leg printed on `day`. CBOT and Dalian: the one named
-    contract whose own close equals the continuous close (zero or several matches is reported,
-    never guessed). SAFEX (Grain SA or the JSE MTM headline): the contract code stored on the same row."""
-    if table in _ROW_CONTRACT_TABLES:
-        r = c.execute(f"SELECT contract, Close FROM {table} WHERE commodity=? AND Date=?", (key, day)).fetchone()
+    """Which listed contract the continuous leg printed on `day`. A side record (CBOT, Dalian): the one
+    named contract whose own close equals the continuous close (zero or several matches is reported,
+    never guessed). A contract on the row (Grain SA or the JSE MTM headline): the code stored there."""
+    spec = named_record(table)
+    if spec.contract_on_row is not None:
+        r = c.execute(f"SELECT {spec.contract_on_row}, Close FROM {table} WHERE commodity=? AND Date=?",  # noqa: S608 — names from the registry
+                      (key, day)).fetchone()
         if r is None or not r[0]:
             return {"ticker": None, "month": None, "contract": None,
                     "reason": "contract not identified (no contract code stored), so a roll cannot be ruled out"}
@@ -57,14 +139,10 @@ def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: f
             raise ValueError(f"{table} {key} {day}: stored close {r[1]} != continuous close {close}")
         month = _jse_month(r[0])
         return {"ticker": r[0].upper(), "month": month, "contract": contract_label(month)}
-    if table == "prices":
-        rows = c.execute("SELECT ticker, contract_month, Close FROM contract_bars "
-                         "WHERE commodity=? AND Date=? ORDER BY contract_month", (key, day)).fetchall()
-    elif table == "dce_futures":
-        rows = c.execute("SELECT contract, delivery_month, Close FROM dce_contract_bars "
-                         "WHERE commodity=? AND Date=? ORDER BY delivery_month", (key, day)).fetchall()
-    else:
-        raise ValueError(f"leg_contract: no named-contract record for table {table!r}")
+    rec = spec.record
+    assert rec is not None  # parse_named_records: exactly one of the two
+    rows = c.execute(f"SELECT {rec.contract_column}, {rec.month_column}, {rec.close_column} FROM {rec.table} "  # noqa: S608 — names from the registry
+                     f"WHERE commodity=? AND Date=? ORDER BY {rec.month_column}", (key, day)).fetchall()
     hits = [r for r in rows if abs(r[2] - close) < 1e-6]
     if len(hits) == 1:
         return {"ticker": hits[0][0], "month": hits[0][1][:7], "contract": contract_label(hits[0][1])}
@@ -76,18 +154,34 @@ def leg_contract(c: sqlite3.Connection, table: str, key: str, day: str, close: f
 
 
 def own_close(c: sqlite3.Connection, table: str, ticker: str, day: str, key: str) -> float | None:
-    """The named contract's own close on `day`, or None when it is not stored. `key` is the
-    commodity: a JSE code (MAR27) names soybeans and sunflower alike."""
-    if table == "jse_mtm_prices":
-        r = c.execute("SELECT mtm FROM jse_mtm_curve WHERE commodity=? AND contract=? AND Date=?",
-                      (key, ticker, day)).fetchone()
-    elif table == "prices":
-        r = c.execute("SELECT Close FROM contract_bars WHERE ticker=? AND Date=?", (ticker, day)).fetchone()
-    elif table == "dce_futures":
-        r = c.execute("SELECT Close FROM dce_contract_bars WHERE contract=? AND Date=?", (ticker, day)).fetchone()
-    else:  # safex_prices keeps one contract per commodity per day: another contract is never stored.
-        r = None
+    """The named contract's own close on `day`, or None when it is not stored (or, where the table
+    keeps one contract per commodity per day, can never be). `key` is the commodity: a JSE code
+    (MAR27) names soybeans and sunflower alike."""
+    own = named_record(table).own_mark
+    if own is None:
+        return None
+    if own.per_commodity:
+        r = c.execute(f"SELECT {own.value_column} FROM {own.table} "  # noqa: S608 — names from the registry
+                      f"WHERE commodity=? AND {own.contract_column}=? AND Date=?", (key, ticker, day)).fetchone()
+    else:
+        r = c.execute(f"SELECT {own.value_column} FROM {own.table} "  # noqa: S608 — names from the registry
+                      f"WHERE {own.contract_column}=? AND Date=?", (ticker, day)).fetchone()
     return r[0] if r else None
+
+
+def adjusted_series_bars(c: sqlite3.Connection, table: str, key: str, through: str) -> list[tuple] | None:
+    """The named-contract bars of `key` up to `through`, in ``ADJUSTED_BAR_COLUMNS`` order, that
+    analysis.loaders.enrich_with_technicals stitches into the named ratio-adjusted series (A4 #301).
+    None where the table has no such series (``adjusted_series`` false in the map)."""
+    spec = named_record(table)
+    if not spec.adjusted_series:
+        return None
+    rec = spec.record
+    assert rec is not None  # parse_named_records: an adjusted series needs a side record
+    return c.execute(
+        f"SELECT {rec.contract_column}, {rec.month_column}, Date, {rec.close_column}, {rec.volume_column} "  # noqa: S608 — names from the registry
+        f"FROM {rec.table} WHERE commodity=? AND Date<=? ORDER BY Date", (key, through),
+    ).fetchall()
 
 
 def session_move(c: sqlite3.Connection, table: str, key: str, as_of: str, close: float,

@@ -44,6 +44,7 @@ from analysis.origins.domain import ShipmentWindow
 from analysis.origins.sources import parse_ams_slot, parse_magyp_window
 from analysis.spreads import CRUSH_MEAL_YIELD_MT, CRUSH_OIL_YIELD_MT
 from analysis.thin_day import ThinDayRule, rule_from_spec
+from app.contract_roll import NAMED_RECORDS, record_reads
 from pipeline import reliability
 from pipeline.connection import get_connection, managed_connection
 from pipeline.units import home_per_mt_to_usd_mt, native_label, to_metric_tons
@@ -121,6 +122,9 @@ CRUSH_YIELD_SETS = {
 #   exchange_reference an exchange's daily reference price, no session or
 #                      settlement behind it (AFEX Nigeria, Layer 36)
 QUOTE_KINDS = frozenset(QUOTE_KIND_PRICE_TYPE)
+# The kinds quoted off an exchange board: a continuous futures series, read
+# against its named-contract record (config.CONTINUOUS_FUTURES, app.contract_roll).
+CONTINUOUS_BOARD_KINDS = frozenset({"board", "board_last_traded", "board_mtm"})
 
 CADENCES = frozenset({"daily", "weekly", "monthly"})
 
@@ -600,8 +604,6 @@ _LAYER_BY_TABLE = {
 # over a named CBOT contract's own close (#512, #352).
 _FX_READS = {"currencies": "currencies"}
 _NAMED_CLOSE_READS = {"contract_bars": "contract_bars"}
-# The named-contract record behind each continuous futures table (app.contract_roll).
-_NAMED_RECORD_READS = {"prices": _NAMED_CLOSE_READS, "dce_futures": {"dce_contract_bars": "dce"}}
 
 
 def block_reads(market: Market, block: str, markets: dict[str, Market]) -> dict[str, str]:
@@ -624,7 +626,7 @@ def block_reads(market: Market, block: str, markets: dict[str, Market]) -> dict[
             raise ValueError(f"{market.slug} has no price source")
         # #737/#738: a continuous futures leg's moves and chips are read against
         # its named-contract record (app.contract_roll).
-        named = _NAMED_RECORD_READS.get(market.price.table, {})
+        named = record_reads(market.price.table) if market.price.table in NAMED_RECORDS else {}
         return {market.price.table: market.price.layer, **fx, **named}
     if block == "basis":
         if market.basis is None:
@@ -681,6 +683,16 @@ def _source(raw: dict, *, slug: str, block: str) -> Source:
             "quote_kind — a delayed board close, a physical bid and an administered "
             "minimum are different animals and every surface that renders one must be "
             "able to say which (M3 #145 constraint 4)"
+        )
+    # #737/#738: a source quoted off an exchange board is a continuous futures
+    # series, and every move on one is read against its named-contract record
+    # (app.contract_roll). A board table with no record would render a roll's
+    # calendar-spread step as a market move (invariant 8), so it fails here.
+    if quote_kind in CONTINUOUS_BOARD_KINDS and raw["table"] not in NAMED_RECORDS:
+        raise ValueError(
+            f"market {slug!r} {block} is quoted off an exchange board ({quote_kind!r}) on table "
+            f"{raw['table']!r}, which declares no named-contract record in config.CONTINUOUS_FUTURES "
+            f"(it holds {sorted(NAMED_RECORDS)}) — a roll on it could not be told from a move"
         )
     headline = raw.get("headline_key")
     if headline is not None and headline not in keys:

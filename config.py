@@ -3954,6 +3954,77 @@ MARKETS: dict[str, dict[str, Any]] = {
 
 
 # ---------------------------------------------------------------------------
+# CONTINUOUS_FUTURES — the named-contract record behind each continuous
+# futures table (#701, #737, #738)
+#
+# A continuous front-month series switches contracts on a roll, so its two
+# latest prints can be two different contracts; subtracting them is a calendar
+# spread, not a move (invariant 8). app/contract_roll.py names the contract
+# behind each print and, across a roll, reads the newer contract's own prior
+# mark. Where each table keeps that is per-table data, so it lives here and
+# nowhere else (invariant 5) — every reader (contract_roll, the price block,
+# markets.block_reads, analysis.loaders) reads this map, never an `if table ==`.
+#
+# A THIRD id space, keyed by TABLE — not by market slug (`MARKETS`) or leg id
+# (`LEDGER_LEGS`) — because one table serves several descriptors: `prices` is
+# CBOT's price leg, the reference series of every front-month basis and the
+# leg of other markets' ledgers. Pointers, never values, as in `MARKETS`.
+# Every registry source quoted off an exchange board (`board`,
+# `board_last_traded`, `board_mtm`) must name a table here, or
+# `app.markets.load_markets` refuses the registry.
+#
+# Per table, exactly one of:
+#   contract_on_row  the column on the continuous row itself holding the JSE
+#                    MMMYY code of the contract it is (SAFEX, the JSE MTM
+#                    headline), or
+#   record           a side table of named-contract bars: the continuous print
+#                    is the one contract whose own close equals it that day.
+#                    `layer` is the layer that writes the side table.
+# own_mark           where a listed contract's own mark on another day is
+#                    stored (None: only one contract per day is ever kept);
+#                    `per_commodity` when the contract code alone does not name
+#                    the commodity (a JSE MAR27 is soybeans and sunflower alike).
+# adjusted_series    the record stitches into the named ratio-adjusted series
+#                    (analysis.loaders.enrich_with_technicals, A4 #301), so
+#                    block 01's chips read that series before the newest
+#                    contract's own run.
+# ---------------------------------------------------------------------------
+CONTINUOUS_FUTURES: dict[str, dict[str, Any]] = {
+    "prices": {  # CBOT via yfinance -> Layer 11b
+        "contract_on_row": None,
+        "record": {"table": "contract_bars", "layer": "contract_bars", "contract_column": "ticker",
+                   "month_column": "contract_month", "close_column": "Close",
+                   "volume_column": "Volume"},
+        "own_mark": {"table": "contract_bars", "contract_column": "ticker", "value_column": "Close",
+                     "per_commodity": False},
+        "adjusted_series": True,
+    },
+    "dce_futures": {  # Dalian / Zhengzhou via akshare
+        "contract_on_row": None,
+        "record": {"table": "dce_contract_bars", "layer": "dce", "contract_column": "contract",
+                   "month_column": "delivery_month", "close_column": "Close",
+                   "volume_column": "Volume"},
+        "own_mark": {"table": "dce_contract_bars", "contract_column": "contract", "value_column": "Close",
+                     "per_commodity": False},
+        "adjusted_series": False,
+    },
+    "safex_prices": {  # Grain SA last-traded: one contract per commodity per day
+        "contract_on_row": "contract",
+        "record": None,
+        "own_mark": None,
+        "adjusted_series": False,
+    },
+    "jse_mtm_prices": {  # JSE MTM headline; every listed month's own mark in jse_mtm_curve
+        "contract_on_row": "contract",
+        "record": None,
+        "own_mark": {"table": "jse_mtm_curve", "contract_column": "contract", "value_column": "mtm",
+                     "per_commodity": True},
+        "adjusted_series": False,
+    },
+}
+
+
+# ---------------------------------------------------------------------------
 # LEDGER_LEGS — the propagation ledger's leg catalog (M12 #161, built by #223)
 #
 # A ledger row names a LEG, not a market. That is M12's first decision and the

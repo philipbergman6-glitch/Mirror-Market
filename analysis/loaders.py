@@ -121,9 +121,6 @@ def enrich_with_technicals(
     return enriched
 
 
-_CONTINUOUS_FUTURES = ("prices", "dce_futures")
-
-
 def named_session_move(
     table: str, key: str, current: tuple[str, float], prior: tuple[str, float]
 ) -> dict:
@@ -133,11 +130,11 @@ def named_session_move(
     latest print's contract and the prior session's close OF THAT CONTRACT,
     or ``prior_close`` None with the ``reason``.
     """
-    from app.contract_roll import session_move
+    from app.contract_roll import FUTURES_TABLES, session_move
     from pipeline import query
     from pipeline.connection import managed_connection
 
-    if table not in _CONTINUOUS_FUTURES:
+    if table not in FUTURES_TABLES:
         raise ValueError(f"named_session_move: {table!r} is not a continuous futures table")
     with managed_connection(query.get_connection()) as conn:
         return session_move(conn, table, key, current[0], current[1], prior[0], prior[1])
@@ -158,11 +155,11 @@ def named_lookback_move(table: str, key: str, back: int) -> dict:
     """
     import os
 
-    from app.contract_roll import session_move
+    from app.contract_roll import FUTURES_TABLES, session_move
     from pipeline import query
     from pipeline.connection import managed_connection
 
-    if table not in _CONTINUOUS_FUTURES:
+    if table not in FUTURES_TABLES:
         raise ValueError(f"named_lookback_move: {table!r} is not a continuous futures table")
     what = f"{back}-session move withheld"
     out: dict[str, Any] = {"pct": None, "as_of": None, "prior_as_of": None, "contract": None,
