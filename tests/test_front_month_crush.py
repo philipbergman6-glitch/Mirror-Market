@@ -70,3 +70,13 @@ def test_the_tile_keeps_its_verdict_on_one_delivery_month():
     tile = _tile(front_month_crush(*_legs("2026-08-04")))
     assert tile["delta"] == "Profitable"
     assert tile["delta_class"] == "up"
+
+
+def test_no_week_over_week_crush_move_is_published():
+    """Five rows back on the continuous series can be another contract (invariant 8).
+
+    Nothing rendered the old trend/weekly_chg, so it was deleted, not fixed.
+    """
+    crush = front_month_crush(*_legs("2026-08-04"))
+    assert "trend" not in crush
+    assert "weekly_chg" not in crush

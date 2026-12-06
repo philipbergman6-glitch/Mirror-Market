@@ -700,7 +700,7 @@ def front_month_crush(
     elif near_roll:
         withheld = "within three sessions of a contract roll — the front month is uncertain"
 
-    info: dict[str, Any] = {
+    return {
         "available": True,
         "as_of": _asof(spread.iloc[-1].get("Date")),
         # Crush spread is in cents/bu; same conversion as soybeans.
@@ -712,11 +712,6 @@ def front_month_crush(
         "verdict_withheld": withheld,
         "spread_series": spread,
     }
-    if len(spread) >= 6:
-        prev_cents = spread.iloc[-6]["crush_spread"]
-        info["trend"] = "widening" if latest_cents > prev_cents else "narrowing"
-        info["weekly_chg"] = latest_cents - prev_cents
-    return info
 
 
 def command_center() -> dict:
@@ -725,7 +720,7 @@ def command_center() -> dict:
 
     Returns dict with:
         legs: list of dicts, one per soy leg with price/change/RSI/MACD/vol
-        crush: dict with current spread, trend, profitability
+        crush: dict with current spread, its months, profitability
         signals: list of active signals across all 3 legs
         key_metrics: dict of headline numbers (BRL, China exports, etc.)
     """
