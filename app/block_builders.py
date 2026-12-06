@@ -1299,10 +1299,13 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
         fx = ctx.fx_on(market.currency_pair, when)
         windows = ctx.session_windows(source, key)
         contracts = ctx.session_contracts(source, key)
-        # #737: a continuous futures series whose rows name no contract (CBOT
-        # `prices`, Dalian `dce_futures`) is read against its named-contract
-        # record, so every move is one contract's (invariant 8).
-        named_record = source.table in FUTURES_TABLES and not contracts
+        # #737: a continuous futures series is read against its named-contract
+        # record, so every move is one contract's (invariant 8): CBOT `prices`
+        # and Dalian `dce_futures` name it in a side table, the JSE MTM headline
+        # on its own row with every month's own mark in `jse_mtm_curve`. Across
+        # a roll the move is struck on the newer contract's own prior close
+        # (`session_move`), withheld only when that close is not stored.
+        named_record = source.table in FUTURES_TABLES
         changes: dict[str, Any] = {}
         move_notes: list[str] = []
         for back in CHANGE_LOOKBACK_OBS:
@@ -1315,7 +1318,7 @@ def price_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dict]:
             if prior is not None and not _same_identity(windows, when, prior[0]):
                 move_notes.append(_roll_note(windows, when, prior[0], move))
                 prior = None
-            elif prior is not None and (rolled := _contract_roll(contracts, when, prior[0])):
+            elif prior is not None and not named_record and (rolled := _contract_roll(contracts, when, prior[0])):
                 move_notes.append(f"{move} withheld: {rolled}")
                 prior = None
             elif prior is not None and (band := _band_note(windows, when, prior[0])):
@@ -1950,14 +1953,16 @@ def _ledger_row(
     # spread, so it is withheld — with its reason, like spread_note — never
     # credited to the market. Across a band change inside the month it is
     # like-for-like: shown, with the bands named.
-    rolled = _contract_roll(ctx.leg_contracts(leg), when, prints[-2][0]) if len(prints) > 1 else None
-    # #737: a continuous front naming no contract per row (CBOT `prices`,
-    # Dalian `dce_futures`) is read against its named-contract record, the
-    # price block's rule: across a roll the newer contract's own prior close,
-    # or the move withheld with the reason.
+    # #737: a continuous futures leg (CBOT `prices`, Dalian `dce_futures`, the
+    # JSE MTM headline) is read against its named-contract record, the price
+    # block's rule: across a roll the newer contract's own prior close, or the
+    # move withheld with the reason.
+    named_record = source.table in FUTURES_TABLES
+    rolled = (_contract_roll(ctx.leg_contracts(leg), when, prints[-2][0])
+              if len(prints) > 1 and not named_record else None)
     named = (
         _one_contract_prior(ctx, source, leg.key, owner.currency_pair, (when, value), prints[-2][:2], "move")
-        if len(prints) > 1 and source.table in FUTURES_TABLES and not ctx.leg_contracts(leg) else None
+        if len(prints) > 1 and named_record else None
     )
     if len(prints) > 1 and not _same_identity(windows, when, prints[-2][0]):
         row["move_note"] = _roll_note(windows, when, prints[-2][0], "move")

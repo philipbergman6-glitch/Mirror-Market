@@ -8,8 +8,10 @@ sqlite connection: no unit conversion here (the caller converts with the registr
 
 The one site of this rule: app.block_builders.price_block strikes every lookback move of such a leg through
 `session_move` (the site's market pages, the scan, world.json's price legs and the globe's masthead read
-that block); world/mods/export_overnight reads it too. Tested in tests/test_contract_roll.py,
-tests/test_price_block_named_moves.py and world/tests/test_jse_mtm_room.py.
+that block), and so does the headline ledger's board leg; world/mods/export_overnight reads it too.
+The JSE MTM headline names its month on its own row, and a roll is measured on the new month's own prior
+mark from `jse_mtm_curve`. Tested in tests/test_contract_roll.py, tests/test_price_block_named_moves.py,
+tests/test_price_block_jse_roll.py and world/tests/test_jse_mtm_room.py (the globe, through the block).
 """
 from __future__ import annotations
 
