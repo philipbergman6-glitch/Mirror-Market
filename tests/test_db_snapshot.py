@@ -71,6 +71,17 @@ def _make_db(path: Path) -> Path:
     return path
 
 
+@pytest.fixture
+def committed_csvs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A data/history/ holding CSVs for _make_db's two history tables."""
+    history_dir = tmp_path / "committed"
+    history_dir.mkdir()
+    (history_dir / "data_freshness.csv").write_text("layer_name,status\n")
+    (history_dir / "layer_partial_streak.csv").write_text("layer_name,streak\n")
+    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(history_dir))
+    return history_dir
+
+
 def _rows(path: Path, table: str) -> list[tuple]:
     conn = sqlite3.connect(str(path))
     try:
@@ -130,7 +141,28 @@ def test_verify_counts_tables(tmp_path: Path) -> None:
     assert verify_sqlite(_make_db(tmp_path / "a.db")) == 3
 
 
-def test_clear_history_tables_keeps_self_healing_rows(tmp_path: Path) -> None:
+def test_a_history_table_without_a_committed_csv_keeps_the_seed_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The CSV is the authority only once it exists.
+
+    A table newly added to HISTORY_TABLES has no CSV until the first deploy
+    after the merge exports one. Clearing the seed's copy before then leaves
+    the table empty: for cyclone_track_points beside a current 'ok' storm,
+    exactly the inconsistent store the move was made to prevent.
+    """
+    history_dir = tmp_path / "history"
+    history_dir.mkdir()
+    (history_dir / "data_freshness.csv").write_text("layer_name,status\n")
+    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(history_dir))
+    db = _make_db(tmp_path / "a.db")
+
+    assert clear_history_tables(db) == ["data_freshness"]
+    assert _rows(db, "data_freshness") == []
+    assert _rows(db, "layer_partial_streak") == [("magyp", 2)]  # no CSV yet: seed kept
+
+
+def test_clear_history_tables_keeps_self_healing_rows(tmp_path: Path, committed_csvs: Path) -> None:
     db = _make_db(tmp_path / "a.db")
     cleared = clear_history_tables(db)
     assert cleared == ["data_freshness", "layer_partial_streak"]
@@ -161,7 +193,7 @@ def test_push_refuses_an_unusable_database(tmp_path: Path) -> None:
     assert store.puts == []
 
 
-def test_round_trip_restores_and_empties_history_tables(tmp_path: Path) -> None:
+def test_round_trip_restores_and_empties_history_tables(tmp_path: Path, committed_csvs: Path) -> None:
     store = MemoryStore()
     push(_make_db(tmp_path / "src.db"), store, run_id="42", built_at=BUILT_AT)
 
@@ -259,16 +291,81 @@ def test_row_removed_after_the_seed_is_not_resurrected(
         )
     ]
     (history_dir / "layer_partial_streak.csv").write_text(",".join(cols) + "\n")
+    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(history_dir))
 
     patched_db.unlink()
     pull(patched_db, store)
-    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(history_dir))
     monkeypatch.setattr(
         "pipeline.history.get_connection", lambda: sqlite3.connect(str(patched_db))
     )
     import_history()
 
     assert _rows(patched_db, "layer_partial_streak") == []
+
+
+def test_failed_smoke_run_leaves_cyclone_storms_and_track_consistent(
+    patched_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run whose smoke failed committed its CSVs but never became the seed.
+
+    The 2026-12-04 skew: run A (seed) stored Francine advisory 008; run B
+    stored 010, exported history, then failed smoke, so the seed stayed A. The
+    next run restored seed A and imported B's CSVs. If the storm's track
+    rides in the seed while the storm row rides in the CSV, B's current storm
+    reads track_state 'ok' with no track points and the hazard read raises
+    ("the store is inconsistent") — origins, briefing and the board died on it.
+    """
+    from app.block_builders import _read_place_hazards
+    from pipeline import history
+    from pipeline import store as pipeline_store
+    from tests.test_hazards import francine
+
+    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setattr(
+        "pipeline.history.get_connection", lambda: sqlite3.connect(str(patched_db))
+    )
+
+    def run_stores(advisory: str) -> None:
+        history.import_history()  # main.py: seed from the CSVs before any layer
+        status, storms, track = francine(advisory)
+        pipeline_store.save_cyclone_frame("NHC", "status", status)
+        pipeline_store.save_cyclone_frame("NHC", "storms", storms)
+        pipeline_store.save_cyclone_frame("NHC", "track", track)
+        conn = sqlite3.connect(str(patched_db))
+        with conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO data_freshness (layer_name, status, last_success, "
+                "last_attempt) VALUES ('cyclones_nhc', 'success', ?, ?)",
+                (status.iloc[0]["checked_at"], status.iloc[0]["checked_at"]),
+            )
+        conn.close()
+
+    # Run A: stores advisory 008, exports, passes smoke → it is the seed.
+    run_stores("008")
+    history.export_history()
+    seed = MemoryStore()
+    push(patched_db, seed, run_id="A", built_at=BUILT_AT)
+
+    # Run B (same runner DB): advisory 010 replaces the track, history is
+    # exported and committed — then smoke fails, so the seed stays A.
+    run_stores("010")
+    history.export_history()
+
+    # Run C: a fresh runner restores seed A and imports B's CSVs.
+    patched_db.unlink()
+    pull(patched_db, seed)
+    history.import_history()
+
+    conn = sqlite3.connect(str(patched_db))
+    try:
+        now = datetime(2024, 9, 11, 6, 0, tzinfo=timezone.utc)
+        _read_place_hazards(conn, now.date(), now)  # raised before the fix
+        issued = conn.execute(
+            "SELECT DISTINCT issued_at FROM cyclone_track_points WHERE source = 'NHC'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert issued == [("2024-09-11T03:00:00Z",)]  # advisory 010's track, not 008's
 
 
 # ── CLI ──────────────────────────────────────────────────────────────

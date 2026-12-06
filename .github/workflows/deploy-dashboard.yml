@@ -438,10 +438,14 @@ jobs:
       # lands *after* that export. Without this second pass the briefings CSV
       # would never gain a row and every briefing would die with the runner,
       # which is the whole loss the table was added to prevent. The export is
-      # idempotent and its empty/shrink/column guards make a re-run safe.
+      # idempotent and its empty/shrink/column guards make a re-run safe. It
+      # imports first, as main.py does: this is a new process, and an
+      # authoritative-state table (layer_partial_streak, cyclone_track_points)
+      # is exported only once this process has seeded it. On this runner's DB,
+      # which main.py already seeded, the import adds nothing.
       - name: Export history after briefing
         if: ${{ !cancelled() }}
-        run: python -c "from pipeline.history import export_history; export_history()"
+        run: python -c "from pipeline.history import export_history, import_history; import_history(); export_history()"
 
       # A briefing block that raised publishes the edition with that block
       # withheld and names it in the snapshot's `failed_blocks` (#558) — a
