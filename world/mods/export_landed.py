@@ -315,10 +315,14 @@ def _wp_find() -> dict:
         if found:
             return found
     # The listed issue: the PDF its article links, then the plain and the revised (v2) dated URLs.
+    # An unreachable article page is not fatal (the dated URLs may still serve), but if they don't,
+    # the reason must say the article's own PDF link was never read, and why.
+    article_note = f"article {listed['article']}"
     try:
         linked = WP_ARTICLE_PDF.findall(_get(listed["article"]).text)
-    except requests.RequestException:
+    except requests.RequestException as exc:
         linked = []
+        article_note = f"article page {listed['article']} unreachable ({type(exc).__name__}: {exc})"
     tried = list(dict.fromkeys([*linked, _wp_url(newest), _wp_url(newest, "v2")]))
     for url in tried:
         found = _wp_pdf(newest, url)
@@ -326,7 +330,7 @@ def _wp_find() -> dict:
             return found
     return {"listed_date": newest,
             "missing": f"World Perspectives lists {newest.strftime('%-d %b %Y')} but no public PDF at "
-                       f"{' or '.join(tried)} (article {listed['article']})"}
+                       f"{' or '.join(tried)} ({article_note})"}
 
 
 def freight_withheld(issue: dict) -> str | None:

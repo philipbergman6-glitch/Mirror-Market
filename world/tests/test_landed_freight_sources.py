@@ -58,6 +58,16 @@ def test_a_locked_article_falls_back_to_the_revised_dated_url(env):
     assert got == {"date": "2026-11-19", "url": v2, "withheld": None}
 
 
+def test_an_unreachable_article_page_names_that_failure_in_the_withheld_reason(env):
+    # 19 Nov's article page cannot be fetched and no dated URL serves: the reason says why the
+    # article's PDF link was never read, not only that the dated URLs 404ed.
+    article = "https://worldperspectives.com/articles/transportation-perspectives-19-november"
+    got = run(FINDER, env, "2026-11-25", wp_pdfs=(), articles={article: None})
+    assert got["date"] is None, got
+    assert f"article page {article} unreachable (ConnectionError: stub: article unreachable)" in got["withheld"], got
+    assert f"no public PDF at {WP_19NOV}" in got["withheld"], got
+
+
 def test_an_issue_posted_after_the_listing_was_read_is_found_at_its_dated_url(env):
     got = run(FINDER, env, "2026-12-04", wp_pdfs=(WP_19NOV, WP_PDF.format("3dec2026")))
     assert got == {"date": "2026-12-03", "url": WP_PDF.format("3dec2026"), "withheld": None}
