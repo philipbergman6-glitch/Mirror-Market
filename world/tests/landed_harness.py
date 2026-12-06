@@ -3,7 +3,7 @@
 The exporter is run from the repo root (mods/_edition.py requires it) with MW_* pointing at tmp dirs.
 `requests.get` answers:
   - World Perspectives' listing page: `listing` (the real page of 3 Dec 2026 by default; None = unreachable),
-  - an article page: the saved article for that URL, else 404,
+  - an article page: the saved article for that URL (`articles`; a None file = unreachable), else 404,
   - a dated PDF URL: a PDF for the URLs in `wp_pdfs`, else 404. Its text is the issue date the URL
     names plus the real 19 Nov 2026 "Grain Vessel Market Indications" table,
   - the Shanghai CDFI endpoint: `cdfi` (the real 3 Dec 2026 JSON by default; None = unreachable).
@@ -50,6 +50,7 @@ def get(url, **kw):
         if LISTING is None: raise _rq.ConnectionError("stub: listing unreachable")
         return Resp(200, LISTING)
     if url.startswith("https://worldperspectives.com/articles/"):
+        if url in ARTICLES and ARTICLES[url] is None: raise _rq.ConnectionError("stub: article unreachable")
         name = ARTICLES.get(url)
         return Resp(200, (FIX / name).read_text(encoding="utf-8")) if name else Resp(404)
     if url.startswith("https://worldperspectives.com/storage/media/"):
@@ -86,13 +87,14 @@ M.china_cnf_check = lambda conn: {"state": "n/a", "reason": "stub"}
 
 def run_raw(env: dict[str, str], code: str, today: str = "2026-12-03", *, wp_pdfs: tuple[str, ...] = (WP_19NOV,),
             listing: str | None = LISTING, cdfi: str | None = CDFI,
+            articles: dict[str, str | None] | None = None,
             usgc_ok: bool = False) -> subprocess.CompletedProcess[str]:
     """Run `code` after the stubs, in the exporter's own interpreter."""
     prelude = ("from datetime import date\nfrom pathlib import Path\nimport sys, json\n"
                f"sys.path.insert(0, {str(MODS)!r}); import export_landed as M\n"
                f"M.TODAY = date.fromisoformat({today!r})\n"
                f"FIX_DIR = {str(FIX)!r}; WP_PDFS = {set(wp_pdfs)!r}; LISTING = {listing!r}; CDFI = {cdfi!r}\n"
-               f"ARTICLES = {ARTICLES!r}; USGC_OK = {usgc_ok!r}\n")
+               f"ARTICLES = {ARTICLES if articles is None else articles!r}; USGC_OK = {usgc_ok!r}\n")
     clean = {k: v for k, v in os.environ.items() if not k.startswith("MW_")}
     return subprocess.run([sys.executable, "-c", prelude + FAKE + code], cwd=REPO,
                           env={**clean, **env}, capture_output=True, text=True, timeout=120)
