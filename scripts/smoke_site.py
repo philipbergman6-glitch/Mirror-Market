@@ -7,9 +7,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -137,6 +139,9 @@ def _chrome_binary(explicit: str | None) -> str | None:
 
 VIRTUAL_TIME_BUDGET_MS = 1500
 _PAGE_LOAD_FAILED = re.compile(r"Page load failed: (\S+)")
+#: Load errors about the browser's own environment, not the page: Chrome's certificate verifier was
+#: reconfigured under an in-flight request (CI runs 47362569452, 47462342400). Re-run once, alone.
+TRANSIENT_LOAD_ERRORS = frozenset({"net::ERR_CERT_VERIFIER_CHANGED"})
 
 
 def _probe_failure(
@@ -226,35 +231,54 @@ def _globe_failure(width: int, path: str, soup: BeautifulSoup) -> str | None:
     return f"globe did not render at {width}px: {path} — {why}"
 
 
-#: Browser probes at once (#701 speed). Each probe is its own headless Chrome on one page at one
-#: width; none shares state with another, so running them together changes no verdict, only the
-#: wall time (51 s one after another on CI run 47059485177, 30 probes).
-VIEWPORT_JOBS = 4
+#: Browser probes at once (#701 speed). Each is its own headless Chrome with its own fresh profile,
+#: but they still share the runner's CPUs: every probe renders in software (SwiftShader), and the
+#: hosted runner has 4 vCPUs. At 4 at once (#735) the step went from a mean ~54 s serial to ~43 s,
+#: and every red run lost exactly the first batch of four to the 30 s timeout (CI runs 47132041112,
+#: 47326755957, 47362569452). 2 keeps part of the gain with headroom per browser; a probe that
+#: still times out is re-run once, alone (_viewport_failures).
+VIEWPORT_JOBS = 2
 VIEWPORTS = ((1440, 1000), (390, 844))
+
+
+@dataclass(frozen=True)
+class _Probe:
+    """One probe's verdict (None = measured a fit) and whether the failure says nothing about the page."""
+
+    verdict: str | None
+    transient: bool = False
 
 
 def _viewport_probe(
     base_url: str, chrome: str, width: int, height: int, path: str, expected: datetime | None,
-) -> str | None:
-    """One page at one width: None when it measured a fit, else the failure."""
-    command = [
-        # Software WebGL for the globe on a GPU-less runner (tests/test_smoke_site_globe.py
-        # has the measurements); --disable-gpu would leave the page no WebGL context.
-        chrome, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox",
-        "--run-all-compositor-stages-before-draw",
-        f"--virtual-time-budget={VIRTUAL_TIME_BUDGET_MS}",
-        f"--window-size={width},{height}", "--dump-dom",
-        base_url.rstrip("/") + "/" + path,
-    ]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
-    except subprocess.TimeoutExpired:
-        # A hung browser is a verdict, not a crash: name the page and
-        # keep checking the rest, so the run summary shows the extent.
-        return f"browser timed out at {width}px: {path}"
+) -> _Probe:
+    """One page at one width: a verdict of None when it measured a fit, else the failure."""
+    # Its own fresh profile: no lock, cache or first-run state shared with a probe running beside it.
+    # A browser killed on timeout can leave a child still writing there, hence ignore_cleanup_errors.
+    with tempfile.TemporaryDirectory(prefix="smoke-chrome-", ignore_cleanup_errors=True) as profile:
+        command = [
+            # Software WebGL for the globe on a GPU-less runner (tests/test_smoke_site_globe.py
+            # has the measurements); --disable-gpu would leave the page no WebGL context.
+            chrome, "--headless=new", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox",
+            "--run-all-compositor-stages-before-draw",
+            f"--user-data-dir={profile}",
+            f"--virtual-time-budget={VIRTUAL_TIME_BUDGET_MS}",
+            f"--window-size={width},{height}", "--dump-dom",
+            base_url.rstrip("/") + "/" + path,
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            # A hung browser is a verdict, not a crash: name the page and
+            # keep checking the rest, so the run summary shows the extent.
+            return _Probe(f"browser timed out at {width}px: {path}", transient=True)
     if result.returncode:
-        return f"browser failed at {width}px: {path} (exit {result.returncode})"
-    return _probe_failure(width, path, result.stdout, result.stderr or "", expected=expected)
+        return _Probe(f"browser failed at {width}px: {path} (exit {result.returncode})")
+    load_failed = _PAGE_LOAD_FAILED.search(result.stderr or "")
+    return _Probe(
+        _probe_failure(width, path, result.stdout, result.stderr or "", expected=expected),
+        transient=bool(load_failed) and load_failed.group(1) in TRANSIENT_LOAD_ERRORS,
+    )
 
 
 def _viewport_failures(
@@ -264,10 +288,30 @@ def _viewport_failures(
     expected: datetime | None = None,
     with_world: bool = True,
 ) -> list[str]:
-    """Every page at every width, VIEWPORT_JOBS at once; failures in width-then-page order."""
+    """Every page at every width, VIEWPORT_JOBS at once; failures in width-then-page order.
+
+    A probe that times out or loses its load to a TRANSIENT_LOAD_ERRORS error measured nothing about
+    the page, so it is re-run once, alone, after the pool, and says so on stdout (RETRY:). Its
+    second verdict is final: a pass only when the re-run measured one, never a silent pass.
+    """
     probes = [(w, h, path) for w, h in VIEWPORTS for path in expected_site_paths(with_world=with_world)]
     with ThreadPoolExecutor(max_workers=VIEWPORT_JOBS) as pool:
-        verdicts = list(pool.map(lambda pr: _viewport_probe(base_url, chrome, *pr, expected), probes))
+        results = list(pool.map(lambda pr: _viewport_probe(base_url, chrome, *pr, expected), probes))
+    # A transient failure gets one re-run, alone, once the pool is done; its second verdict is final.
+    verdicts = []
+    for (width, height, path), first in zip(probes, results, strict=True):
+        if not first.transient:
+            verdicts.append(first.verdict)
+            continue
+        print(f"RETRY: {first.verdict} — re-running alone")
+        again = _viewport_probe(base_url, chrome, width, height, path, expected)
+        if again.verdict is None:
+            print(f"RETRY: {width}px {path} measured on the re-run alone")
+            continue
+        if again.verdict == first.verdict:
+            verdicts.append(f"{again.verdict} (again when re-run alone)")
+        else:
+            verdicts.append(f"{again.verdict} (re-run alone; first try: {first.verdict})")
     return [v for v in verdicts if v]
 
 
