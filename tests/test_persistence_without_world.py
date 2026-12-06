@@ -108,6 +108,9 @@ def test_deploy_dashboard_saves_the_seed_and_history_whether_or_not_the_globe_ca
     steps = _steps("deploy-dashboard.yml", "build-deploy")
     for name in ("Save the verified DB to R2", "Export history after briefing", "Commit history snapshots"):
         assert "world_bundle" not in str(_step(steps, name).get("if", "")), name
+    # A new process: authoritative-state tables export only once it has imported.
+    second_pass = _step(steps, "Export history after briefing")["run"]
+    assert second_pass.index("import_history()") < second_pass.index("export_history()")
     # The seed is still only a verified one: its data pages passed generation and the smoke.
     seed_if = _step(steps, "Save the verified DB to R2")["if"]
     assert "steps.generate_site.outcome == 'success'" in seed_if

@@ -190,10 +190,21 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
     # what lets a later read tell "asked, none active" from "never asked".
     # Both legitimately sit empty out of season — export_history's "is empty —
     # CSV left untouched" warning for cyclone_storms is expected then, not a
-    # defect. `cyclone_track_points` stays out ([P1 #6]: summary rows only;
-    # NHC's own archive can replay an Atlantic/East Pacific track).
+    # defect.
     "cyclone_source_status": ("source", "Date"),
     "cyclone_storms": ("source", "storm_id", "issued_at"),
+    # The current storms' forecast tracks, which `analysis/hazards.py` needs
+    # for every 'ok' storm the two tables above call current. They travel
+    # with them: left in the R2 seed, a run that committed its CSVs and then
+    # failed smoke paired the next run's newer storm row with the seed's
+    # older track, and the hazard read refused the store as inconsistent
+    # (2026-12-04, three surfaces down). The table is window-replaced per
+    # source — the latest read only — so it is exported verbatim as state
+    # (AUTHORITATIVE_STATE_TABLES): the CSV is never an archive of past
+    # tracks, which keeps [P1 #6] ("summary rows only … detail for the latest
+    # run only"). NHC's own archive can replay a past Atlantic/East Pacific
+    # track if a study ever wants one.
+    "cyclone_track_points": ("source", "storm_id", "issued_at", "tau_h"),
     # The flags the site actually published (slice 4, #390): a function of
     # that day's advisory and that day's place registry, reproducible from
     # neither once the advisory has been replaced. Empty out of season, like
@@ -203,14 +214,20 @@ HISTORY_TABLES: dict[str, tuple[str, ...]] = {
 
 
 # Tables whose row *set* after a run is the state — an absent row carries
-# meaning (a layer's usable_partial streak was cleared by a success). For
-# these, export_history writes the table verbatim, header-only included,
-# instead of applying the empty/shrink guards: those guards exist to protect
-# downloaded history from a failed fetch, and applied here they resurrect a
-# cleared streak on the next runner forever (#492 — #490 counted 19 runs
-# across a full success). Only state the pipeline itself writes in full
-# every run may be listed; never a fetched-data table.
-AUTHORITATIVE_STATE_TABLES: frozenset[str] = frozenset({"layer_partial_streak"})
+# meaning (a layer's usable_partial streak was cleared by a success; a source
+# that answered "no storms" has no track). For these, export_history writes
+# the table verbatim, header-only included, instead of applying the
+# empty/shrink guards: those guards exist to protect downloaded history from
+# a failed fetch, and applied here they resurrect a cleared streak on the
+# next runner forever (#492 — #490 counted 19 runs across a full success).
+# Only a table the pipeline replaces whole on every write may be listed —
+# never an accumulating fetched-data table. cyclone_track_points qualifies:
+# save_cyclone_frame deletes a source's rows and writes its latest read in
+# one transaction, and a failed fetch writes nothing, so the verbatim export
+# of a failed day re-exports yesterday's track unchanged.
+AUTHORITATIVE_STATE_TABLES: frozenset[str] = frozenset(
+    {"layer_partial_streak", "cyclone_track_points"}
+)
 
 # Tables import_history() seeded (or found no CSV for) in this process. A
 # state table is only exported verbatim once it is here — otherwise an
@@ -224,6 +241,19 @@ class HistoryImportError(RuntimeError):
 
 def _csv_path(table: str) -> str:
     return os.path.join(HISTORY_DIR, f"{table}.csv")
+
+
+def committed_tables() -> list[str]:
+    """The HISTORY_TABLES tables whose CSV exists — those the CSV governs.
+
+    A restored seed empties exactly these before import_history() refills
+    them (pipeline/db_snapshot.py). A table with no CSV yet — one just added
+    to HISTORY_TABLES, before the first deploy exports it — has no authority
+    in data/history/ to defer to, so its seed rows stay: no later run has
+    said anything they could contradict, and clearing them would leave the
+    table empty beside the history tables that require it.
+    """
+    return [t for t in HISTORY_TABLES if os.path.exists(_csv_path(t))]
 
 
 def _is_text_affinity(declared_type: str) -> bool:

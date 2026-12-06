@@ -13,6 +13,8 @@ SQLite; R2 holds a *file*, never a queried database):
   ``import_history()`` runs, because import only inserts/replaces: a row a
   later run deliberately removed (``layer_partial_streak`` treats an absent
   row as the state itself) would otherwise be resurrected from the seed.
+  Authority starts with the CSV: a history table whose CSV does not exist
+  yet (newly listed, not yet exported) keeps its seed rows.
 * The seed supplies everything else — the self-healing tables (prices,
   weather, PSD, COT, ...) that an empty runner previously had to rebuild.
 
@@ -61,7 +63,7 @@ from config import (
     FAST_REFRESH_HISTORY_PERIOD,
     SEED_SHORT_WINDOW_MAX_AGE_DAYS,
 )
-from pipeline.history import HISTORY_TABLES
+from pipeline.history import committed_tables
 
 logger = logging.getLogger(__name__)
 
@@ -230,11 +232,14 @@ def verify_sqlite(path: Path) -> int:
 
 
 def clear_history_tables(path: Path) -> list[str]:
-    """Empty every HISTORY_TABLES table present in ``path``; return their names.
+    """Empty every committed history table present in ``path``; return their names.
 
     The committed CSVs are the authority for these tables, and
     ``import_history()`` only inserts — so the seed's copy must be gone
-    before it runs, or a row a later run removed comes back.
+    before it runs, or a row a later run removed comes back. A history table
+    with no CSV yet keeps its seed rows (``committed_tables``): nothing has
+    superseded them, and emptying them would leave the table bare beside the
+    history tables that require it.
     """
     conn = sqlite3.connect(str(path))
     try:
@@ -242,7 +247,7 @@ def clear_history_tables(path: Path) -> list[str]:
             row[0]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
-        cleared = sorted(t for t in HISTORY_TABLES if t in present)
+        cleared = sorted(t for t in committed_tables() if t in present)
         with conn:
             for table in cleared:
                 conn.execute(f'DELETE FROM "{table}"')

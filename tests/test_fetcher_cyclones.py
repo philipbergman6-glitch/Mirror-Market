@@ -714,7 +714,10 @@ def test_cyclone_tables_round_trip_through_git_history(web, patched_db, tmp_path
 
     assert HISTORY_TABLES["cyclone_source_status"] == ("source", "Date")
     assert HISTORY_TABLES["cyclone_storms"] == ("source", "storm_id", "issued_at")
-    assert "cyclone_track_points" not in HISTORY_TABLES  # [P1 #6]: summary rows only
+    # The latest read's track travels with its storm row (seed/CSV skew,
+    # 2026-12-04), exported verbatim as state so it never accumulates [P1 #6].
+    assert HISTORY_TABLES["cyclone_track_points"] == ("source", "storm_id", "issued_at", "tau_h")
+    assert "cyclone_track_points" in history.AUTHORITATIVE_STATE_TABLES
 
     for name, frame in _cleaned(_francine_frames(web)).items():
         store.save_cyclone_frame("NHC", name, frame)
@@ -729,13 +732,15 @@ def test_cyclone_tables_round_trip_through_git_history(web, patched_db, tmp_path
         finally:
             conn.close()
 
-    before = {t: snapshot(t) for t in ("cyclone_source_status", "cyclone_storms")}
+    tables = ("cyclone_source_status", "cyclone_storms", "cyclone_track_points")
+    before = {t: snapshot(t) for t in tables}
+    assert before["cyclone_track_points"]
     history.export_history()
     assert (history_dir / "cyclone_storms.csv").exists()
 
     conn = sqlite3.connect(str(patched_db))
-    conn.execute("DELETE FROM cyclone_source_status")
-    conn.execute("DELETE FROM cyclone_storms")
+    for table in tables:
+        conn.execute(f"DELETE FROM {table}")
     conn.commit()
     conn.close()
     history.import_history()

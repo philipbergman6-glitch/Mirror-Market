@@ -153,7 +153,7 @@ Primary key `(source, Date)`.
 
 Primary key `(source, storm_id, issued_at)`. The four nullable columns are nullable in the schema because an absent track has no position to store (NULL = never learned); `save_cyclone_frame` enforces that they are all present when `track_state = 'ok'`. For an absent track, `issued_at` is the `checked_at` of the run, since no advisory time was read.
 
-**`cyclone_track_points`** — the forecast track of the latest advisory only. History: **no**.
+**`cyclone_track_points`** — the forecast track of the latest advisory only. History: **yes, as state** (amended 2026-12-06, see below; built as **no**).
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -196,7 +196,7 @@ Primary key `(run_date, place_id, source, storm_id)`.
 "hazard_flags": ("run_date", "place_id", "source", "storm_id"),
 ```
 
-Why these are history tables: neither agency's live index serves a past advisory, JTWC keeps no public per-advisory archive, and a published flag is a function of that day's advisory and that day's place registry. Why `cyclone_track_points` is not: [P1 #6] approved summary rows only. NHC's archive can replay an Atlantic or East Pacific track if a verification study is ever wanted.
+Why these are history tables: neither agency's live index serves a past advisory, JTWC keeps no public per-advisory archive, and a published flag is a function of that day's advisory and that day's place registry. Why `cyclone_track_points` is too (amended 2026-12-06): it was built outside history, on [P1 #6] (summary rows only). Left in the R2 seed, it skewed against `cyclone_storms` when a run committed its CSVs and then failed smoke, and the assessment's inconsistent-store guard took the site down (2026-12-04). It now travels with the storm rows and exports verbatim as state (`AUTHORITATIVE_STATE_TABLES`): the CSV is the latest read only — [P1 #6]'s "detail for the latest run only" — never an archive. NHC's archive can still replay an Atlantic or East Pacific track if a verification study is ever wanted.
 
 `export_history()` leaves the CSV untouched and logs a warning when a table is empty (`pipeline/history.py`, the "is empty — CSV left untouched" branch). `cyclone_storms` and `hazard_flags` will be legitimately empty out of season. That warning is expected and is not a defect.
 
@@ -803,7 +803,7 @@ If the build's parse of the committed zips does not reproduce this table exactly
 | `test_track_is_window_replaced_and_cleared_on_an_empty_answer` | Save a storm, then save an empty `track` for the same source: the table holds no rows for it. |
 | `test_layers_are_registered` | Both keys in `PRODUCTION_LAYERS`, `_build_dict_layers` and `latency`; neither in `FAST_REFRESH_LAYERS`. |
 | `test_zero_storm_run_stamps_last_success` | Through `_finalize_layer`. |
-| `test_cyclone_tables_round_trip_through_git_history` | With `HISTORY_DIR` at `tmp_path`; `cyclone_track_points` is absent from `HISTORY_TABLES`. |
+| `test_cyclone_tables_round_trip_through_git_history` | With `HISTORY_DIR` at `tmp_path`; all three tables round-trip (`cyclone_track_points` as authoritative state since 2026-12-06). |
 
 `tests/test_hazards.py`
 
