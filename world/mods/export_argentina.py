@@ -72,6 +72,9 @@ DEX_ANNEX = {"seccion": "primera", "nroAnexo": "2", "idAnexo": "7670081", "fecha
 INFOLEG = "https://servicios.infoleg.gob.ar/infolegInternet/verNorma.do?id=426351"
 BCR_EST = "https://www.bcr.com.ar/es/mercados/gea/estimaciones-nacionales-de-produccion/estimaciones"
 BCR_WK = "https://www.bcr.com.ar/es/mercados/gea/seguimiento-de-cultivos/informe-semanal-zona-nucleo"
+# The weekly core-zone PDF: gea_<n>_<yyyy>_<mm>_<dd>.pdf, and BCR may re-post a corrected file with a
+# _v<k> suffix (gea_998_2026_12_03_v2.pdf, 4 Dec 2026). Resolved from the listing each run.
+BCR_WK_PDF = re.compile(r"gea_\d+_\d{4}_\d\d_\d\d(?:_v\d+)?\.pdf$")
 BCBA = "https://www.bolsadecereales.com/estimaciones-informes"
 # MAGyP Estimaciones Agrícolas: the weekly report (Thursdays) lists its PDFs by month on this page.
 # The PDF name carries the date and changes every week (rotating-URL trap): resolved from the listing each run.
@@ -705,9 +708,9 @@ def bcr() -> dict:
     try:
         r = get(BCR_WK)
         _, s = page_text(r.content)
-        pdfs = [a["href"] for a in s.find_all("a", href=True) if re.search(r"gea_\d+_\d{4}_\d\d_\d\d\.pdf$", a["href"])]
+        pdfs = [a["href"] for a in s.find_all("a", href=True) if BCR_WK_PDF.search(a["href"])]
         if not pdfs:
-            raise ScraperShapeError("BCR weekly: no gea_<n>_<date>.pdf link, layout changed")
+            raise ScraperShapeError("BCR weekly: no gea_<n>_<date>[_v<k>].pdf link, layout changed")
         url = pdfs[0] if pdfs[0].startswith("http") else "https://www.bcr.com.ar" + pdfs[0]
         raw = get(url).content
         pt = re.sub(r"\s+", " ", " ".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(raw)).pages))
