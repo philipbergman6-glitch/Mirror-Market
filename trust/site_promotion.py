@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
+from app.accuracy_ledger import EMPTY_REASON
 from app.markets import load_markets
 from app.world_page import WORLD_URL_PREFIX
 from app.world_page import published_assets as world_published_assets
@@ -279,7 +280,7 @@ def verify_site_candidate(
         summary = accuracy_page.select_one("#summary")
         if state not in ("ok", "empty") or summary is None:
             failures.append("accuracy ledger is absent")
-        elif state == "empty" and "No verification pass has run yet." not in summary.get_text(" "):
+        elif state == "empty" and EMPTY_REASON not in summary.get_text(" "):
             failures.append("accuracy ledger empty state is unlabelled")
         elif state == "ok" and accuracy_page.select_one("[data-ledger-edition]") is None:
             failures.append("accuracy ledger edition id is not rendered")

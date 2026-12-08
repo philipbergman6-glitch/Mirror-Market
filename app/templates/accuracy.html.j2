@@ -107,10 +107,10 @@
 
 {# ================================================================ #}
 <section id="strata">
-  <div class="sec-head"><span class="sec-no">02</span><h2>Strata</h2><span class="why">which numbers, against whom, how close · counts over 13 weeks from {{ ledger.data.window_start }}</span></div>
+  <div class="sec-head"><span class="sec-no">02</span><h2>Strata</h2><span class="why">which numbers, against whom, how close · counts over {{ ledger.data.window }} from {{ ledger.data.window_start }}</span></div>
   <div class="table-scroll">
   <table class="dtable">
-    <thead><tr><th>Stratum</th><th>Now</th><th>Checked against</th><th>13 weeks</th><th>Tolerance · threshold</th><th>Last checked</th><th>Failure-rate bound</th></tr></thead>
+    <thead><tr><th>Stratum</th><th>Now</th><th>Checked against</th><th>{{ ledger.data.window }}</th><th>Tolerance · threshold</th><th>Last checked</th><th>Failure-rate bound</th></tr></thead>
     <tbody>
     {% for r in ledger.data.strata %}
     <tr data-stratum="{{ r.stratum }}">
@@ -164,7 +164,7 @@
   {{ sample_table(ledger.data.discrepancies, false) }}
   <p class="caption">Material and explained are two separate facts. Every discrepancy in the 13-week window is listed, and an unexplained material one is listed whatever its age.</p>
   {% else %}
-  <div class="empty-state"><span class="es-label">none</span>{% if ledger.state == 'empty' %}No pass has run, so nothing has been compared.{% else %}No discrepancy is recorded in the 13 weeks from {{ ledger.data.window_start }}, and no unexplained material one at any date.{% endif %}</div>
+  <div class="empty-state"><span class="es-label">none</span>{% if ledger.state == 'empty' %}No pass has run, so nothing has been compared.{% else %}No discrepancy is recorded in the {{ ledger.data.window }} from {{ ledger.data.window_start }}, and no unexplained material one at any date.{% endif %}</div>
   {% endif %}
 </section>
 
@@ -220,7 +220,7 @@
     <li>Records are append-only JSON lines under <code>verification/records/</code>, and they are this page's only input.</li>
     <li>A ledger edition is the records of one pass, or of the edition a pass names; its id is <code>L-YYYY-MM-DD-n</code>. Its sha256 covers every record up to it: one JSON line per record with keys sorted and no spaces, ordered by <code>verified_at</code> and then by the line, each ending in a newline. A later pass never changes an earlier edition's id or hash.</li>
     <li>The regime reads lapsed once the newest pass is more than {{ ledger.data.lapse_days }} days old (twice the {{ ledger.data.cadence_days }}-day ledger cadence). Old results stay visible.</li>
-    <li>The failure-rate bound is the one-sided 95 % Clopper-Pearson upper bound over graded sessions in the last 13 weeks; with no failure it is 1 − 0.05<sup>1/n</sup>. A session fails when any of its numbers is materially off.</li>
+    <li>The failure-rate bound is the one-sided {{ ledger.data.confidence }} Clopper-Pearson upper bound over graded sessions in the last {{ ledger.data.window }}; with no failure it is 1 − {{ ledger.data.alpha }}<sup>1/n</sup>. A session fails when any of its numbers is materially off. A graded record with no observation date withholds its stratum's bound; a record that graded nothing (a source down) is counted on the day its check ran.</li>
     <li>Where a publisher does not state when it published, the record says "publication time unknown" rather than guess.</li>
   </ul>
   <p class="caption">Spec #639 · ticket #641 · every value shown with its verifying publisher's attribution.</p>
