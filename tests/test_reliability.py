@@ -55,7 +55,7 @@ def test_availability_basket_is_basket_v1s_nine_layers() -> None:
     # strata 7-8 have no layer of their own.
     assert config.AVAILABILITY_BASKET == (
         "forward_curve", "contract_bars", "dce", "agrural", "cepea",
-        "magyp_fob", "gulf_bids", "currencies", "us_processor_cash",
+        "magyp_fob", "gulf_bids", "currencies", "us_processor_cash", "jse_mtm",
     )
     assert set(config.AVAILABILITY_BASKET) <= set(config.PRODUCTION_LAYER_KEYS)
     assert not hasattr(config, "TRIAL_CRITICAL_LAYERS")

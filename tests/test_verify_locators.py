@@ -23,8 +23,9 @@ from bs4 import BeautifulSoup
 import config
 from app.block_builders import build_blocks
 from app.templating import site_environment
-from tests.test_market_blocks import _OPEN_BAND, _day, registry, seeded  # noqa: F401 — fixtures
+from tests.test_market_blocks import _OPEN_BAND, _day, _seed_jse_mtm, registry, seeded  # noqa: F401 — fixtures
 from verify import cepea as verify_cepea
+from verify import jse_mtm as verify_jse_mtm
 from verify import magyp as verify_magyp
 from verify import page as verify_page
 
@@ -45,6 +46,7 @@ def _seed_every_basket_source(ctx) -> None:
         )
     for pair, rate in (("INR/USD", 0.012), ("ZAR/USD", 0.055)):
         ctx.conn.execute("INSERT INTO currencies (pair, Date, Close) VALUES (?,?,?)", (pair, _day(0), rate))
+    _seed_jse_mtm(ctx.conn)
     ctx.conn.commit()
 
 
@@ -179,6 +181,24 @@ def test_the_verifier_reads_the_product_rendered_cepea_block(seeded, registry): 
     assert named["Paraná"].home_text == "2,000.00" and named["Paranaguá"].home_text == "2,749.50"
     assert named["Paraná"].as_of == named["Paranaguá"].as_of == _day(0)
     assert all(card.usd_mt is not None for card in reading.cards)
+
+
+def test_the_verifier_reads_the_product_rendered_south_africa_block(seeded, registry):  # noqa: F811
+    """AL10 #650, stratum 10 end to end: the soybean card's JSE MTM, its contract
+    and its date, and the block's "JSE MTM" label, read from visible text."""
+    _seed_every_basket_source(seeded)
+    (block,) = build_blocks(registry["south_africa"], None, seeded, markets=registry, block_ids=("price",))
+    assert block.state == "ok", block.reason
+    html = ('<html><head><meta name="mirror-market-generated-at" content="2026-12-08T03:12:40+00:00">'
+            f"</head><body>{_render(block)}</body></html>")
+    reading = verify_jse_mtm.read_block(html)
+    assert reading.site_edition == "2026-12-08T03:12:40+00:00"
+    assert "JSE MTM" in reading.kind and "settlement" not in reading.kind.lower()
+    (card,) = reading.cards
+    assert isinstance(card, verify_jse_mtm.Card), card
+    # The seeded 9,387 MAR27 headline mark, dated _day(0), as the page prints it.
+    assert (card.text, card.value, card.decimals) == ("9,387.00", 9387.0, 2)
+    assert card.contract == "MAR27" and card.as_of == _day(0)
 
 
 def test_every_page_lists_the_located_blocks_its_edition_was_built_with():

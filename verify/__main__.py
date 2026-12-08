@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import sys
 
-from verify import agrural, census, cepea, fx_cny, magyp
+from verify import agrural, census, cepea, fx_cny, jse_mtm, magyp
 
 CHECKS = {"fx-cny": fx_cny.main, "cepea": cepea.main, "agrural": agrural.main, "magyp": magyp.main,
-          "census": census.main}
+          "jse-mtm": jse_mtm.main, "census": census.main}
 
 
 def main(argv: list[str]) -> int:

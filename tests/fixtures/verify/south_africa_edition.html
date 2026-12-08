@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- AL10 #650 verifier fixture: block 01 of a rendered markets/south_africa.html
+     in the markup the product emits (app/templates/blocks/01_price.html.j2,
+     rendered 2026-12-08 with the leg locators AL10 adds) for the 2026-12-07
+     session. The soybean MTM 9,387 (MAR27, the largest open interest) and the
+     sunflower MTM 9,380 are the real ones from the JSE's AGR1207.xls; the USD
+     figures are illustrative. Tests replace one string at a time to make each
+     case. The verify-blocks manifest (#778) is the one an edition built with
+     AL10 lists. -->
+<meta name="mirror-market-generated-at" content="2026-12-08T03:12:40+00:00">
+<meta name="mirror-market-verify-blocks" content="argentina/price brazil/currency brazil/price dalian/currency dalian/price india/currency south_africa/currency south_africa/price">
+<title>South Africa · Mirror Market</title>
+<script>var notANumber = "as of 1999-01-01 9,999.00 ZAR/MT contract JAN99";</script>
+</head>
+<body>
+<section class="block" id="block-price" data-verify-stratum="10">
+  <div class="block-head">
+    <span class="block-no">01</span>
+    <h2>Local price</h2>
+    <span class="kind">board · JSE MTM</span>
+    <span class="why">the decision number, USD/MT over home currency</span>
+  </div>
+<div class="grid grid-2">
+  <div class="mc" data-verify-leg="Soybean (SAFEX)">
+    <div class="mc-label">Soybean (SAFEX) · headline</div>
+    <div class="mc-delta muted">contract MAR27</div>
+    <div class="mc-val">539.5<small class="mc-unit"> USD/MT</small></div>
+    <div class="mc-delta">
+      <span class="down">-0.6%</span> <span class="muted">USD session</span>
+    </div>
+    <div class="mc-delta muted">9,387.00 ZAR/MT</div>
+    <div class="caption">as of 2026-12-07</div>
+  </div>
+  <div class="mc" data-verify-leg="Sunflower (SAFEX)">
+    <div class="mc-label">Sunflower (SAFEX)</div>
+    <div class="mc-delta muted">contract MAR27</div>
+    <div class="mc-val">539.1<small class="mc-unit"> USD/MT</small></div>
+    <div class="mc-delta">
+      <span class="down">-1.2%</span> <span class="muted">USD session</span>
+    </div>
+    <div class="mc-delta muted">9,380.00 ZAR/MT</div>
+    <div class="caption">as of 2026-12-07</div>
+  </div>
+</div>
+<div class="caption">JSE/SAFEX (JSE MTM file) · SAGIS deliveries · daily · dates only — this stack stores no time of day</div>
+</section>
+</body>
+</html>

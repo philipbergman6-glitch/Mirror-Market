@@ -48,7 +48,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import agrural, cepea, dinem, ecb, fx_cny, identity, magyp, page, record, tolerances
+from verify import agrural, cepea, dinem, ecb, fx_cny, identity, jse_mtm, magyp, page, record, tolerances
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -101,6 +101,10 @@ def _agrural(edition: Path, now: datetime, ledger_edition: str | None) -> list[r
 
 def _magyp(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
     return magyp.check(edition, magyp.DEFAULT_PAGE, now=now, ledger_edition=ledger_edition)
+
+
+def _jse_mtm(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return jse_mtm.check(edition, jse_mtm.DEFAULT_PAGE, now=now, ledger_edition=ledger_edition)
 
 
 CHECKS: tuple[Check, ...] = (
@@ -164,6 +168,23 @@ CHECKS: tuple[Check, ...] = (
         retry_cap=timedelta(hours=72),
         run=_magyp,
         reads=("argentina/price",),
+    ),
+    Check(
+        name="jse-mtm",
+        stratum=jse_mtm.STRATUM,
+        series=jse_mtm.SERIES,
+        page=jse_mtm.DEFAULT_PAGE,
+        publisher=jse_mtm.PUBLISHER,
+        source_identity=jse_mtm.SOURCE_IDENTITY,
+        # One dated file per session: a record from the check itself names the one it graded against.
+        source_url=None,
+        transport=jse_mtm.TRANSPORT,
+        # The JSE posts each session's file around 17:00 Johannesburg; the check
+        # itself calls a file overdue 24 h after that. Two days covers a next-
+        # morning edition and one more run past the overdue line.
+        retry_cap=timedelta(hours=48),
+        run=_jse_mtm,
+        reads=("south_africa/price",),
     ),
 )
 

@@ -5240,6 +5240,7 @@ AVAILABILITY_BASKET = (
     "gulf_bids",          # 5 US Gulf basis (AMS 3147)
     "currencies",         # 6 FX BRL/CNY/INR/ZAR
     "us_processor_cash",  # 9 US processor cash oil/meal (AMS 3511), weekly
+    "jse_mtm",            # 10 SAFEX soybean JSE MTM (Layer 18b), joined with AL10 #650
 )
 
 # The basket-grade blocks (B37 #534): each market-page block whose number is a
@@ -5267,6 +5268,7 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
     ("dalian", "currency"): 6,
     ("india", "currency"): 6,
     ("south_africa", "currency"): 6,
+    ("south_africa", "price"): 10,
     ("cbot", "crush"): 7,  # also stratum 9: the AMS 3511 cash legs ride in this block
     ("dalian", "crush"): 7,
 }
@@ -5279,7 +5281,8 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
 # (`data-verify-leg`). Dalian's price block is here because its CNY/MT home
 # prints are the legs the CNY rate moves; Brazil's is stratum 3 itself, the
 # two CEPEA indicators (AL5 #644); Argentina's because each MAGyP leg card is
-# a stratum-4 number (AL6 #645). A locator finds an element and
+# a stratum-4 number (AL6 #645); South Africa's because its soybean card is
+# the stratum-10 JSE MTM (AL10 #650). A locator finds an element and
 # asserts nothing: the verifier reads value, unit and date from the visible
 # text. Later strata tickets (#643–#650) grow this set until it equals
 # AVAILABILITY_BASKET_BLOCKS; tests/test_verify_locators.py fails when a block
@@ -5292,6 +5295,7 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("dalian", "price"),
     ("brazil", "price"),
     ("argentina", "price"),
+    ("south_africa", "price"),
 })
 
 # The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its
