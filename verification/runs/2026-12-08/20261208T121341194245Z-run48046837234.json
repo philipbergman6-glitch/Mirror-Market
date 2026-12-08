@@ -1,0 +1,38 @@
+{
+ "verified_at": "2026-12-08T12:13:41Z",
+ "verify_run": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48057353854",
+ "task": "retry",
+ "ledger_edition": null,
+ "edition": {
+  "workflow": "deploy-dashboard.yml",
+  "run_id": 48046837234,
+  "run_attempt": 1,
+  "run_url": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48046837234",
+  "published_at": "2026-12-08T11:27:12Z",
+  "artifact_id": 16162589138,
+  "artifact_name": "github-pages",
+  "artifact_digest": "sha256:8e7294adef4c108950172c474d38ba797b0d55ecc2ecfbcd9b74847ba8ddf1d8",
+  "artifact_tar_sha256": "e1a84463b494b170bf8a102de8ba49fd9def0a8096e52dc9e80a62e64e902238"
+ },
+ "unavailable": null,
+ "checks": {
+  "ams-gulf": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before ams-gulf existed: its build did not locate cbot/basis"
+  },
+  "ams-zs": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before ams-zs existed: its build did not locate cbot/basis, cbot/crush"
+  },
+  "ams-cash": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before ams-cash existed: its build did not locate cbot/crush"
+  }
+ }
+}
