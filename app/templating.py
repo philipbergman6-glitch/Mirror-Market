@@ -36,9 +36,13 @@ def site_environment(**options) -> Environment:
     # The stub page's one row per block, reasons guaranteed (raises on a blank).
     env.globals["stub_rows"] = stub_rows
     # The public site's address, for the one thing that must be absolute: a share card's image URL.
-    from config import SITE_URL
+    from config import SITE_URL, VERIFY_LOCATED_BLOCKS
 
     env.globals["site_url"] = SITE_URL
+    # Every page lists the located blocks its edition was built with (#778):
+    # the verifier skips a check on an edition built before the check's block
+    # was located, instead of grading markup that never had it.
+    env.globals["verify_located_blocks"] = " ".join(sorted(f"{slug}/{block}" for slug, block in VERIFY_LOCATED_BLOCKS))
     return env
 
 

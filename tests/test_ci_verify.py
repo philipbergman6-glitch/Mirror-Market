@@ -58,10 +58,10 @@ def _site_pages() -> dict[str, str]:
     return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./origins.html": origins}
 
 
-def _site_tar() -> bytes:
+def _site_tar(pages: dict[str, str] | None = None) -> bytes:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
-        for name, html in _site_pages().items():
+        for name, html in (pages or _site_pages()).items():
             body = html.encode("utf-8")
             info = tarfile.TarInfo(name)
             info.size = len(body)
@@ -97,14 +97,15 @@ class FakeGitHub:
         self.downloads: list[int] = []
 
     def add(self, workflow: str, run_id: int, published: datetime, *, conclusions=("success", "skipped", "skipped"),
-            artifact_name: str = "github-pages", expired: bool = False, attempt: int = 1) -> bytes:
+            artifact_name: str = "github-pages", expired: bool = False, attempt: int = 1,
+            pages: dict[str, str] | None = None) -> bytes:
         self.runs[workflow].append({"id": run_id, "run_attempt": attempt, "created_at": _iso(published - timedelta(minutes=30)),
                                     "html_url": f"https://github.com/o/r/actions/runs/{run_id}"})
         self.jobs[run_id] = [{"name": "build-deploy", "steps": [
             {"name": "Upload Pages artifact", "conclusion": "success", "completed_at": _iso(published)},
             *_deploy_steps(*conclusions, done=published),
         ]}]
-        tar = _site_tar()
+        tar = _site_tar(pages)
         artifact_id = run_id * 10
         self.artifacts[run_id] = [
             {"id": artifact_id + 1, "name": "pipeline-status", "expired": False, "digest": "sha256:aa"},
@@ -345,3 +346,24 @@ def test_a_run_missing_its_attempt_number_is_refused_not_assumed(tmp_path):
 def test_nothing_published_is_a_green_no_op(tmp_path):
     assert _main(tmp_path, FakeGitHub()) == 0
     assert _logs(tmp_path) == []
+
+
+def test_an_edition_built_before_a_check_existed_is_skipped_logged_and_never_retried(tmp_path):
+    # #778: the deploy before the check merged built a page that lists no
+    # brazil/price locators. The census skips cepea there (no record, green),
+    # logs why, and the next run counts it done.
+    pages = _site_pages()
+    manifest = '<meta name="mirror-market-verify-blocks" content="brazil/currency brazil/price dalian/currency">'
+    assert manifest in pages["./markets/brazil.html"]
+    pages["./markets/brazil.html"] = pages["./markets/brazil.html"].replace(manifest, "")
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2), pages=pages)
+    assert _main(tmp_path, gh) == 0
+    (log,) = _logs(tmp_path)
+    cepea_log = log["checks"]["cepea"]
+    assert cepea_log["records"] is None and cepea_log["results"] == [] and cepea_log["crashed"] is None
+    assert "built before cepea existed" in cepea_log["skipped"]
+    assert log["checks"]["fx-cny"]["skipped"] is None and log["checks"]["fx-cny"]["results"] == ["pass", "pass"]
+    history = _commit(tmp_path)
+    assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
+    assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.json"))

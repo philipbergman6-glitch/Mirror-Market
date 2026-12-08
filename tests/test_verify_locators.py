@@ -156,3 +156,13 @@ def test_the_verifier_reads_the_product_rendered_cepea_block(seeded, registry): 
     assert named["Paraná"].home_text == "2,000.00" and named["Paranaguá"].home_text == "2,749.50"
     assert named["Paraná"].as_of == named["Paranaguá"].as_of == _day(0)
     assert all(card.usd_mt is not None for card in reading.cards)
+
+
+def test_every_page_lists_the_located_blocks_its_edition_was_built_with():
+    """#778: a check's start. The base template every page extends lists
+    ``config.VERIFY_LOCATED_BLOCKS``; the verifier's own reader finds exactly
+    that set, so a check that reads a block skips editions built before it
+    was located, and grades every one after."""
+    html = site_environment().from_string('{% extends "_base.html.j2" %}').render(generated_at_iso="2026-12-08T09:00:00+00:00")
+    listed = verify_page.located_blocks(BeautifulSoup(html, "html.parser"))
+    assert listed == {f"{slug}/{block}" for slug, block in config.VERIFY_LOCATED_BLOCKS}

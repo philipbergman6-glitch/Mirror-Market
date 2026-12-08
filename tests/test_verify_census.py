@@ -220,3 +220,92 @@ def test_a_crashed_agrural_check_still_writes_a_valid_not_checked_record(tmp_pat
                             now=NOW, label="run7")
     (row,) = _rows(outcome)
     assert row["result"] == "not checked" and row["kind"] is None and row["publisher"] is None
+
+
+# ---------------------------------------------------------------------------
+# A check's start (#778): an edition built before a check existed is skipped,
+# not graded and never red. The edition says what it was built with: every
+# page lists its located blocks in <meta name="mirror-market-verify-blocks">,
+# and a check that reads a block the edition does not list predates it.
+# ---------------------------------------------------------------------------
+def _rewrite_brazil(edition: Path, old: str, new: str) -> None:
+    path = edition / "markets" / "brazil.html"
+    html = path.read_text(encoding="utf-8")
+    assert old in html
+    path.write_text(html.replace(old, new), encoding="utf-8")
+
+
+MANIFEST = '<meta name="mirror-market-verify-blocks" content="brazil/currency brazil/price dalian/currency">'
+
+
+def test_an_edition_built_before_the_manifest_skips_the_check_writes_nothing_and_stays_green(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, "")
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is not None and "built before" in outcome.skipped
+    assert outcome.path is None and outcome.results == () and outcome.crashed is None
+    assert not (tmp_path / "records").exists()
+    assert census.failed([outcome]) is False
+
+
+def test_an_edition_whose_build_did_not_locate_the_block_skips_the_check_and_names_the_block(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, MANIFEST.replace(" brazil/price", ""))
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is not None and "brazil/price" in outcome.skipped
+    assert census.failed([outcome]) is False
+
+
+def test_an_edition_that_lists_the_block_is_graded_even_when_its_locators_are_gone(tmp_path):
+    # A product regression is red, never a skip: the edition says it located
+    # the block, so a page that does not is not checked.
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, 'data-verify-stratum="3"', "")
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is None and set(outcome.results) == {"not checked"}
+    assert census.failed([outcome]) is True
+
+
+def test_an_edition_without_the_checks_page_is_not_checked_never_skipped(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    (edition / "markets" / "brazil.html").unlink()
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is None and outcome.results == ("not checked",)
+    assert census.failed([outcome]) is True
+
+
+def test_a_check_that_reads_no_located_block_runs_on_every_edition(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, "")
+    (outcome,) = census.run(edition, checks=census.by_name(["agrural"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is None and outcome.results == ("unverifiable",)
+
+
+def test_every_new_check_names_the_located_blocks_it_reads_and_the_product_locates_them():
+    import config  # the test may read the product; the verifier never does (invariant 7)
+
+    located = {f"{slug}/{block}" for slug, block in config.VERIFY_LOCATED_BLOCKS}
+    # fx-cny predates the manifest (it ran on editions that carry none, so a
+    # start would abandon their pending retries); agrural reads no number.
+    # Every other check must say which located blocks it reads, or an edition
+    # built before it would be graded and go red (#778).
+    for check in census.CHECKS:
+        if check.name in {"fx-cny", "agrural"}:
+            assert check.reads == ()
+        else:
+            assert check.reads, f"{check.name} names no located block, so it has no start"
+        assert set(check.reads) <= located, f"{check.name} reads blocks the product does not locate"
+
+
+def test_the_cli_says_a_check_was_skipped_and_exits_green(tmp_path, capsys):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, "")
+    status = census.main(["--edition", str(edition), "--check", "cepea", "--out", str(tmp_path / "records")],
+                         now=NOW)
+    assert status == 0
+    assert "cepea: skipped" in capsys.readouterr().out
