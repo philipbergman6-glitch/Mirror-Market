@@ -311,6 +311,22 @@ CONAB_BUDGET_DAYS = 8  # weekly survey (Monday release for the week to Friday): 
 CONAB_WIDTH = 5  # Estado | year ago | prior week | this week | 5-yr average
 
 
+# The sheet's link, with or without ".xlsx": the 30/11-06/12/26 folder linked ".../plantio-e-colheita-28-11-a-04-12"
+# (no extension), the week before ".../plantio-e-colheita-21-11-a-27-11.xlsx". Any other extension or a sub-path
+# (/view, .pdf) does not match; what the link serves is then proven an xlsx by _require_xlsx.
+CONAB_SHEET_HREF = re.compile(r'href="([^"]*/plantio-e-colheita[^"/.]*(?:\.xlsx)?)"')
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _require_xlsx(r: requests.Response, url: str) -> None:
+    """Both forms of the link serve the xlsx MIME and a zip body; anything else is refused, never guessed at."""
+    ctype = r.headers.get("Content-Type", "").split(";")[0].strip().lower()
+    if ctype != XLSX_MIME:
+        raise SystemExit(f"CONAB: {url} served Content-Type {ctype or 'none'!r}, not an xlsx ({XLSX_MIME})")
+    if not r.content.startswith(b"PK\x03\x04"):
+        raise SystemExit(f"CONAB: {url} claims xlsx but its body is not a zip (starts {r.content[:8]!r})")
+
+
 def _blank_after(x: list, i: int) -> bool:
     return all(c is None for c in x[i:])
 
@@ -326,10 +342,11 @@ def conab() -> dict:
     if not folders:
         raise SystemExit("CONAB: no acompanhamento-das-lavouras folders on the listing page")
     folder = folders[-1]
-    xl = re.findall(r'href="([^"]*plantio-e-colheita[^"]*\.xlsx)"', get(folder).text)
-    if not xl:
-        raise SystemExit(f"CONAB: no plantio-e-colheita xlsx in {folder}")
+    xl = sorted(set(CONAB_SHEET_HREF.findall(get(folder).text)))
+    if len(xl) != 1:
+        raise SystemExit(f"CONAB: expected one plantio-e-colheita link in {folder}, found {xl or 'none'}")
     r = get(xl[0])
+    _require_xlsx(r, xl[0])
     at = stamp()
     ws = openpyxl.load_workbook(io.BytesIO(r.content), data_only=True).worksheets[0]
     # Cells stay in their columns: a blank cell is None, never squeezed out (squeezing shortened a row with a
