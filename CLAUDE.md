@@ -43,7 +43,7 @@ python -m analysis.briefing              # daily market briefing
 
 python scripts/generate_site.py --world-bundle DIR   # whole static site → docs/;
                                          # DIR = world bundle (default $MIRROR_WORLD_BUNDLE, else world/out)
-python scripts/generate_site.py --only cbot   # one page (world | scan | players |
+python scripts/generate_site.py --only cbot   # one page (world | scan | accuracy | players |
                                          # origins | workstation | opportunities | <slug>)
 ```
 

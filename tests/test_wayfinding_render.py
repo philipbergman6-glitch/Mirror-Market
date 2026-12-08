@@ -124,3 +124,40 @@ def test_a_bare_environment_still_renders_the_page_without_the_key():
         market_nav=[], root="",
     )
     assert 'id="how-to-read"' not in html
+
+
+def test_the_accuracy_ledger_is_a_dim_utility_and_its_pills_are_in_the_key():
+    """AL2 #641: a third dim utility beside Briefing and How to read; the key
+    shows the verification pills with their live classes."""
+    soup = _render()
+    link = soup.select_one("nav.market-nav .mn-utils a[href='accuracy.html']")
+    assert link is not None and "mn-util" in link["class"] and link.get_text(strip=True) == "Accuracy"
+    key = soup.select_one("details#how-to-read")
+    for css in ("vpill-pass", "vpill-explained", "vpill-unexplained", "vpill-unverifiable",
+                "vpill-not-yet-published", "vpill-not-checked"):
+        assert key.select_one(f"dt span.vpill.{css}") is not None, css
+    assert "Accuracy ledger results" in [h.get_text(strip=True) for h in key.select("h3")]
+
+
+def test_headline_section_12_points_at_the_accuracy_ledger(tmp_path):
+    from datetime import datetime, timezone
+
+    from app.accuracy_ledger import headline_pointer
+    from tests.test_accuracy_page import _verify
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    now = datetime(2026, 11, 26, 9, tzinfo=timezone.utc)
+    line = _render(accuracy_pointer=headline_pointer(empty, now=now)).select_one("#about [data-accuracy-pointer]")
+    assert line.select_one("a")["href"] == "accuracy.html"
+    assert line.get_text(" ", strip=True).startswith("Accuracy ledger: no verification pass has run yet.")
+
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1510", "6.66")
+    line = _render(accuracy_pointer=headline_pointer(records, now=now)).select_one("#about [data-accuracy-pointer]")
+    assert line.get_text(" ", strip=True).startswith("Accuracy ledger: last pass 25 Nov 2026, 1 unexplained material")
+    assert line.select_one(".badge-warning") is None
+
+    lapsed = datetime(2026, 12, 20, tzinfo=timezone.utc)
+    line = _render(accuracy_pointer=headline_pointer(records, now=lapsed)).select_one("#about [data-accuracy-pointer]")
+    assert line.select_one(".badge-warning").get_text(strip=True) == "lapsed"

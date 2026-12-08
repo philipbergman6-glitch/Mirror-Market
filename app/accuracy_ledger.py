@@ -1,0 +1,606 @@
+"""The public accuracy ledger (``accuracy.html``, AL2 #641, spec #639).
+
+The page's **only input is the committed verification records** under
+``verification/records/`` (one JSON line per checked number, written by the
+verifier in ``verify/`` or, for the human CME sitting, through a reviewed PR).
+It never calls the verifier and never reads the product's database, so the
+page and the records cannot drift apart. It reads two things from the
+verifier package, both declared there for this page: the record schema and
+its validator (``verify.record``) and each verifying publisher's attribution
+line (``verify.publishers``). The verifier imports nothing from the product;
+that boundary is one-way and stays so.
+
+What the page shows, and the rules it keeps:
+
+* **Verification pills** are their own set (:data:`PILLS`), never the
+  propagation ledger's, so one glyph never carries two meanings. Every pill
+  this module can emit is in the How to read key.
+* **Material and explained are two facts.** A discrepancy's pill is its
+  disposition; "material" / "immaterial" is printed beside it as text.
+* **Nothing is a pass by absence.** A basket stratum with no record reads
+  ``not checked`` with its reason; ``nothing to verify`` is printed as words,
+  never as a pill.
+* **Every value is shown** with its verifying publisher's attribution (owner
+  rule 2026-12-01: licensing never gates data; the records commit every
+  value). Where a record holds no value, the cell names why.
+* **Edition identity**: a pass is the records sharing one ``verified_at``. A
+  pass whose records carry a ``ledger_edition`` belongs to that edition;
+  otherwise its edition is ``L-<UTC date of the pass>-<n>``. Each edition's
+  sha256 covers every record up to and including it (see :func:`records_sha256`),
+  so an earlier edition's id and hash never change when a later pass lands:
+  every past edition is kept by construction, because records are append-only.
+* **Staleness**: the regime reads "lapsed" once the newest pass is older than
+  ``ACCURACY_LAPSE_CADENCES`` x ``ACCURACY_LEDGER_CADENCE_DAYS``. Old results
+  stay visible.
+* **Failure-rate bound** per stratum, over *sessions* on a rolling 13 weeks:
+  the one-sided Clopper-Pearson upper bound, which is 1 - 0.05^(1/n) when no
+  session failed.
+* **Wording**: free text a record carries is printed verbatim unless it would
+  make a claim no public page may make (``pricing.policy.scan``, e.g. calling a
+  number a settlement); then the cell says the wording is withheld and why.
+  Such a record must not be able to block a deploy through the promotion
+  contract's language scan.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections import defaultdict
+from dataclasses import fields
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import config
+from pricing.policy import scan
+from verify import publishers
+from verify import record as vrecord
+
+# Basket v1 (spec #639 "Basket v1"): stratum key, the name the verifier's
+# tolerance file gives it, and who checks it. tests/test_accuracy_page.py pins
+# the names to verify/tolerances.json so the two cannot drift.
+BASKET_V1: tuple[tuple[str, str, str], ...] = (
+    ("1", "CBOT ZS/ZL/ZM named-contract closes", "a person, weekly, from the CME Daily Bulletin"),
+    ("1b", "CBOT ZS only, daily: AMS report 3147 futures price", "script"),
+    ("2", "DCE No.2 / meal / oil", "script (headless browser)"),
+    ("3", "CEPEA Paraná / Paranaguá", "script"),
+    ("3u", "AgRural Paranaguá", "nobody: no independent source exists"),
+    ("4", "MAGyP official FOB, one window", "script"),
+    ("5", "US Gulf basis + local leg (AMS 3147)", "script"),
+    ("6", "FX", "script"),
+    ("7", "Board crush (CBOT named) + DCE crush (named months)", "script (recomputed from the displayed legs)"),
+    ("8", "One landed origin to destination row", "script (recomputed from the displayed legs)"),
+    ("9", "AMS 3511 cash oil / meal", "script"),
+    ("10", "SAFEX soybean last traded (ZAR/MT)", "script"),
+)
+_BASKET_KEYS = tuple(key for key, _, _ in BASKET_V1)
+
+PRE_BUYER_LABEL = (
+    "Basket v1 · pre-buyer. The project owner chose these strata before any physical buyer "
+    "reviewed them. A buyer session may revise the basket (A12)."
+)
+EMPTY_REASON = "No verification pass has run yet."
+NO_RECORD_REASON = "no record committed yet"
+PUBLICATION_TIME_UNKNOWN = "publication time unknown"
+
+# The verification pill set (spec #639, default V5-Q6; DESIGN.md decision log).
+# key -> (label as it renders, one sentence of meaning for the How to read key).
+PILLS: dict[str, tuple[str, str]] = {
+    "pass": ("pass",
+             "The number on the page matched the verifying publisher inside the stratum's stated "
+             "tolerance. A pass is never inferred from a missing check."),
+    "explained": ("explained",
+                  "The number differed from the verifying publisher, and the cause is written down. "
+                  "Whether the difference was material is printed beside the pill as a separate fact."),
+    "unexplained": ("unexplained",
+                    "The number differed from the verifying publisher and nobody has explained why yet. "
+                    "Material and unexplained together is what the accuracy gate counts."),
+    "unverifiable": ("unverifiable",
+                     "No independent source exists to check this number against. It is never counted "
+                     "as a pass, and the reason is printed beside it."),
+    "not_yet_published": ("not yet published",
+                          "The verifying publisher had not posted the date the page shows when the check "
+                          "ran. A later run can still resolve it."),
+    "not_checked": ("not checked",
+                    "No check produced a grade: the source was down, the page could not be read, the "
+                    "human step did not run, or no check of this stratum exists yet. The reason is printed."),
+}
+# Worst first: the pill a stratum row shows is the worst of its current records.
+_PILL_ORDER = ("unexplained", "explained", "not_checked", "not_yet_published", "unverifiable", "pass")
+_GRADED = ("pass", "discrepancy", "metadata fail")
+_DISCREPANT = ("discrepancy", "metadata fail")
+
+
+class LedgerRecordError(ValueError):
+    """A committed record the ledger cannot read honestly: the page refuses to render."""
+
+
+def pill_css(key: str) -> str:
+    if key not in PILLS:
+        raise KeyError(f"no verification pill {key!r}")
+    return f"vpill vpill-{key.replace('_', '-')}"
+
+
+def pill_of(row: dict[str, Any]) -> str | None:
+    """The pill a record renders, or None for ``nothing to verify`` (words, never a pill)."""
+    result = row["result"]
+    if result == "pass":
+        return "pass"
+    if result in _DISCREPANT:
+        return str(row["disposition"])  # the validator guarantees explained / unexplained
+    if result == "unverifiable":
+        return "unverifiable"
+    if result == "not yet published":
+        return "not_yet_published"
+    if result == "not checked":
+        return "not_checked"
+    if result == "nothing to verify":
+        return None
+    raise LedgerRecordError(f"record result {result!r} has no rendering")
+
+
+# ---------------------------------------------------------------------------
+# Reading the records
+# ---------------------------------------------------------------------------
+_FIELDS = tuple(f.name for f in fields(vrecord.Record))
+
+
+def _parse_instant(text: str, where: str) -> datetime:
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except (TypeError, ValueError) as exc:
+        raise LedgerRecordError(f"{where}: verified_at {text!r} is not an ISO instant") from exc
+    if moment.tzinfo is None:
+        raise LedgerRecordError(f"{where}: verified_at {text!r} carries no time zone")
+    return moment.astimezone(timezone.utc)
+
+
+def load_records(directory: Path) -> list[dict[str, Any]]:
+    """Every committed record under ``directory``, validated by the verifier's own schema.
+
+    A missing directory is a setup error, not an empty ledger: the empty state
+    must mean "no pass has run", never "we looked in the wrong place".
+    """
+    if not directory.is_dir():
+        raise LedgerRecordError(f"{directory} is not a directory: no verification records to read")
+    rows: list[dict[str, Any]] = []
+    for path in sorted(directory.rglob("*.jsonl")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if not line.strip():
+                continue
+            where = f"{path.relative_to(directory).as_posix()}:{number}"
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise LedgerRecordError(f"{where}: not JSON ({exc})") from exc
+            if not isinstance(row, dict) or sorted(row) != sorted(_FIELDS):
+                missing = sorted(set(_FIELDS) - set(row)) if isinstance(row, dict) else list(_FIELDS)
+                extra = sorted(set(row) - set(_FIELDS)) if isinstance(row, dict) else []
+                raise LedgerRecordError(f"{where}: not a verification record (missing {missing}, unknown {extra})")
+            try:
+                vrecord.committed(vrecord.Record(**row))
+            except vrecord.RecordError as exc:
+                raise LedgerRecordError(f"{where}: {exc}") from exc
+            _parse_instant(row["verified_at"], where)
+            rows.append(row)
+    return rows
+
+
+def canonical_line(row: dict[str, Any]) -> str:
+    return json.dumps(row, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def records_sha256(rows: list[dict[str, Any]]) -> str:
+    """sha256 over the records, one canonical JSON line each (keys sorted, no spaces),
+    ordered by ``verified_at`` then by the line itself, each line ending in a newline."""
+    lines = sorted((row["verified_at"], canonical_line(row)) for row in rows)
+    return hashlib.sha256("".join(line + "\n" for _, line in lines).encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Editions
+# ---------------------------------------------------------------------------
+def _editions(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    passes: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        passes[row["verified_at"]].append(row)
+    ordered = sorted(passes.items(), key=lambda item: _parse_instant(item[0], "pass"))
+
+    explicit_ids: set[str] = set()
+    for at, members in ordered:
+        stated = {row["ledger_edition"] for row in members}
+        if len(stated) > 1:
+            raise LedgerRecordError(
+                f"the pass at {at} mixes ledger editions {sorted(map(str, stated))}: one pass, one edition"
+            )
+        explicit_ids.update(n for n in stated if n is not None)
+
+    by_id: dict[str, dict[str, Any]] = {}
+    next_n: dict[str, int] = defaultdict(lambda: 1)
+    for at, members in ordered:
+        moment = _parse_instant(at, "pass")
+        named = members[0]["ledger_edition"]
+        if named is None:
+            day = moment.date().isoformat()
+            while f"L-{day}-{next_n[day]}" in explicit_ids or f"L-{day}-{next_n[day]}" in by_id:
+                next_n[day] += 1
+            named = f"L-{day}-{next_n[day]}"
+            next_n[day] += 1
+        edition = by_id.setdefault(named, {"id": named, "passes": [], "pass_keys": [], "records": 0})
+        edition["passes"].append(moment)
+        edition["pass_keys"].append(at)
+        edition["records"] += len(members)
+        edition["closed_at"] = moment
+
+    editions = sorted(by_id.values(), key=lambda e: e["closed_at"])
+    for edition in editions:
+        upto = [row for row in rows if _parse_instant(row["verified_at"], "pass") <= edition["closed_at"]]
+        edition["sha256"] = records_sha256(upto)
+        edition["closed_label"] = _instant_label(edition["closed_at"])
+        edition["pass_count"] = len(edition["passes"])
+    return editions
+
+
+# ---------------------------------------------------------------------------
+# Small formatters
+# ---------------------------------------------------------------------------
+def _instant_label(moment: datetime) -> str:
+    return moment.strftime("%d %b %Y %H:%M UTC").lstrip("0")
+
+
+def _date_label(day: date) -> str:
+    return day.strftime("%d %b %Y").lstrip("0")
+
+
+def _session(row: dict[str, Any]) -> date:
+    if row["observation_date"]:
+        return date.fromisoformat(row["observation_date"])
+    return _parse_instant(row["verified_at"], "record").date()
+
+
+def _say(text: Any) -> dict[str, Any] | None:
+    """Record text, printed verbatim, or withheld with its reason when a public page may not say it."""
+    if text is None:
+        return None
+    text = str(text)
+    violations = scan(text, surface="accuracy.html")
+    if violations:
+        return {"text": None, "withheld": (
+            f"wording withheld: the record's text makes a {violations[0].kind.value} claim no public "
+            "page may make; the committed record holds it verbatim"
+        )}
+    return {"text": text, "withheld": None}
+
+
+def _number(value: Any, digits: int = 4) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise LedgerRecordError(f"a boolean {value!r} where a number was expected")
+    return f"{value:,.{digits}f}".rstrip("0").rstrip(".") if isinstance(value, float) else f"{value:,}"
+
+
+def _delta_usd(value: Any) -> str | None:
+    if value is None:
+        return None
+    return f"{value:+,.2f}"
+
+
+def failure_rate_bound(failures: int, sessions: int, confidence: float) -> float | None:
+    """One-sided Clopper-Pearson upper bound on the failure rate (1 - alpha^(1/n) at zero failures)."""
+    if sessions <= 0:
+        return None
+    if not 0 <= failures <= sessions:
+        raise ValueError(f"{failures} failures in {sessions} sessions")
+    alpha = 1.0 - confidence
+    if failures == sessions:
+        return 1.0
+    if failures == 0:
+        return 1.0 - alpha ** (1.0 / sessions)
+
+    def cdf(p: float) -> float:
+        return sum(math.comb(sessions, i) * p ** i * (1 - p) ** (sessions - i) for i in range(failures + 1))
+
+    low, high = failures / sessions, 1.0
+    for _ in range(100):  # cdf falls as p rises; find p where it equals alpha
+        mid = (low + high) / 2
+        if cdf(mid) > alpha:
+            low = mid
+        else:
+            high = mid
+    return high
+
+
+def _bound_text(failures: int, sessions: int, confidence: float) -> str:
+    bound = failure_rate_bound(failures, sessions, confidence)
+    if bound is None:
+        return "no graded session in 13 weeks: no bound"
+    # Rounded up, never down: "under" must stay true at the printed precision.
+    pct = math.ceil(bound * 1000 - 1e-9) / 10
+    noun = "session" if sessions == 1 else "sessions"
+    fail_noun = "failure" if failures == 1 else "failures"
+    return f"{failures} {fail_noun} in {sessions} {noun}, so under {pct:.1f} % at {confidence * 100:.0f} %"
+
+
+# ---------------------------------------------------------------------------
+# Rows
+# ---------------------------------------------------------------------------
+def _page_link(page: str | None, known_pages: frozenset[str]) -> dict[str, Any] | None:
+    if not page:
+        return None
+    return {"page": page, "href": page if page in known_pages else None}
+
+
+def _value_cell(value: Any, unit: Any) -> dict[str, Any]:
+    shown = value if isinstance(value, str) else _number(value, 8)
+    if shown is None:
+        return {"text": None, "why": "no value: nothing was read for this check"}
+    return {"text": f"{shown} {unit}".strip() if unit else shown, "why": None}
+
+
+def _sample(row: dict[str, Any], edition_of: dict[str, str], known_pages: frozenset[str]) -> dict[str, Any]:
+    pill = pill_of(row)
+    publisher = row["publisher"]
+    vintage = row["source_vintage"]
+    material = row["material"]
+    return {
+        "ledger_edition": edition_of[row["verified_at"]],
+        "stratum": row["stratum"],
+        "series": row["series"],
+        "page": _page_link(row["page"], known_pages),
+        "page_sha256": row["page_sha256"],
+        "site_edition": row["site_edition"],
+        "displayed": _value_cell(row["displayed_value"], row["displayed_unit"]),
+        "observation_date": row["observation_date"],
+        "contract_or_window": _say(row["contract_or_window"]),
+        "fx_date": row["fx_date"],
+        "event_class": row["event_class"],
+        "tier": row["tier"],
+        "kind": row["kind"],
+        "source_identity": _say(row["source_identity"]),
+        "source_url": row["source_url"],
+        "source_vintage": _say(vintage if vintage else PUBLICATION_TIME_UNKNOWN),
+        "transport": row["transport"],
+        "source": _value_cell(row["source_value"], row["source_unit"]),
+        "attribution": publishers.attribution(publisher) if publisher else None,
+        "conversion": _say(row["conversion"]),
+        "delta_native": _number(row["delta_native"], 10),
+        "delta_usd_mt": _delta_usd(row["delta_usd_mt"]),
+        "tolerance": _say(row["tolerance"]),
+        "threshold": _number(row["threshold"], 2),
+        "band": _say(row["band"]),
+        "tolerance_version": row["tolerance_version"],
+        "result": row["result"],
+        "pill": pill,
+        "pill_label": PILLS[pill][0] if pill else None,
+        "pill_css": pill_css(pill) if pill else None,
+        "material": None if material is None else ("material" if material else "immaterial"),
+        "explanation": _say(row["explanation"]),
+        "owner": row["owner"],
+        "issue": row["issue"],
+        "verifier": row["verifier"],
+        "verified_at": _instant_label(_parse_instant(row["verified_at"], "record")),
+    }
+
+
+def _current(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The newest pass's records for each checked series on each page."""
+    newest: dict[tuple, datetime] = {}
+    for row in rows:
+        key = (row["page"], row["stratum"], row["series"])
+        moment = _parse_instant(row["verified_at"], "record")
+        if key not in newest or moment > newest[key]:
+            newest[key] = moment
+    return [row for row in rows
+            if _parse_instant(row["verified_at"], "record") == newest[(row["page"], row["stratum"], row["series"])]]
+
+
+def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], current: list[dict[str, Any]],
+                 *, window_start: date, today: date, confidence: float) -> dict[str, Any]:
+    base = {"stratum": key, "name": name, "who": who}
+    if not rows:
+        return base | {"pill": "not_checked", "pill_label": PILLS["not_checked"][0],
+                       "pill_css": pill_css("not_checked"), "words": None, "reason": NO_RECORD_REASON,
+                       "tier": None, "kind": None, "attribution": None, "counts": None, "tolerance": None,
+                       "threshold": None, "last_checked": None, "bound": None}
+
+    newest = max(rows, key=lambda r: _parse_instant(r["verified_at"], "record"))
+    graded = [r for r in rows if r["result"] in _GRADED]
+    newest_graded = max(graded, key=lambda r: _parse_instant(r["verified_at"], "record")) if graded else None
+    pills = {pill_of(r) for r in current} - {None}
+    pill = next((p for p in _PILL_ORDER if p in pills), None)
+    reasons = sorted({r["explanation"] for r in current if pill_of(r) == pill and r["explanation"]}) if pill else []
+
+    in_window = [r for r in rows if window_start <= _session(r) <= today]
+    counts = {
+        "pass": sum(r["result"] == "pass" for r in in_window),
+        "immaterial": sum(r["result"] in _DISCREPANT and r["material"] is False for r in in_window),
+        "material_explained": sum(r["result"] in _DISCREPANT and r["material"] is True
+                                  and r["disposition"] == "explained" for r in in_window),
+        "material_unexplained": sum(r["result"] in _DISCREPANT and r["material"] is True
+                                    and r["disposition"] == "unexplained" for r in in_window),
+        "unverifiable": sum(r["result"] == "unverifiable" for r in in_window),
+        "not_yet_published": sum(r["result"] == "not yet published" for r in in_window),
+        "not_checked": sum(r["result"] == "not checked" for r in in_window),
+        "nothing_to_verify": sum(r["result"] == "nothing to verify" for r in in_window),
+    }
+    sessions: dict[date, bool] = {}
+    for r in in_window:
+        if r["result"] in _GRADED:
+            sessions[_session(r)] = sessions.get(_session(r), False) or bool(r["material"])
+    publisher = newest["publisher"]
+    return base | {
+        "pill": pill,
+        "pill_label": PILLS[pill][0] if pill else None,
+        "pill_css": pill_css(pill) if pill else None,
+        "words": None if pill else "nothing to verify",
+        "reason": _say("; ".join(reasons) if reasons else (
+            "; ".join(sorted({r["explanation"] for r in current if r["explanation"]})) if not pill else None)),
+        "tier": newest["tier"],
+        "kind": newest["kind"],
+        "attribution": publishers.attribution(publisher) if publisher else None,
+        "counts": counts,
+        "tolerance": _say(newest_graded["tolerance"]) if newest_graded else None,
+        "threshold": _number(newest_graded["threshold"], 2) if newest_graded else None,
+        "last_checked": _instant_label(_parse_instant(newest["verified_at"], "record")),
+        "bound": _bound_text(sum(sessions.values()), len(sessions), confidence),
+    }
+
+
+# ---------------------------------------------------------------------------
+# The ledger
+# ---------------------------------------------------------------------------
+def build_ledger(
+    rows: list[dict[str, Any]], *, now: datetime, known_pages: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    """The page's view, in the block envelope ``{state, reason, data}``.
+
+    ``state`` is ``empty`` before any pass (reason "No verification pass has run
+    yet.") and ``ok`` otherwise. ``known_pages`` are the site's page paths: a
+    record's page is linked only when the edition still publishes it.
+    """
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    now = now.astimezone(timezone.utc)
+    today = now.date()
+    window_start = today - timedelta(days=config.ACCURACY_BOUND_WINDOW_DAYS - 1)
+    confidence = config.ACCURACY_BOUND_CONFIDENCE
+    unknown = sorted({row["stratum"] for row in rows} - set(_BASKET_KEYS))
+    if unknown:
+        raise LedgerRecordError(f"records name strata {unknown} that basket v1 does not list")
+
+    current = _current(rows)
+    by_stratum: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    current_by_stratum: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        by_stratum[row["stratum"]].append(row)
+    for row in current:
+        current_by_stratum[row["stratum"]].append(row)
+    strata = [
+        _stratum_row(key, name, who, by_stratum[key], current_by_stratum[key],
+                     window_start=window_start, today=today, confidence=confidence)
+        for key, name, who in BASKET_V1
+    ]
+    data: dict[str, Any] = {
+        "pre_buyer": PRE_BUYER_LABEL,
+        "strata": strata,
+        "basket": [{"stratum": k, "name": n, "who": w} for k, n, w in BASKET_V1],
+        "window_start": _date_label(window_start),
+        "cadence_days": config.ACCURACY_LEDGER_CADENCE_DAYS,
+        "lapse_days": config.ACCURACY_LEDGER_CADENCE_DAYS * config.ACCURACY_LAPSE_CADENCES,
+    }
+    if not rows:
+        return {"state": "empty", "reason": EMPTY_REASON, "data": data | {
+            "edition": None, "editions": [], "summary": None, "lapsed": None,
+            "discrepancies": [], "samples": [], "tolerance_versions": [],
+        }}
+
+    editions = _editions(rows)
+    edition_of = {at: edition["id"] for edition in editions for at in edition["pass_keys"]}
+
+    last_pass = max(_parse_instant(row["verified_at"], "record") for row in rows)
+    age_days = (today - last_pass.date()).days
+    lapsed = None
+    if now - last_pass > timedelta(days=data["lapse_days"]):
+        lapsed = (f"Regime lapsed: last pass {_date_label(last_pass.date())}, {age_days} days ago. "
+                  "The results below describe that pass, not today's edition.")
+
+    pill_counts = {key: 0 for key in PILLS}
+    nothing = 0
+    for row in current:
+        pill = pill_of(row)
+        if pill is None:
+            nothing += 1
+        else:
+            pill_counts[pill] += 1
+    unexplained_material = sum(
+        row["result"] in _DISCREPANT and row["material"] is True and row["disposition"] == "unexplained"
+        for row in current
+    )
+    checked_editions = sorted({row["site_edition"] for row in current if row["site_edition"]})
+
+    window_rows = [row for row in rows if window_start <= _session(row) <= today]
+    discrepancies = [
+        row for row in rows
+        if row["result"] in _DISCREPANT and (
+            row in window_rows or (row["material"] is True and row["disposition"] == "unexplained"))
+    ]
+    discrepancies.sort(key=lambda r: (_parse_instant(r["verified_at"], "record"), r["stratum"], r["series"]),
+                       reverse=True)
+    samples = sorted(current, key=lambda r: (_BASKET_KEYS.index(r["stratum"]), r["series"], r["page"],
+                                             str(r["displayed_unit"])))
+
+    versions: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        moment = _parse_instant(row["verified_at"], "record")
+        entry = versions.setdefault(row["tolerance_version"], {
+            "version": row["tolerance_version"], "first": moment, "last": moment, "records": 0})
+        entry["first"] = min(entry["first"], moment)
+        entry["last"] = max(entry["last"], moment)
+        entry["records"] += 1
+    tolerance_versions = [
+        {"version": v["version"], "first": _instant_label(v["first"]), "last": _instant_label(v["last"]),
+         "records": v["records"]}
+        for v in sorted(versions.values(), key=lambda v: v["first"])
+    ]
+
+    current_edition = editions[-1]
+    data |= {
+        "edition": {"id": current_edition["id"], "sha256": current_edition["sha256"],
+                    "closed": current_edition["closed_label"]},
+        "editions": [
+            {"id": e["id"], "closed": e["closed_label"], "passes": e["pass_count"], "records": e["records"],
+             "sha256": e["sha256"]}
+            for e in reversed(editions)
+        ],
+        "summary": {
+            "last_pass": _instant_label(last_pass),
+            "last_pass_date": _date_label(last_pass.date()),
+            "age_days": age_days,
+            "checked_editions": checked_editions,
+            "numbers": len(current),
+            "pills": [{"key": k, "label": PILLS[k][0], "css": pill_css(k), "count": pill_counts[k]}
+                      for k in PILLS],
+            "nothing_to_verify": nothing,
+            "unexplained_material": unexplained_material,
+        },
+        "lapsed": lapsed,
+        "discrepancies": [_sample(r, edition_of, known_pages) for r in discrepancies],
+        "samples": [_sample(r, edition_of, known_pages) for r in samples],
+        "tolerance_versions": tolerance_versions,
+    }
+    return {"state": "ok", "reason": None, "data": data}
+
+
+def pointer(ledger: dict[str, Any]) -> dict[str, Any]:
+    """The one line headline section 12 "About the Data" carries."""
+    if ledger["state"] == "empty":
+        return {"text": f"Accuracy ledger: {EMPTY_REASON[0].lower()}{EMPTY_REASON[1:]}", "lapsed": False}
+    summary = ledger["data"]["summary"]
+    n = summary["unexplained_material"]
+    return {
+        "text": f"Accuracy ledger: last pass {summary['last_pass_date']}, {n} unexplained material",
+        "lapsed": ledger["data"]["lapsed"] is not None,
+    }
+
+
+def how_to_read_entries() -> list[dict[str, str]]:
+    """The verification pills as the How to read key renders them."""
+    return [{"key": f"verify:{key}", "label": label, "meaning": meaning, "css": pill_css(key)}
+            for key, (label, meaning) in PILLS.items()]
+
+
+def headline_pointer(directory: Path, *, now: datetime) -> dict[str, Any]:
+    """The headline's section 12 line, read from the same records the page reads.
+
+    Unreadable records do not fail the headline: the line says so in words,
+    and accuracy.html itself refuses to render (its tombstone fails the
+    promotion contract), so the fault is loud where it lives.
+    """
+    try:
+        ledger = build_ledger(load_records(directory), now=now)
+    except LedgerRecordError as exc:
+        return {"text": f"Accuracy ledger: the committed records could not be read ({exc})", "lapsed": False}
+    return pointer(ledger)

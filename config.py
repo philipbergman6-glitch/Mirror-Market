@@ -5281,6 +5281,19 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("dalian", "price"),
 })
 
+# The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its
+# only input is the committed verification records; it never calls the
+# verifier. Page thresholds are product thresholds, so they live here; the
+# verifier's tolerances stay in verify/tolerances.json.
+VERIFICATION_RECORDS_DIR = Path(__file__).resolve().parent / "verification" / "records"
+# A ledger edition is weekly (spec #639, default V6), and the regime reads
+# "lapsed" once the newest pass is older than 2 x that cadence (default V5-Q4).
+ACCURACY_LEDGER_CADENCE_DAYS = 7
+ACCURACY_LAPSE_CADENCES = 2
+# The failure-rate bound counts sessions on a rolling 13 weeks (V5-Q7, V6-Q2).
+ACCURACY_BOUND_WINDOW_DAYS = 91
+ACCURACY_BOUND_CONFIDENCE = 0.95
+
 # Scheduled-workflow inactivity clock (#6). GitHub disables a public repo's
 # scheduled workflows after this many days with "no repository activity" — the
 # July 2026 outage. Its docs never say whether the deploy's daily

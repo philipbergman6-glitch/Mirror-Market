@@ -151,7 +151,7 @@ def test_m7_nav_has_no_separator_to_strand_and_the_utilities_travel_together():
     nav = _base_page("scan").select_one("nav.market-nav")
     assert nav.select(".mn-sep") == []
     utils = nav.select_one(".mn-utils")
-    assert [a.get_text(strip=True) for a in utils.select("a")] == ["Briefing", "How to read"]
+    assert [a.get_text(strip=True) for a in utils.select("a")] == ["Briefing", "Accuracy", "How to read"]
 
 
 def test_m7_the_utilities_fold_with_the_desk_group_never_alone():
