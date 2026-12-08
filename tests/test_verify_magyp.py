@@ -108,8 +108,26 @@ def test_each_displayed_leg_matching_its_circular_row_passes_with_every_field_st
 
 
 # ---------------------------------------------------------------------------
-# Discrepancies: whole dollars, so 1 USD/MT is outside the tolerance
+# Discrepancies: whole dollars, so every non-zero delta is a discrepancy;
+# it is material only above the leg's threshold in tolerances.json (owner
+# 2026-11-26, #663): 0.5 USD/MT on beans and meal, 1.5 on the oil legs.
 # ---------------------------------------------------------------------------
+@pytest.mark.parametrize("old, new, series, material", [
+    ("485.0<small", "486.0<small", "Argentina FOB · Soybeans", True),
+    ("394.0<small", "395.0<small", "Argentina FOB · Soybean Meal", True),
+    ("1,147.0<small", "1,148.0<small", "Argentina FOB · Soybean Oil", False),
+    ("1,307.0<small", "1,308.0<small", "Argentina FOB · Sunflower Oil", False),
+    ("1,147.0<small", "1,149.0<small", "Argentina FOB · Soybean Oil", True),
+])
+def test_every_non_zero_delta_is_a_discrepancy_material_only_above_the_leg_threshold(
+        tmp_path, served, old, new, series, material):
+    _, rows = _run(tmp_path, _edition(tmp_path, (old, new)))
+    leg = _by_series(rows)[series]
+    assert leg["result"] == "discrepancy"
+    assert leg["material"] is material
+
+
+
 def test_a_one_dollar_delta_on_beans_is_a_material_discrepancy(tmp_path, served):
     code, rows = _run(tmp_path, _edition(tmp_path, ('485.0<small', '486.0<small')))
     assert code == 0  # a discrepancy is a graded result, never a crash
