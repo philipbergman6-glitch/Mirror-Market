@@ -223,39 +223,68 @@ def test_window_and_confidence_on_the_page_follow_config(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # Edition identity
 # ---------------------------------------------------------------------------
-def _editions(page: BeautifulSoup) -> dict[str, str]:
-    return {row["data-edition"]: row.select_one(".acc-sha").get_text(strip=True)
+def _passes(page: BeautifulSoup) -> dict[str, str]:
+    return {row["data-pass"]: row.select_one(".acc-sha").get_text(strip=True)
             for row in page.select("#editions tbody tr")}
 
 
-def test_each_pass_is_a_citable_edition_and_a_later_pass_never_rewrites_one(tmp_path):
+def test_each_pass_is_citable_and_a_later_pass_never_rewrites_one(tmp_path):
     records = tmp_path / "records"
     _verify(tmp_path, records, "0.1500", "6.66")
     first = _render_known(tmp_path, records, SOON_AFTER)
-    assert first.select_one("[data-ledger-edition]")["data-ledger-edition"] == "L-2026-11-25-1"
-    before = _editions(first)
-    assert list(before) == ["L-2026-11-25-1"]
-    assert first.select_one("[data-records-sha256]")["data-records-sha256"] == before["L-2026-11-25-1"]
+    assert first.select_one("[data-latest-pass]")["data-latest-pass"] == "P-2026-11-25-1"
+    # The page never invents a ledger edition: none is stamped yet, and it says so.
+    assert first.select_one("[data-ledger-edition]") is None
+    assert "none stamped yet" in _text(first.select_one(".mast-meta") or first)
+    before = _passes(first)
+    assert list(before) == ["P-2026-11-25-1"]
+    assert first.select_one("[data-records-sha256]")["data-records-sha256"] == before["P-2026-11-25-1"]
 
     _verify(tmp_path, records, "0.1510", "6.66", now=datetime(2026, 11, 25, 21, 0, tzinfo=timezone.utc))
     _verify(tmp_path, records, "0.1500", "6.66", now=datetime(2026, 11, 26, 8, 0, tzinfo=timezone.utc))
     later = _render_known(tmp_path, records, SOON_AFTER.replace(hour=10))
-    after = _editions(later)
-    assert list(after) == ["L-2026-11-26-1", "L-2026-11-25-2", "L-2026-11-25-1"]
-    assert after["L-2026-11-25-1"] == before["L-2026-11-25-1"]  # kept, never overwritten
+    after = _passes(later)
+    assert list(after) == ["P-2026-11-26-1", "P-2026-11-25-2", "P-2026-11-25-1"]
+    assert after["P-2026-11-25-1"] == before["P-2026-11-25-1"]  # kept, never overwritten
     assert len(set(after.values())) == 3
-    assert later.select_one("[data-ledger-edition]")["data-ledger-edition"] == "L-2026-11-26-1"
+    assert later.select_one("[data-latest-pass]")["data-latest-pass"] == "P-2026-11-26-1"
     # The newest pass passed again, but the earlier discrepancy stays listed.
     assert later.select_one("[data-unexplained-material]")["data-unexplained-material"] == "0"
     assert len(later.select("#discrepancies tbody tr")) == 1
 
 
-def test_a_pass_run_inside_a_ledger_edition_carries_that_id(tmp_path):
+def test_the_census_weekly_stamp_is_the_ledger_edition_and_never_renumbers_a_pass(tmp_path):
+    """AL3 #642 stamps L-<day>-1 on the week's first census. Passes earlier that
+    day keep the ids they were already shown under: the namespaces differ."""
     records = tmp_path / "records"
-    _verify(tmp_path, records, "0.1500", "6.66", extra=("--ledger-edition", "L-2026-11-25-1"))
-    _verify(tmp_path, records, "0.1500", "6.66", now=datetime(2026, 11, 25, 22, tzinfo=timezone.utc))
+    _verify(tmp_path, records, "0.1500", "6.66")  # 20:00, unstamped
+    early = _passes(_render_known(tmp_path, records, SOON_AFTER))
+    _verify(tmp_path, records, "0.1500", "6.66", now=datetime(2026, 11, 25, 22, tzinfo=timezone.utc),
+            extra=("--ledger-edition", "L-2026-11-25-1"))
     page = _render_known(tmp_path, records, SOON_AFTER)
-    assert list(_editions(page)) == ["L-2026-11-25-2", "L-2026-11-25-1"]
+    passes = _passes(page)
+    assert list(passes) == ["P-2026-11-25-2", "P-2026-11-25-1"]
+    assert passes["P-2026-11-25-1"] == early["P-2026-11-25-1"]
+    assert page.select_one("[data-ledger-edition]")["data-ledger-edition"] == "L-2026-11-25-1"
+    stamped = page.select_one('#editions tr[data-edition="L-2026-11-25-1"]')
+    assert stamped["data-pass"] == "P-2026-11-25-2"
+
+
+def test_one_pass_over_several_site_editions_reports_the_newest_as_current(tmp_path):
+    """A census that catches up checks several published editions in one pass
+    (main's first run: 6 editions, 12 records); "now" is the newest of them."""
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1500", "6.66")
+    _rewrite(records, site_edition="2026-11-24T19:24:28+00:00")
+    (path,) = records.rglob("*.jsonl")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    newer = [line.replace("2026-11-24T19:24:28+00:00", "2026-11-25T06:00:00+00:00") for line in lines]
+    path.write_text("\n".join(lines + newer) + "\n", encoding="utf-8")
+    page = _render_known(tmp_path, records, SOON_AFTER)
+    assert page.select_one("[data-unexplained-material]") is not None
+    assert "among the 2 numbers most recently checked" in _text(page.select_one("#summary"))
+    assert "generated 2026-11-25T06:00:00+00:00;" in _text(page.select_one("#summary"))
+    assert "4 pass" in _text(page.select_one('#strata tr[data-stratum="6"]'))  # counts keep every record
 
 
 def test_the_records_hash_is_reproducible_from_the_stated_recipe(tmp_path):

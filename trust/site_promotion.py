@@ -286,8 +286,9 @@ def verify_site_candidate(
             failures.append("accuracy ledger refused state is unlabelled")
         elif state == "empty" and EMPTY_REASON not in summary.get_text(" "):
             failures.append("accuracy ledger empty state is unlabelled")
-        elif state == "ok" and accuracy_page.select_one("[data-ledger-edition]") is None:
-            failures.append("accuracy ledger edition id is not rendered")
+        elif state == "ok" and (accuracy_page.select_one("[data-latest-pass]") is None
+                                or accuracy_page.select_one("[data-records-sha256]") is None):
+            failures.append("accuracy ledger pass id or records hash is not rendered")
 
     # The globe's edition date, rendered by the server from the bundle's
     # edition.json: the one statement of which day the front page shows. A

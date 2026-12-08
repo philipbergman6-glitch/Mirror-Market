@@ -23,15 +23,18 @@ What the page shows, and the rules it keeps:
 * **Every value is shown** with its verifying publisher's attribution (owner
   rule 2026-12-01: licensing never gates data; the records commit every
   value). Where a record holds no value, the cell names why.
-* **Edition identity**: a pass is the records sharing one ``verified_at``. A
-  pass whose records carry a ``ledger_edition`` belongs to that edition;
-  otherwise its edition is ``L-<UTC date of the pass>-<n>``. Each edition's
-  sha256 covers every record up to and including it (see :func:`records_sha256`),
-  so an earlier edition's id and hash never change when a later-dated pass
-  lands. They do change if a pass lands *back-dated* (a ``verified_at`` before
-  an edition already shown, e.g. a human sitting merged after later script
-  passes) or names an id a derived edition already holds: such runs must pass
-  ``--ledger-edition`` with a fresh id and land in order.
+* **Edition identity** (spec #639: a weekly ledger edition, with an index of
+  passes). A pass is the records sharing one ``verified_at``. Ledger editions
+  are only the ``L-YYYY-MM-DD-n`` ids the census stamps on its records
+  (``scripts/ci_verify.py``, one per ledger week) or a human sitting names; the
+  page never invents one. A pass with no stamp is cited by its pass id
+  ``P-<UTC date>-<n>`` (the n-th pass that day), a separate namespace, so a
+  stamp landing later can never collide with an id already shown. Each pass's
+  and edition's sha256 covers every record up to and including it (see
+  :func:`records_sha256`), so neither changes when a later-dated pass lands.
+  A pass that lands *back-dated* (a ``verified_at`` before one already shown,
+  e.g. a human sitting merged after later census passes) would change them:
+  such runs land in order.
 * **Staleness**: the regime reads "lapsed" once the newest pass is older than
   ``ACCURACY_LAPSE_CADENCES`` x ``ACCURACY_LEDGER_CADENCE_DAYS``. Old results
   stay visible.
@@ -168,13 +171,13 @@ def pill_of(row: dict[str, Any]) -> str | None:
 _FIELDS = tuple(f.name for f in fields(vrecord.Record))
 
 
-def _parse_instant(text: str, where: str) -> datetime:
+def _parse_instant(text: str, where: str, field: str = "verified_at") -> datetime:
     try:
         moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except (TypeError, ValueError) as exc:
-        raise LedgerRecordError(f"{where}: verified_at {text!r} is not an ISO instant") from exc
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise LedgerRecordError(f"{where}: {field} {text!r} is not an ISO instant") from exc
     if moment.tzinfo is None:
-        raise LedgerRecordError(f"{where}: verified_at {text!r} carries no time zone")
+        raise LedgerRecordError(f"{where}: {field} {text!r} carries no time zone")
     return moment.astimezone(timezone.utc)
 
 
@@ -223,45 +226,41 @@ def records_sha256(rows: list[dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 # Editions
 # ---------------------------------------------------------------------------
-def _editions(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    passes: dict[str, list[dict[str, Any]]] = defaultdict(list)
+def _passes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every pass, oldest first: its id, the edition it stamps (if any), and the sha256 up to it."""
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
-        passes[row["verified_at"]].append(row)
-    ordered = sorted(passes.items(), key=lambda item: _parse_instant(item[0], "pass"))
-
-    explicit_ids: set[str] = set()
+        grouped[row["verified_at"]].append(row)
+    ordered = sorted(grouped.items(), key=lambda item: _parse_instant(item[0], "pass"))
+    nth_today: dict[str, int] = defaultdict(int)
+    passes = []
     for at, members in ordered:
         stated = {row["ledger_edition"] for row in members}
         if len(stated) > 1:
             raise LedgerRecordError(
                 f"the pass at {at} mixes ledger editions {sorted(map(str, stated))}: one pass, one edition"
             )
-        explicit_ids.update(n for n in stated if n is not None)
-
-    by_id: dict[str, dict[str, Any]] = {}
-    next_n: dict[str, int] = defaultdict(lambda: 1)
-    for at, members in ordered:
         moment = _parse_instant(at, "pass")
-        named = members[0]["ledger_edition"]
-        if named is None:
-            day = moment.date().isoformat()
-            while f"L-{day}-{next_n[day]}" in explicit_ids or f"L-{day}-{next_n[day]}" in by_id:
-                next_n[day] += 1
-            named = f"L-{day}-{next_n[day]}"
-            next_n[day] += 1
-        edition = by_id.setdefault(named, {"id": named, "passes": [], "pass_keys": [], "records": 0})
-        edition["passes"].append(moment)
-        edition["pass_keys"].append(at)
-        edition["records"] += len(members)
-        edition["closed_at"] = moment
+        day = moment.date().isoformat()
+        nth_today[day] += 1
+        upto = [row for row in rows if _parse_instant(row["verified_at"], "pass") <= moment]
+        passes.append({
+            "key": at, "id": f"P-{day}-{nth_today[day]}", "edition": members[0]["ledger_edition"],
+            "closed_at": moment, "closed": _instant_label(moment), "records": len(members),
+            "sha256": records_sha256(upto),
+        })
+    return passes
 
-    editions = sorted(by_id.values(), key=lambda e: e["closed_at"])
-    for edition in editions:
-        upto = [row for row in rows if _parse_instant(row["verified_at"], "pass") <= edition["closed_at"]]
-        edition["sha256"] = records_sha256(upto)
-        edition["closed_label"] = _instant_label(edition["closed_at"])
-        edition["pass_count"] = len(edition["passes"])
-    return editions
+
+def _stamped_editions(passes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The ledger editions the records name, oldest first; one closes at its last pass."""
+    by_id: dict[str, dict[str, Any]] = {}
+    for each in passes:
+        if each["edition"] is not None:
+            by_id[each["edition"]] = {"id": each["edition"], "closed": each["closed"],
+                                      "closed_at": each["closed_at"], "sha256": each["sha256"],
+                                      "pass": each["id"]}
+    return sorted(by_id.values(), key=lambda e: e["closed_at"])
 
 
 # ---------------------------------------------------------------------------
@@ -375,13 +374,15 @@ def _value_cell(value: Any, unit: Any) -> dict[str, Any]:
     return {"text": f"{shown} {unit}".strip() if unit else shown, "why": None}
 
 
-def _sample(row: dict[str, Any], edition_of: dict[str, str], known_pages: frozenset[str]) -> dict[str, Any]:
+def _sample(row: dict[str, Any], pass_of: dict[str, dict[str, Any]],
+            known_pages: frozenset[str]) -> dict[str, Any]:
     pill = pill_of(row)
     publisher = row["publisher"]
     vintage = row["source_vintage"]
     material = row["material"]
     return {
-        "ledger_edition": edition_of[row["verified_at"]],
+        "pass_id": pass_of[row["verified_at"]]["id"],
+        "ledger_edition": pass_of[row["verified_at"]]["edition"],
         "stratum": row["stratum"],
         "series": row["series"],
         "page": _page_link(row["page"], known_pages),
@@ -419,15 +420,22 @@ def _sample(row: dict[str, Any], edition_of: dict[str, str], known_pages: frozen
 
 
 def _current(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The newest pass's records for each checked series on each page."""
-    newest: dict[tuple, datetime] = {}
+    """The newest result for each checked series on each page.
+
+    Newest pass first, then newest site edition: one census pass can check
+    several published editions (the run that catches up after a gap), and the
+    reader's question is about the latest of them, not their sum.
+    """
+    def recency(row: dict[str, Any]) -> tuple[datetime, datetime]:
+        site = row["site_edition"]
+        return (_parse_instant(row["verified_at"], "record"),
+                _parse_instant(site, "record", "site_edition") if site else datetime.min.replace(tzinfo=timezone.utc))
+
+    newest: dict[tuple, tuple[datetime, datetime]] = {}
     for row in rows:
         key = (row["page"], row["stratum"], row["series"])
-        moment = _parse_instant(row["verified_at"], "record")
-        if key not in newest or moment > newest[key]:
-            newest[key] = moment
-    return [row for row in rows
-            if _parse_instant(row["verified_at"], "record") == newest[(row["page"], row["stratum"], row["series"])]]
+        newest[key] = max(newest.get(key, recency(row)), recency(row))
+    return [row for row in rows if recency(row) == newest[(row["page"], row["stratum"], row["series"])]]
 
 
 def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], current: list[dict[str, Any]],
@@ -532,12 +540,13 @@ def build_ledger(
     }
     if not rows:
         return {"state": "empty", "reason": EMPTY_REASON, "data": data | {
-            "edition": None, "editions": [], "summary": None, "lapsed": None,
+            "edition": None, "editions": [], "latest_pass": None, "passes": [], "summary": None, "lapsed": None,
             "discrepancies": [], "samples": [], "tolerance_versions": [],
         }}
 
-    editions = _editions(rows)
-    edition_of = {at: edition["id"] for edition in editions for at in edition["pass_keys"]}
+    passes = _passes(rows)
+    pass_of = {each["key"]: each for each in passes}
+    editions = _stamped_editions(passes)
 
     last_pass = max(_parse_instant(row["verified_at"], "record") for row in rows)
     age_days = (today - last_pass.date()).days
@@ -581,15 +590,12 @@ def build_ledger(
         for v in sorted(versions.values(), key=lambda v: v["first"])
     ]
 
-    current_edition = editions[-1]
+    public = ("id", "edition", "closed", "records", "sha256")
     data |= {
-        "edition": {"id": current_edition["id"], "sha256": current_edition["sha256"],
-                    "closed": current_edition["closed_label"]},
-        "editions": [
-            {"id": e["id"], "closed": e["closed_label"], "passes": e["pass_count"], "records": e["records"],
-             "sha256": e["sha256"]}
-            for e in reversed(editions)
-        ],
+        "edition": {k: editions[-1][k] for k in ("id", "closed", "sha256", "pass")} if editions else None,
+        "editions": [{k: e[k] for k in ("id", "closed", "sha256", "pass")} for e in reversed(editions)],
+        "latest_pass": {k: passes[-1][k] for k in public},
+        "passes": [{k: each[k] for k in public} for each in reversed(passes)],
         "summary": {
             "last_pass": _instant_label(last_pass),
             "last_pass_date": _date_label(last_pass.date()),
@@ -602,8 +608,8 @@ def build_ledger(
             "unexplained_material": unexplained_material,
         },
         "lapsed": lapsed,
-        "discrepancies": [_sample(r, edition_of, known_pages) for r in discrepancies],
-        "samples": [_sample(r, edition_of, known_pages) for r in samples],
+        "discrepancies": [_sample(r, pass_of, known_pages) for r in discrepancies],
+        "samples": [_sample(r, pass_of, known_pages) for r in samples],
         "tolerance_versions": tolerance_versions,
     }
     return {"state": "ok", "reason": None, "data": data}

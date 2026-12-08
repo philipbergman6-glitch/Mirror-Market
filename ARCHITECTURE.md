@@ -658,13 +658,16 @@ site deploys, and `_render_accuracy` makes it loud (`log.error` plus a GitHub
 Actions `::error` annotation). It reads nothing else — no DB, no verifier call — and the
 product imports only `verify.record` and `verify.publishers` from the
 verifier (the boundary stays one-way). A pass is the records sharing one
-`verified_at`; its edition is the `ledger_edition` it carries, else
-`L-<UTC date>-<n>`, and each edition's sha256 covers every record up to it, so
-an earlier edition's id and hash survive every later-dated pass. A pass that
-lands back-dated (a `verified_at` before an edition already shown — a human
-sitting merged after later script passes) or names an id a derived edition
-holds would rewrite earlier editions, so such runs pass `--ledger-edition`
-with a fresh id and land in order. Every basket v1
+`verified_at`, cited as `P-<UTC date>-<n>` (the n-th pass that day). Ledger
+editions are only the `L-YYYY-MM-DD-n` stamps the census (above) or a human
+sitting puts on records; the page never invents one, so a stamp landing later
+cannot collide with an id already shown. One census pass may check several
+published editions; the summary's "current" numbers are the newest of them,
+and the strata counts keep every record. Each pass's and edition's sha256
+covers every record up to it, so it survives every later-dated pass; a pass
+landing back-dated (a `verified_at` before one already shown — a human
+sitting merged after later census passes) would rewrite them, so such runs
+land in order. Every basket v1
 stratum is a row (names pinned to `tolerances.json` by test); one without a
 record reads `not checked`. Page thresholds are product config
 (`ACCURACY_LEDGER_CADENCE_DAYS`, `ACCURACY_LAPSE_CADENCES`,

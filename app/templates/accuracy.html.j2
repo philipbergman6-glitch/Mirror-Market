@@ -33,9 +33,12 @@
 
 {% block mast_meta %}
     <div class="day">{{ day_line }}</div>
-    {% if ledger.data.edition %}
-    <div>Ledger edition <b data-ledger-edition="{{ ledger.data.edition.id }}">{{ ledger.data.edition.id }}</b> · closed {{ ledger.data.edition.closed }}</div>
-    <div>records sha256 <span class="acc-sha" data-records-sha256="{{ ledger.data.edition.sha256 }}">{{ ledger.data.edition.sha256 }}</span></div>
+    {% if ledger.data.latest_pass %}
+    {% set lp = ledger.data.latest_pass %}
+    {% if ledger.data.edition %}<div>Ledger edition <b data-ledger-edition="{{ ledger.data.edition.id }}">{{ ledger.data.edition.id }}</b> · closed {{ ledger.data.edition.closed }}</div>
+    {% else %}<div>Ledger edition: none stamped yet · the census stamps one a week</div>{% endif %}
+    <div>Latest pass <b data-latest-pass="{{ lp.id }}">{{ lp.id }}</b> · {{ lp.closed }}</div>
+    <div>records sha256 <span class="acc-sha" data-records-sha256="{{ lp.sha256 }}">{{ lp.sha256 }}</span></div>
     {% elif ledger.state == 'refused' %}
     <div>Ledger edition: refused · the committed records could not be read</div>
     {% else %}
@@ -92,15 +95,15 @@
     {% if s.nothing_to_verify %}<span><span class="htr-word">nothing to verify</span> <span class="num">{{ s.nothing_to_verify }}</span></span>{% endif %}
   </div>
   <p class="caption">Checked against the site edition{{ "s" if s.checked_editions|length != 1 }} generated {{ s.checked_editions|join(", ") if s.checked_editions else "— (no page was read)" }}; the check ran {{ s.last_pass }}. The gap between the two is the time the regime took.</p>
-  {% if ledger.data.editions %}
+  {% if ledger.data.passes %}
   <details id="editions">
-    <summary>Every ledger edition, never overwritten: {{ ledger.data.editions|length }}, newest first</summary>
+    <summary>Every ledger edition and pass, never overwritten: {{ ledger.data.editions|length }} edition{{ "s" if ledger.data.editions|length != 1 }}, {{ ledger.data.passes|length }} pass{{ "es" if ledger.data.passes|length != 1 }}, newest first</summary>
     <div class="table-scroll">
     <table class="dtable">
-      <thead><tr><th>Edition</th><th>Closed</th><th class="num">Passes</th><th class="num">Records</th><th>Records sha256 up to it</th></tr></thead>
+      <thead><tr><th>Pass</th><th>Ledger edition</th><th>Closed</th><th class="num">Records</th><th>Records sha256 up to it</th></tr></thead>
       <tbody>
-      {% for e in ledger.data.editions %}
-      <tr data-edition="{{ e.id }}"><td class="num">{{ e.id }}</td><td class="num">{{ e.closed }}</td><td class="num">{{ e.passes }}</td><td class="num">{{ e.records }}</td><td><span class="acc-sha">{{ e.sha256 }}</span></td></tr>
+      {% for e in ledger.data.passes %}
+      <tr data-pass="{{ e.id }}"{% if e.edition %} data-edition="{{ e.edition }}"{% endif %}><td class="num">{{ e.id }}</td><td class="num">{{ e.edition or "—" }}</td><td class="num">{{ e.closed }}</td><td class="num">{{ e.records }}</td><td><span class="acc-sha">{{ e.sha256 }}</span></td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -156,7 +159,7 @@
         <div class="caption">tolerance {{ say(r.tolerance) }}{% if r.band %} · band {{ say(r.band) }}{% endif %} · <span class="num">{{ r.tolerance_version }}</span></div>
         {% if r.page_sha256 %}<div class="caption">page sha256 <span class="acc-sha">{{ r.page_sha256 }}</span></div>{% endif %}
       {% else %}{% if r.explanation %}{{ say(r.explanation) }}{% else %}<span class="muted">—</span>{% endif %}{% endif %}</td>
-      <td><span class="num">{{ r.verified_at }}</span><div class="caption">{{ r.ledger_edition }} · checked the edition generated {{ r.site_edition or "— (no page was read)" }} · {{ r.verifier }}</div></td>
+      <td><span class="num">{{ r.verified_at }}</span><div class="caption">{{ r.pass_id }}{% if r.ledger_edition %} · {{ r.ledger_edition }}{% endif %} · checked the edition generated {{ r.site_edition or "— (no page was read)" }} · {{ r.verifier }}</div></td>
     </tr>
     {% endfor %}
     </tbody>
@@ -225,7 +228,7 @@
   </div>
   <ul>
     <li>Records are append-only JSON lines under <code>verification/records/</code>, and they are this page's only input.</li>
-    <li>A ledger edition is the records of one pass, or of the edition a pass names; its id is <code>L-YYYY-MM-DD-n</code>. Its sha256 covers every record up to it: one JSON line per record with keys sorted and no spaces, ordered by <code>verified_at</code> and then by the line, each ending in a newline. A later pass never changes an earlier edition's id or hash.</li>
+    <li>A pass is the records of one verification run, cited as <code>P-YYYY-MM-DD-n</code> (the n-th pass that UTC day). A ledger edition, <code>L-YYYY-MM-DD-n</code>, is the weekly stamp the census puts on one pass's records; this page never invents one. Each sha256 covers every record up to that pass: one JSON line per record with keys sorted and no spaces, ordered by <code>verified_at</code> and then by the line, each ending in a newline. A later pass never changes an earlier pass's or edition's id or hash.</li>
     <li>The regime reads lapsed once the newest pass is more than {{ ledger.data.lapse_days }} days old (twice the {{ ledger.data.cadence_days }}-day ledger cadence). Old results stay visible.</li>
     <li>The failure-rate bound is the one-sided {{ ledger.data.confidence }} Clopper-Pearson upper bound over graded sessions in the last {{ ledger.data.window }}; with no failure it is 1 − {{ ledger.data.alpha }}<sup>1/n</sup>. A session fails when any of its numbers is materially off. A graded record with no observation date withholds its stratum's bound; a record that graded nothing (a source down) is counted on the day its check ran.</li>
     <li>Where a publisher does not state when it published, the record says "publication time unknown" rather than guess.</li>

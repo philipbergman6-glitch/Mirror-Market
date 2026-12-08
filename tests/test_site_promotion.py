@@ -194,7 +194,7 @@ def test_the_accuracy_ledger_is_in_the_contract_and_must_render_its_summary():
     pages = _pages()
     pages["accuracy.html"] = pages["accuracy.html"].replace('data-ledger-state="empty"', 'data-ledger-state="ok"')
     verdict = verify_site_candidate(pages, today=date(2026, 8, 18), now=now)
-    assert "accuracy ledger edition id is not rendered" in verdict.failures
+    assert "accuracy ledger pass id or records hash is not rendered" in verdict.failures
 
     # Refused (owner 2026-12-08): a labelled state that never blocks promotion;
     # an unlabelled one is a broken render.

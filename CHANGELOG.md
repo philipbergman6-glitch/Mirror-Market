@@ -8,8 +8,8 @@ any), and the test/coverage impact.
 
 - **What.** `accuracy.html`, a third dim nav utility beside Briefing and How to read, rendered from the
   committed verification records (`verification/records/`) alone: 01 Summary · 02 Strata · 03 Discrepancies ·
-  04 Samples · 05 Tolerance changes · 06 Method. Ledger edition `L-YYYY-MM-DD-n` plus the records sha256 in
-  the masthead, every past edition indexed. Per-stratum 13-week counts and a 95 % failure-rate bound over
+  04 Samples · 05 Tolerance changes · 06 Method. The census's weekly ledger edition `L-YYYY-MM-DD-n`, the
+  latest pass `P-YYYY-MM-DD-n` and its records sha256 in the masthead, every past pass and edition indexed. Per-stratum 13-week counts and a 95 % failure-rate bound over
   sessions. "Regime lapsed" after 2 × the 7-day cadence; "No verification pass has run yet." before any.
   Headline section 12 gains a one-line pointer.
 - **Pills.** A separate verification pill set (pass / explained / unexplained / unverifiable / not yet
@@ -21,7 +21,7 @@ any), and the test/coverage impact.
   read render "ledger refused: <reason>" (owner 2026-12-08), which promotion passes so the site still
   deploys; the build logs an error and a GitHub Actions `::error` annotation. A failing check never fails
   promotion.
-- Tests: `tests/test_accuracy_page.py` (20, driven by the AL1 CLI's own records), wayfinding, render and
+- Tests: `tests/test_accuracy_page.py` (21, driven by the AL1 CLI's own records), wayfinding, render and
   promotion additions.
 
 ## Unreleased — opportunity wanted side read from the detection (#697, 2026-12-03)
