@@ -146,7 +146,7 @@ def check(
     if shown:
         return [record.Record(**fields | {"explanation": (
             f"a landed total is displayed ({'; '.join(shown[:3])}{' …' if len(shown) > 3 else ''}); the recompute "
-            "against the public assumption stack is not built yet (#648 built the fail-closed record only)")})]
+            "against the public assumption stack is not built yet (#784; #648 built the fail-closed record only)")})]
     said = [f"{len(cells)} landed cells read n/a", f"{len(totals)} waterfall totals read '{NOT_COMPUTED}'"]
     said += [f"section {name} withheld: {why}" for name, why in empty.items()]
     distinct = list(dict.fromkeys(reasons))

@@ -310,7 +310,8 @@ def records_of(roots: Sequence[Path], page_name: str, sha256: str) -> list[dict[
 class LegStatus:
     verified: bool
     words: str                        # how the leg reads in the explanation
-    session_problem: str | None       # a leg record dated off the crush's session (invariant 8)
+    metadata_problem: str | None      # a leg record dated off the crush's session (invariant 8), or one
+                                      # that is itself a metadata fail: material at any delta, so the crush is too
 
 
 def _leg_status(venue: Venue, leg: Leg, session: str, rows: list[dict[str, Any]]) -> LegStatus:
@@ -340,6 +341,8 @@ def _leg_status(venue: Venue, leg: Leg, session: str, rows: list[dict[str, Any]]
         if row["observation_date"] != session:
             problem = (f"leg {name}: its own stratum-{stratum} record dates it {row['observation_date']}, "
                        f"the crush says {session}")
+        elif row["result"] == "metadata fail":
+            problem = f"leg {name}: its own stratum-{stratum} record is a metadata fail ({row['explanation']})"
         verified = verified and row["result"] == "pass"
         said.append(f"stratum {stratum} {row['result']}")
     return LegStatus(verified, f"{name}: {', '.join(said)}", problem)
@@ -459,7 +462,7 @@ def _grade(ctx: _Context, venue: Venue, edition: Path, roots: Sequence[Path]) ->
 
     rows = records_of(roots, venue.page, sha)
     statuses = [_leg_status(venue, legs[r], block.observed, rows) for r in ROLES]
-    problems += [s.session_problem for s in statuses if s.session_problem]
+    problems += [s.metadata_problem for s in statuses if s.metadata_problem]
     leg_words = "; ".join(s.words for s in statuses)
 
     fields: dict[str, Any] = {

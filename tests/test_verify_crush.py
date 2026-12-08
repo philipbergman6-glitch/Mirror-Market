@@ -132,6 +132,22 @@ def test_a_leg_record_dated_off_the_crush_session_is_a_metadata_fail(tmp_path):
     assert "oil Y2705: its own stratum-2 record dates it 2026-12-07, the crush says 2026-12-08" in got.explanation
 
 
+def test_a_leg_whose_own_record_is_a_metadata_fail_makes_the_crush_a_metadata_fail(tmp_path):
+    # Owner 2026-12-08: a metadata mismatch is material at any delta, so a crush struck
+    # on a leg whose own record failed its metadata is itself a metadata fail.
+    edition = _edition(tmp_path)
+    records = _leg_records(edition, tmp_path / "records")
+    rows = [r for p in records.rglob("*-dce.jsonl") for r in record.read(p)]
+    failed = [record.Record(**{**r, "result": "metadata fail", "material": True, "disposition": "unexplained",
+                               "explanation": "wrong contract: the exchange lists Y2705 under another session",
+                               "verified_at": "2026-12-08T12:01:00Z"})
+              for r in rows if r["series"] == "DCE crush oil leg"]
+    record.write(failed, records / "2026-12-08", "20261208T120100Z-dce")
+    got = _check(edition, (records,))[crush.DCE.series]
+    assert got.result == "metadata fail" and got.material is True
+    assert "oil Y2705: its own stratum-2 record is a metadata fail (wrong contract" in got.explanation
+
+
 def test_a_leg_month_that_contradicts_its_contract_is_a_metadata_fail(tmp_path):
     edition = _edition(tmp_path, dalian=[("May-27 · delayed close", "Jan-27 · delayed close")])
     got = _check(edition, (tmp_path / "none",))[crush.DCE.series]

@@ -704,7 +704,8 @@ its own constants; a tripwire test holds them to `analysis.spreads`). The
 tolerance is the displayed rounding propagated: the page prints yields at
 3 dp, so ±0.0005 × (oil + meal), plus each leg's half unit times its weight
 and the margin's half unit. Metadata fails: a margin dated off the session
-its caption gives every leg (invariant 8), a leg's own record dated off it, a
+its caption gives every leg (invariant 8), a leg's own record dated off it or
+itself a metadata fail (material at any delta), a
 contract whose month or product contradicts its leg or the period label, a
 displayed yield that does not round to the definition. A recompute that passes
 is `pass` only when every leg's own record passed; otherwise
@@ -719,7 +720,8 @@ person's record covers them. `verify/landed.py` reads the origins page's
 landed cells and waterfall totals in every window: while none shows a number
 (the assumption stack is empty, so the page is fail-closed) the record is
 `nothing to verify`; a displayed landed total is `not checked`, loudly, because
-its recompute against the assumption stack is not built yet. The landed check
+its recompute against the assumption stack is not built yet (#784): the census
+goes red on it until it is. The landed check
 reads no located block (`reads=()`): the origins page is no market block and
 has no landed number to locate. The ledger prints `recomputed; legs not yet
 verified` as words beside the stratum's pill, never as a pill (`WORDS` in
