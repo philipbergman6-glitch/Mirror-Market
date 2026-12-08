@@ -24,6 +24,7 @@ import config
 from app.block_builders import build_blocks
 from app.templating import site_environment
 from tests.test_market_blocks import _OPEN_BAND, _day, registry, seeded  # noqa: F401 — fixtures
+from verify import cepea as verify_cepea
 from verify import page as verify_page
 
 # What a located block must carry inside its section, per block id.
@@ -128,3 +129,40 @@ def test_the_verifier_reads_the_product_rendered_cny_block(seeded, registry):  #
     assert legs["DCE Soybean No.2"] == 3600.0
     assert legs["DCE Soybean Oil"] == 8000.0
     assert all(leg.home_unit == "CNY/MT" for leg in reading.legs)
+
+
+def test_the_verifier_reads_the_product_rendered_cepea_block(seeded, registry):  # noqa: F811
+    """AL5 #644, stratum 3 end to end: each Brazil card names its CEPEA
+    indicator in visible text, so the verifier can tell Paraná from Paranaguá
+    without trusting the locator or the card's position."""
+    seeded.conn.execute("INSERT INTO brazil_spot_prices (Date, commodity, price_brl) VALUES (?,?,?)",
+                        (_day(0), "Soybean (ESALQ/B3 Paranaguá)", 2749.5))
+    seeded.conn.commit()
+    (block,) = build_blocks(registry["brazil"], None, seeded, markets=registry, block_ids=("price",))
+    assert block.state == "ok", block.reason
+    html = (
+        '<html><head><meta name="mirror-market-generated-at" content="2026-12-08T08:45:10+00:00">'
+        f"</head><body>{_render(block)}</body></html>"
+    )
+    reading = verify_cepea.read_cards(html)
+    assert reading.stratum == "3"
+    named = {
+        next(i.name for i in verify_cepea.INDICATORS if i.named_in(card.text)): card
+        for card in reading.cards
+        if sum(i.named_in(card.text) for i in verify_cepea.INDICATORS) == 1
+    }
+    assert set(named) == {"Paraná", "Paranaguá"}, [card.text for card in reading.cards]
+    # The seeded prints, as the page shows them, under the right names.
+    assert named["Paraná"].home_text == "2,000.00" and named["Paranaguá"].home_text == "2,749.50"
+    assert named["Paraná"].as_of == named["Paranaguá"].as_of == _day(0)
+    assert all(card.usd_mt is not None for card in reading.cards)
+
+
+def test_every_page_lists_the_located_blocks_its_edition_was_built_with():
+    """#778: a check's start. The base template every page extends lists
+    ``config.VERIFY_LOCATED_BLOCKS``; the verifier's own reader finds exactly
+    that set, so a check that reads a block skips editions built before it
+    was located, and grades every one after."""
+    html = site_environment().from_string('{% extends "_base.html.j2" %}').render(generated_at_iso="2026-12-08T09:00:00+00:00")
+    listed = verify_page.located_blocks(BeautifulSoup(html, "html.parser"))
+    assert listed == {f"{slug}/{block}" for slug, block in config.VERIFY_LOCATED_BLOCKS}
