@@ -1,0 +1,38 @@
+{
+ "verified_at": "2026-12-08T12:13:41Z",
+ "verify_run": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48057353854",
+ "task": "retry",
+ "ledger_edition": null,
+ "edition": {
+  "workflow": "refresh-prices.yml",
+  "run_id": 48040463266,
+  "run_attempt": 1,
+  "run_url": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48040463266",
+  "published_at": "2026-12-08T10:34:28Z",
+  "artifact_id": 16158746175,
+  "artifact_name": "github-pages-1",
+  "artifact_digest": "sha256:3c37e56b0a6d3a4c538517977a09c1bcb74ae13d4476bd8025cba645c55c3fc8",
+  "artifact_tar_sha256": "50d4a00644ff2a72150f43d4d83ccfa616800f89870ca8cb0e793a9ee81e2cda"
+ },
+ "unavailable": null,
+ "checks": {
+  "ams-gulf": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before ams-gulf existed: markets/cbot.html carries no mirror-market-verify-blocks manifest, so its build located none of cbot/basis"
+  },
+  "ams-zs": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before ams-zs existed: markets/cbot.html carries no mirror-market-verify-blocks manifest, so its build located none of cbot/basis, cbot/crush"
+  },
+  "ams-cash": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before ams-cash existed: markets/cbot.html carries no mirror-market-verify-blocks manifest, so its build located none of cbot/crush"
+  }
+ }
+}
