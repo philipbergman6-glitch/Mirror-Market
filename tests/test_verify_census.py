@@ -360,3 +360,58 @@ def test_a_magyp_edition_without_its_page_is_not_checked_with_the_stratum_identi
     assert row["result"] == "not checked" and "markets/argentina.html" in row["explanation"]
     assert (row["stratum"], row["series"], row["publisher"]) == ("4", "Argentina FOB", "magyp")
     assert row["tier"] == "1" and row["kind"] == "exact"
+
+
+# ---------------------------------------------------------------------------
+# AL10 #650: stratum 10 (the JSE MTM), its 48 h cap and its start
+# ---------------------------------------------------------------------------
+def _south_africa(tmp_path: Path, html: str | None = None) -> Path:
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True)
+    page = html if html is not None else (FIXTURES / "south_africa_edition.html").read_text(encoding="utf-8")
+    (edition / "markets" / "south_africa.html").write_text(page, encoding="utf-8")
+    return edition
+
+
+def test_the_registry_holds_the_jse_mtm_check_reading_the_south_africa_price_block():
+    (sa,) = census.by_name(["jse-mtm"])
+    assert (sa.stratum, sa.series, sa.page, sa.publisher) == (
+        "10", "SAFEX soybean (JSE MTM)", "markets/south_africa.html", "jse_mtm")
+    assert sa.reads == ("south_africa/price",)
+    assert sa.retry_cap == timedelta(hours=48)
+
+
+def test_the_census_grades_the_soybean_card_on_a_south_africa_edition(tmp_path, monkeypatch):
+    from datetime import date
+
+    from verify import jse_mtm
+
+    saved = {jse_mtm.archive_url(date(2026, 12, 7)): FIXTURES / "jse_mtm_AGR1207_2026-12-07.xls"}
+    monkeypatch.setattr(jse_mtm, "fetch", lambda url: saved[url].read_bytes())
+    monkeypatch.setattr(ecb, "fetch",
+                        lambda url=ecb.HIST_90D_URL: (FIXTURES / "ecb_eurofxref_2026-12-01_07.xml").read_bytes())
+    (sa,) = census.run(_south_africa(tmp_path), checks=census.by_name(["jse-mtm"]), out=tmp_path / "records",
+                       now=datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc), label="run42")
+    assert sa.crashed is None and sa.results == ("pass",)
+    assert sa.path is not None and sa.path.name == "20261208T120000000000Z-jse-mtm-run42.jsonl"
+
+
+def test_a_south_africa_edition_built_before_the_check_skips_it_and_stays_green(tmp_path):
+    html = (FIXTURES / "south_africa_edition.html").read_text(encoding="utf-8")
+    assert " south_africa/price" in html
+    edition = _south_africa(tmp_path, html.replace(" south_africa/price", ""))
+    (outcome,) = census.run(edition, checks=census.by_name(["jse-mtm"]), out=tmp_path / "records", now=NOW,
+                            label="run42")
+    assert outcome.skipped is not None and "south_africa/price" in outcome.skipped
+    assert outcome.path is None and census.failed([outcome]) is False
+
+
+def test_a_jse_mtm_edition_without_its_page_is_not_checked_with_the_stratum_identity(tmp_path):
+    edition = tmp_path / "edition"
+    edition.mkdir()
+    (sa,) = census.run(edition, checks=census.by_name(["jse-mtm"]), out=tmp_path / "records", now=NOW,
+                       label="run42")
+    (row,) = _rows(sa)
+    assert row["result"] == "not checked" and "markets/south_africa.html" in row["explanation"]
+    assert (row["stratum"], row["series"], row["publisher"]) == ("10", "SAFEX soybean (JSE MTM)", "jse_mtm")
+    assert row["tier"] == "1" and row["kind"] == "exact"

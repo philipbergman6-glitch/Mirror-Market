@@ -344,12 +344,12 @@ def test_every_value_is_shown_with_its_verifying_publishers_attribution(tmp_path
     """Owner rule 2026-12-01 (licensing never gates data) supersedes the spec's
     withheld-value caption: the records commit every value, so the page shows
     every value, attributed, for every publisher the spec once listed as
-    restricted (CME, DCE, CFETS, SARB, FBIL, Grain SA/JSE for SAFEX)."""
+    restricted (CME, DCE, CFETS, SARB, FBIL, the JSE for SAFEX)."""
     from verify import publishers
 
     records = tmp_path / "records"
     _verify(tmp_path, records, "0.1500", "6.66")
-    for publisher in ("cme_bulletin", "dce", "cfets", "sarb", "fbil", "grain_sa_jse"):
+    for publisher in ("cme_bulletin", "dce", "cfets", "sarb", "fbil", "jse_mtm"):
         _rewrite(records, publisher=publisher)
         page = _render_known(tmp_path, records, SOON_AFTER)
         text = _text(page.select_one("#samples"))

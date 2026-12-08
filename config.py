@@ -5285,7 +5285,10 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
 # asserts nothing: the verifier reads value, unit and date from the visible
 # text. Later strata tickets (#643–#650) grow this set until it equals
 # AVAILABILITY_BASKET_BLOCKS; tests/test_verify_locators.py fails when a block
-# here renders without its locators.
+# here renders without its locators. A block outside the basket is located
+# only when a registered census check reads it (owner, 2026-12-08): as its
+# own stratum (VERIFY_OWN_STRATUM_BLOCKS below), or as the legs a located FX
+# rate moves (AL8 #647).
 VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("brazil", "currency"),
     ("dalian", "currency"),
@@ -5299,7 +5302,17 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("cbot", "crush"),
     ("brazil", "price"),
     ("argentina", "price"),
+    ("south_africa", "price"),
 })
+
+# Located blocks outside the basket that a census check grades as its own
+# stratum. The block renders that stratum (`data-verify-stratum`) like a
+# basket-grade block, but its layer stays out of AVAILABILITY_BASKET, so it
+# moves no availability or trial figure (owner, 2026-12-08). South Africa's
+# soybean card is the stratum-10 JSE MTM (AL10 #650).
+VERIFY_OWN_STRATUM_BLOCKS: dict[tuple[str, str], int] = {
+    ("south_africa", "price"): 10,
+}
 
 # The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its
 # only input is the committed verification records; it never calls the
