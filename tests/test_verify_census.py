@@ -17,13 +17,13 @@ from pathlib import Path
 
 import pytest
 
-from verify import census, dinem, ecb, record
+from verify import agrural, census, cepea, dinem, ecb, record
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 NOW = datetime(2026, 11, 25, 20, 0, 0, tzinfo=timezone.utc)
 REPO = Path(__file__).resolve().parents[1]
-# The CNY check alone: each stratum check has its own census case below.
+# The fx-cny cases below run that one check; the whole registry has its own test.
 FX = census.by_name(["fx-cny"])
 
 
@@ -47,19 +47,18 @@ def _rows(outcome: census.Outcome) -> list[dict]:
     return record.read(outcome.path)
 
 
-def test_the_registry_holds_each_check_with_its_retry_cap():
-    known = {check.name: check for check in census.CHECKS}
-    assert {"fx-cny", "magyp"} <= set(known)
-    fx = known["fx-cny"]
+def test_the_registry_holds_the_cny_and_magyp_checks_with_their_retry_caps():
+    assert "fx-cny" in [check.name for check in census.CHECKS]
+    (fx,) = FX
     assert (fx.stratum, fx.series, fx.page, fx.publisher) == ("6", "CNY/USD", "markets/dalian.html", "ecb")
     assert fx.retry_cap == timedelta(hours=24)
     # MAGyP's HTML circular lags its JSON by 40 h or more: retried to 72 h (spec #639).
-    ar = known["magyp"]
+    (ar,) = census.by_name(["magyp"])
     assert (ar.stratum, ar.page, ar.publisher) == ("4", "markets/argentina.html", "magyp")
     assert ar.retry_cap == timedelta(hours=72)
 
 
-def test_a_census_grades_each_check_and_files_records_per_check(tmp_path, saved_ecb):
+def test_a_census_grades_every_registered_check_and_files_records_per_check(tmp_path, saved_ecb):
     outcomes = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42")
     assert [o.check for o in outcomes] == ["fx-cny"]
     (fx,) = outcomes
@@ -94,7 +93,7 @@ def _crashing(edition: Path, now: datetime, ledger_edition: str | None) -> list[
 
 
 def test_a_crashing_check_still_leaves_a_not_checked_record_with_the_reason(tmp_path):
-    crashing = census.Check(**{**census.CHECKS[0].__dict__, "name": "fx-cny", "run": _crashing})
+    crashing = census.Check(**{**FX[0].__dict__, "name": "fx-cny", "run": _crashing})
     (fx,) = census.run(_edition(tmp_path), checks=(crashing,), out=tmp_path / "records", now=NOW, label="run42")
     assert fx.crashed is not None and "ZeroDivisionError: a bug in the check" in fx.crashed
     (row,) = _rows(fx)
@@ -155,12 +154,13 @@ def test_cli_exit_codes(tmp_path):
     edition.mkdir()
     out = tmp_path / "records"
     done = subprocess.run(
-        [sys.executable, "-m", "verify", "census", "--edition", str(edition), "--out", str(out)],
+        [sys.executable, "-m", "verify", "census", "--edition", str(edition), "--out", str(out),
+         "--check", "fx-cny"],
         capture_output=True, text=True, cwd=REPO,
     )
     assert done.returncode == 1, done.stderr  # not checked: the page is missing
     assert "not checked" in done.stdout
-    assert len(list(out.rglob("*.jsonl"))) == len(census.CHECKS)  # one records file per check
+    assert len(list(out.rglob("*.jsonl"))) == 1
 
     unknown = subprocess.run(
         [sys.executable, "-m", "verify", "census", "--edition", str(edition), "--check", "nope"],
@@ -169,6 +169,155 @@ def test_cli_exit_codes(tmp_path):
     assert unknown.returncode == 2
 
 
+# ---------------------------------------------------------------------------
+# AL5 #644: stratum 3 (CEPEA) and 3u (AgRural) run on every edition
+# ---------------------------------------------------------------------------
+CEPEA_XLS = {
+    cepea.PARANA.url: FIXTURES / "cepea_soja_parana_2026-11-26_12-07.xls",
+    cepea.PARANAGUA.url: FIXTURES / "cepea_soja_paranagua_2026-11-26_12-07.xls",
+}
+
+
+def _brazil_edition(tmp_path: Path) -> Path:
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True, exist_ok=True)
+    html = (FIXTURES / "brazil_edition.html").read_text(encoding="utf-8")
+    for token, value in (("@PR_LABEL@", "CEPEA/ESALQ Paraná indicator"), ("@PR_BRL@", "2,651.00"),
+                         ("@PR_USD@", "467.5"), ("@PR_AS_OF@", "2026-12-07"),
+                         ("@PG_LABEL@", "CEPEA/ESALQ Paranaguá indicator"), ("@PG_BRL@", "2,749.50"),
+                         ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
+        html = html.replace(token, value)
+    (edition / "markets" / "brazil.html").write_text(html, encoding="utf-8")
+    (edition / "origins.html").write_text(
+        '<html><head><meta name="mirror-market-generated-at" content="2026-12-08T08:45:10+00:00"></head></html>',
+        encoding="utf-8")
+    return edition
+
+
+def test_the_registry_runs_cepea_and_carries_agrural_on_every_edition():
+    checks = {check.name: check for check in census.CHECKS}
+    assert (checks["cepea"].stratum, checks["cepea"].page, checks["cepea"].publisher) == (
+        "3", "markets/brazil.html", "cepea")
+    assert (checks["agrural"].stratum, checks["agrural"].page, checks["agrural"].publisher) == (
+        "3u", "origins.html", None)
+
+
+def test_a_census_grades_both_cepea_indicators_and_writes_agrural_unverifiable(tmp_path, monkeypatch):
+    monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
+    later = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    outcomes = census.run(_brazil_edition(tmp_path), checks=census.by_name(["cepea", "agrural"]),
+                          out=tmp_path / "records", now=later, label="run7")
+    by_check = {o.check: o for o in outcomes}
+    assert by_check["cepea"].results == ("pass", "pass")
+    (row,) = _rows(by_check["agrural"])
+    assert row["result"] == "unverifiable" and row["explanation"] == agrural.REASON
+    # Unverifiable is a stated result, never a red census and never a pass.
+    assert census.failed(outcomes) is False
+
+
+def test_a_crashed_agrural_check_still_writes_a_valid_not_checked_record(tmp_path):
+    # Its tolerance block's kind is "unverifiable", which is not a record kind:
+    # the fallback record must not itself be refused.
+    (check,) = census.by_name(["agrural"])
+    crashing = census.Check(**{**check.__dict__, "run": _crashing})
+    (outcome,) = census.run(_brazil_edition(tmp_path), checks=(crashing,), out=tmp_path / "records",
+                            now=NOW, label="run7")
+    (row,) = _rows(outcome)
+    assert row["result"] == "not checked" and row["kind"] is None and row["publisher"] is None
+
+
+# ---------------------------------------------------------------------------
+# A check's start (#778): an edition built before a check existed is skipped,
+# not graded and never red. The edition says what it was built with: every
+# page lists its located blocks in <meta name="mirror-market-verify-blocks">,
+# and a check that reads a block the edition does not list predates it.
+# ---------------------------------------------------------------------------
+def _rewrite_brazil(edition: Path, old: str, new: str) -> None:
+    path = edition / "markets" / "brazil.html"
+    html = path.read_text(encoding="utf-8")
+    assert old in html
+    path.write_text(html.replace(old, new), encoding="utf-8")
+
+
+MANIFEST = '<meta name="mirror-market-verify-blocks" content="brazil/currency brazil/price dalian/currency">'
+
+
+def test_an_edition_built_before_the_manifest_skips_the_check_writes_nothing_and_stays_green(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, "")
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is not None and "built before" in outcome.skipped
+    assert outcome.path is None and outcome.results == () and outcome.crashed is None
+    assert not (tmp_path / "records").exists()
+    assert census.failed([outcome]) is False
+
+
+def test_an_edition_whose_build_did_not_locate_the_block_skips_the_check_and_names_the_block(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, MANIFEST.replace(" brazil/price", ""))
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is not None and "brazil/price" in outcome.skipped
+    assert census.failed([outcome]) is False
+
+
+def test_an_edition_that_lists_the_block_is_graded_even_when_its_locators_are_gone(tmp_path):
+    # A product regression is red, never a skip: the edition says it located
+    # the block, so a page that does not is not checked.
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, 'data-verify-stratum="3"', "")
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is None and set(outcome.results) == {"not checked"}
+    assert census.failed([outcome]) is True
+
+
+def test_an_edition_without_the_checks_page_is_not_checked_never_skipped(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    (edition / "markets" / "brazil.html").unlink()
+    (outcome,) = census.run(edition, checks=census.by_name(["cepea"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is None and outcome.results == ("not checked",)
+    assert census.failed([outcome]) is True
+
+
+def test_a_check_that_reads_no_located_block_runs_on_every_edition(tmp_path):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, "")
+    (outcome,) = census.run(edition, checks=census.by_name(["agrural"]), out=tmp_path / "records", now=NOW,
+                            label="run7")
+    assert outcome.skipped is None and outcome.results == ("unverifiable",)
+
+
+def test_every_new_check_names_the_located_blocks_it_reads_and_the_product_locates_them():
+    import config  # the test may read the product; the verifier never does (invariant 7)
+
+    located = {f"{slug}/{block}" for slug, block in config.VERIFY_LOCATED_BLOCKS}
+    # fx-cny predates the manifest (it ran on editions that carry none, so a
+    # start would abandon their pending retries); agrural reads no number.
+    # Every other check must say which located blocks it reads, or an edition
+    # built before it would be graded and go red (#778).
+    for check in census.CHECKS:
+        if check.name in {"fx-cny", "agrural"}:
+            assert check.reads == ()
+        else:
+            assert check.reads, f"{check.name} names no located block, so it has no start"
+        assert set(check.reads) <= located, f"{check.name} reads blocks the product does not locate"
+
+
+def test_the_cli_says_a_check_was_skipped_and_exits_green(tmp_path, capsys):
+    edition = _brazil_edition(tmp_path)
+    _rewrite_brazil(edition, MANIFEST, "")
+    status = census.main(["--edition", str(edition), "--check", "cepea", "--out", str(tmp_path / "records")],
+                         now=NOW)
+    assert status == 0
+    assert "cepea: skipped" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# AL6 #645: stratum 4 (MAGyP), its 72 h cap and its start
+# ---------------------------------------------------------------------------
 def test_the_census_grades_the_magyp_legs_on_an_argentina_edition(tmp_path, monkeypatch):
     # Stratum 4 (AL6 #645): DINEM's saved index and circular 2115 are the network boundary.
     saved = {
@@ -185,6 +334,20 @@ def test_the_census_grades_the_magyp_legs_on_an_argentina_edition(tmp_path, monk
     assert ar.path.name == "20261208T120000000000Z-magyp-run42.jsonl"
     assert ar.results == ("pass", "pass", "pass", "pass")
     assert census.failed([ar]) is False
+
+
+def test_an_argentina_edition_built_before_magyp_skips_it_and_stays_green(tmp_path):
+    # #778's start, for stratum 4: an edition whose manifest lists no
+    # argentina/price was built before the leg cards were located.
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True)
+    html = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
+    assert "argentina/price " in html
+    (edition / "markets" / "argentina.html").write_text(html.replace("argentina/price ", ""), encoding="utf-8")
+    (outcome,) = census.run(edition, checks=census.by_name(["magyp"]), out=tmp_path / "records", now=NOW,
+                            label="run42")
+    assert outcome.skipped is not None and "argentina/price" in outcome.skipped
+    assert outcome.path is None and census.failed([outcome]) is False
 
 
 def test_a_magyp_edition_without_its_page_is_not_checked_with_the_stratum_identity(tmp_path):

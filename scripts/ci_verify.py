@@ -21,6 +21,9 @@ caught up by the next one:
    newest edition of its first census run is the weekly ledger edition, and
    its records carry ``L-YYYY-MM-DD-n``. A week whose Friday edition failed
    is stamped by the next census, never skipped.
+   A check the edition was built before (its page lists none of the
+   located blocks the check reads, #778) is logged ``skipped`` with the
+   reason, writes no record, stays green and is never retried.
 
 The page read is the deployed one: the publisher run's own Pages artifact
 (``artifact.tar``, the bytes ``actions/deploy-pages`` published), never the
@@ -329,7 +332,10 @@ def execute(task: Task, gh: GitHub, *, out: Path, now: datetime, verify_run: str
         "edition": provenance,
         "unavailable": problem,
         "checks": {
-            o.check: {"records": o.path.relative_to(out).as_posix(), "results": list(o.results), "crashed": o.crashed}
+            # A skipped check (the edition predates it, #778) writes no records and
+            # no results: read_history counts it done, so it is never retried.
+            o.check: {"records": o.path.relative_to(out).as_posix() if o.path is not None else None,
+                      "results": list(o.results), "crashed": o.crashed, "skipped": o.skipped}
             for o in outcomes
         },
     }
@@ -387,7 +393,8 @@ def main(argv: Sequence[str] | None = None, *, gh: GitHub | None = None, now: da
         outcomes = execute(task, gh, out=args.out, now=now, verify_run=verify_run)
         failed = failed or census.failed(outcomes)
         for o in outcomes:
-            counts = ", ".join(f"{o.results.count(r)} {r}" for r in dict.fromkeys(o.results))
+            counts = (f"skipped · {o.skipped}" if o.skipped is not None
+                      else ", ".join(f"{o.results.count(r)} {r}" for r in dict.fromkeys(o.results)))
             ledger = f" · {task.ledger_edition}" if task.ledger_edition else ""
             lines.append(f"| {task.edition.workflow} run {task.edition.run_id} | {task.kind}{ledger} | {o.check} | "
                          f"{counts}{' · crashed: ' + o.crashed if o.crashed else ''} |")

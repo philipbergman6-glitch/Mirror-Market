@@ -125,7 +125,7 @@
     <tr data-stratum="{{ r.stratum }}">
       <td><span class="num">{{ r.stratum }}</span> {{ r.name }}</td>
       <td>{{ grade(r) }}{% if r.reason is string %}<div class="caption">{{ r.reason }}</div>{% elif r.reason %}<div class="caption">{{ say(r.reason) }}</div>{% endif %}</td>
-      <td>{% if r.tier %}Tier {{ r.tier }}{% if r.kind %} · {{ r.kind }}{% endif %}{% if r.attribution %}<div class="caption">{{ r.attribution }}</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if r.tier == "unverifiable" %}Unverifiable · no tier: nothing independent to check against{% if r.attribution %}<div class="caption">{{ r.attribution }}</div>{% endif %}{% elif r.tier %}Tier {{ r.tier }}{% if r.kind %} · {{ r.kind }}{% endif %}{% if r.attribution %}<div class="caption">{{ r.attribution }}</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if r.counts %}<span class="num">{{ r.counts.pass }}</span> pass · <span class="num">{{ r.counts.immaterial }}</span> immaterial · <span class="num">{{ r.counts.material_explained }}</span> material explained · <span class="num">{{ r.counts.material_unexplained }}</span> material unexplained · <span class="num">{{ r.counts.unverifiable }}</span> unverifiable · <span class="num">{{ r.counts.not_yet_published }}</span> not yet published · <span class="num">{{ r.counts.not_checked }}</span> not checked{% if r.counts.nothing_to_verify %} · <span class="num">{{ r.counts.nothing_to_verify }}</span> nothing to verify{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if r.tolerance %}{{ say(r.tolerance) }}{% if r.threshold %}<div class="caption">material above <span class="num">{{ r.threshold }}</span> USD/MT</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if r.last_checked %}<span class="num">{{ r.last_checked }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
@@ -151,7 +151,7 @@
       <td>{{ value(r.source, r.attribution) }}<div class="caption">{{ say(r.source_vintage) }}</div></td>
       <td>{% if r.delta_native %}<span class="num">{{ r.delta_native }}</span> native{% endif %}{% if r.delta_usd_mt %}<div><span class="num">{{ r.delta_usd_mt }}</span> USD/MT</div>{% endif %}{% if not r.delta_native and not r.delta_usd_mt %}<span class="muted">—</span><div class="caption">no difference was computed</div>{% endif %}{% if r.threshold %}<div class="caption">material above <span class="num">{{ r.threshold }}</span> USD/MT</div>{% endif %}</td>
       <td>{{ grade(r) }}{% if full and r.explanation %}<div class="caption">{{ say(r.explanation) }}</div>{% endif %}{% if r.issue %}<div class="caption">issue {{ r.issue }}</div>{% endif %}</td>
-      <td>{% if full %}<div class="caption">Tier {{ r.tier }}{% if r.kind %} · {{ r.kind }}{% endif %} · {{ r.event_class }}{% if r.transport %} · {{ r.transport }}{% endif %}</div>
+      <td>{% if full %}<div class="caption">{% if r.tier == "unverifiable" %}no tier: nothing independent to check against{% else %}Tier {{ r.tier }}{% endif %}{% if r.kind %} · {{ r.kind }}{% endif %} · {{ r.event_class }}{% if r.transport %} · {{ r.transport }}{% endif %}</div>
         <div class="caption">source: {{ say(r.source_identity) }}{% if r.source_url %} · {{ r.source_url }}{% endif %}</div>
         {% if r.contract_or_window %}<div class="caption">contract or window: {{ say(r.contract_or_window) }}</div>{% endif %}
         {% if r.fx_date %}<div class="caption">FX date <span class="num">{{ r.fx_date }}</span></div>{% endif %}

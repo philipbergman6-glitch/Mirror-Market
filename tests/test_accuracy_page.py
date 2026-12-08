@@ -16,7 +16,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 from scripts import generate_site
-from verify import fx_cny
+from verify import agrural, cepea, fx_cny
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -437,3 +437,46 @@ def test_a_pass_that_names_two_ledger_editions_refuses_the_page(tmp_path):
         build_ledger(load_records(records), now=SOON_AFTER)
     assert "mixes ledger editions" in _text(_render_known(tmp_path, records, SOON_AFTER).select_one(
         "[data-ledger-refused]"))
+
+
+# ---------------------------------------------------------------------------
+# AL5 #644: stratum 3 (CEPEA) and 3u (AgRural) records
+# ---------------------------------------------------------------------------
+def _verify_stratum_3(tmp_path: Path, records: Path) -> None:
+    """The stratum 3 and 3u CLIs over a saved Brazil edition and CEPEA's saved series XLS."""
+    edition = tmp_path / "edition-brazil"
+    (edition / "markets").mkdir(parents=True)
+    html = (FIXTURES / "brazil_edition.html").read_text(encoding="utf-8")
+    for token, value in (("@PR_LABEL@", "CEPEA/ESALQ Paraná indicator"), ("@PR_BRL@", "2,651.00"),
+                         ("@PR_USD@", "467.5"), ("@PR_AS_OF@", "2026-12-07"),
+                         ("@PG_LABEL@", "CEPEA/ESALQ Paranaguá indicator"), ("@PG_BRL@", "2,749.50"),
+                         ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
+        html = html.replace(token, value)
+    (edition / "markets" / "brazil.html").write_text(html, encoding="utf-8")
+    (edition / "origins.html").write_text(
+        '<html><head><meta name="mirror-market-generated-at" content="2026-12-08T08:45:10+00:00"></head></html>',
+        encoding="utf-8")
+    when = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    cepea.main(["--edition", str(edition), "--out", str(records),
+                "--parana-xls", str(FIXTURES / "cepea_soja_parana_2026-11-26_12-07.xls"),
+                "--paranagua-xls", str(FIXTURES / "cepea_soja_paranagua_2026-11-26_12-07.xls")], now=when)
+    agrural.main(["--edition", str(edition), "--out", str(records)], now=when)
+
+
+def test_cepea_passes_and_the_agrural_row_reads_unverifiable_never_a_tier(tmp_path):
+    records = tmp_path / "records"
+    _verify_stratum_3(tmp_path, records)
+    page = _render(tmp_path, records, datetime(2026, 12, 8, 13, 0, tzinfo=timezone.utc))
+
+    cepea_row = page.select_one('#strata tr[data-stratum="3"]')
+    assert cepea_row.select_one(".vpill").get_text(strip=True) == "pass"
+    assert "Tier 1 · exact" in _text(cepea_row) and "CEPEA (CC BY-NC 4.0)" in _text(cepea_row)
+
+    agrural_row = page.select_one('#strata tr[data-stratum="3u"]')
+    assert agrural_row.select_one(".vpill").get_text(strip=True) == "unverifiable"
+    text = _text(agrural_row)
+    assert "no publisher of record; a port delivered bid, not FOB (B21 #483)" in text
+    assert "1 unverifiable" in text  # counted on its own row, apart from any pass
+    # "Tier" names a kind of check (1 publisher, 2 second provider, 3
+    # recompute); an unverifiable number had none.
+    assert "Tier unverifiable" not in _text(page)

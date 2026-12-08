@@ -22,41 +22,61 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import census, ecb
+from verify import census, cepea, dinem, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 # Wednesday 2026-11-25 20:00 UTC: the ECB fixture carries the 24th's fix.
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
-# Read before the autouse fixture narrows the registry to the CNY check.
+# The MAGyP check, for the plan-only 72 h test.
 (MAGYP,) = census.by_name(["magyp"])
+
+
+CEPEA_XLS = {
+    cepea.PARANA.url: FIXTURES / "cepea_soja_parana_2026-11-26_12-07.xls",
+    cepea.PARANAGUA.url: FIXTURES / "cepea_soja_paranagua_2026-11-26_12-07.xls",
+}
+
+DINEM = {
+    dinem.INDEX_URL: FIXTURES / "dinem_index_2026-12-07.html",
+    dinem.circular_url("20261207", 2115, 227, 1): FIXTURES / "dinem_circular_2115_2026-12-07.html",
+}
 
 
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+    # Every registered check reads its saved publisher document (AL5 #644: CEPEA).
+    monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
+    # AL6 #645: DINEM's saved index and circular 2115.
+    monkeypatch.setattr(dinem, "fetch", lambda url: DINEM[url].read_bytes())
 
 
-@pytest.fixture(autouse=True)
-def cny_check_only(monkeypatch):
-    """The fake artifact carries the Dalian page only, so the CNY check stands for every check here.
+def _site_pages() -> dict[str, str]:
+    """An edition every registered check can grade: each page as the product renders it."""
+    dalian = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
+    dalian = (dalian.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66")
+              .replace("@FX_AS_OF@", "2026-11-24"))
+    brazil = (FIXTURES / "brazil_edition.html").read_text(encoding="utf-8")
+    for token, value in (("@PR_LABEL@", "CEPEA/ESALQ Paraná indicator"), ("@PR_BRL@", "2,651.00"),
+                         ("@PR_USD@", "467.5"), ("@PR_AS_OF@", "2026-12-07"),
+                         ("@PG_LABEL@", "CEPEA/ESALQ Paranaguá indicator"), ("@PG_BRL@", "2,749.50"),
+                         ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
+        brazil = brazil.replace(token, value)
+    origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
+    argentina = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
+    return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/argentina.html": argentina,
+            "./origins.html": origins}
 
-    What a stratum check grades is its own test file's; this one tests which
-    editions are censused and retried, which is the same for every check
-    (each one's ``retry_cap`` is pinned by tests/test_verify_census.py).
-    """
-    monkeypatch.setattr(census, "CHECKS", census.by_name(["fx-cny"]))
 
-
-def _site_tar() -> bytes:
-    html = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
-    html = html.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66").replace("@FX_AS_OF@", "2026-11-24")
-    body = html.encode("utf-8")
+def _site_tar(pages: dict[str, str] | None = None) -> bytes:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
-        info = tarfile.TarInfo("./markets/dalian.html")
-        info.size = len(body)
-        tar.addfile(info, io.BytesIO(body))
+        for name, html in (pages or _site_pages()).items():
+            body = html.encode("utf-8")
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
     return buffer.getvalue()
 
 
@@ -88,14 +108,15 @@ class FakeGitHub:
         self.downloads: list[int] = []
 
     def add(self, workflow: str, run_id: int, published: datetime, *, conclusions=("success", "skipped", "skipped"),
-            artifact_name: str = "github-pages", expired: bool = False, attempt: int = 1) -> bytes:
+            artifact_name: str = "github-pages", expired: bool = False, attempt: int = 1,
+            pages: dict[str, str] | None = None) -> bytes:
         self.runs[workflow].append({"id": run_id, "run_attempt": attempt, "created_at": _iso(published - timedelta(minutes=30)),
                                     "html_url": f"https://github.com/o/r/actions/runs/{run_id}"})
         self.jobs[run_id] = [{"name": "build-deploy", "steps": [
             {"name": "Upload Pages artifact", "conclusion": "success", "completed_at": _iso(published)},
             *_deploy_steps(*conclusions, done=published),
         ]}]
-        tar = _site_tar()
+        tar = _site_tar(pages)
         artifact_id = run_id * 10
         self.artifacts[run_id] = [
             {"id": artifact_id + 1, "name": "pipeline-status", "expired": False, "digest": "sha256:aa"},
@@ -336,6 +357,27 @@ def test_a_run_missing_its_attempt_number_is_refused_not_assumed(tmp_path):
 def test_nothing_published_is_a_green_no_op(tmp_path):
     assert _main(tmp_path, FakeGitHub()) == 0
     assert _logs(tmp_path) == []
+
+
+def test_an_edition_built_before_a_check_existed_is_skipped_logged_and_never_retried(tmp_path):
+    # #778: the deploy before the check merged built a page that lists no
+    # brazil/price locators. The census skips cepea there (no record, green),
+    # logs why, and the next run counts it done.
+    pages = _site_pages()
+    manifest = '<meta name="mirror-market-verify-blocks" content="brazil/currency brazil/price dalian/currency">'
+    assert manifest in pages["./markets/brazil.html"]
+    pages["./markets/brazil.html"] = pages["./markets/brazil.html"].replace(manifest, "")
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2), pages=pages)
+    assert _main(tmp_path, gh) == 0
+    (log,) = _logs(tmp_path)
+    cepea_log = log["checks"]["cepea"]
+    assert cepea_log["records"] is None and cepea_log["results"] == [] and cepea_log["crashed"] is None
+    assert "built before cepea existed" in cepea_log["skipped"]
+    assert log["checks"]["fx-cny"]["skipped"] is None and log["checks"]["fx-cny"]["results"] == ["pass", "pass"]
+    history = _commit(tmp_path)
+    assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
+    assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.json"))
 
 
 def test_a_magyp_circular_not_yet_published_is_retried_for_72_hours_then_stands():
