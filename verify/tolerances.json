@@ -121,18 +121,11 @@
           "verifying_publisher": "ecb",
           "notes": "Since B25 #495 the ECB is CNY's publisher of record: ECB USD per EUR / CNY per EUR, both legs from one reference date. Both ECB legs are fixed 4 dp and the product strikes the same cross, so the only allowance is our display rounding."
         },
-        "BRL/USD (PTAX)": {
+        "BRL/USD": {
           "tier": "1",
           "kind": "exact",
           "verifying_publisher": "bcb_ptax",
-          "notes": "AL8 #647. Since #701 the product's BRL/USD is the BCB PTAX closing rate (venda), so PTAX is BRL's publisher of record: the displayed rate and the closing bulletin for the displayed date share one definition. The verifier reads the ptax_internet closing CSV, the fetcher the Olinda OData service. The bulletin is 4 dp and the product shows its inverse unrounded, so the only allowance is our display rounding."
-        },
-        "BRL/USD": {
-          "tier": "2 (definition differs: BCB PTAX closing rate vs ECB 14:10 CET fix)",
-          "kind": "band",
-          "verifying_publisher": "ecb",
-          "band": {"rule": "cap only: a once-a-day fix has no bar range, so the explained band is the cap", "range": null, "cap_pct": 1.4},
-          "notes": "AL8 #647. The volatile-day rule needs a displayed bar's [Low, High]; since #701 BRL shows the PTAX fix (Open = High = Low = Close), which has none. V3's 1.4 % cap is kept unchanged as the whole band. Measured 2026-12-08 over the 61 days both published (ECB 90-day XML, PTAX venda): |PTAX - ECB cross| median 0.21 %, p90 0.42 %, max 1.57 %. Graded on the leg it moves."
+          "notes": "AL8 #647, owner 2026-12-08: BRL is graded exactly against BCB PTAX only; no ECB comparison. Since #701 the product's BRL/USD is the BCB PTAX closing rate (venda), so PTAX is its publisher of record and the displayed rate and the closing bulletin for the displayed date share one definition. The verifier reads the ptax_internet closing CSV, the fetcher the Olinda OData service. The bulletin is 4 dp and the product shows its inverse unrounded, so the only allowance is our display rounding. v1 graded it as a band vs the ECB cross (Yahoo-era rule, cap 1.4 %); measured 2026-12-08 over 61 days, |PTAX - ECB cross| median 0.21 %, p90 0.42 %, max 1.57 %."
         },
         "ZAR/USD": {
           "tier": "2 (definition differs: London-day bar vs ECB 14:10 CET fix)",

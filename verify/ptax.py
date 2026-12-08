@@ -25,10 +25,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-CSV_URL = (
-    "https://ptax.bcb.gov.br/ptax_internet/consultaBoletim.do?method=gerarCSVFechamentoMoedaNoPeriodo"
-    "&ChkMoeda=61&DATAINI={start}&DATAFIM={end}"
+# The service, US dollar (ChkMoeda=61); a request adds its dated window.
+SERVICE_URL = (
+    "https://ptax.bcb.gov.br/ptax_internet/consultaBoletim.do?method=gerarCSVFechamentoMoedaNoPeriodo&ChkMoeda=61"
 )
+CSV_URL = SERVICE_URL + "&DATAINI={start}&DATAFIM={end}"
 IDENTITY = "BCB PTAX closing bulletin (Fechamento), USD, ptax_internet CSV"
 # The CSV stamps a bulletin day, never a time.
 VINTAGE_NOTE = "publication time unknown"

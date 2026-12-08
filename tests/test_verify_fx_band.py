@@ -17,7 +17,7 @@ CEPEA 2,651.00 BRL/MT.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -71,8 +71,7 @@ def _check(edition: Path, pair: fx_band.Pair, *, now: datetime = NOW, ecb_doc: b
            ptax_doc: bytes | None = None) -> list[dict]:
     rows = fx_band.check(
         edition, pair, ecb_document=ecb_doc or ECB_XML.read_bytes(), ecb_url=f"saved copy: {ECB_XML.name}",
-        ptax_document=(ptax_doc or PTAX_CSV.read_bytes()) if pair.ptax else None,
-        ptax_url=f"saved copy: {PTAX_CSV.name}" if pair.ptax else None,
+        ptax_document=ptax_doc or PTAX_CSV.read_bytes(), ptax_url=f"saved copy: {PTAX_CSV.name}",
         tolerances_path=tolerances.DEFAULT_PATH, now=now,
     )
     return [record.committed(row) for row in rows]
@@ -253,24 +252,35 @@ def test_inr_is_graded_on_its_bar_with_no_cap(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# BRL: exact vs PTAX, cap-only band vs the ECB
+# BRL: exact vs PTAX only (owner 2026-12-08: no ECB comparison)
 # ---------------------------------------------------------------------------
-def test_brl_passes_ptax_exactly_and_is_explained_inside_the_ecb_cap(tmp_path):
+def test_brl_is_graded_exactly_against_ptax_and_never_against_the_ecb(tmp_path):
     rows = _check(_edition(tmp_path, fx_band.BRL, usd_per="0.1707", home_per="5.86"), fx_band.BRL)
-    assert len(rows) == 4  # two displayed numbers × two verifying publishers
+    assert len(rows) == 2 and {r["publisher"] for r in rows} == {"bcb_ptax"}  # one record per displayed number
     ptax_usd = _one(rows, "USD per BRL", "bcb_ptax")
-    assert ptax_usd["result"] == "pass" and ptax_usd["series"] == "BRL/USD (PTAX)"
+    assert ptax_usd["result"] == "pass" and ptax_usd["series"] == "BRL/USD"
     assert ptax_usd["tier"] == "1" and ptax_usd["kind"] == "exact"
     assert ptax_usd["source_value"] == pytest.approx(1 / 5.8573, abs=1e-8)
     assert ptax_usd["source_vintage"] == "bulletin date 2026-11-24; publication time unknown"
     assert _one(rows, "BRL per USD", "bcb_ptax")["source_value"] == 5.8573
     assert _one(rows, "BRL per USD", "bcb_ptax")["result"] == "pass"
-    band = _one(rows, "USD per BRL", "ecb")
-    assert band["series"] == "BRL/USD" and band["kind"] == "band"
-    assert band["tier"] == "2 (definition differs: BCB PTAX closing rate vs ECB 14:10 CET fix)"
-    # +0.000332 USD/BRL on 2,651 BRL/MT: +0.88 USD/MT, material; 0.19 % is inside 1.4 %.
-    assert band["material"] is True and band["disposition"] == "explained"
-    assert "1.4 %" in band["band"]
+    assert ptax_usd["source_url"] == f"saved copy: {PTAX_CSV.name}"
+
+
+def test_brl_off_its_bulletin_is_a_material_discrepancy_never_explained(tmp_path):
+    # 0.1712 vs 1 / 5.8573 = 0.170727: +0.00047 USD/BRL on 2,651 BRL/MT is +1.25 USD/MT.
+    rows = _check(_edition(tmp_path, fx_band.BRL, usd_per="0.1712", home_per="5.86"), fx_band.BRL)
+    usd = _one(rows, "USD per BRL", "bcb_ptax")
+    assert usd["result"] == "discrepancy" and usd["material"] is True and usd["disposition"] == "unexplained"
+
+
+def test_a_live_brl_run_names_the_dated_ptax_window_it_read(tmp_path, monkeypatch):
+    asked: list[str] = []
+    monkeypatch.setattr(ptax, "fetch", lambda url: asked.append(url) or PTAX_CSV.read_bytes())
+    edition = _edition(tmp_path, fx_band.BRL, usd_per="0.1707", home_per="5.86")
+    rows = fx_band.check(edition, fx_band.BRL, tolerances_path=tolerances.DEFAULT_PATH, now=NOW)
+    assert asked == [ptax.url_for(date(2026, 11, 3), date(2026, 12, 1))]
+    assert {row.source_url for row in rows} == set(asked)
 
 
 def test_brl_showing_another_days_bulletin_is_a_wrong_fx_date(tmp_path):
@@ -302,9 +312,7 @@ def test_a_ptax_answer_that_is_an_html_page_is_not_checked(tmp_path):
                   ptax_doc=b"<html><body>N\xe3o existe informa\xe7\xe3o</body></html>")
     ptax_rows = [r for r in rows if r["publisher"] == "bcb_ptax"]
     assert {r["result"] for r in ptax_rows} == {"not checked"}
-    assert "HTML page" in ptax_rows[0]["explanation"]
-    # The ECB comparison still runs: one source down never blanks the other.
-    assert {r["result"] for r in rows if r["publisher"] == "ecb"} == {"discrepancy"}
+    assert "HTML page" in ptax_rows[0]["explanation"] and len(rows) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -312,7 +320,6 @@ def test_a_ptax_answer_that_is_an_html_page_is_not_checked(tmp_path):
 # ---------------------------------------------------------------------------
 def test_the_ptax_csv_is_read_with_its_decimal_comma():
     rates = ptax.parse(PTAX_CSV.read_bytes())
-    from datetime import date
     assert rates.by_date[date(2026, 11, 24)].venda == 5.8573
     assert date(2026, 11, 20) not in rates.by_date
     assert rates.last == date(2026, 12, 7)
@@ -341,6 +348,8 @@ def test_the_census_registers_the_three_pairs_with_their_start(tmp_path):
         check = checks[pair.name]
         assert (check.stratum, check.series, check.page) == ("6", pair.series, pair.page)
         assert check.reads == (f"{pair.market}/currency", f"{pair.market}/price")
+    assert checks["fx-brl"].publisher == "bcb_ptax" and checks["fx-brl"].source_url == ptax.SERVICE_URL
+    assert {checks["fx-zar"].publisher, checks["fx-inr"].publisher} == {"ecb"}
 
 
 def test_a_census_grades_a_band_pair_and_skips_an_edition_built_before_its_legs_were_located(tmp_path, monkeypatch):

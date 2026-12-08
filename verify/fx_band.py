@@ -1,4 +1,4 @@
-"""Stratum 6, band pairs: BRL, ZAR, INR per USD vs the ECB cross; BRL also vs BCB PTAX (AL8 #647).
+"""Stratum 6: ZAR and INR per USD vs the ECB cross (band); BRL per USD vs BCB PTAX (exact) (AL8 #647).
 
 **ZAR and INR** are Yahoo London-day bars (B20 #482), so the ECB's 14:10 CET
 fix is a different definition: a **band** check, recorded as "Tier 2
@@ -13,8 +13,9 @@ passes.
 **BRL** has been the BCB PTAX closing rate since #701: one fix a day, with no
 bar range. PTAX is its publisher of record, so BRL vs PTAX is Tier 1
 **exact** (allowance: our display rounding), read from the PTAX closing CSV,
-a different document from the fetcher's OData (``verify.ptax``). BRL vs the
-ECB stays a band, but with no range to read its band is the cap alone.
+a different document from the fetcher's OData (``verify.ptax``). BRL is not
+compared with the ECB cross (owner 2026-12-08): with no bar, the only band
+left would be a cap, and a cap explains nothing by itself.
 
 Material and explained are separate fields (spec #639). Materiality is taken
 on the leg the rate moves: every located price leg whose visible home print is
@@ -25,8 +26,7 @@ own price date, or at a prior close at most ``fx_date_max_prior_days`` old
 that the leg labels ("struck at FX D (Nd prior)"). A leg dated after the only
 rate on the page with no such label, a label older than the cap, or a label
 whose day count disagrees with its dates is a **metadata fail**, material at
-any delta. It is recorded on the publisher-of-record records (PTAX for BRL,
-the ECB for ZAR and INR), so one fault is counted once.
+any delta, recorded on every record of the pair.
 
 A document that ends before a fix that was due is stale: not checked, never
 "not yet published" forever. A date the ECB fixed nothing for (a TARGET
@@ -34,7 +34,7 @@ holiday) leaves a London-day bar with nothing to compare: ``unverifiable`` for
 that session, never a wrong date. PTAX is BRL's publisher of record, so a BRL
 date with no closing bulletin is a wrong FX date.
 
-Attribution: ``source_value`` is committed for both publishers ("Source: ECB ·
+Attribution: ``source_value`` is committed with its publisher's ("Source: ECB ·
 derived cross", "Banco Central do Brasil (PTAX)"). Licensing never gates data
 (owner rule 2026-12-01). CFETS, SARB and FBIL are not read: no pair here needs
 them.
@@ -80,7 +80,7 @@ class Pair:
     market: str     # the market page's slug
     series: str     # e.g. "ZAR/USD"
     foreign: str    # e.g. "ZAR"
-    ptax: bool      # BRL: also graded exactly against BCB PTAX
+    publisher: str  # "ecb" (band vs the cross) or "bcb_ptax" (exact vs the closing bulletin)
 
     @property
     def page(self) -> str:
@@ -91,14 +91,10 @@ class Pair:
         """The located blocks the check reads: the rate, and the legs it moves (its start, #778)."""
         return (f"{self.market}/currency", f"{self.market}/price")
 
-    @property
-    def ptax_series(self) -> str:
-        return f"{self.series} (PTAX)"
 
-
-BRL = Pair("fx-brl", "brazil", "BRL/USD", "BRL", ptax=True)
-ZAR = Pair("fx-zar", "south_africa", "ZAR/USD", "ZAR", ptax=False)
-INR = Pair("fx-inr", "india", "INR/USD", "INR", ptax=False)
+BRL = Pair("fx-brl", "brazil", "BRL/USD", "BRL", publisher="bcb_ptax")
+ZAR = Pair("fx-zar", "south_africa", "ZAR/USD", "ZAR", publisher="ecb")
+INR = Pair("fx-inr", "india", "INR/USD", "INR", publisher="ecb")
 PAIRS = (BRL, ZAR, INR)
 
 
@@ -109,15 +105,17 @@ def by_name(name: str) -> Pair:
     raise KeyError(f"no band pair {name!r}; known: {[p.name for p in PAIRS]}")
 
 
-def ecb_identity(pair: Pair) -> str:
-    shown = "the BCB PTAX closing rate" if pair.ptax else "a Yahoo London-day bar"
+def source_identity(pair: Pair) -> str:
+    if pair.publisher == "bcb_ptax":
+        return (f"{ptax.IDENTITY}: venda, BRL per USD (the product's fetcher reads the Olinda OData service, "
+                "a different document)")
     return (f"{ecb.IDENTITY}: USD and {pair.foreign} per EUR on one reference date, derived cross, "
-            f"against {shown} (definition differs)")
+            "against a Yahoo London-day bar (definition differs)")
 
 
-def ptax_identity() -> str:
-    return (f"{ptax.IDENTITY}: venda, BRL per USD (the product's fetcher reads the Olinda OData service, "
-            "a different document)")
+def source_url(pair: Pair) -> str:
+    """The document the census names for ``pair`` (PTAX's live URL also carries the dated window)."""
+    return ptax.SERVICE_URL if pair.publisher == "bcb_ptax" else ecb.HIST_90D_URL
 
 
 class SetupError(RuntimeError):
@@ -292,12 +290,9 @@ def _conversion(pair: Pair, legs_text: str, binding: str) -> str:
 # ---------------------------------------------------------------------------
 # ECB: the band
 # ---------------------------------------------------------------------------
-def _band_text(src: _Source, bar: Bar | None) -> str:
+def _band_text(src: _Source, bar: Bar) -> str:
     cap = src.block["band"]["cap_pct"]
     cap_text = f"capped at ±{cap:g} % of the displayed rate" if cap is not None else "no cap"
-    if src.block["band"]["range"] is None:
-        return f"cap only: explained within ±{cap:g} % of the displayed rate (a once-a-day fix has no bar range)"
-    assert bar is not None  # check() refuses a range rule with no range on the page
     return f"volatile-day: explained when the ECB fix lies inside the displayed London-day bar {bar.text}; {cap_text}"
 
 
@@ -319,7 +314,7 @@ def _fix_usd(rates: ecb.ReferenceRates, day: date, pair: Pair) -> float | None:
 
 
 def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figure: page.Figure,
-                rates: ecb.ReferenceRates, legs: list[tuple[page.Leg, str]], bar: Bar | None) -> record.Record:
+                rates: ecb.ReferenceRates, legs: list[tuple[page.Leg, str]], bar: Bar) -> record.Record:
     pair = ctx.pair
     shown = date.fromisoformat(reading.observation_date)
     allowance, tolerance_text = _tolerance_text(ctx, src, figure)
@@ -366,32 +361,28 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
     fix = _fix_usd(rates, shown, pair)
     assert fix is not None  # the cross above exists
     findings: list[str] = []
-    in_range: bool | None = None
-    if bar is not None:
-        in_range = bar.low <= fix <= bar.high
-        if in_range:
-            findings.append(f"the ECB fix ({fix:.8g} USD per {pair.foreign}) lies inside the displayed London-day "
-                            f"bar {bar.text}")
-        else:
-            side = "below its Low" if fix < bar.low else "above its High"
-            findings.append(f"the ECB fix ({fix:.8g} USD per {pair.foreign}) lies outside the displayed London-day "
-                            f"bar {bar.text}, {side}")
-            neighbours = [day.isoformat() for day in (shown - timedelta(days=1), shown + timedelta(days=1))
-                          if (other := _fix_usd(rates, day, pair)) is not None and bar.low <= other <= bar.high]
-            if neighbours:
-                findings.append(f"the ECB fix of {', '.join(neighbours)} lies inside the bar, so a one-day label "
-                                "shift (B20) is one explanation to rule out")
+    in_range = bar.low <= fix <= bar.high
+    if in_range:
+        findings.append(f"the ECB fix ({fix:.8g} USD per {pair.foreign}) lies inside the displayed London-day "
+                        f"bar {bar.text}")
+    else:
+        side = "below its Low" if fix < bar.low else "above its High"
+        findings.append(f"the ECB fix ({fix:.8g} USD per {pair.foreign}) lies outside the displayed London-day "
+                        f"bar {bar.text}, {side}")
+        neighbours = [day.isoformat() for day in (shown - timedelta(days=1), shown + timedelta(days=1))
+                      if (other := _fix_usd(rates, day, pair)) is not None and bar.low <= other <= bar.high]
+        if neighbours:
+            findings.append(f"the ECB fix of {', '.join(neighbours)} lies inside the bar, so a one-day label "
+                            "shift (B20) is one explanation to rule out")
     cap = src.block["band"]["cap_pct"]
     in_cap: bool | None = None
     if cap is not None:
         rel = abs(delta) / source * 100
         in_cap = rel <= cap + 1e-12
         findings.append(f"{rel:.2f} % from the displayed rate, {'inside' if in_cap else 'beyond'} the {cap:g} % cap")
-    explained = in_range is not False and in_cap is not False
-    if not explained and in_range is False and in_cap:
+    explained = in_range and in_cap is not False
+    if not in_range and in_cap:
         findings.append("the cap bounds the band and explains nothing by itself")
-    if bar is None:
-        findings.insert(0, "a once-a-day fix has no bar range, so the cap is the whole band")
     where = "above" if grade.material else "within"
     lead = ("explained by the definition difference" if explained else "unexplained")
     return _base(ctx, src, reading, figure, **graded, result="discrepancy", material=grade.material,
@@ -539,43 +530,40 @@ def verifier_identity() -> str:
         raise SetupError(str(exc)) from exc
 
 
-def _blocks(tol: tolerances.Tolerances, pair: Pair) -> tuple[dict[str, Any], dict[str, Any] | None, int]:
-    band = tol.for_series(STRATUM, pair.series)
-    if band["kind"] != "band":
-        raise SetupError(f"tolerance file grades {pair.series} as {band['kind']!r}; this check implements band")
-    rule = band.get("band")
-    if not isinstance(rule, dict) or "range" not in rule or "cap_pct" not in rule:
-        raise SetupError(f"{pair.series}: the band names no 'range' and 'cap_pct'")
-    cap = rule["cap_pct"]
-    if cap is not None and not (isinstance(cap, (int, float)) and not isinstance(cap, bool) and cap > 0):
-        raise SetupError(f"{pair.series}: cap_pct {cap!r} is neither null nor a positive number")
-    if rule["range"] is None and cap is None:
-        raise SetupError(f"{pair.series}: a band with no range and no cap explains nothing")
-    exact = None
-    if pair.ptax:
-        exact = tol.for_series(STRATUM, pair.ptax_series)
-        if exact["kind"] != "exact":
-            raise SetupError(f"tolerance file grades {pair.ptax_series} as {exact['kind']!r}, not exact")
-    for block in (band, exact):
-        if block is None:
-            continue
-        tol.native_allowance(block, 0)
-        for product in tolerances.PRODUCTS:
-            tol.threshold_usd_mt(block, product)
-    max_prior = band.get("fx_date_max_prior_days")
+def _blocks(tol: tolerances.Tolerances, pair: Pair) -> tuple[dict[str, Any], int]:
+    block = tol.for_series(STRATUM, pair.series)
+    if block.get("verifying_publisher") != pair.publisher:
+        raise SetupError(f"tolerance file names {block.get('verifying_publisher')!r} as {pair.series}'s verifying "
+                         f"publisher; this check reads {pair.publisher!r}")
+    want = "exact" if pair.publisher == "bcb_ptax" else "band"
+    if block["kind"] != want:
+        raise SetupError(f"tolerance file grades {pair.series} as {block['kind']!r}; this check implements {want}")
+    if want == "band":
+        rule = block.get("band")
+        if not isinstance(rule, dict) or "range" not in rule or "cap_pct" not in rule:
+            raise SetupError(f"{pair.series}: the band names no 'range' and 'cap_pct'")
+        if rule["range"] is None:
+            raise SetupError(f"{pair.series}: a band pair needs the displayed bar's range; a cap explains nothing")
+        cap = rule["cap_pct"]
+        if cap is not None and not (isinstance(cap, (int, float)) and not isinstance(cap, bool) and cap > 0):
+            raise SetupError(f"{pair.series}: cap_pct {cap!r} is neither null nor a positive number")
+    tol.native_allowance(block, 0)
+    for product in tolerances.PRODUCTS:
+        tol.threshold_usd_mt(block, product)
+    max_prior = block.get("fx_date_max_prior_days")
     if not isinstance(max_prior, int) or isinstance(max_prior, bool) or max_prior < 0:
         raise SetupError(f"stratum {STRATUM}: fx_date_max_prior_days {max_prior!r} is not a day count")
-    return band, exact, max_prior
+    return block, max_prior
 
 
 def check(
     edition: Path,
     pair: Pair,
     *,
-    ecb_document: bytes | None,
-    ecb_url: str,
     tolerances_path: Path,
     now: datetime,
+    ecb_document: bytes | None = None,
+    ecb_url: str = ecb.HIST_90D_URL,
     ptax_document: bytes | None = None,
     ptax_url: str | None = None,
     ledger_edition: str | None = None,
@@ -588,7 +576,7 @@ def check(
         raise SetupError(f"{page_path} is not a file: point --edition at a built site")
     try:
         tol = tolerances.load(tolerances_path)
-        band_block, exact_block, max_prior = _blocks(tol, pair)
+        block, max_prior = _blocks(tol, pair)
     except (OSError, tolerances.ToleranceFileError) as exc:
         raise SetupError(f"tolerance file: {exc}") from exc
     html = page_path.read_bytes()
@@ -598,17 +586,12 @@ def check(
         verified_at=now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         ledger_edition=ledger_edition, checked_at=now.astimezone(timezone.utc),
     )
-    ecb_src = _Source(series=pair.series, block=band_block, publisher="ecb", identity=ecb_identity(pair), url=ecb_url)
-    sources = [ecb_src]
-    ptax_src: _Source | None = None
-    if exact_block is not None:
-        # The window, and so the live URL, follows the displayed date; a saved copy names itself.
-        ptax_src = _Source(series=pair.ptax_series, block=exact_block, publisher="bcb_ptax",
-                           identity=ptax_identity(), url=ptax_url)
-        sources.insert(0, ptax_src)
+    # PTAX's live URL follows the displayed date's window (set in _run_ptax); a saved copy names itself.
+    src = _Source(series=pair.series, block=block, publisher=pair.publisher, identity=source_identity(pair),
+                  url=ecb_url if pair.publisher == "ecb" else ptax_url)
 
     def everyone(reading: page.FxBlockReading | None, figures: Sequence[page.Figure], why: str) -> list[record.Record]:
-        return [row for src in sources for row in _not_checked(ctx, src, reading, figures, why)]
+        return _not_checked(ctx, src, reading, figures, why)
 
     try:
         text = html.decode("utf-8")
@@ -646,19 +629,16 @@ def check(
     moved = [(leg, product) for leg, product in legs if _struck_at(leg_dates[leg.label], shown)]
     if moved:
         legs = moved
-    rows: list[record.Record] = []
-    if ptax_src is not None:
-        ptax_rows = _run_ptax(ctx, ptax_src, reading, legs, ptax_document, shown)
-        rows += [_as_metadata_fail(row, faults) for row in ptax_rows] if faults else ptax_rows
-
-    if band_block["band"]["range"] is not None and bar is None:
-        ecb_rows = _not_checked(ctx, ecb_src, reading, figures,
-                                f"the page shows no London-day range for the {pair.series} bar, so the volatile-day "
-                                "rule cannot run (the cap alone never explains a band pair)")
+    if pair.publisher == "bcb_ptax":
+        rows = _run_ptax(ctx, src, reading, legs, ptax_document, shown)
+    elif bar is None:
+        rows = _not_checked(ctx, src, reading, figures,
+                            f"the page shows no London-day range for the {pair.series} bar, so the volatile-day "
+                            "rule cannot run (the cap alone never explains a band pair)")
     else:
-        ecb_rows = _run_ecb(ctx, ecb_src, reading, legs, ecb_document, bar)
-    primary_is_ecb = ptax_src is None
-    rows += [_as_metadata_fail(row, faults) for row in ecb_rows] if faults and primary_is_ecb else ecb_rows
+        rows = _run_ecb(ctx, src, reading, legs, ecb_document, bar)
+    if faults:
+        rows = [_as_metadata_fail(row, faults) for row in rows]
     if not moved:
         rows = [_no_leg_struck(row, shown) for row in rows]
     return rows
@@ -680,7 +660,7 @@ def _no_leg_struck(row: record.Record, shown: date) -> record.Record:
 
 
 def _run_ecb(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: list[tuple[page.Leg, str]],
-             document: bytes | None, bar: Bar | None) -> list[record.Record]:
+             document: bytes | None, bar: Bar) -> list[record.Record]:
     try:
         rates = ecb.parse(document if document is not None else ecb.fetch(src.url or ecb.HIST_90D_URL))
     except ecb.SourceUnavailable as exc:
@@ -709,8 +689,7 @@ def _run_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: l
 def census_run(pair: Pair) -> Callable[[Path, datetime, str | None], list[record.Record]]:
     """The census entry for ``pair``: live documents, the default tolerance file."""
     def run(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
-        return check(edition, pair, ecb_document=None, ecb_url=ecb.HIST_90D_URL,
-                     tolerances_path=tolerances.DEFAULT_PATH, now=now, ledger_edition=ledger_edition)
+        return check(edition, pair, tolerances_path=tolerances.DEFAULT_PATH, now=now, ledger_edition=ledger_edition)
     return run
 
 

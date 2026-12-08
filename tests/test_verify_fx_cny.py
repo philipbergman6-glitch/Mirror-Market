@@ -255,7 +255,10 @@ def test_tolerance_file_carries_the_owner_numbers():
     assert cbot["native_tolerance"]["unit"] == "ticks"
     assert tol.stratum("3u")["kind"] == "unverifiable"
     assert tol.for_series("6", "CNY/USD")["kind"] == "exact"
-    assert tol.for_series("6", "BRL/USD")["kind"] == "band"
+    # Owner 2026-12-08 (#647): BRL exact vs BCB PTAX only; ZAR and INR bands vs the ECB.
+    assert tol.for_series("6", "BRL/USD")["kind"] == "exact"
+    assert tol.for_series("6", "BRL/USD")["verifying_publisher"] == "bcb_ptax"
+    assert tol.for_series("6", "ZAR/USD")["kind"] == "band"
 
 
 def test_the_module_entry_point_runs_the_check(tmp_path):

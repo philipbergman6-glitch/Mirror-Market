@@ -29,14 +29,6 @@ from verify import census, cepea, dce_closes, dinem, ecb, fx_band, ptax
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 PTAX_CSV = FIXTURES / "ptax_fechamento_usd_2026-11-03_12-07.csv"
-# The ECB fixture and the 2026-12-07 reference date from the live hist-90d
-# document, fetched 2026-12-08 (Source: ECB): the BRL card below is struck on
-# the CEPEA legs' day, which the 11-25 fixture cannot reach.
-ECB_DOC = ECB_XML.read_text(encoding="utf-8").replace(
-    "<Cube>\n",
-    '<Cube>\n<Cube time="2026-12-07"><Cube currency="USD" rate="1.0865"/><Cube currency="BRL" rate="6.1798"/>'
-    '<Cube currency="CNY" rate="7.2423"/><Cube currency="INR" rate="100.751"/><Cube currency="ZAR" rate="18.9007"/>'
-    "</Cube>\n", 1).encode("utf-8")
 # Wednesday 2026-11-25 20:00 UTC: the ECB fixture carries the 24th's fix.
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
 # The MAGyP check, for the plan-only 72 h test.
@@ -56,7 +48,7 @@ DINEM = {
 
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
-    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_DOC)
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
     # Every registered check reads its saved publisher document (AL5 #644: CEPEA).
     monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
     # AL6 #645: DINEM's saved index and circular 2115.
