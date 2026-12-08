@@ -26,9 +26,9 @@
     <div class="mc-delta muted">USD/MT</div>
     {#- B30 #504: one named window's print, never a mean across windows. -#}
     {% if d.window %}<div class="caption">{{ d.loading }}{% if d.windows_printed > 1 %} · nearest of {{ d.windows_printed }} printed{% endif %}</div>{% endif %}
-    {#- AL7 #646: the leg as the venue printed it, before conversion (only a
-        print that was converted: a USD/MT print would repeat the figure above). -#}
-    {% if chosen and d.home_unit != 'USD/MT' %}<div class="caption">{{ f.num(chosen.home_value, 4 if d.home_unit == 'USD/bu' else 1) }} {{ d.home_unit }} as printed{% if chosen.quotes > 1 %} · mean of {{ chosen.quotes }} quotes{% endif %}</div>{% endif %}
+    {#- AL7 #646: the leg as the venue printed it, before conversion — AMS 3147's
+        USD/bu at its own 4 dp. A USD/MT print would repeat the figure above. -#}
+    {% if chosen and d.home_unit == 'USD/bu' %}<div class="caption">{{ f.num(chosen.home_value, 4) }} {{ d.home_unit }} as printed{% if chosen.quotes > 1 %} · mean of {{ chosen.quotes }} quotes{% endif %}</div>{% endif %}
     {#- A1 #298: the local leg's rate may be a prior close; the board needs none. -#}
     {% if d.fx_label %}<div class="caption">struck at {{ d.fx_label }}</div>{% endif %}
   </div>

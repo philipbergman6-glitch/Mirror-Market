@@ -357,3 +357,21 @@ def test_cli_grades_a_saved_pdf(tmp_path, capsys):
                      "--out", str(tmp_path / "out")], now=NOW)
     assert code == 0
     assert capsys.readouterr().out.count("pass ") == 2
+
+
+def test_a_prelim_3147_is_not_graded_for_zs_until_the_final_then_stale(tmp_path, monkeypatch):
+    # A prelim's futures table can be an earlier snapshot (LAYERS.md Layer 20, 2026-07-30).
+    from dataclasses import replace
+
+    real = ams_pdf.parse_3147
+    monkeypatch.setattr(ams_pdf, "parse_3147", lambda document: replace(real(document), vintage="Prelim"))
+    early = _zs(_edition(tmp_path), now=datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc))
+    assert {r.result for r in early} == {"not yet published"}
+    late = _zs(_edition(tmp_path))
+    assert {r.result for r in late} == {"not checked"}
+    assert all("still a Prelim issue" in r.explanation for r in late)
+
+
+def test_every_ams_record_says_its_publication_time_is_unknown(tmp_path):
+    rows = [*_gulf(_edition(tmp_path)), *_zs(_edition(tmp_path)), *_cash(_edition(tmp_path))]
+    assert all("publication time unknown" in r.source_vintage for r in rows)

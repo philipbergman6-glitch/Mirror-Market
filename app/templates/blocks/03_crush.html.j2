@@ -28,7 +28,7 @@
     {% if d.loading_note %}<div class="caption">{{ d.loading_note }}</div>{% endif %}
   </div>
   {% for name in ['bean', 'oil', 'meal'] %}
-  {#- AL4 #643: a located crush (Dalian's named months) marks each leg for the
+  {#- AL4 #643 / AL7 #646: a located crush (Dalian's named months; CBOT's bean leg, stratum 1b) marks each leg for the
       verifier. A locator only: it reads the contract and value from the text. -#}
   <div class="mc"{% if block.verify_located %} data-verify-leg="{{ name }}"{% endif %}>
     <div class="mc-label">{{ name }} — {{ d.legs[name].key }}</div>

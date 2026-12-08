@@ -71,8 +71,11 @@ CHICAGO = ZoneInfo("America/Chicago")
 POSTED_3147 = time(14, 30)
 POSTED_3511 = time(15, 10)
 OVERDUE_AFTER = timedelta(hours=2)
+# The PDFs print a date and no time of day: the record says so (spec #639).
+VINTAGE_NOTE = "publication time unknown (the PDF prints its date only)"
 
 STRATUM_GULF, STRATUM_ZS, STRATUM_CASH = "5", "1b", "9"
+STRATUM_CRUSH = "7"  # the section the cash rows sit in: block 03, the crush
 SERIES_GULF_LEG = "US Gulf soybeans · local leg"
 SERIES_GULF_BASIS = "US Gulf soybeans · basis over the board"
 SERIES_ZS_BOARD = "ZS · basis block board leg"
@@ -87,7 +90,7 @@ SOURCE_IDENTITY_GULF = (
     "(the product's fetcher reads the same PDF with its own parser)"
 )
 SOURCE_IDENTITY_ZS = (
-    f"{IDENTITY_3147}: AMS report 3147 futures price table, CBOT soybeans (¢/bu) "
+    f"{IDENTITY_3147}: AMS report 3147 futures price table, soybeans row (¢/bu) "
     "(the product reads its closes from another publisher)"
 )
 SOURCE_IDENTITY_CASH = (
@@ -201,6 +204,21 @@ class _Figure:
                 "observation_date": self.observation_date, "contract_or_window": self.contract_or_window}
 
 
+def _validate(tol: tolerances.Tolerances, stratum: str, block: dict[str, Any]) -> None:
+    """Read every tolerance value a grade will read, so a malformed file fails before any record."""
+    if stratum == STRATUM_GULF:
+        native = block["native_tolerance"]
+        for part, unit in (("leg", "USD/bu"), ("basis_recompute", "USD/MT")):
+            if native[part]["unit"] != unit or not isinstance(native[part]["value"], (int, float)):
+                raise ValueError(f"native_tolerance {part} must be a number in {unit}, got {native[part]!r}")
+        tol.threshold_usd_mt(block, "bean")
+        return
+    tol.native_allowance(block, 1, conversion=0.0)
+    products = ("bean",) if stratum == STRATUM_ZS else ("meal", "oil")
+    for product in products:
+        tol.threshold_usd_mt(block, product)
+
+
 def _context(edition: Path, page_name: str, stratum: str, series: str, *, source_identity: str,
              source_url: str, transport: str, tolerances_path: Path, now: datetime,
              ledger_edition: str | None) -> tuple[_Context, str]:
@@ -214,6 +232,10 @@ def _context(edition: Path, page_name: str, stratum: str, series: str, *, source
         raise SetupError(f"tolerance file: {exc}") from exc
     if block["kind"] != "exact":
         raise SetupError(f"tolerance file grades stratum {stratum} as {block['kind']!r}; this check is exact only")
+    try:
+        _validate(tol, stratum, block)
+    except (KeyError, TypeError, ValueError, tolerances.ToleranceFileError) as exc:
+        raise SetupError(f"tolerance file: stratum {stratum}: {exc!r}") from exc
     raw = page_path.read_bytes()
     try:
         html = raw.decode("utf-8")
@@ -293,7 +315,7 @@ def _usd_tolerance(ctx: _Context, shown: ams_page.Shown, source_usd: float) -> t
     residue = abs(source_usd) * CONVERSION_RESIDUE
     allowance = ctx.tolerances.native_allowance(ctx.block, shown.decimals, conversion=residue)
     native = ctx.block["native_tolerance"]
-    return allowance, (f"±{allowance:.6g} USD/MT (native {native['value']:g}, plus {native['plus']}: "
+    return allowance, (f"±{allowance:.6g} USD/MT (native {native['value']:g} {native['unit']}, plus {native['plus']}: "
                        f"{shown.decimals} dp display, conversion residue {residue:.2g})")
 
 
@@ -357,7 +379,7 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         return _withheld(ctx, figures, "not checked", f"source unreadable: {exc}")
 
     shown = date.fromisoformat(reading.observation_date)
-    vintage = f"report 3147 of {report.report_date} ({report.vintage})"
+    vintage = f"report 3147 of {report.report_date} ({report.vintage}); {VINTAGE_NOTE}"
     late = _availability(shown, report.report_date, due_3147(shown), ctx.checked_at, "3147")
     if late is not None:
         return _withheld(ctx, figures, *late, source_vintage=vintage)
@@ -403,7 +425,7 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     )]
     if futures is None:
         records.append(ctx.record(
-            **figures[1].fields(), result="not checked", source_vintage=vintage,
+            **figures[1].fields(), result="unverifiable", source_vintage=vintage,
             explanation=f"the AMS report 3147 futures price table of {report.report_date} lists "
                         f"{', '.join(z.symbol for z in report.zs)}, not {reading.board_contract}: the basis cannot "
                         "be recomputed from AMS's numbers"))
@@ -472,7 +494,7 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
         return records + _withheld(ctx, [f for f, _ in figures], "not checked", f"source unreadable: {exc}")
 
     vintage = (f"report 3147 of {report.report_date} ({report.vintage}), futures price table as of "
-               f"{report.futures_as_of}")
+               f"{report.futures_as_of}; {VINTAGE_NOTE}")
     table = report.zs_by_symbol()
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, "bean")
     for figure, contract in figures:
@@ -483,6 +505,17 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
         late = _availability(session, report.futures_as_of, due_3147(session), ctx.checked_at, "3147")
         if late is not None:
             records += _withheld(ctx, [figure], *late, source_vintage=vintage)
+            continue
+        if report.vintage != "Final":
+            # A preliminary issue's futures table can be an earlier snapshot
+            # than the close (LAYERS.md Layer 20, 2026-07-30): only a Final grades.
+            overdue = ctx.checked_at >= due_3147(session)
+            records += _withheld(
+                ctx, [figure], "not checked" if overdue else "not yet published",
+                (f"source stale: report 3147 of {session} is still a {report.vintage} issue past "
+                 f"{_utc(due_3147(session))}" if overdue else
+                 f"report 3147 of {session} is a {report.vintage} issue; its futures price table is graded "
+                 "only once AMS posts the Final"), source_vintage=vintage)
             continue
         price = table.get(contract)
         if price is None:
@@ -554,8 +587,9 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         rows.append((row, product, [(_Figure(f"{name} · {what}", shown, panel.week_end, f"week {week}"), what)
                                     for what, shown in cells if shown is not None]))
     every = [figure for _, _, figures in rows for figure, _ in figures]
-    if crush.stratum != "7":
-        return _withheld(ctx, every, "not checked", f"the page locates the crush under stratum {crush.stratum}, not 7")
+    if crush.stratum != STRATUM_CRUSH:
+        return _withheld(ctx, every, "not checked",
+                         f"the page locates the crush under stratum {crush.stratum}, not {STRATUM_CRUSH}")
     try:
         report = ams_pdf.parse_3511(_fetch(document, url))
     except ams_pdf.SourceUnavailable as exc:
@@ -564,7 +598,8 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         return _withheld(ctx, every, "not checked", f"source unreadable: {exc}")
 
     notes = f"; notes: {' / '.join(report.notes)}" if report.notes else ""
-    vintage = f"report 3511 for {report.week_start} – {report.week_end}, issued {report.issued}{notes}"
+    vintage = (f"report 3511 for {report.week_start} – {report.week_end}, issued {report.issued}{notes}; "
+               f"{VINTAGE_NOTE}")
     start, end = date.fromisoformat(panel.week_start), date.fromisoformat(panel.week_end)
     if report.week_start != start and report.week_end == end:
         return _withheld(ctx, every, "metadata fail",
