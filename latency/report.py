@@ -54,6 +54,11 @@ def measurement_to_dict(measurement: LayerMeasurement, now: datetime) -> dict[st
         # number without the claim it was derived from.
         "provider_delay_s": _seconds(measurement.spec.provider_delay),
         "provider_delay_basis": measurement.spec.provider_delay_basis,
+        # This bar's own floor and target: they differ from the declared
+        # delay and the class objective only under a finality rule (an ICE
+        # Friday bar's floor runs over the weekend, #669).
+        "provider_floor_s": _seconds(measurement.provider_floor),
+        "acquisition_target_s": _seconds(measurement.acquisition_target),
         "cadence_wait_s": _seconds(measurement.cadence_wait),
         "age_s": _seconds(age_at(measurement, now)),
         "acquisition_verdict": measurement.acquisition_verdict.value,
@@ -119,9 +124,15 @@ def to_text(measurements: list[LayerMeasurement], now: datetime) -> str:
         if not rows:
             continue
         objective = OBJECTIVES[cls]
+        # Under a finality rule a bar's own target can be longer (#669).
+        moves = (
+            " (+ the weekend inside a Friday bar's provider floor)"
+            if any(m.spec.finality is not None for m in rows)
+            else ""
+        )
         lines.append(
-            f"[{cls.value}]  target: acquisition <= {format_delta(objective.acquisition_target)}, "
-            f"pipeline <= {format_delta(objective.pipeline_target)}"
+            f"[{cls.value}]  target: acquisition <= {format_delta(objective.acquisition_target)}"
+            f"{moves}, pipeline <= {format_delta(objective.pipeline_target)}"
         )
         lines.append(header)
         for m in rows:
