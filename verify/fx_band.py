@@ -641,6 +641,11 @@ def check(
         return everyone(reading, figures, f"page could not be read: {exc}")
 
     shown = date.fromisoformat(reading.observation_date)
+    # Materiality is taken on the legs the displayed rate converted: not a
+    # withheld leg, nor one dated before the rate (struck at its own day's FX).
+    moved = [(leg, product) for leg, product in legs if _struck_at(leg_dates[leg.label], shown)]
+    if moved:
+        legs = moved
     rows: list[record.Record] = []
     if ptax_src is not None:
         ptax_rows = _run_ptax(ctx, ptax_src, reading, legs, ptax_document, shown)
@@ -654,7 +659,24 @@ def check(
         ecb_rows = _run_ecb(ctx, ecb_src, reading, legs, ecb_document, bar)
     primary_is_ecb = ptax_src is None
     rows += [_as_metadata_fail(row, faults) for row in ecb_rows] if faults and primary_is_ecb else ecb_rows
+    if not moved:
+        rows = [_no_leg_struck(row, shown) for row in rows]
     return rows
+
+
+def _struck_at(when: LegDate, shown: date) -> bool:
+    """Whether the displayed rate dated ``shown`` converted this leg's USD/MT figure."""
+    if when.withheld:
+        return False
+    return (when.struck[0] if when.struck is not None else when.price_date) == shown
+
+
+def _no_leg_struck(row: record.Record, shown: date) -> record.Record:
+    if row.delta_usd_mt is None:
+        return row
+    note = (f"no displayed USD/MT figure on the page was struck at this rate ({shown}); the USD/MT effect is "
+            "what the delta would move on the leg named")
+    return dataclasses.replace(row, explanation=f"{row.explanation}; {note}" if row.explanation else note)
 
 
 def _run_ecb(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: list[tuple[page.Leg, str]],

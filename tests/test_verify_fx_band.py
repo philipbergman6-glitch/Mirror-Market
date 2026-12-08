@@ -111,6 +111,35 @@ def test_a_fix_inside_the_displayed_bar_is_an_explained_discrepancy_with_both_fa
     assert home["source_value"] == pytest.approx(17.5438, abs=1e-4)
 
 
+def _withheld_leg(label: str, home: str, ccy: str, as_of: str) -> str:
+    return (f'<div class="mc" data-verify-leg="{label}"><div class="mc-label">{label}</div>'
+            f'<div class="mc-val">—</div><div class="caption">USD/MT withheld</div>'
+            f'<div class="mc-delta muted">{home} {ccy}/MT</div><div class="caption">as of {as_of}</div></div>')
+
+
+def test_materiality_is_taken_only_on_legs_the_displayed_rate_converted(tmp_path):
+    # A withheld leg and a leg dated before the rate (converted at its own
+    # day's FX) carry far larger home prints, but the 11-24 rate moved neither.
+    legs = [_leg(*SAFEX, "2026-11-24"),
+            _withheld_leg("Sunflower (SAFEX)", "99,000.00", "ZAR", "2026-11-24"),
+            _leg("Soybean (SAFEX) · JUL27", "88,000.00", "ZAR", "2026-11-20")]
+    rows = _check(_edition(tmp_path, fx_band.ZAR, usd_per="0.05712", home_per="17.51",
+                           rng="0.05690 – 0.05725", legs=legs), fx_band.ZAR)
+    usd = _one(rows, "USD per ZAR")
+    assert usd["delta_usd_mt"] == pytest.approx(1.1258, abs=1e-3)  # 9,387 ZAR/MT, not 99,000 or 88,000
+    assert "no displayed USD/MT figure" not in usd["explanation"]
+
+
+def test_with_no_leg_struck_at_the_rate_materiality_says_whose_print_it_reads(tmp_path):
+    # The only leg is dated before the rate: no figure on the page was
+    # converted at it, so the record says the impact is what it would move.
+    rows = _check(_edition(tmp_path, fx_band.ZAR, usd_per="0.05712", home_per="17.51", rng="0.05690 – 0.05725",
+                           legs=[_leg(*SAFEX, "2026-11-20")]), fx_band.ZAR)
+    usd = _one(rows, "USD per ZAR")
+    assert usd["delta_usd_mt"] == pytest.approx(1.1258, abs=1e-3)
+    assert "no displayed USD/MT figure on the page was struck at this rate" in usd["explanation"]
+
+
 def test_a_fix_outside_the_bar_but_inside_the_cap_is_material_and_unexplained(tmp_path):
     # The fix 0.0570001 sits below the bar's Low 0.05705; 0.21 % is inside the
     # 0.8 % cap, which bounds the band but explains nothing by itself.

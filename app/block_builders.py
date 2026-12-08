@@ -3310,14 +3310,12 @@ def _fx_bar_range(ctx: SiteContext, pair: str | None, when: date) -> tuple[float
     """
     if not pair or pair in config.FX_REFERENCE_PAIRS or ctx.conn is None:
         return None, None
-    try:
-        row = ctx.conn.execute(
-            "SELECT Low, High FROM currencies WHERE pair = ? AND substr(Date, 1, 10) = ?",
-            (pair, when.isoformat()),
-        ).fetchone()
-    except Exception as exc:  # noqa: BLE001 — same read as _read_fx: an absent table is no range
-        log.debug("block read: currencies range unavailable (%s)", exc)
-        return None, None
+    # The card's own rate came from this table, so a failing read here is a
+    # defect to surface, never a quiet "no range".
+    row = ctx.conn.execute(
+        "SELECT Low, High FROM currencies WHERE pair = ? AND substr(Date, 1, 10) = ?",
+        (pair, when.isoformat()),
+    ).fetchone()
     if row is None or row[0] is None or row[1] is None:
         return None, None
     low, high = float(row[0]), float(row[1])

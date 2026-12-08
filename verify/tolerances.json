@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "since": "2026-11-25",
+  "since": "2026-12-08",
   "source": "Spec #639 'Basket v1' and 'Materiality and grading'; owner decisions 2026-11-25 on #477 (Q1 thresholds, Q3 CBOT exact) and #479 (tolerances live here); per-stratum values from research/2026-11-25-accuracy-v4-v6-proposals.md section 1.2 and 1.4 (PR #619).",
   "rules": [
     "A delta is material when it exceeds the native tolerance AND the economic threshold. A metadata fail (date, contract, window, grade, incoterm, unit, FX date) is material at any delta.",
