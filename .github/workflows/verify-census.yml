@@ -13,7 +13,7 @@ name: Verify Census
 #           hashed), never from the database
 #   retry   a check whose newest result on an edition is `not yet published`
 #           or `not checked`, until its cap from publication runs out (ECB
-#           24 h; MAGyP 72 h when its check lands, #645). This is the re-run
+#           24 h; MAGyP 72 h, #645). This is the re-run
 #           "inside each source's window": DCE and CEPEA the next morning
 #   ledger  a ledger week runs Friday 18:00 UTC to Friday 18:00 UTC; the newest
 #           edition of its first census run is the weekly ledger edition,

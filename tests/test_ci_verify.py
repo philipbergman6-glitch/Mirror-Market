@@ -22,17 +22,24 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import cepea, ecb
+from verify import census, cepea, dinem, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 # Wednesday 2026-11-25 20:00 UTC: the ECB fixture carries the 24th's fix.
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
+# The MAGyP check, for the plan-only 72 h test.
+(MAGYP,) = census.by_name(["magyp"])
 
 
 CEPEA_XLS = {
     cepea.PARANA.url: FIXTURES / "cepea_soja_parana_2026-11-26_12-07.xls",
     cepea.PARANAGUA.url: FIXTURES / "cepea_soja_paranagua_2026-11-26_12-07.xls",
+}
+
+DINEM = {
+    dinem.INDEX_URL: FIXTURES / "dinem_index_2026-12-07.html",
+    dinem.circular_url("20261207", 2115, 227, 1): FIXTURES / "dinem_circular_2115_2026-12-07.html",
 }
 
 
@@ -41,6 +48,8 @@ def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
     # Every registered check reads its saved publisher document (AL5 #644: CEPEA).
     monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
+    # AL6 #645: DINEM's saved index and circular 2115.
+    monkeypatch.setattr(dinem, "fetch", lambda url: DINEM[url].read_bytes())
 
 
 def _site_pages() -> dict[str, str]:
@@ -55,7 +64,9 @@ def _site_pages() -> dict[str, str]:
                          ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
         brazil = brazil.replace(token, value)
     origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
-    return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./origins.html": origins}
+    argentina = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
+    return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/argentina.html": argentina,
+            "./origins.html": origins}
 
 
 def _site_tar(pages: dict[str, str] | None = None) -> bytes:
@@ -367,3 +378,20 @@ def test_an_edition_built_before_a_check_existed_is_skipped_logged_and_never_ret
     history = _commit(tmp_path)
     assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
     assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.json"))
+
+
+def test_a_magyp_circular_not_yet_published_is_retried_for_72_hours_then_stands():
+    # AL6 #645: DINEM's HTML lags MAGyP's JSON by 40 h or more, so MAGyP's cap is 72 h, not the ECB's 24.
+    magyp = MAGYP
+    published = datetime(2026, 12, 7, 23, 0, tzinfo=timezone.utc)
+    edition = ci_verify.Edition(workflow="deploy-dashboard.yml", run_id=700, run_attempt=1, run_url=None,
+                                published_at=published, artifact={"id": 7000})
+    history = ci_verify.History(first_run=published, latest={700: {"magyp": (published, ["not yet published"])}})
+
+    def due(hours: int) -> list[str]:
+        tasks = ci_verify.plan([edition], history, published + timedelta(hours=hours), checks=(magyp,))
+        return [check.name for task in tasks for check in task.checks]
+
+    assert due(48) == ["magyp"]   # past the ECB's 24 h, still inside MAGyP's cap
+    assert due(71) == ["magyp"]
+    assert due(73) == []          # the last record, `not yet published`, stands
