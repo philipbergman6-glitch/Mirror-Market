@@ -256,16 +256,19 @@ def _render_accuracy(
     ``known_pages`` are the edition's page paths, so a record whose page is no
     longer published is named rather than linked (a dead link would fail the
     promotion contract, and a verification record must never block a deploy).
-    A malformed record raises: the page tombstones, never a ledger built on a
-    record it could not read.
+    Records it cannot read (owner 2026-12-08) render the labelled refused
+    state, never a ledger built on them and never a blocked deploy; the
+    refusal is loud here instead: an error in the build log and a GitHub
+    Actions annotation on the run.
     """
     import config
     from app import accuracy_ledger
 
     directory = Path(records_dir) if records_dir is not None else config.VERIFICATION_RECORDS_DIR
-    ledger = accuracy_ledger.build_ledger(
-        accuracy_ledger.load_records(directory), now=now, known_pages=frozenset(known_pages)
-    )
+    ledger = accuracy_ledger.ledger_from(directory, now=now, known_pages=frozenset(known_pages))
+    if ledger["state"] == "refused":
+        log.error("ACCURACY LEDGER REFUSED: %s", ledger["reason"])
+        print(f"::error title=Accuracy ledger refused::{ledger['reason']}", flush=True)
     relpath = "accuracy.html"
     root = relative_root(relpath)
     html = _env().get_template("accuracy.html.j2").render(

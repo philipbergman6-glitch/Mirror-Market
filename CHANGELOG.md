@@ -13,13 +13,15 @@ any), and the test/coverage impact.
   sessions. "Regime lapsed" after 2 × the 7-day cadence; "No verification pass has run yet." before any.
   Headline section 12 gains a one-line pointer.
 - **Pills.** A separate verification pill set (pass / explained / unexplained / unverifiable / not yet
-  published / not checked) in the How to read key. DESIGN.md decision row: a default awaiting the owner's
-  approval at review.
+  published / not checked) in the How to read key. DESIGN.md decision row: the spec's default, owner
+  approved 2026-12-08.
 - **No withholding.** Owner rule 2026-12-01 supersedes the spec's withheld-value caption: every value is
   shown with its verifying publisher's attribution.
-- **Gate.** The page is a promotion-contract URL (and so in the public smoke); a malformed record
-  tombstones it. A failing check never fails promotion.
-- Tests: `tests/test_accuracy_page.py` (17, driven by the AL1 CLI's own records), wayfinding, render and
+- **Gate.** The page is a promotion-contract URL (and so in the public smoke); records it cannot
+  read render "ledger refused: <reason>" (owner 2026-12-08), which promotion passes so the site still
+  deploys; the build logs an error and a GitHub Actions `::error` annotation. A failing check never fails
+  promotion.
+- Tests: `tests/test_accuracy_page.py` (20, driven by the AL1 CLI's own records), wayfinding, render and
   promotion additions.
 
 ## Unreleased — opportunity wanted side read from the detection (#697, 2026-12-03)

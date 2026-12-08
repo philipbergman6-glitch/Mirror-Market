@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
-from app.accuracy_ledger import EMPTY_REASON
+from app.accuracy_ledger import EMPTY_REASON, REFUSED_PREFIX
 from app.markets import load_markets
 from app.world_page import WORLD_URL_PREFIX
 from app.world_page import published_assets as world_published_assets
@@ -278,8 +278,12 @@ def verify_site_candidate(
         ledger = accuracy_page.select_one("[data-ledger-state]")
         state = ledger.get("data-ledger-state") if ledger else None
         summary = accuracy_page.select_one("#summary")
-        if state not in ("ok", "empty") or summary is None:
+        if state not in ("ok", "empty", "refused") or summary is None:
             failures.append("accuracy ledger is absent")
+        elif state == "refused" and REFUSED_PREFIX not in summary.get_text(" "):
+            # Owner 2026-12-08: unreadable records refuse the ledger, labelled,
+            # and never block the deploy; the build log carries the alarm.
+            failures.append("accuracy ledger refused state is unlabelled")
         elif state == "empty" and EMPTY_REASON not in summary.get_text(" "):
             failures.append("accuracy ledger empty state is unlabelled")
         elif state == "ok" and accuracy_page.select_one("[data-ledger-edition]") is None:

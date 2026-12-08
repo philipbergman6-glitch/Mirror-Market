@@ -132,7 +132,10 @@ def _window_label(days: int) -> str:
 
 
 class LedgerRecordError(ValueError):
-    """A committed record the ledger cannot read honestly: the page refuses to render."""
+    """A committed record the ledger cannot read honestly: no result is built on it."""
+
+
+REFUSED_PREFIX = "ledger refused: "
 
 
 def pill_css(key: str) -> str:
@@ -606,8 +609,26 @@ def build_ledger(
     return {"state": "ok", "reason": None, "data": data}
 
 
+def ledger_from(directory: Path, *, now: datetime, known_pages: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """The page's ledger, or the labelled ``refused`` state when the records cannot be read.
+
+    Owner 2026-12-08: a record the ledger cannot read refuses the *ledger*, not
+    the deploy. The envelope's reason is ``"ledger refused: <why>"``; no
+    result is shown from those records, and the caller must make the refusal
+    loud (``scripts/generate_site._render_accuracy`` logs it and annotates the
+    CI run). The empty state stays reserved for "no pass has run".
+    """
+    try:
+        return build_ledger(load_records(directory), now=now, known_pages=known_pages)
+    except LedgerRecordError as exc:
+        empty = build_ledger([], now=now)["data"]
+        return {"state": "refused", "reason": f"{REFUSED_PREFIX}{exc}", "data": empty}
+
+
 def pointer(ledger: dict[str, Any]) -> dict[str, Any]:
     """The one line headline section 12 "About the Data" carries."""
+    if ledger["state"] == "refused":
+        return {"text": f"Accuracy ledger: {ledger['reason']}", "lapsed": False}
     if ledger["state"] == "empty":
         return {"text": f"Accuracy ledger: {EMPTY_REASON[0].lower()}{EMPTY_REASON[1:]}", "lapsed": False}
     summary = ledger["data"]["summary"]
@@ -627,12 +648,7 @@ def how_to_read_entries() -> list[dict[str, str]]:
 def headline_pointer(directory: Path, *, now: datetime) -> dict[str, Any]:
     """The headline's section 12 line, read from the same records the page reads.
 
-    Unreadable records do not fail the headline: the line says so in words,
-    and accuracy.html itself refuses to render (its tombstone fails the
-    promotion contract), so the fault is loud where it lives.
+    Unreadable records do not fail the headline: the line carries the same
+    "ledger refused: <why>" the page shows.
     """
-    try:
-        ledger = build_ledger(load_records(directory), now=now)
-    except LedgerRecordError as exc:
-        return {"text": f"Accuracy ledger: the committed records could not be read ({exc})", "lapsed": False}
-    return pointer(ledger)
+    return pointer(ledger_from(directory, now=now))

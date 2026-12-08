@@ -36,6 +36,8 @@
     {% if ledger.data.edition %}
     <div>Ledger edition <b data-ledger-edition="{{ ledger.data.edition.id }}">{{ ledger.data.edition.id }}</b> · closed {{ ledger.data.edition.closed }}</div>
     <div>records sha256 <span class="acc-sha" data-records-sha256="{{ ledger.data.edition.sha256 }}">{{ ledger.data.edition.sha256 }}</span></div>
+    {% elif ledger.state == 'refused' %}
+    <div>Ledger edition: refused · the committed records could not be read</div>
     {% else %}
     <div>Ledger edition: none yet · no record committed</div>
     {% endif %}
@@ -75,6 +77,9 @@
   <p class="caption">{{ ledger.data.pre_buyer }}</p>
   {% if ledger.state == 'empty' %}
   <div class="empty-state state-empty"><span class="es-label">empty</span>{{ ledger.reason }}</div>
+  {% elif ledger.state == 'refused' %}
+  <div class="empty-state state-empty" data-ledger-refused><span class="es-label">refused</span>{{ ledger.reason }}</div>
+  <p class="caption">A committed record under <code>verification/records/</code> could not be read, so this page shows no result rather than one built on it. The rest of the site was published as usual; the build log names the fault.</p>
   {% else %}
   {% set s = ledger.data.summary %}
   <div class="acc-summary">
@@ -105,6 +110,7 @@
   {% endif %}
 </section>
 
+{% if ledger.state != 'refused' %}
 {# ================================================================ #}
 <section id="strata">
   <div class="sec-head"><span class="sec-no">02</span><h2>Strata</h2><span class="why">which numbers, against whom, how close · counts over {{ ledger.data.window }} from {{ ledger.data.window_start }}</span></div>
@@ -202,6 +208,7 @@
   <div class="empty-state"><span class="es-label">none</span>No record committed yet, so no tolerance has been applied.</div>
   {% endif %}
 </section>
+{% endif %}
 
 {# ================================================================ #}
 <section id="method" class="acc-method">
