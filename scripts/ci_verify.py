@@ -60,7 +60,7 @@ from typing import Any, Protocol
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from verify import census  # noqa: E402
+from verify import ams_archive, census  # noqa: E402
 
 # Every workflow that calls actions/deploy-pages. Each names its deploy steps
 # with DEPLOY_STEP_PREFIX and keeps its Pages artifact ARTIFACT_RETENTION_DAYS
@@ -292,7 +292,15 @@ def _extract(blob: bytes, into: Path) -> str:
     return hashlib.sha256(tar_bytes).hexdigest()
 
 
-def execute(task: Task, gh: GitHub, *, out: Path, now: datetime, verify_run: str | None) -> list[census.Outcome]:
+def sources_for(history: Path | None, out: Path) -> ams_archive.Sources:
+    """AL7 #646: transcripts are read from the committed tree and this run's, and written to this run's
+    ``sources/``, which the workflow commits into ``verification/sources/`` beside the records."""
+    read = (history / "sources",) if history is not None else ()
+    return ams_archive.Sources(read=(*read, out / "sources"), write=out / "sources")
+
+
+def execute(task: Task, gh: GitHub, *, out: Path, now: datetime, verify_run: str | None,
+            history: Path | None = None) -> list[census.Outcome]:
     edition = task.edition
     label = f"run{edition.run_id}"
     provenance: dict[str, Any] = {
@@ -315,7 +323,7 @@ def execute(task: Task, gh: GitHub, *, out: Path, now: datetime, verify_run: str
                            f"could not be read: {exc}")
             else:
                 outcomes = census.run(site, out=records, now=now, label=label, checks=task.checks,
-                                      ledger_edition=task.ledger_edition)
+                                      ledger_edition=task.ledger_edition, sources=sources_for(history, out))
     if problem is not None:
         outcomes = census.unavailable(problem, out=records, now=now, label=label, checks=task.checks,
                                       ledger_edition=task.ledger_edition)
@@ -383,7 +391,7 @@ def main(argv: Sequence[str] | None = None, *, gh: GitHub | None = None, now: da
     lines = ["## Verify census", "", "| edition | task | check | results |", "|---|---|---|---|"]
     failed = False
     for task in tasks:
-        outcomes = execute(task, gh, out=args.out, now=now, verify_run=verify_run)
+        outcomes = execute(task, gh, out=args.out, now=now, verify_run=verify_run, history=args.history)
         failed = failed or census.failed(outcomes)
         for o in outcomes:
             counts = ", ".join(f"{o.results.count(r)} {r}" for r in dict.fromkeys(o.results))

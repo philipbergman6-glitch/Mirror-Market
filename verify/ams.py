@@ -42,12 +42,12 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from statistics import fmean
-from typing import Any
+from typing import Any, Generic, TypeVar
 from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
 
-from verify import ams_page, ams_pdf, identity, record, tolerances
+from verify import ams_archive, ams_page, ams_pdf, identity, record, tolerances
 from verify.grade import Impact, grade_exact
 from verify.page import PageReadError, site_edition
 from verify.units import BU_PER_MT_SOYBEANS, LB_PER_MT, MT_PER_SHORT_TON
@@ -272,8 +272,8 @@ def _availability(shown: date, document: date, due: datetime, now: datetime, rep
     if document > shown:
         return ("not checked",
                 f"source moved on: the fixed AMS URL now serves report {report} of {document}, but the page "
-                f"shows the issue of {shown}; AMS serves only its newest issue there and keeps no archive "
-                "this verifier can read, so the issue shown cannot be had")
+                f"shows the issue of {shown}; AMS serves only its newest issue there, and the verifier holds no "
+                "transcript of the issue shown (no census fetched it while it was current)")
     if now >= due:
         return ("not checked",
                 f"source stale: the fixed AMS URL serves report {report} of {document}, but the issue of {shown} "
@@ -283,8 +283,92 @@ def _availability(shown: date, document: date, due: datetime, now: datetime, rep
             f"not yet posted (due by {_utc(due)})")
 
 
-def _fetch(document: bytes | None, url: str) -> bytes:
-    return document if document is not None else ams_pdf.fetch(url)
+_Report = TypeVar("_Report", ams_pdf.Report3147, ams_pdf.Report3511)
+
+
+@dataclass(frozen=True)
+class _Issue(Generic[_Report]):
+    """One AMS issue a check grades against: the live fetch, or a transcript of an earlier one."""
+
+    report: _Report
+    transcript: ams_archive.Transcript | None
+
+    def cited(self) -> str:
+        return f"; {self.transcript.cite()}" if self.transcript is not None else ""
+
+
+class _Reports(Generic[_Report]):
+    """The issues of one AMS report a check can read: the fixed URL's newest, and the transcripts.
+
+    The live fetch is transcribed as it is read (``verify.ams_archive``), so a
+    later census can grade the issue after the fixed URL has moved on.
+    """
+
+    def __init__(self, report: str, parse: Callable[[list[str]], _Report], key: Callable[[_Report], date], *,
+                 document: bytes | None, url: str, sources: ams_archive.Sources | None, now: datetime) -> None:
+        self._name: str = report
+        self._parse: Callable[[list[str]], _Report] = parse
+        self._key: Callable[[_Report], date] = key
+        self._sources = sources
+        self.live: _Issue[_Report] | None = None
+        self.live_error: str | None = None
+        self._live_sha: str | None = None
+        try:
+            body = document if document is not None else ams_pdf.fetch(url)
+            lines = ams_pdf.lines_of(body)
+            live = parse(lines)
+        except ams_pdf.SourceUnavailable as exc:
+            self.live_error = f"source down: {exc}"
+            return
+        except ams_pdf.AmsDocumentError as exc:
+            self.live_error = f"source unreadable: {exc}"
+            return
+        self.live = _Issue(live, None)
+        self._live_sha = hashlib.sha256(body).hexdigest()
+        ams_archive.save(sources, report, key(live).isoformat(), document=body, lines=lines, url=url,
+                         fetched_at=now)
+
+    def find(self, day: date) -> _Issue[_Report] | None:
+        """The issue of ``day``: a Final before a preliminary one, then the latest fetched; None if never seen.
+
+        Raises ``ams_archive.TranscriptError`` on a transcript that cannot be read as that issue.
+        """
+        candidates: list[_Issue[_Report]] = []
+        for transcript in ams_archive.issue(self._sources, self._name, day.isoformat()):
+            if transcript.pdf_sha256 == self._live_sha:
+                continue
+            try:
+                report = self._parse(list(transcript.lines))
+            except ams_pdf.AmsDocumentError as exc:
+                raise ams_archive.TranscriptError(f"transcript sources/{transcript.path}: {exc}") from exc
+            if self._key(report) != day:
+                raise ams_archive.TranscriptError(f"transcript sources/{transcript.path} reads as the issue of "
+                                                  f"{self._key(report)}, not {day}")
+            candidates.append(_Issue(report, transcript))
+        if self.live is not None and self._key(self.live.report) == day:
+            candidates.append(self.live)  # the newest fetch of all
+        if not candidates:
+            return None
+        return max(enumerate(candidates), key=lambda pair: (_is_final(pair[1].report), pair[0]))[1]
+
+    def missing(self, day: date, due: datetime, now: datetime) -> tuple[str, str]:
+        """Why no issue of ``day`` can be graded."""
+        if self.live is None:
+            assert self.live_error is not None
+            return "not checked", f"{self.live_error}; and the verifier holds no transcript of the issue of {day}"
+        late = _availability(day, self._key(self.live.report), due, now, self._name)
+        assert late is not None, "a live issue of the day would have been found"
+        return late
+
+
+def _is_final(report: ams_pdf.Report3147 | ams_pdf.Report3511) -> bool:
+    return getattr(report, "vintage", "Final") == "Final"
+
+
+def _reports_3147(document: bytes | None, url: str, sources: ams_archive.Sources | None,
+                  now: datetime) -> _Reports[ams_pdf.Report3147]:
+    return _Reports("3147", ams_pdf.parse_3147_lines, lambda r: r.report_date, document=document, url=url,
+                    sources=sources, now=now)
 
 
 def _graded(ctx: _Context, figure: _Figure, *, source_value: float, source_unit: str, source_usd: float,
@@ -348,7 +432,8 @@ def _zs_symbol(code: str, as_of: date) -> str:
 # ams-gulf — stratum 5
 # ---------------------------------------------------------------------------
 def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | None, url: str,
-               tolerances_path: Path, now: datetime, ledger_edition: str | None = None) -> list[record.Record]:
+               tolerances_path: Path, now: datetime, ledger_edition: str | None = None,
+               sources: ams_archive.Sources | None = None) -> list[record.Record]:
     """Grade block 04's US Gulf local leg and basis against AMS report 3147."""
     ctx, html = _context(edition, page_name, STRATUM_GULF, SERIES_GULF_LEG, source_identity=SOURCE_IDENTITY_GULF,
                          source_url=url, transport=SAME_DOCUMENT, tolerances_path=tolerances_path, now=now,
@@ -371,18 +456,19 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     if reading.board_contract is None:
         return _withheld(ctx, figures, "not checked",
                          "the basis names no board contract, so its slot's contract cannot be checked")
-    try:
-        report = ams_pdf.parse_3147(_fetch(document, url))
-    except ams_pdf.SourceUnavailable as exc:
-        return _withheld(ctx, figures, "not checked", f"source down: {exc}")
-    except ams_pdf.AmsDocumentError as exc:
-        return _withheld(ctx, figures, "not checked", f"source unreadable: {exc}")
-
+    reports = _reports_3147(document, url, sources, ctx.checked_at)
     shown = date.fromisoformat(reading.observation_date)
-    vintage = f"report 3147 of {report.report_date} ({report.vintage}); {VINTAGE_NOTE}"
-    late = _availability(shown, report.report_date, due_3147(shown), ctx.checked_at, "3147")
-    if late is not None:
-        return _withheld(ctx, figures, *late, source_vintage=vintage)
+    try:
+        found = reports.find(shown)
+    except ams_archive.TranscriptError as exc:
+        return _withheld(ctx, figures, "not checked", f"source unreadable: {exc}")
+    if found is None:
+        live_vintage = (f"the fixed URL serves report 3147 of {reports.live.report.report_date} "
+                        f"({reports.live.report.vintage}); {VINTAGE_NOTE}") if reports.live else None
+        return _withheld(ctx, figures, *reports.missing(shown, due_3147(shown), ctx.checked_at),
+                         source_vintage=live_vintage)
+    report = found.report
+    vintage = f"report 3147 of {report.report_date} ({report.vintage}); {VINTAGE_NOTE}{found.cited()}"
 
     try:
         quotes = [q for q in report.soybeans if slot_label(q.slot, report.report_date) == reading.window]
@@ -473,7 +559,8 @@ def _zs_figures(html: str) -> tuple[list[tuple[_Figure, str]], list[tuple[str, s
 
 
 def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | None, url: str,
-             tolerances_path: Path, now: datetime, ledger_edition: str | None = None) -> list[record.Record]:
+             tolerances_path: Path, now: datetime, ledger_edition: str | None = None,
+             sources: ams_archive.Sources | None = None) -> list[record.Record]:
     """Grade each named ZS close on the page against the AMS report 3147 futures price."""
     ctx, html = _context(edition, page_name, STRATUM_ZS, SERIES_ZS_BOARD, source_identity=SOURCE_IDENTITY_ZS,
                          source_url=url, transport=INDEPENDENT, tolerances_path=tolerances_path, now=now,
@@ -486,26 +573,25 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
             records.append(ctx.record(result="nothing to verify",
                                       explanation="the page shows no named ZS close"))
         return records
-    try:
-        report = ams_pdf.parse_3147(_fetch(document, url))
-    except ams_pdf.SourceUnavailable as exc:
-        return records + _withheld(ctx, [f for f, _ in figures], "not checked", f"source down: {exc}")
-    except ams_pdf.AmsDocumentError as exc:
-        return records + _withheld(ctx, [f for f, _ in figures], "not checked", f"source unreadable: {exc}")
-
-    vintage = (f"report 3147 of {report.report_date} ({report.vintage}), futures price table as of "
-               f"{report.futures_as_of}; {VINTAGE_NOTE}")
-    table = report.zs_by_symbol()
+    reports = _reports_3147(document, url, sources, ctx.checked_at)
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, "bean")
     for figure, contract in figures:
         if figure.observation_date is None:
             records += _withheld(ctx, [figure], "not checked", "the page states no session for this close")
             continue
         session = date.fromisoformat(figure.observation_date)
-        late = _availability(session, report.futures_as_of, due_3147(session), ctx.checked_at, "3147")
-        if late is not None:
-            records += _withheld(ctx, [figure], *late, source_vintage=vintage)
+        try:
+            found = reports.find(session)
+        except ams_archive.TranscriptError as exc:
+            records += _withheld(ctx, [figure], "not checked", f"source unreadable: {exc}")
             continue
+        if found is None:
+            records += _withheld(ctx, [figure], *reports.missing(session, due_3147(session), ctx.checked_at))
+            continue
+        report = found.report
+        vintage = (f"report 3147 of {report.report_date} ({report.vintage}), futures price table as of "
+                   f"{report.futures_as_of}; {VINTAGE_NOTE}{found.cited()}")
+        table = report.zs_by_symbol()
         if report.vintage != "Final":
             # A preliminary issue's futures table can be an earlier snapshot
             # than the close (LAYERS.md Layer 20, 2026-07-30): only a Final grades.
@@ -562,7 +648,8 @@ def _to_usd_mt(product: str, value: float, *, basis: bool) -> tuple[float, str]:
 
 
 def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | None, url: str,
-               tolerances_path: Path, now: datetime, ledger_edition: str | None = None) -> list[record.Record]:
+               tolerances_path: Path, now: datetime, ledger_edition: str | None = None,
+               sources: ams_archive.Sources | None = None) -> list[record.Record]:
     """Grade each AMS 3511 cash row of block 03 against the 3511 PDF."""
     ctx, html = _context(edition, page_name, STRATUM_CASH, SERIES_CASH, source_identity=SOURCE_IDENTITY_CASH,
                          source_url=url, transport=INDEPENDENT, tolerances_path=tolerances_path, now=now,
@@ -590,24 +677,24 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     if crush.stratum != STRATUM_CRUSH:
         return _withheld(ctx, every, "not checked",
                          f"the page locates the crush under stratum {crush.stratum}, not {STRATUM_CRUSH}")
+    reports: _Reports[ams_pdf.Report3511] = _Reports(
+        "3511", ams_pdf.parse_3511_lines, lambda r: r.week_end, document=document, url=url, sources=sources,
+        now=ctx.checked_at)
+    start, end = date.fromisoformat(panel.week_start), date.fromisoformat(panel.week_end)
     try:
-        report = ams_pdf.parse_3511(_fetch(document, url))
-    except ams_pdf.SourceUnavailable as exc:
-        return _withheld(ctx, every, "not checked", f"source down: {exc}")
-    except ams_pdf.AmsDocumentError as exc:
+        found = reports.find(end)
+    except ams_archive.TranscriptError as exc:
         return _withheld(ctx, every, "not checked", f"source unreadable: {exc}")
-
+    if found is None:
+        return _withheld(ctx, every, *reports.missing(end, due_3511(end, panel.published_at), ctx.checked_at))
+    report = found.report
     notes = f"; notes: {' / '.join(report.notes)}" if report.notes else ""
     vintage = (f"report 3511 for {report.week_start} – {report.week_end}, issued {report.issued}{notes}; "
-               f"{VINTAGE_NOTE}")
-    start, end = date.fromisoformat(panel.week_start), date.fromisoformat(panel.week_end)
-    if report.week_start != start and report.week_end == end:
+               f"{VINTAGE_NOTE}{found.cited()}")
+    if report.week_start != start:
         return _withheld(ctx, every, "metadata fail",
                          f"wrong week: the page's week {week} ends with AMS report 3511's, which starts "
                          f"{report.week_start}", source_vintage=vintage)
-    late = _availability(end, report.week_end, due_3511(end, panel.published_at), ctx.checked_at, "3511")
-    if late is not None:
-        return _withheld(ctx, every, *late, source_vintage=vintage)
 
     records: list[record.Record] = []
     for row, product, figures in rows:
@@ -630,13 +717,13 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
                         for leg in (quote.basis or ())})
         threshold = ctx.tolerances.threshold_usd_mt(ctx.block, product)
         assert quote.price is not None
-        sources: dict[str, float | None] = {
+        printed: dict[str, float | None] = {
             "ask avg": quote.average, "ask low": quote.price[0], "ask high": quote.price[1],
             "premium low": quote.basis[0].value if quote.basis else None,
             "premium high": quote.basis[1].value if quote.basis else None,
         }
         for figure, what in figures:
-            source = sources[what]
+            source = printed[what]
             premium = what.startswith("premium")
             if source is None:
                 records += _withheld(ctx, [figure], "metadata fail",
@@ -680,6 +767,8 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
     parser.add_argument("--edition", type=Path, required=True, help="root of a built site (e.g. docs/)")
     parser.add_argument("--page", default=DEFAULT_PAGE, help=f"page under the edition (default {DEFAULT_PAGE})")
     parser.add_argument("--pdf", type=Path, help="a saved AMS PDF instead of the live document")
+    parser.add_argument("--sources", type=Path, default=None,
+                        help="a transcripts root (verification/sources): read, and new issues written there")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"records directory (default {DEFAULT_OUT})")
     parser.add_argument("--tolerances", type=Path, default=tolerances.DEFAULT_PATH)
     parser.add_argument("--ledger-edition", default=None, help="L-YYYY-MM-DD-n, when run inside a ledger pass")
@@ -690,8 +779,9 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
     try:
         document = args.pdf.read_bytes() if args.pdf else None
         url = f"saved copy: {args.pdf.name}" if args.pdf else live_url
+        sources = ams_archive.Sources(read=(args.sources,), write=args.sources) if args.sources else None
         records = run(args.edition, args.page, document=document, url=url, tolerances_path=args.tolerances,
-                      now=now, ledger_edition=args.ledger_edition)
+                      now=now, ledger_edition=args.ledger_edition, sources=sources)
     except (SetupError, OSError) as exc:
         print(f"verify ams {args.which}: {exc}", file=sys.stderr)
         return 2

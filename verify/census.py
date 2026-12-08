@@ -38,7 +38,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import ams, ams_pdf, ecb, fx_cny, identity, page, record, tolerances
+from verify import ams, ams_archive, ams_pdf, ecb, fx_cny, identity, page, record, tolerances
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -64,6 +64,10 @@ class Check:
     # stands. MAGyP's is 72 h (spec #639); the stratum ticket that adds it sets it.
     retry_cap: timedelta
     run: RunCheck
+    # AL7 #646: a check whose publisher serves only its newest issue keeps
+    # transcripts (verify/ams_archive.py); the census hands it their roots as
+    # the keyword ``sources``.
+    reads_sources: bool = False
 
 
 def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
@@ -74,9 +78,10 @@ def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[re
 
 
 def _ams(run: Callable[..., list[record.Record]], url: str) -> RunCheck:
-    def go(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    def go(edition: Path, now: datetime, ledger_edition: str | None,
+           sources: ams_archive.Sources | None = None) -> list[record.Record]:
         return run(edition, ams.DEFAULT_PAGE, document=None, url=url, tolerances_path=tolerances.DEFAULT_PATH,
-                   now=now, ledger_edition=ledger_edition)
+                   now=now, ledger_edition=ledger_edition, sources=sources)
     return go
 
 
@@ -86,7 +91,7 @@ def _ams_check(name: str, stratum: str, series: str, source_identity: str, url: 
     # covers any edition that showed an issue before the fixed URL served it.
     return Check(name=name, stratum=stratum, series=series, page=ams.DEFAULT_PAGE, publisher=ams.PUBLISHER,
                  source_identity=source_identity, source_url=url, transport=transport,
-                 retry_cap=timedelta(hours=24), run=_ams(run, url))
+                 retry_cap=timedelta(hours=24), run=_ams(run, url), reads_sources=True)
 
 
 CHECKS: tuple[Check, ...] = (
@@ -189,13 +194,20 @@ def run(
     label: str,
     checks: Sequence[Check] = CHECKS,
     ledger_edition: str | None = None,
+    sources: ams_archive.Sources | None = None,
 ) -> list[Outcome]:
-    """Run each check on ``edition``; a check that raises leaves a ``not checked`` record."""
+    """Run each check on ``edition``; a check that raises leaves a ``not checked`` record.
+
+    ``sources``: the transcript roots handed to every check that ``reads_sources``.
+    """
     outcomes = []
     for check in checks:
         crashed: str | None = None
         try:
-            records = check.run(edition, now, ledger_edition)
+            if check.reads_sources:
+                records = check.run(edition, now, ledger_edition, sources=sources)  # type: ignore[call-arg]
+            else:
+                records = check.run(edition, now, ledger_edition)
             path = _write(records, check, out=out, now=now, label=label)
         except Exception as exc:  # noqa: BLE001 — any crash becomes a stated record, never a gap
             crashed = "".join(traceback.format_exception_only(type(exc), exc)).strip()
@@ -238,6 +250,8 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"records directory (default {DEFAULT_OUT})")
     parser.add_argument("--ledger-edition", default=None, help="L-YYYY-MM-DD-n, when this census is the weekly edition")
     parser.add_argument("--label", default="local", help="appended to each records file name")
+    parser.add_argument("--sources", type=Path, default=None,
+                        help="transcripts root (verification/sources): read, and new issues written there")
     args = parser.parse_args(argv)
     try:
         checks = by_name(args.check) if args.check else list(CHECKS)
@@ -245,7 +259,8 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
         print(f"verify census: {exc.args[0]}", file=sys.stderr)
         return 2
     outcomes = run(args.edition, out=args.out, now=now or datetime.now(timezone.utc), label=args.label,
-                   checks=checks, ledger_edition=args.ledger_edition)
+                   checks=checks, ledger_edition=args.ledger_edition,
+                   sources=ams_archive.Sources(read=(args.sources,), write=args.sources) if args.sources else None)
     for outcome in outcomes:
         counts = {result: outcome.results.count(result) for result in dict.fromkeys(outcome.results)}
         crashed = f" · crashed: {outcome.crashed}" if outcome.crashed else ""

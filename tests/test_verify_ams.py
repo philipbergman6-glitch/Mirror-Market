@@ -363,8 +363,8 @@ def test_a_prelim_3147_is_not_graded_for_zs_until_the_final_then_stale(tmp_path,
     # A prelim's futures table can be an earlier snapshot (LAYERS.md Layer 20, 2026-07-30).
     from dataclasses import replace
 
-    real = ams_pdf.parse_3147
-    monkeypatch.setattr(ams_pdf, "parse_3147", lambda document: replace(real(document), vintage="Prelim"))
+    real = ams_pdf.parse_3147_lines
+    monkeypatch.setattr(ams_pdf, "parse_3147_lines", lambda lines: replace(real(lines), vintage="Prelim"))
     early = _zs(_edition(tmp_path), now=datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc))
     assert {r.result for r in early} == {"not yet published"}
     late = _zs(_edition(tmp_path))

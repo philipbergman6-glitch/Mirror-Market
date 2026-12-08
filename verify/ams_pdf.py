@@ -68,7 +68,8 @@ def fetch(url: str) -> bytes:
     return body
 
 
-def _lines(document: bytes) -> list[str]:
+def lines_of(document: bytes) -> list[str]:
+    """The PDF's text as whitespace-normalised lines: what a transcript keeps."""
     if not document.startswith(b"%PDF"):
         raise AmsDocumentError("the AMS document is not a PDF")
     try:
@@ -190,7 +191,10 @@ class Report3147:
 
 
 def parse_3147(document: bytes) -> Report3147:
-    lines = _lines(document)
+    return parse_3147_lines(lines_of(document))
+
+
+def parse_3147_lines(lines: list[str]) -> Report3147:
     title = _one(r"^Grain Report for (\d{1,2}/\d{1,2}/\d{4}) - (\w+)$", lines, "'Grain Report for' titles")
     report_date = _us_date(title.group(1), "report title")
     as_of = _one(r"\(¢/bu\) as of (\d{1,2}/\d{1,2}/\d{4})$", lines, "futures price table headers")
@@ -298,7 +302,10 @@ class Report3511:
 
 
 def parse_3511(document: bytes) -> Report3511:
-    lines = _lines(document)
+    return parse_3511_lines(lines_of(document))
+
+
+def parse_3511_lines(lines: list[str]) -> Report3511:
     week = _one(r"^Report for (\d{1,2}/\d{1,2}/\d{4}) - (\d{1,2}/\d{1,2}/\d{4})$", lines, "'Report for' weeks")
     week_start, week_end = _us_date(week.group(1), "report week"), _us_date(week.group(2), "report week")
     if not week_start <= week_end:
