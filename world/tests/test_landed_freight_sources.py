@@ -210,3 +210,45 @@ def test_a_wp_table_format_change_withholds_wp_freight_with_that_reason(env):
     fr = landed["freight"]
     assert fr["state"] == "n/a" and "'Grain Vessel Market Indications' table not found (format changed)" in fr["reason"]
     assert landed["freight_fallback"]["state"] == "ok"
+
+
+# ---- the issue date as printed (3 Dec 2026, #769) -------------------------------------------
+WP_3DEC = WP_PDF.format("3dec2026")
+# The real 3 Dec 2026 PDF's masthead (pypdf layout text, both extraction modes) and its vessel table. The
+# masthead prints the date with two spaces, "3  December 2026"; every earlier issue printed one.
+TEXT_3DEC = "wp_3dec2026_masthead_and_grain_vessel_table.txt"
+
+
+def _serve_3dec(text_expr: str) -> str:
+    """Answer the 3 Dec PDF with `text_expr` (Python, evaluated in the exporter); other PDFs keep the stub."""
+    return ("_stub = M._pdf_text\n"
+            f"M._pdf_text = lambda content, url: ({text_expr}) if url == {WP_3DEC!r} else _stub(content, url)\n")
+
+
+def test_an_issue_date_printed_with_extra_spaces_is_read_and_its_table_priced(env):
+    code = _serve_3dec(f"(FIX / {TEXT_3DEC!r}).read_text(encoding='utf-8')") + MAIN
+    landed = run(code, env, "2026-12-04", wp_pdfs=(WP_19NOV, WP_3DEC), usgc_ok=True)
+    fr = landed["freight"]
+    assert fr["state"] == "ok" and fr["reason"] is None, fr
+    assert (fr["issue_date"], fr["url"]) == ("2026-12-03", WP_3DEC)
+    assert fr["window_sentence"] == "Rates are estimates for the 15 to 30-day forward period."
+    # Each value next to the 3 Dec PDF line it was read from.
+    got = {(r["origin"], r["destination"]): (r["value"], r["published"]) for r in fr["routes"]
+           if r["publisher"] == "World Perspectives, Inc."}
+    assert got[("us_gulf", "cn_north")] == (
+        71.5, "65,000 US Gulf – China | $71.50 | Unchanged | North or South China")
+    assert got[("us_gulf", "eu_rotterdam")] == (
+        21.75, "60-70,000 US Gulf – Rotterdam | $21.75 | Up $0.25 | Handymax at +$2.50 more")
+    assert got[("ua", "eu_rotterdam")] == (21.5, "50,000 Ukraine - Rotterdam | $21.50 | Down $0.25")
+    assert got[("ar_up_river", "eu_rotterdam")] == (49.0, "60,000 Argentina - Rotterdam | $49.00 | Up $2.00")
+    # Deep draft $55.00 plus the top-off "+$3.75-4.75": the low end, 58.75, is used.
+    assert got[("ar_up_river", "cn_north")][0] == 58.75
+    assert got[("us_pnw", "cn_north")] == (40.5, "PNW - China | $40.50 | Up $2.00")
+    assert landed["freight_fallback"] is None
+
+
+def test_a_later_date_containing_the_issue_date_does_not_prove_the_issue(env):
+    # "13 December 2026" contains "3 December 2026": it must not pass as the 3 Dec issue's date.
+    code = _serve_3dec("'Market Commentary – 13 December 2026\\n' + TABLE") + FINDER
+    got = run(code, env, "2026-12-04", wp_pdfs=(WP_19NOV, WP_3DEC))
+    assert got["date"] is None and "issue date 2026-12-03 not printed in the PDF" in got["withheld"], got
