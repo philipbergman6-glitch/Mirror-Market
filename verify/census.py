@@ -48,7 +48,23 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import agrural, cepea, dce, dce_closes, dinem, ecb, fx_cny, identity, magyp, page, record, tolerances
+from verify import (
+    agrural,
+    ams,
+    ams_archive,
+    ams_pdf,
+    cepea,
+    dce,
+    dce_closes,
+    dinem,
+    ecb,
+    fx_cny,
+    identity,
+    magyp,
+    page,
+    record,
+    tolerances,
+)
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -78,6 +94,10 @@ class Check:
     # Every check but the two below lists them (tests/test_verify_census.py);
     # fx-cny predates the manifest and agrural reads no number.
     reads: tuple[str, ...] = ()
+    # AL7 #646: a check whose publisher serves only its newest issue keeps
+    # transcripts (verify/ams_archive.py); the census hands it their roots as
+    # the keyword ``sources``.
+    reads_sources: bool = False
 
 
 def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
@@ -108,6 +128,24 @@ def _agrural(edition: Path, now: datetime, ledger_edition: str | None) -> list[r
 
 def _magyp(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
     return magyp.check(edition, magyp.DEFAULT_PAGE, now=now, ledger_edition=ledger_edition)
+
+
+def _ams(run: Callable[..., list[record.Record]], url: str) -> RunCheck:
+    def go(edition: Path, now: datetime, ledger_edition: str | None,
+           sources: ams_archive.Sources | None = None) -> list[record.Record]:
+        return run(edition, ams.DEFAULT_PAGE, document=None, url=url, tolerances_path=tolerances.DEFAULT_PATH,
+                   now=now, ledger_edition=ledger_edition, sources=sources)
+    return go
+
+
+def _ams_check(name: str, stratum: str, series: str, source_identity: str, url: str, transport: str,
+               run: Callable[..., list[record.Record]], reads: tuple[str, ...]) -> Check:
+    # AL7 #646. AMS posts 3147 each trading day and 3511 each week; a day
+    # covers any edition that showed an issue before the fixed URL served it.
+    return Check(name=name, stratum=stratum, series=series, page=ams.DEFAULT_PAGE, publisher=ams.PUBLISHER,
+                 source_identity=source_identity, source_url=url, transport=transport,
+                 retry_cap=timedelta(hours=24), run=_ams(run, url), reads=reads,
+                 reads_sources=True)
 
 
 CHECKS: tuple[Check, ...] = (
@@ -189,6 +227,12 @@ CHECKS: tuple[Check, ...] = (
         run=_magyp,
         reads=("argentina/price",),
     ),
+    _ams_check("ams-gulf", ams.STRATUM_GULF, ams.SERIES_GULF_LEG, ams.SOURCE_IDENTITY_GULF, ams_pdf.URL_3147,
+               ams.SAME_DOCUMENT, ams.check_gulf, ("cbot/basis",)),
+    _ams_check("ams-zs", ams.STRATUM_ZS, ams.SERIES_ZS_BOARD, ams.SOURCE_IDENTITY_ZS, ams_pdf.URL_3147,
+               ams.INDEPENDENT, ams.check_zs, ("cbot/basis", "cbot/crush")),
+    _ams_check("ams-cash", ams.STRATUM_CASH, ams.SERIES_CASH, ams.SOURCE_IDENTITY_CASH, ams_pdf.URL_3511,
+               ams.INDEPENDENT, ams.check_cash, ("cbot/crush",)),
 )
 
 
@@ -292,10 +336,13 @@ def run(
     label: str,
     checks: Sequence[Check] = CHECKS,
     ledger_edition: str | None = None,
+    sources: ams_archive.Sources | None = None,
 ) -> list[Outcome]:
     """Run each check on ``edition``; a check that raises leaves a ``not checked`` record.
 
     A check the edition predates is skipped: no record, and the outcome says why.
+
+    ``sources``: the transcript roots handed to every check that ``reads_sources``.
     """
     outcomes = []
     for check in checks:
@@ -305,7 +352,10 @@ def run(
             if skipped is not None:
                 outcomes.append(Outcome(check=check.name, path=None, results=(), crashed=None, skipped=skipped))
                 continue
-            records = check.run(edition, now, ledger_edition)
+            if check.reads_sources:
+                records = check.run(edition, now, ledger_edition, sources=sources)  # type: ignore[call-arg]
+            else:
+                records = check.run(edition, now, ledger_edition)
             path = _write(records, check, out=out, now=now, label=label)
         except Exception as exc:  # noqa: BLE001 — any crash becomes a stated record, never a gap
             crashed = "".join(traceback.format_exception_only(type(exc), exc)).strip()
@@ -348,6 +398,8 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"records directory (default {DEFAULT_OUT})")
     parser.add_argument("--ledger-edition", default=None, help="L-YYYY-MM-DD-n, when this census is the weekly edition")
     parser.add_argument("--label", default="local", help="appended to each records file name")
+    parser.add_argument("--sources", type=Path, default=None,
+                        help="transcripts root (verification/sources): read, and new issues written there")
     args = parser.parse_args(argv)
     try:
         checks = by_name(args.check) if args.check else list(CHECKS)
@@ -355,7 +407,8 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
         print(f"verify census: {exc.args[0]}", file=sys.stderr)
         return 2
     outcomes = run(args.edition, out=args.out, now=now or datetime.now(timezone.utc), label=args.label,
-                   checks=checks, ledger_edition=args.ledger_edition)
+                   checks=checks, ledger_edition=args.ledger_edition,
+                   sources=ams_archive.Sources(read=(args.sources,), write=args.sources) if args.sources else None)
     for outcome in outcomes:
         if outcome.skipped is not None:
             print(f"{outcome.check}: skipped · {outcome.skipped}")
