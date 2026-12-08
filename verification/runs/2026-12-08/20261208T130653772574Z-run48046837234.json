@@ -1,0 +1,40 @@
+{
+ "verified_at": "2026-12-08T13:06:53Z",
+ "verify_run": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48066525150",
+ "task": "retry",
+ "ledger_edition": null,
+ "edition": {
+  "workflow": "deploy-dashboard.yml",
+  "run_id": 48046837234,
+  "run_attempt": 1,
+  "run_url": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48046837234",
+  "published_at": "2026-12-08T11:27:12Z",
+  "artifact_id": 16162589138,
+  "artifact_name": "github-pages",
+  "artifact_digest": "sha256:8e7294adef4c108950172c474d38ba797b0d55ecc2ecfbcd9b74847ba8ddf1d8",
+  "artifact_tar_sha256": "e1a84463b494b170bf8a102de8ba49fd9def0a8096e52dc9e80a62e64e902238"
+ },
+ "unavailable": null,
+ "checks": {
+  "crush": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before crush existed: its build did not locate cbot/crush, dalian/crush"
+  },
+  "landed": {
+   "records": "records/2026-12-08/20261208T130653772574Z-landed-run48046837234.jsonl",
+   "results": [
+    "nothing to verify"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "jse-mtm": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before jse-mtm existed: its build did not locate south_africa/price"
+  }
+ }
+}
