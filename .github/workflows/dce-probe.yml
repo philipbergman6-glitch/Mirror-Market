@@ -1,0 +1,45 @@
+name: DCE probe (temporary, AL4 #643)
+# Temporary: proves the census's headless Chrome reaches dce.com.cn from a
+# GitHub runner. Removed before the PR is ready.
+on:
+  push:
+    branches: [643-dce-stratum]
+    paths: ['.github/workflows/dce-probe.yml', 'verify/**']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - run: pip install -r requirements.txt
+      - name: Install Chrome for the DCE check
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+      - name: Live DCE check on the fixture edition (attempt 1 and 2)
+        env:
+          VERIFY_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ed/markets"
+          cp tests/fixtures/verify/dalian_dce_edition.html "$RUNNER_TEMP/ed/markets/dalian.html"
+          set +e
+          for i in 1 2; do
+            python -m verify dce --edition "$RUNNER_TEMP/ed" --out "$RUNNER_TEMP/rec$i" --save-dce "$RUNNER_TEMP/saved$i"
+            echo "attempt $i exit=$?"
+          done
+          ls -la "$RUNNER_TEMP"/saved* || true
+          head -c 400 "$RUNNER_TEMP"/saved1/maxTradeDate.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dce-probe
+          path: |
+            ${{ runner.temp }}/rec*
+            ${{ runner.temp }}/saved*
