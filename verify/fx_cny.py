@@ -20,8 +20,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import os
-import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -29,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from verify import ecb, page, record, tolerances
+from verify import ecb, identity, page, record, tolerances
 from verify.grade import Impact, grade_exact, within
 
 SCRIPT = "verify/fx_cny.py"
@@ -68,23 +66,11 @@ class _Context:
 
 
 def verifier_identity() -> str:
-    """``verify/fx_cny.py@<commit>``: ``+dirty`` when the verifier differs from that commit,
-    ``+tree-unchecked`` when no git was available to say (CI's ``GITHUB_SHA`` alone)."""
-    here = Path(__file__).resolve().parent
+    """``verify/fx_cny.py@<commit>`` (``verify.identity``)."""
     try:
-        sha = subprocess.run(
-            ["git", "-C", str(here), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        dirty = subprocess.run(
-            ["git", "-C", str(here), "status", "--porcelain", "--", str(here)],
-            capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        suffix = "+dirty" if dirty else ""
-    except (OSError, subprocess.CalledProcessError):
-        sha, suffix = os.environ.get("GITHUB_SHA", "").strip(), "+tree-unchecked"
-    if not sha:
-        raise SetupError("cannot name the verifier's commit (no git, no GITHUB_SHA): a record must be re-checkable")
-    return f"{SCRIPT}@{sha}{suffix}"
+        return identity.verifier_identity(SCRIPT)
+    except identity.IdentityError as exc:
+        raise SetupError(str(exc)) from exc
 
 
 def _base(

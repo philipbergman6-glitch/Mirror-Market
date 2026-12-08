@@ -1,0 +1,297 @@
+"""AL3 #642: which editions the verify workflow censuses, and from what.
+
+Seam: ``scripts/ci_verify.py``'s ``main`` against a fake GitHub (the API is
+the network boundary) and a saved ECB document. Given the Pages publishers'
+runs, their jobs and artifacts, and the run logs already committed, it
+censuses every newly published edition from the very artifact the deploy
+published (hashed), retries pending checks within their cap, stamps the weekly
+ledger edition, and turns an edition it cannot read into ``not checked``
+records and a red exit.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import tarfile
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from scripts import ci_verify
+from verify import ecb
+
+FIXTURES = Path(__file__).parent / "fixtures" / "verify"
+ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
+# Wednesday 2026-11-25 20:00 UTC: the ECB fixture carries the 24th's fix.
+NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def saved_ecb(monkeypatch):
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+
+
+def _site_tar() -> bytes:
+    html = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
+    html = html.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66").replace("@FX_AS_OF@", "2026-11-24")
+    body = html.encode("utf-8")
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        info = tarfile.TarInfo("./markets/dalian.html")
+        info.size = len(body)
+        tar.addfile(info, io.BytesIO(body))
+    return buffer.getvalue()
+
+
+def _zip(tar: bytes) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("artifact.tar", tar)
+    return buffer.getvalue()
+
+
+def _iso(when: datetime) -> str:
+    return when.isoformat().replace("+00:00", "Z")
+
+
+def _deploy_steps(*conclusions: str, done: datetime) -> list[dict]:
+    names = ["Deploy to GitHub Pages", "Deploy to GitHub Pages (retry 1)", "Deploy to GitHub Pages (retry 2)"]
+    return [
+        {"name": name, "conclusion": conclusion, "completed_at": _iso(done + timedelta(seconds=i))}
+        for i, (name, conclusion) in enumerate(zip(names, conclusions, strict=False))
+    ]
+
+
+class FakeGitHub:
+    def __init__(self) -> None:
+        self.runs: dict[str, list[dict]] = {wf: [] for wf in ci_verify.PUBLISHERS}
+        self.jobs: dict[int, list[dict]] = {}
+        self.artifacts: dict[int, list[dict]] = {}
+        self.blobs: dict[int, bytes] = {}
+        self.downloads: list[int] = []
+
+    def add(self, workflow: str, run_id: int, published: datetime, *, conclusions=("success", "skipped", "skipped"),
+            artifact_name: str = "github-pages", expired: bool = False, attempt: int = 1) -> bytes:
+        self.runs[workflow].append({"id": run_id, "run_attempt": attempt, "created_at": _iso(published - timedelta(minutes=30)),
+                                    "html_url": f"https://github.com/o/r/actions/runs/{run_id}"})
+        self.jobs[run_id] = [{"name": "build-deploy", "steps": [
+            {"name": "Upload Pages artifact", "conclusion": "success", "completed_at": _iso(published)},
+            *_deploy_steps(*conclusions, done=published),
+        ]}]
+        tar = _site_tar()
+        artifact_id = run_id * 10
+        self.artifacts[run_id] = [
+            {"id": artifact_id + 1, "name": "pipeline-status", "expired": False, "digest": "sha256:aa"},
+            {"id": artifact_id, "name": artifact_name, "expired": expired, "digest": "sha256:" + "b" * 64,
+             "expires_at": _iso(published + timedelta(days=4))},
+        ]
+        self.blobs[artifact_id] = _zip(tar)
+        return tar
+
+    def list_runs(self, workflow: str, created_since: datetime) -> list[dict]:
+        return [r for r in self.runs[workflow] if datetime.fromisoformat(r["created_at"]) >= created_since]
+
+    def list_jobs(self, run_id: int) -> list[dict]:
+        return self.jobs[run_id]
+
+    def list_artifacts(self, run_id: int) -> list[dict]:
+        return self.artifacts[run_id]
+
+    def download(self, artifact_id: int) -> bytes:
+        self.downloads.append(artifact_id)
+        return self.blobs[artifact_id]
+
+
+def _main(tmp_path: Path, gh: FakeGitHub, *, now: datetime = NOW, history: Path | None = None) -> int:
+    history = history or tmp_path / "verification"
+    history.mkdir(parents=True, exist_ok=True)
+    return ci_verify.main(["--history", str(history), "--out", str(tmp_path / "out")], gh=gh, now=now)
+
+
+def _logs(tmp_path: Path) -> list[dict]:
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((tmp_path / "out" / "runs").rglob("*.json"))]
+
+
+def _records(tmp_path: Path, log: dict, check: str = "fx-cny") -> list[dict]:
+    path = tmp_path / "out" / log["checks"][check]["records"]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _commit(tmp_path: Path) -> Path:
+    """What the workflow does after a run: the out tree lands in the committed history."""
+    history = tmp_path / "verification"
+    for path in (tmp_path / "out").rglob("*"):
+        if path.is_file():
+            target = history / path.relative_to(tmp_path / "out")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(path.read_bytes())
+    import shutil
+
+    shutil.rmtree(tmp_path / "out")
+    return history
+
+
+# ---------------------------------------------------------------------------
+def test_a_published_edition_is_censused_from_the_artifact_the_deploy_published(tmp_path):
+    gh = FakeGitHub()
+    tar = gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    assert _main(tmp_path, gh) == 0
+    (log,) = _logs(tmp_path)
+    edition = log["edition"]
+    assert edition["workflow"] == "deploy-dashboard.yml" and edition["run_id"] == 501
+    assert edition["artifact_name"] == "github-pages" and edition["artifact_id"] == 5010
+    assert edition["artifact_tar_sha256"] == hashlib.sha256(tar).hexdigest()
+    assert edition["published_at"] == "2026-11-25T18:00:00Z"  # when its deploy step finished
+    assert log["task"] == "census" and log["unavailable"] is None
+    rows = _records(tmp_path, log)
+    assert [r["result"] for r in rows] == ["pass", "pass"]
+    assert {r["page"] for r in rows} == {"markets/dalian.html"}
+    with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
+        page = archive.extractfile("./markets/dalian.html")
+        assert page is not None
+        page_hash = hashlib.sha256(page.read()).hexdigest()
+    assert {r["page_sha256"] for r in rows} == {page_hash}
+
+
+def test_an_edition_already_censused_is_not_censused_again(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    assert _main(tmp_path, gh) == 0
+    history = _commit(tmp_path)
+    assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
+    assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.json"))
+    assert gh.downloads == [5010]
+
+
+def test_every_publisher_edition_is_censused_and_a_run_that_did_not_deploy_is_not(tmp_path):
+    gh = FakeGitHub()
+    gh.add("refresh-prices.yml", 601, NOW - timedelta(hours=3), artifact_name="github-pages-1")
+    gh.add("world-edition.yml", 701, NOW - timedelta(hours=4), artifact_name="github-pages-1")
+    gh.add("refresh-prices.yml", 602, NOW - timedelta(hours=1), conclusions=("skipped", "skipped", "skipped"),
+           artifact_name="github-pages-1")  # refused by its regression gate: nothing published
+    assert _main(tmp_path, gh) == 0
+    assert sorted(log["edition"]["run_id"] for log in _logs(tmp_path)) == [601, 701]
+
+
+def test_a_deploy_that_failed_on_its_last_attempt_published_nothing(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2), conclusions=("success", "success", "failure"))
+    assert _main(tmp_path, gh) == 0
+    assert _logs(tmp_path) == []
+
+
+def test_a_first_attempt_that_failed_under_continue_on_error_dates_the_edition_by_its_retry(tmp_path):
+    # The API reports a continue-on-error step that failed as "success"; the retry
+    # running at all says it failed. The edition went out when the retry finished.
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2), conclusions=("success", "success", "skipped"))
+    assert _main(tmp_path, gh) == 0
+    (log,) = _logs(tmp_path)
+    assert log["edition"]["published_at"] == "2026-11-25T18:00:01Z"
+
+
+def test_an_expired_artifact_is_not_checked_and_fails_loudly(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2), expired=True)
+    assert _main(tmp_path, gh) == 1
+    (log,) = _logs(tmp_path)
+    assert "expired" in log["unavailable"]
+    (row,) = _records(tmp_path, log)
+    assert row["result"] == "not checked"
+    assert row["explanation"].startswith("edition unavailable: ")
+    assert gh.downloads == []
+
+
+def test_two_candidate_artifacts_are_refused_not_guessed(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    gh.artifacts[501].append({"id": 9999, "name": "github-pages", "expired": False, "digest": None})
+    assert _main(tmp_path, gh) == 1
+    (log,) = _logs(tmp_path)
+    assert "2 Pages artifacts" in log["unavailable"]
+
+
+def test_a_not_yet_published_source_is_retried_within_its_cap_then_left_standing(tmp_path, monkeypatch):
+    gh = FakeGitHub()
+    published = datetime(2026, 11, 24, 8, 0, tzinfo=timezone.utc)
+    gh.add("refresh-prices.yml", 601, published, artifact_name="github-pages-1")
+    lines = ECB_XML.read_text(encoding="utf-8").splitlines(keepends=True)
+    early_doc = "".join(line for line in lines if '"2026-11-24"' not in line and '"2026-11-25"' not in line)
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: early_doc.encode("utf-8"))
+    assert _main(tmp_path, gh, now=published + timedelta(hours=1)) == 0  # not yet published: not red
+    (first,) = _logs(tmp_path)
+    assert set(first["checks"]["fx-cny"]["results"]) == {"not yet published"}
+    history = _commit(tmp_path)
+
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+    assert _main(tmp_path, gh, now=published + timedelta(hours=10), history=history) == 0
+    (retry,) = _logs(tmp_path)
+    assert retry["task"] == "retry" and retry["edition"]["run_id"] == 601
+    assert set(retry["checks"]["fx-cny"]["results"]) == {"pass"}
+
+
+def test_no_retry_once_the_cap_has_run_out(tmp_path, monkeypatch):
+    gh = FakeGitHub()
+    published = datetime(2026, 11, 24, 8, 0, tzinfo=timezone.utc)
+    gh.add("refresh-prices.yml", 601, published, artifact_name="github-pages-1")
+    lines = ECB_XML.read_text(encoding="utf-8").splitlines(keepends=True)
+    early_doc = "".join(line for line in lines if '"2026-11-24"' not in line and '"2026-11-25"' not in line)
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: early_doc.encode("utf-8"))
+    assert _main(tmp_path, gh, now=published + timedelta(hours=1)) == 0
+    history = _commit(tmp_path)
+    assert _main(tmp_path, gh, now=published + timedelta(hours=25), history=history) == 0
+    assert _logs(tmp_path) == []
+
+
+def test_the_first_run_does_not_reach_back_past_what_the_old_retention_kept(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=30))  # before the regime: out of scope
+    gh.add("deploy-dashboard.yml", 502, NOW - timedelta(hours=2))
+    assert _main(tmp_path, gh) == 0
+    assert [log["edition"]["run_id"] for log in _logs(tmp_path)] == [502]
+
+
+def test_a_missed_edition_inside_the_lookback_is_still_censused(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(days=3, hours=2))
+    assert _main(tmp_path, gh, now=NOW - timedelta(days=3)) == 0  # the regime starts
+    history = _commit(tmp_path)
+    gh.add("deploy-dashboard.yml", 502, NOW - timedelta(hours=40))  # a day and more with no verify run
+    gh.add("deploy-dashboard.yml", 503, NOW - timedelta(hours=2))
+    assert _main(tmp_path, gh, history=history) == 0
+    assert sorted(log["edition"]["run_id"] for log in _logs(tmp_path)) == [502, 503]
+
+
+def test_the_weekly_ledger_edition_is_stamped_once_from_friday_evening(tmp_path):
+    friday = datetime(2026, 11, 27, 20, 0, tzinfo=timezone.utc)
+    gh = FakeGitHub()
+    gh.add("refresh-prices.yml", 601, friday - timedelta(hours=3), artifact_name="github-pages-1")
+    gh.add("refresh-prices.yml", 602, friday - timedelta(hours=1), artifact_name="github-pages-1")
+    assert _main(tmp_path, gh, now=friday) == 0
+    logs = {log["edition"]["run_id"]: log for log in _logs(tmp_path)}
+    assert logs[602]["ledger_edition"] == "L-2026-11-27-1"  # the newest edition carries it
+    assert logs[601]["ledger_edition"] is None
+    assert {r["ledger_edition"] for r in _records(tmp_path, logs[602])} == {"L-2026-11-27-1"}
+    history = _commit(tmp_path)
+
+    gh.add("deploy-dashboard.yml", 603, friday + timedelta(hours=5))
+    assert _main(tmp_path, gh, now=friday + timedelta(hours=6), history=history) == 0
+    (later,) = _logs(tmp_path)
+    assert later["ledger_edition"] is None  # one per week
+
+
+def test_no_ledger_edition_before_friday_evening(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    assert _main(tmp_path, gh) == 0
+    (log,) = _logs(tmp_path)
+    assert log["ledger_edition"] is None
+
+
+def test_nothing_published_is_a_green_no_op(tmp_path):
+    assert _main(tmp_path, FakeGitHub()) == 0
+    assert _logs(tmp_path) == []

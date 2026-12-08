@@ -28,6 +28,7 @@ Run it::
 
     python -m verify fx-cny --edition docs            # live ECB document
     python -m verify fx-cny --edition docs --ecb-xml saved.xml
+    python -m verify census --edition docs            # every registered check
 
 Exit status: 0 when every displayed number was graded (a discrepancy is a
 graded result, never a crash); 1 when any record is ``not checked`` — the

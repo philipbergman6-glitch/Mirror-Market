@@ -588,6 +588,10 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/mirror-market-candidate/
+          # Kept 4 days, not the action's 1: the verify workflow (verify-census.yml)
+          # reads this very artifact and retries a check until its cap (MAGyP 72 h).
+          # Nothing here waits on that workflow.
+          retention-days: 4
 
       # Pages deploys fail transiently (API blips, deployment-in-progress
       # races) — try up to 3 times, pausing between attempts, before the

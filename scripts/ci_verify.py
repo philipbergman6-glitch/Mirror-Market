@@ -1,0 +1,380 @@
+"""CI driver for the verify workflow: census every published edition (AL3 #642, spec #639).
+
+``.github/workflows/verify-census.yml`` runs this after every Pages publisher
+finishes and on a backstop schedule. Each run decides from state alone, never
+from the event that woke it, so a run GitHub cancelled or never started is
+caught up by the next one:
+
+1. **Which editions were published.** Every run of a Pages publisher
+   (``PUBLISHERS``) on main inside the lookback whose last deploy step that
+   ran succeeded. A ``continue-on-error`` deploy step that failed still reads
+   ``success`` in the API, so success is judged on the *last* one that ran:
+   each failure starts the next retry step, so a later one running says the
+   earlier one failed.
+2. **What has been done.** The run logs already committed under
+   ``verification/runs/`` (``--history``).
+3. **What to do now.** A census of every check on each edition not yet
+   censused; a retry of each check whose newest result on an edition is
+   ``not yet published`` or ``not checked``, until the check's
+   ``retry_cap`` from the edition's publication runs out (then the last
+   record stands). The newest edition censused on or after Friday 18:00 UTC,
+   in an ISO week with no ledger edition yet, is the weekly ledger edition:
+   its records carry ``L-YYYY-MM-DD-n``.
+
+The page read is the deployed one: the publisher run's own Pages artifact
+(``artifact.tar``, the bytes ``actions/deploy-pages`` published), never the
+database. Its sha256 goes in the run log beside the artifact id and GitHub's
+digest; each record carries its page's own sha256. An edition that cannot be
+read (artifact expired, missing or ambiguous) gets ``not checked`` records
+with the reason and turns the run red, like a check that crashed.
+
+Writes, under ``--out`` (the workflow commits them into ``verification/``):
+``records/<date>/<stamp>-<check>-run<id>.jsonl`` and
+``runs/<date>/<stamp>-run<id>.json``.
+
+Exit status: 0 when every number planned was graded (or nothing was due);
+1 when any is ``not checked``; 2 when the publishers' runs could not be listed.
+
+Usage:
+    python scripts/ci_verify.py --history verification --out "$RUNNER_TEMP/verification"
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+from typing import Any, Protocol
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from verify import census  # noqa: E402
+
+# Every workflow that calls actions/deploy-pages. Each names its deploy steps
+# with DEPLOY_STEP_PREFIX and keeps its Pages artifact ARTIFACT_RETENTION_DAYS
+# (tests/test_verify_workflow.py pins both).
+PUBLISHERS = ("deploy-dashboard.yml", "refresh-prices.yml", "world-edition.yml")
+DEPLOY_STEP_PREFIX = "Deploy to GitHub Pages"
+# Longer than the longest retry cap (MAGyP 72 h) plus a weekend of no runs.
+ARTIFACT_RETENTION_DAYS = 4
+# How far back an edition is still censused if a run missed it. Inside the
+# artifact retention, so a missed edition is still readable.
+LOOKBACK = timedelta(days=3)
+# Before this PR, Pages artifacts were kept one day. The regime starts at its
+# first run log, and reaches back only this far past it: an edition older than
+# that was published before the regime and its artifact is gone.
+FIRST_RUN_LOOKBACK = timedelta(hours=20)
+# The weekly ledger edition (spec #639, V6): from Friday 18:00 UTC.
+LEDGER_WEEKDAY, LEDGER_FROM = 4, time(18, 0)
+RETRY_RESULTS = frozenset({"not yet published", "not checked"})
+
+
+class GitHub(Protocol):
+    def list_runs(self, workflow: str, created_since: datetime) -> list[dict[str, Any]]: ...
+    def list_jobs(self, run_id: int) -> list[dict[str, Any]]: ...
+    def list_artifacts(self, run_id: int) -> list[dict[str, Any]]: ...
+    def download(self, artifact_id: int) -> bytes: ...
+
+
+class GhCli:
+    """The GitHub REST API through ``gh api`` (``GH_TOKEN`` in the workflow)."""
+
+    def __init__(self, repo: str) -> None:
+        self.repo = repo
+
+    def _api(self, path: str, *fields: str) -> bytes:
+        args = ["gh", "api", "-X", "GET", path]
+        for value in fields:
+            args += ["-f", value]
+        return subprocess.run(args, capture_output=True, check=True).stdout
+
+    def _json(self, path: str, *fields: str) -> dict[str, Any]:
+        body: dict[str, Any] = json.loads(self._api(path, *fields))
+        return body
+
+    def list_runs(self, workflow: str, created_since: datetime) -> list[dict[str, Any]]:
+        body = self._json(
+            f"repos/{self.repo}/actions/workflows/{workflow}/runs", "branch=main", "status=completed",
+            f"created=>={_iso(created_since)}", "per_page=100",
+        )
+        if body.get("total_count", 0) > len(body["workflow_runs"]):
+            raise RuntimeError(f"{workflow}: more than one page of runs since {_iso(created_since)}; refusing to guess")
+        runs: list[dict[str, Any]] = body["workflow_runs"]
+        return runs
+
+    def list_jobs(self, run_id: int) -> list[dict[str, Any]]:
+        jobs: list[dict[str, Any]] = self._json(f"repos/{self.repo}/actions/runs/{run_id}/jobs", "per_page=100")["jobs"]
+        return jobs
+
+    def list_artifacts(self, run_id: int) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = self._json(
+            f"repos/{self.repo}/actions/runs/{run_id}/artifacts", "per_page=100")["artifacts"]
+        return found
+
+    def download(self, artifact_id: int) -> bytes:
+        return self._api(f"repos/{self.repo}/actions/artifacts/{artifact_id}/zip")
+
+
+def _iso(when: datetime) -> str:
+    return when.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _parse(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+@dataclass(frozen=True)
+class Edition:
+    workflow: str
+    run_id: int
+    run_attempt: int
+    run_url: str | None
+    published_at: datetime
+    artifact: dict[str, Any] | None  # None with `problem` set when it cannot be read
+    problem: str | None = None
+
+
+def deployed_at(jobs: list[dict[str, Any]]) -> datetime | None:
+    """When the run's Pages deploy succeeded, or None when it published nothing."""
+    ran = [step for job in jobs for step in job.get("steps", [])
+           if str(step.get("name", "")).startswith(DEPLOY_STEP_PREFIX)
+           and step.get("conclusion") not in (None, "skipped")]
+    if not ran:
+        return None
+    last = max(ran, key=lambda step: _parse(step["completed_at"]))
+    return _parse(last["completed_at"]) if last["conclusion"] == "success" else None
+
+
+def pages_artifact(
+    run_id: int, attempt: int, artifacts: list[dict[str, Any]]
+) -> tuple[dict[str, Any] | None, str | None]:
+    """The one Pages artifact of this attempt, or (None, why not)."""
+    names = {"github-pages", f"github-pages-{attempt}"}
+    matching = [a for a in artifacts if a.get("name") in names]
+    if len(matching) != 1:
+        return None, (f"run {run_id} attempt {attempt} carries {len(matching)} Pages artifacts named "
+                      f"{sorted(names)}, expected one")
+    artifact = matching[0]
+    if artifact.get("expired"):
+        return None, (f"the Pages artifact {artifact['name']} ({artifact['id']}) of run {run_id} expired "
+                      f"{artifact.get('expires_at') or 'at an unstated time'}")
+    return artifact, None
+
+
+def published_editions(gh: GitHub, since: datetime) -> list[Edition]:
+    editions = []
+    for workflow in PUBLISHERS:
+        for run in gh.list_runs(workflow, since - timedelta(days=1)):
+            when = deployed_at(gh.list_jobs(run["id"]))
+            if when is None or when < since:
+                continue
+            attempt = int(run.get("run_attempt") or 1)
+            artifact, problem = pages_artifact(run["id"], attempt, gh.list_artifacts(run["id"]))
+            editions.append(Edition(workflow, run["id"], attempt, run.get("html_url"), when, artifact, problem))
+    return sorted(editions, key=lambda e: e.published_at)
+
+
+# --- what has been done ------------------------------------------------------
+@dataclass
+class History:
+    first_run: datetime | None = None
+    # run id -> check -> (verified_at, results) of the newest attempt
+    latest: dict[int, dict[str, tuple[datetime, list[str]]]] = field(default_factory=dict)
+    ledger_editions: list[tuple[datetime, str]] = field(default_factory=list)
+
+
+def read_history(root: Path) -> History:
+    history = History()
+    for path in sorted((root / "runs").rglob("*.json")):
+        log = json.loads(path.read_text(encoding="utf-8"))
+        when = _parse(log["verified_at"])
+        history.first_run = when if history.first_run is None else min(history.first_run, when)
+        if log.get("ledger_edition"):
+            history.ledger_editions.append((when, log["ledger_edition"]))
+        checks = history.latest.setdefault(int(log["edition"]["run_id"]), {})
+        for name, outcome in log["checks"].items():
+            if name not in checks or checks[name][0] <= when:
+                checks[name] = (when, list(outcome["results"]))
+    return history
+
+
+# --- what to do now ----------------------------------------------------------
+@dataclass(frozen=True)
+class Task:
+    edition: Edition
+    kind: str  # "census" | "retry"
+    checks: tuple[census.Check, ...]
+    ledger_edition: str | None = None
+
+
+def floor(history: History, now: datetime) -> datetime:
+    start = history.first_run or now
+    return max(now - LOOKBACK, start - FIRST_RUN_LOOKBACK)
+
+
+def ledger_edition_due(history: History, now: datetime) -> str | None:
+    monday = (now - timedelta(days=now.weekday())).date()
+    opens = datetime.combine(monday + timedelta(days=LEDGER_WEEKDAY), LEDGER_FROM, tzinfo=timezone.utc)
+    if now < opens:
+        return None
+    if any(when.isocalendar()[:2] == now.isocalendar()[:2] for when, _ in history.ledger_editions):
+        return None
+    day = now.date().isoformat()
+    n = 1 + sum(1 for _, ledger in history.ledger_editions if ledger.startswith(f"L-{day}-"))
+    return f"L-{day}-{n}"
+
+
+def plan(editions: Sequence[Edition], history: History, now: datetime,
+         checks: Sequence[census.Check] = census.CHECKS) -> list[Task]:
+    tasks = []
+    for edition in editions:
+        done = history.latest.get(edition.run_id)
+        if done is None:
+            tasks.append(Task(edition, "census", tuple(checks)))
+            continue
+        pending = tuple(
+            check for check in checks
+            if check.name not in done
+            or (RETRY_RESULTS.intersection(done[check.name][1]) and now < edition.published_at + check.retry_cap)
+        )
+        if pending:
+            tasks.append(Task(edition, "retry", pending))
+    ledger = ledger_edition_due(history, now)
+    censuses = [i for i, task in enumerate(tasks) if task.kind == "census"]
+    if ledger and censuses:
+        newest = censuses[-1]
+        tasks[newest] = Task(tasks[newest].edition, "census", tasks[newest].checks, ledger)
+    return tasks
+
+
+# --- doing it ------------------------------------------------------------------
+def _extract(blob: bytes, into: Path) -> str:
+    """Unpack the Pages artifact zip's artifact.tar into ``into``; the tar's sha256."""
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        names = archive.namelist()
+        if names != ["artifact.tar"]:
+            raise ValueError(f"a Pages artifact holds exactly artifact.tar, this one holds {names}")
+        tar_bytes = archive.read("artifact.tar")
+    with tarfile.open(fileobj=io.BytesIO(tar_bytes)) as tar:
+        tar.extractall(into, filter="data")
+    return hashlib.sha256(tar_bytes).hexdigest()
+
+
+def execute(task: Task, gh: GitHub, *, out: Path, now: datetime, verify_run: str | None) -> list[census.Outcome]:
+    edition = task.edition
+    label = f"run{edition.run_id}"
+    provenance: dict[str, Any] = {
+        "workflow": edition.workflow, "run_id": edition.run_id, "run_attempt": edition.run_attempt,
+        "run_url": edition.run_url, "published_at": _iso(edition.published_at),
+        "artifact_id": edition.artifact["id"] if edition.artifact else None,
+        "artifact_name": edition.artifact["name"] if edition.artifact else None,
+        "artifact_digest": edition.artifact.get("digest") if edition.artifact else None,
+        "artifact_tar_sha256": None,
+    }
+    problem = edition.problem
+    records = out / "records"
+    if edition.artifact is not None:
+        with tempfile.TemporaryDirectory() as scratch:
+            site = Path(scratch) / "site"
+            try:
+                provenance["artifact_tar_sha256"] = _extract(gh.download(edition.artifact["id"]), site)
+            except (subprocess.CalledProcessError, OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
+                problem = (f"the Pages artifact {edition.artifact['id']} of run {edition.run_id} "
+                           f"could not be read: {exc}")
+            else:
+                outcomes = census.run(site, out=records, now=now, label=label, checks=task.checks,
+                                      ledger_edition=task.ledger_edition)
+    if problem is not None:
+        outcomes = census.unavailable(problem, out=records, now=now, label=label, checks=task.checks,
+                                      ledger_edition=task.ledger_edition)
+    stamp = now.astimezone(timezone.utc)
+    log = {
+        "verified_at": _iso(now),
+        "verify_run": verify_run,
+        "task": task.kind,
+        "ledger_edition": task.ledger_edition,
+        "edition": provenance,
+        "unavailable": problem,
+        "checks": {
+            o.check: {"records": o.path.relative_to(out).as_posix(), "results": list(o.results), "crashed": o.crashed}
+            for o in outcomes
+        },
+    }
+    log_dir = out / "runs" / stamp.strftime("%Y-%m-%d")
+    log_dir.mkdir(parents=True, exist_ok=True)
+    with (log_dir / f"{stamp:%Y%m%dT%H%M%S%fZ}-{label}.json").open("x", encoding="utf-8") as handle:
+        json.dump(log, handle, ensure_ascii=False, indent=1)
+        handle.write("\n")
+    return outcomes
+
+
+def _summary(lines: list[str]) -> None:
+    print("\n".join(lines))
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    if target:
+        with open(target, "a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+
+
+def main(argv: Sequence[str] | None = None, *, gh: GitHub | None = None, now: datetime | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--history", type=Path, default=Path("verification"),
+                        help="the committed verification/ tree (its runs/ say what is done)")
+    parser.add_argument("--out", type=Path, required=True, help="where this run's records and run logs go")
+    args = parser.parse_args(argv)
+    now = now or datetime.now(timezone.utc)
+    if gh is None:
+        repo = os.environ.get("GITHUB_REPOSITORY", "")
+        if not repo:
+            print("ci_verify: GITHUB_REPOSITORY is not set", file=sys.stderr)
+            return 2
+        gh = GhCli(repo)
+    verify_run = None
+    if os.environ.get("GITHUB_RUN_ID"):
+        verify_run = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+                      f"{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
+
+    history = read_history(args.history)
+    since = floor(history, now)
+    try:
+        editions = published_editions(gh, since)
+    except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError) as exc:
+        detail = exc.stderr.decode(errors="replace") if isinstance(exc, subprocess.CalledProcessError) else exc
+        print(f"::error title=Verify census could not list editions::{detail}", file=sys.stderr)
+        return 2
+    tasks = plan(editions, history, now)
+    if not tasks:
+        _summary([f"Verify census: nothing due ({len(editions)} edition(s) published since {_iso(since)}, "
+                  "all done)."])
+        return 0
+
+    lines = ["## Verify census", "", "| edition | task | check | results |", "|---|---|---|---|"]
+    failed = False
+    for task in tasks:
+        outcomes = execute(task, gh, out=args.out, now=now, verify_run=verify_run)
+        failed = failed or census.failed(outcomes)
+        for o in outcomes:
+            counts = ", ".join(f"{o.results.count(r)} {r}" for r in dict.fromkeys(o.results))
+            ledger = f" · {task.ledger_edition}" if task.ledger_edition else ""
+            lines.append(f"| {task.edition.workflow} run {task.edition.run_id} | {task.kind}{ledger} | {o.check} | "
+                         f"{counts}{' · crashed: ' + o.crashed if o.crashed else ''} |")
+    _summary(lines)
+    if failed:
+        print("::error title=Verify census: numbers not checked::a check crashed, a source was down or an "
+              "edition could not be read. The not-checked records are committed with the reason.", file=sys.stderr)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
