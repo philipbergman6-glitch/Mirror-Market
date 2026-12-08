@@ -65,7 +65,8 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  # write: commits verification/records and verification/runs to main
+  # write: commits verification/records, verification/runs and
+  # verification/sources (AMS transcripts, AL7 #646) to main
   contents: write
   # read: lists the publishers' runs, jobs and Pages artifacts, downloads them
   actions: read
@@ -118,8 +119,8 @@ jobs:
 
       # The way the deploy commits its layer-run record: a fresh worktree of
       # main's newest commit per attempt, so a moved main is re-read, never
-      # rebased over. Records and run logs are new, uniquely named files, so
-      # there is nothing to merge. Never data/history/ (history-guard).
+      # rebased over. Records, run logs and source transcripts are new,
+      # uniquely named files, so there is nothing to merge. Never data/history/ (history-guard).
       - name: Commit verification records
         id: commit
         if: ${{ !cancelled() }}

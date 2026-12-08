@@ -176,12 +176,12 @@
       "kind": "exact",
       "verifier": "script",
       "verifying_publisher": "usda_ams",
-      "native_tolerance": {"rule": "AMS decimals (cents/lb 2 dp; USD/st 2 dp) plus conversion", "value": 0.05, "unit": "USD/MT"},
+      "native_tolerance": {"rule": "AMS decimals (cents/lb 2 dp; USD/st 2 dp) plus conversion", "value": 0, "unit": "USD/MT", "plus": "display and conversion rounding"},
       "threshold_usd_mt": {"meal": 0.5, "oil": 1.5},
       "band": null,
       "identity_checks": ["location", "terms (FOB truck/rail)", "week", "board contract"],
       "since": "2026-11-25",
-      "notes": "The fetcher reads MARS; the verifier reads the AMS 3511 PDF."
+      "notes": "The fetcher reads MARS; the verifier reads the AMS 3511 PDF. AL7 #646 (before any stratum-9 record existed): the AMS values are taken at their printed decimals, and the 0.05 USD/MT the rule carried is restated as what it was, half a unit of the page's 1 dp display, plus the conversion residue the rule grants, through the closed plus vocabulary."
     },
     "10": {
       "name": "SAFEX soybean JSE MTM (ZAR/MT)",
