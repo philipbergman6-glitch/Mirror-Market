@@ -48,7 +48,21 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import agrural, ams, ams_archive, ams_pdf, cepea, ecb, fx_cny, identity, page, record, tolerances
+from verify import (
+    agrural,
+    ams,
+    ams_archive,
+    ams_pdf,
+    cepea,
+    dinem,
+    ecb,
+    fx_cny,
+    identity,
+    magyp,
+    page,
+    record,
+    tolerances,
+)
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -71,7 +85,7 @@ class Check:
     transport: str | None
     # How long after the edition's publication the workflow keeps retrying a
     # "not yet published" (or "not checked") result before the last record
-    # stands. MAGyP's is 72 h (spec #639); the stratum ticket that adds it sets it.
+    # stands. MAGyP's is 72 h (spec #639).
     retry_cap: timedelta
     run: RunCheck
     # The located blocks the check reads, "<market>/<block>": its start (#778).
@@ -101,6 +115,10 @@ def _cepea(edition: Path, now: datetime, ledger_edition: str | None) -> list[rec
 def _agrural(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
     return agrural.check(edition, agrural.DEFAULT_PAGE, tolerances_path=tolerances.DEFAULT_PATH, now=now,
                          ledger_edition=ledger_edition)
+
+
+def _magyp(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return magyp.check(edition, magyp.DEFAULT_PAGE, now=now, ledger_edition=ledger_edition)
 
 
 def _ams(run: Callable[..., list[record.Record]], url: str) -> RunCheck:
@@ -167,6 +185,21 @@ CHECKS: tuple[Check, ...] = (
         # Nothing to wait for: no publisher exists, so no retry can resolve it.
         retry_cap=timedelta(0),
         run=_agrural,
+    ),
+    Check(
+        name="magyp",
+        stratum=magyp.STRATUM,
+        series=magyp.SERIES,
+        page=magyp.DEFAULT_PAGE,
+        publisher=magyp.PUBLISHER,
+        source_identity=magyp.SOURCE_IDENTITY,
+        source_url=dinem.INDEX_URL,
+        transport=magyp.TRANSPORT,
+        # DINEM's HTML circular lags MAGyP's JSON by 40 h or more (V1 #474):
+        # retried until it posts, capped at 72 h, then `not yet published` stands.
+        retry_cap=timedelta(hours=72),
+        run=_magyp,
+        reads=("argentina/price",),
     ),
     _ams_check("ams-gulf", ams.STRATUM_GULF, ams.SERIES_GULF_LEG, ams.SOURCE_IDENTITY_GULF, ams_pdf.URL_3147,
                ams.SAME_DOCUMENT, ams.check_gulf, ("cbot/basis",)),

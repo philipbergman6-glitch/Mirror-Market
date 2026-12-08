@@ -27,6 +27,7 @@ from tests.test_market_blocks import _OPEN_BAND, _day, registry, seeded  # noqa:
 from tests.test_processor_cash import _bars, cash_db  # noqa: F401 — fixtures
 from verify import ams_page
 from verify import cepea as verify_cepea
+from verify import magyp as verify_magyp
 from verify import page as verify_page
 
 # What a located block must carry inside its section, per block id.
@@ -189,6 +190,30 @@ def test_the_verifier_reads_the_product_rendered_ams_3511_cash_rows(cash_db):  #
     assert len(cash.rows) == len(rows)
     assert cash.published_at is not None and cash.published_at.isoformat() == "2026-10-02T19:47:00+00:00"
     assert {(r.location, r.terms) for r in cash.rows} >= {("CA-South", "delivered · rail")}
+
+
+def test_the_verifier_reads_the_product_rendered_magyp_block(seeded, registry):  # noqa: F811
+    """AL6 #645, end to end: Argentina's rendered leg cards in, the stratum-4 reading out."""
+    _seed_every_basket_source(seeded)
+    (block,) = build_blocks(registry["argentina"], None, seeded, markets=registry, block_ids=("price",))
+    assert block.state == "ok", block.reason
+    body = site_environment().get_template("blocks/_block.html.j2").render(block=block)
+    html = ('<html><head><meta name="mirror-market-generated-at" content="2026-11-25T19:24:28+00:00">'
+            f"</head><body>{body}</body></html>")
+    edition, legs = verify_magyp.read_block(html)
+    assert edition == "2026-11-25T19:24:28+00:00"
+    assert all(isinstance(leg, verify_magyp.Leg) for leg in legs), legs
+    by_product = {leg.product: leg for leg in legs if isinstance(leg, verify_magyp.Leg)}
+    assert {"Soybeans", "Soybean Oil", "Soybean Meal"} <= set(by_product)
+    bean = by_product["Soybeans"]
+    # The seeded 450 USD/MT in the one-month band _OPEN_BAND, dated _day(0).
+    assert bean.value == 450.0 and bean.text == "450.0"
+    assert bean.window == (_OPEN_BAND, _OPEN_BAND)
+    assert bean.as_of == _day(0)
+    # Every product the page shows is one the verifier holds a MAGyP position for.
+    assert set(by_product) <= set(verify_magyp.POSITIONS)
+
+
 def test_the_verifier_reads_the_product_rendered_cepea_block(seeded, registry):  # noqa: F811
     """AL5 #644, stratum 3 end to end: each Brazil card names its CEPEA
     indicator in visible text, so the verifier can tell Paraná from Paranaguá

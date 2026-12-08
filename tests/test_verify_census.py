@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from verify import agrural, census, cepea, ecb, record
+from verify import agrural, census, cepea, dinem, ecb, record
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -47,11 +47,15 @@ def _rows(outcome: census.Outcome) -> list[dict]:
     return record.read(outcome.path)
 
 
-def test_the_registry_holds_the_cny_check_with_its_retry_cap():
+def test_the_registry_holds_the_cny_and_magyp_checks_with_their_retry_caps():
     assert "fx-cny" in [check.name for check in census.CHECKS]
     (fx,) = FX
     assert (fx.stratum, fx.series, fx.page, fx.publisher) == ("6", "CNY/USD", "markets/dalian.html", "ecb")
     assert fx.retry_cap == timedelta(hours=24)
+    # MAGyP's HTML circular lags its JSON by 40 h or more: retried to 72 h (spec #639).
+    (ar,) = census.by_name(["magyp"])
+    assert (ar.stratum, ar.page, ar.publisher) == ("4", "markets/argentina.html", "magyp")
+    assert ar.retry_cap == timedelta(hours=72)
 
 
 def test_a_census_grades_every_registered_check_and_files_records_per_check(tmp_path, saved_ecb):
@@ -309,3 +313,48 @@ def test_the_cli_says_a_check_was_skipped_and_exits_green(tmp_path, capsys):
                          now=NOW)
     assert status == 0
     assert "cepea: skipped" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# AL6 #645: stratum 4 (MAGyP), its 72 h cap and its start
+# ---------------------------------------------------------------------------
+def test_the_census_grades_the_magyp_legs_on_an_argentina_edition(tmp_path, monkeypatch):
+    # Stratum 4 (AL6 #645): DINEM's saved index and circular 2115 are the network boundary.
+    saved = {
+        dinem.INDEX_URL: FIXTURES / "dinem_index_2026-12-07.html",
+        dinem.circular_url("20261207", 2115, 227, 1): FIXTURES / "dinem_circular_2115_2026-12-07.html",
+    }
+    monkeypatch.setattr(dinem, "fetch", lambda url: saved[url].read_bytes())
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True)
+    (edition / "markets" / "argentina.html").write_bytes((FIXTURES / "argentina_edition.html").read_bytes())
+    (ar,) = census.run(edition, checks=census.by_name(["magyp"]), out=tmp_path / "records",
+                       now=datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc), label="run42")
+    assert ar.crashed is None
+    assert ar.path.name == "20261208T120000000000Z-magyp-run42.jsonl"
+    assert ar.results == ("pass", "pass", "pass", "pass")
+    assert census.failed([ar]) is False
+
+
+def test_an_argentina_edition_built_before_magyp_skips_it_and_stays_green(tmp_path):
+    # #778's start, for stratum 4: an edition whose manifest lists no
+    # argentina/price was built before the leg cards were located.
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True)
+    html = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
+    assert "argentina/price " in html
+    (edition / "markets" / "argentina.html").write_text(html.replace("argentina/price ", ""), encoding="utf-8")
+    (outcome,) = census.run(edition, checks=census.by_name(["magyp"]), out=tmp_path / "records", now=NOW,
+                            label="run42")
+    assert outcome.skipped is not None and "argentina/price" in outcome.skipped
+    assert outcome.path is None and census.failed([outcome]) is False
+
+
+def test_a_magyp_edition_without_its_page_is_not_checked_with_the_stratum_identity(tmp_path):
+    edition = tmp_path / "edition"
+    edition.mkdir()
+    (ar,) = census.run(edition, checks=census.by_name(["magyp"]), out=tmp_path / "records", now=NOW, label="run42")
+    (row,) = _rows(ar)
+    assert row["result"] == "not checked" and "markets/argentina.html" in row["explanation"]
+    assert (row["stratum"], row["series"], row["publisher"]) == ("4", "Argentina FOB", "magyp")
+    assert row["tier"] == "1" and row["kind"] == "exact"

@@ -5278,7 +5278,8 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
 # (`data-verify-figure="fx-rate"`) and the price-leg cards
 # (`data-verify-leg`). Dalian's price block is here because its CNY/MT home
 # prints are the legs the CNY rate moves; Brazil's is stratum 3 itself, the
-# two CEPEA indicators (AL5 #644). A locator finds an element and
+# two CEPEA indicators (AL5 #644); Argentina's because each MAGyP leg card is
+# a stratum-4 number (AL6 #645). A locator finds an element and
 # asserts nothing: the verifier reads value, unit and date from the visible
 # text. Later strata tickets (#643–#650) grow this set until it equals
 # AVAILABILITY_BASKET_BLOCKS; tests/test_verify_locators.py fails when a block
@@ -5294,6 +5295,7 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("cbot", "basis"),
     ("cbot", "crush"),
     ("brazil", "price"),
+    ("argentina", "price"),
 })
 
 # The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its
