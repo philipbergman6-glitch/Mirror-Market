@@ -24,7 +24,7 @@ import pytest
 from scripts import ci_verify
 from tests._verify_fakes import SyntheticDce
 from tests.test_verify_fx_band import page_html
-from verify import census, cepea, dce_closes, dinem, ecb, fx_band, ptax
+from verify import ams_pdf, census, cepea, dce_closes, dinem, ecb, fx_band, ptax
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -57,6 +57,14 @@ def saved_ecb(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def saved_ams(monkeypatch):
+    """AL7 #646: the AMS issues the fixture CBOT page shows."""
+    saved = {ams_pdf.URL_3147: FIXTURES / "ams_3147_2026-12-07.pdf",
+             ams_pdf.URL_3511: FIXTURES / "ams_3511_2026-11-30_12-04.pdf"}
+    monkeypatch.setattr(ams_pdf, "fetch", lambda url: saved[url].read_bytes())
+
+
+@pytest.fixture(autouse=True)
 def synthetic_dce(monkeypatch):
     """DCE is the census's other network boundary (AL4 #643): serve quotes matching the synthetic legs."""
     monkeypatch.setattr(dce_closes, "live_source", SyntheticDce)
@@ -78,8 +86,10 @@ def _site_pages() -> dict[str, str]:
     currency = brl[brl.index('<section class="block" data-verify-stratum="6"'):brl.index("</body>")]
     brazil = brazil.replace("</body>", currency + "</body>")
     origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
+    cbot = (FIXTURES / "cbot_edition.html").read_text(encoding="utf-8")
     argentina = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
     return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/argentina.html": argentina,
+            "./markets/cbot.html": cbot,
             "./origins.html": origins,
             "./markets/south_africa.html": page_html(fx_band.ZAR, usd_per="0.05712", home_per="17.51",
                                                      rng="0.05690 – 0.05725"),
@@ -396,6 +406,35 @@ def test_an_edition_built_before_a_check_existed_is_skipped_logged_and_never_ret
     history = _commit(tmp_path)
     assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
     assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.json"))
+
+
+def test_ams_transcripts_land_beside_the_records_and_a_later_census_grades_from_them(tmp_path, monkeypatch):
+    """AL7 #646 (owner 2026-12-08): the fixed AMS URL serves only its newest issue, so the run's
+    transcripts are committed under verification/sources/ and the next census reads them."""
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    assert _main(tmp_path, gh) == 0
+    written = sorted(p.relative_to(tmp_path / "out").parts[:4] for p in (tmp_path / "out" / "sources").rglob("*.json"))
+    assert written == [("sources", "usda_ams", "3147", "2026-12-07"), ("sources", "usda_ams", "3511", "2026-12-04")]
+    history = _commit(tmp_path)
+    # AMS has posted the next issue; a later edition still shows the 7 December one.
+    pdf = (FIXTURES / "ams_3147_2026-12-07.pdf").read_bytes()
+    real = ams_pdf.lines_of
+    monkeypatch.setattr(ams_pdf, "lines_of", lambda document: real(pdf) if document == pdf else
+                        [line.replace("12/7/2026", "12/8/2026").replace("December 7, 2026", "December 8, 2026")
+                         for line in real(pdf)])
+    monkeypatch.setattr(ams_pdf, "fetch", lambda url: {ams_pdf.URL_3147: pdf + b"\n% 8 Dec\n",
+                                                        ams_pdf.URL_3511: (FIXTURES / "ams_3511_2026-11-30_12-04.pdf")
+                                                        .read_bytes()}[url])
+    gh.add("deploy-dashboard.yml", 502, NOW + timedelta(hours=1))
+    assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
+    (log,) = _logs(tmp_path)
+    for check in ("ams-gulf", "ams-zs"):
+        rows = _records(tmp_path, log, check)
+        assert {r["result"] for r in rows} == {"pass"}
+        assert all("transcript" in r["source_vintage"] for r in rows)
+    # Only the new issue is transcribed by the later run: the committed one is never rewritten.
+    assert [p.parts[-2] for p in (tmp_path / "out" / "sources").rglob("*.json")] == ["2026-12-08"]
 
 
 def test_a_magyp_circular_not_yet_published_is_retried_for_72_hours_then_stands():
