@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import calendar
 import html
+import json
+import random
 import re
 import sqlite3
 import sys
@@ -556,15 +558,20 @@ def gacc() -> dict:
 
 # ── 5. USDA FAS daily flash sales ─────────────────────────────────────────────
 FAS = "https://fas-prod.azureedge.us"
-FAS_LIST = FAS + "/newsroom/search?news%5B0%5D=news_type%3A10106"
+FAS_LIST_PATH = "/newsroom/search"
+FAS_LIST_QUERY = "news%5B0%5D=news_type%3A10106"
+FAS_LIST = f"{FAS}{FAS_LIST_PATH}?{FAS_LIST_QUERY}"   # the listing as cited; requested at an encoded path
 FAS_H = {"User-Agent": UA, "Accept-Encoding": "identity"}   # gzip gets a stale CDN variant (probe TRAP)
-#: The listing's own filter. The CDN caches /newsroom/search with the query string ignored (probed 3 Dec
-#: 2026: a `news_type:10101` request, a bare `/newsroom/search` and a random `cb=` all came back TCP_HIT
-#: with the 10106 listing), so an edge answers our page-1 request with whatever request last filled it:
-#: page 71 of this feed (2019 items) at some edges that day. The served page names itself in its pager.
+#: The listing's own filter, as its pager links and its drupalSettings.currentQuery name it. The CDN caches
+#: /newsroom/search with the query string ignored (probed 3 Dec 2026: a `news_type:10101` request, a bare
+#: `/newsroom/search` and a random `cb=` all came back TCP_HIT with the 10106 listing), so an edge answers
+#: our page-1 request with whatever request last filled it: page 71 of this feed at some edges on 3 Dec,
+#: page 1 of `news_programs:17` + 10106 (a subset: 15 flashes lack the program tag, one of them China
+#: soybeans in Nov 2025) on 6 to 8 Dec (#767). The served page names itself in its pager and currentQuery.
 FAS_FEED = {"news[0]": ["news_type:10106"]}
-FAS_NEUTRAL_KEYS = {"page", "_usda_monitor_ts"}   # pager-link keys that do not change what is listed
-FAS_LIST_TRIES = 8          # each try is a new connection, often a different edge
+FAS_FEED_QUERY = {"news": ["news_type:10106"]}
+FAS_NEUTRAL_KEYS = {"page", "_usda_monitor_ts"}   # keys that do not change what is listed
+FAS_LIST_TRIES = 8          # each try is a new connection and a new cache key
 FAS_RETRY_PAUSE_S = 2.0
 #: USDA posts flashes about 08:00 to 09:00 ET; a day's flashes are all out by this hour (ET). A day counts
 #: in the window once it has passed, and a listing snapshot covers a day only if rendered after it.
@@ -578,6 +585,23 @@ SOY_ANY = re.compile(r"(?:metric tons|MT) of soybeans\b")
 
 def fas_fetch(path: str) -> requests.Response:
     r = requests.get(FAS + path, headers=FAS_H, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r
+
+
+def fas_fetch_exact(path: str) -> requests.Response:
+    """GET FAS + `path` with the path sent byte for byte, on a new connection.
+
+    requests' prepare() re-quotes a URL and decodes percent-encoded unreserved characters
+    (`requote_uri`: `/n%65wsroom/%73earch` goes out as `/newsroom/search`, requests 2.34), which would
+    put the request straight back on the cache key it is meant to avoid. The prepared URL is reset to
+    the one written; urllib3 sends it as given.
+    """
+    url = FAS + path
+    with requests.Session() as s:
+        prep = s.prepare_request(requests.Request("GET", url, headers=FAS_H))
+        prep.url = url
+        r = s.send(prep, timeout=TIMEOUT)
     r.raise_for_status()
     return r
 
@@ -603,45 +627,78 @@ def listing_rendered_at(headers) -> tuple[str, datetime]:
     return raw, at.astimezone(timezone.utc)
 
 
+def listing_path(used: set[str], rng: random.Random) -> str:
+    """/newsroom/search with a random non-empty set of its letters percent-encoded, not one in `used`.
+
+    The CDN keys its cache on the raw path and ignores the query, while the origin decodes the path:
+    `/newsroom/%73earch?news[0]=news_type:10106` is a miss rendered for exactly that query (probed 8 Dec
+    2026, 48 of 48 fresh encodings; docs/research/fas-program17-2026-12.md). A key once filled ignores the
+    query too, and would serve its own earlier render, so each run and each try draws a fresh encoding
+    (14 letters: 16,383 paths). Undocumented CDN behaviour: if the CDN starts to normalise the encoding,
+    the identity check below still fails closed.
+    """
+    letters = [i for i, c in enumerate(FAS_LIST_PATH) if c.isalpha()]
+    while True:
+        mask = rng.randrange(1, 2 ** len(letters))
+        enc = {letters[b] for b in range(len(letters)) if mask >> b & 1}
+        path = "".join(f"%{ord(c):02X}" if i in enc else c for i, c in enumerate(FAS_LIST_PATH))
+        if path not in used:
+            return path
+
+
 class WrongListing(RuntimeError):
     """The CDN served another listing than page 1 of the flash-sales feed on every try."""
 
 
-def listing_identity(page: str) -> tuple[int, dict]:
-    """Which listing a served /newsroom/search page is: its page number (from 1) and its filter."""
+def listing_identity(page: str) -> tuple[int, dict, dict]:
+    """Which listing a served /newsroom/search page is: its page number (from 1), the filter its pager
+    links carry, and the query Drupal rendered it for (drupalSettings.currentQuery)."""
     cur = need(re.search(r"Currently on page\s*</span>\s*(\d+)", page), "no current page in the listing's pager")
     link = need(re.search(r'class="c-pager__link[^"]*" href="\?([^"]+)"', page), "no page link in the listing's pager")
     q = parse_qs(html.unescape(link.group(1)), keep_blank_values=True)
-    return int(cur.group(1)), {k: v for k, v in q.items() if k not in FAS_NEUTRAL_KEYS}
+    cq = need(re.search(r'"currentQuery":(\{[^{}]*\})', page), "no currentQuery in the listing's drupalSettings")
+    try:
+        rendered_for = json.loads(cq.group(1))
+    except ValueError as exc:
+        raise FormatChanged(f"unreadable currentQuery on the FAS listing: {cq.group(1)!r}") from exc
+    need(isinstance(rendered_for, dict), f"currentQuery is not an object: {cq.group(1)!r}")
+    return (int(cur.group(1)), {k: v for k, v in q.items() if k not in FAS_NEUTRAL_KEYS},
+            {k: v for k, v in rendered_for.items() if k not in FAS_NEUTRAL_KEYS})
 
 
-def fas_listing() -> tuple[list[str], int, tuple[str, datetime]]:
-    """Page 1 of the flash-sales listing: its export-sales item paths, the try that got it and its
-    Last-Modified (raw, and as UTC).
+def fas_listing() -> tuple[list[str], int, str, tuple[str, datetime]]:
+    """Page 1 of the flash-sales listing: its export-sales item paths, the try that got it, the URL that
+    try requested and its Last-Modified (raw, and as UTC).
 
-    Raises WrongListing when every try served another page or filter (named, per try), and
-    FormatChanged when page 1 itself no longer lists export-sales items.
+    Accepted only when the pager says page 1, its links carry exactly `news[0]=news_type:10106`, and
+    currentQuery agrees. Raises WrongListing when every try served another page or filter (named, per
+    try), and FormatChanged when page 1 itself no longer lists export-sales items.
     """
-    seen = []
+    rng, used, seen = random.SystemRandom(), set(), []
     for k in range(1, FAS_LIST_TRIES + 1):
-        resp = fas_fetch(FAS_LIST.removeprefix(FAS))
+        path = listing_path(used, rng)
+        used.add(path)
+        resp = fas_fetch_exact(f"{path}?{FAS_LIST_QUERY}")
         page = resp.text
         try:
-            n, filt = listing_identity(page)
+            n, filt, rendered_for = listing_identity(page)
         except FormatChanged as exc:
-            seen.append(f"a page without a readable pager ({exc})")
+            seen.append(f"a page without a readable identity ({exc})")
         else:
-            if n == 1 and filt == FAS_FEED:
+            if n == 1 and filt == FAS_FEED and rendered_for == FAS_FEED_QUERY:
                 hrefs = re.findall(r'href="(/newsroom/export-sales[^"#?]*)"', page)
                 need(hrefs, "no export-sales items on page 1 of the FAS listing")
-                return hrefs, k, listing_rendered_at(resp.headers)
+                return hrefs, k, f"{FAS}{path}?{FAS_LIST_QUERY}", listing_rendered_at(resp.headers)
             shown = "&".join(f"{key}={v}" for key, vals in sorted(filt.items()) for v in vals) or "no filter"
-            seen.append(f"page {n} of {shown}")
+            what = f"page {n} of {shown}"
+            if filt == FAS_FEED and rendered_for != FAS_FEED_QUERY:
+                what += f" rendered for {json.dumps(rendered_for, sort_keys=True)}"
+            seen.append(what)
         if k < FAS_LIST_TRIES:
             time.sleep(FAS_RETRY_PAUSE_S)
     tally = "; ".join(f"{what} x{c}" for what, c in Counter(seen).items())
     raise WrongListing(f"the FAS CDN served another listing than page 1 of news_type 10106 on all {FAS_LIST_TRIES} "
-                       f"tries ({tally}): its cache ignores the query string")
+                       f"tries, each at a fresh encoded path ({tally}): its cache ignores the query string")
 
 
 def fas_item(path: str, first: date) -> dict:
@@ -689,7 +746,7 @@ def flash() -> dict:
     window.reverse()
     first = window[0]
     try:
-        hrefs, tries, (last_modified, rendered) = fas_listing()
+        hrefs, tries, requested, (last_modified, rendered) = fas_listing()
         # The CDN listing can lag (on 2026-11-29 it missed FAS-ESR-109-26 of 20 Nov), so follow each
         # item's own "related news" links too, inside the window.
         seen, queue, items = set(), list(dict.fromkeys(hrefs)), {}
@@ -752,7 +809,7 @@ def flash() -> dict:
                              if (first + timedelta(days=k)).weekday() < 5
                              and not is_business_day(first + timedelta(days=k))],
         "source": {"name": "USDA FAS newsroom, Export Sales Announcement (news_type 10106), Azure origin",
-                   "url": FAS_LIST, "retrieved_at": got, "listing_tries": tries,
+                   "url": FAS_LIST, "listing_request": requested, "retrieved_at": got, "listing_tries": tries,
                    "listing_last_modified": last_modified, "listing_rendered_at": rendered.isoformat(),
                    "snippet": inwin[-1]["text"][:240] if inwin else None},
     }
