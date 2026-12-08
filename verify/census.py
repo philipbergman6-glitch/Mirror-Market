@@ -1,0 +1,231 @@
+"""The census: every registered check over one built edition (AL3 #642, spec #639).
+
+A census reads every displayed basket number of the strata that have a check,
+on one edition, and writes one records file per check. It is what the verify
+workflow (``.github/workflows/verify-census.yml``) runs on each published
+edition.
+
+A verifier that cannot run is never a silent gap (invariant 1). A check that
+crashes, an edition with no page to read, or an edition whose artifact cannot
+be had, still writes ``not checked`` records with the reason, and the census
+reports itself failed so the workflow goes red. Those records carry only what
+is known without the check: the registry's identity, the page's own edition
+stamp and hash when the page exists, and the tier and kind from the tolerance
+file. Every other field is ``null``, never a guess.
+
+A ``not yet published`` record is not a failure: the publisher has not posted,
+and the workflow retries it until the check's ``retry_cap`` (counted from the
+edition's publication) runs out; the last record then stands (spec #639).
+
+Run it::
+
+    python -m verify census --edition DIR [--check fx-cny] [--out DIR] [--ledger-edition L-…]
+
+Exit status: 0 when every check graded every number; 1 when any record is
+``not checked``; 2 on a usage error (an unknown check), before any record.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import sys
+import traceback
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from bs4 import BeautifulSoup
+
+from verify import ecb, fx_cny, identity, page, record, tolerances
+
+SCRIPT = "verify/census.py"
+DEFAULT_OUT = Path("verification/records")
+FAILING_RESULTS = frozenset({"not checked"})
+
+RunCheck = Callable[[Path, datetime, "str | None"], list[record.Record]]
+
+
+@dataclass(frozen=True)
+class Check:
+    """One scripted check, and what is known about it before it runs."""
+
+    name: str
+    stratum: str
+    series: str
+    page: str
+    publisher: str
+    source_identity: str
+    source_url: str
+    transport: str
+    # How long after the edition's publication the workflow keeps retrying a
+    # "not yet published" (or "not checked") result before the last record
+    # stands. MAGyP's is 72 h (spec #639); the stratum ticket that adds it sets it.
+    retry_cap: timedelta
+    run: RunCheck
+
+
+def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return fx_cny.check(
+        edition, fx_cny.DEFAULT_PAGE, ecb_document=None, ecb_url=ecb.HIST_90D_URL,
+        tolerances_path=tolerances.DEFAULT_PATH, now=now, ledger_edition=ledger_edition,
+    )
+
+
+CHECKS: tuple[Check, ...] = (
+    Check(
+        name="fx-cny",
+        stratum=fx_cny.STRATUM,
+        series=fx_cny.SERIES,
+        page=fx_cny.DEFAULT_PAGE,
+        publisher=fx_cny.PUBLISHER,
+        source_identity=fx_cny.SOURCE_IDENTITY,
+        source_url=ecb.HIST_90D_URL,
+        transport=fx_cny.TRANSPORT,
+        # The ECB posts each TARGET day's fix around 16:00 CET; a day covers
+        # any edition that showed a date before its fix was out.
+        retry_cap=timedelta(hours=24),
+        run=_fx_cny,
+    ),
+)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    check: str
+    path: Path
+    results: tuple[str, ...]
+    crashed: str | None  # the reason when the check did not run to completion
+
+
+def failed(outcomes: Sequence[Outcome]) -> bool:
+    """True when any number went unchecked: the workflow must go red."""
+    return any(o.crashed is not None or FAILING_RESULTS.intersection(o.results) for o in outcomes)
+
+
+def _stamp(now: datetime) -> str:
+    return now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _page_facts(edition: Path | None, page_name: str) -> tuple[str | None, str | None]:
+    """The page's edition stamp and sha256 when the page exists, else (None, None)."""
+    if edition is None:
+        return None, None
+    path = edition / page_name
+    if not path.is_file():
+        return None, None
+    html = path.read_bytes()
+    try:
+        stamp: str | None = page.site_edition(BeautifulSoup(html.decode("utf-8"), "html.parser"))
+    except (page.PageReadError, UnicodeDecodeError):
+        stamp = None
+    return stamp, hashlib.sha256(html).hexdigest()
+
+
+def _tier_kind_version(check: Check) -> tuple[str, str | None, str]:
+    try:
+        tol = tolerances.load(tolerances.DEFAULT_PATH)
+        block = tol.for_series(check.stratum, check.series)
+    except (OSError, tolerances.ToleranceFileError) as exc:
+        return "unknown (tolerance file not loaded)", None, f"not loaded: {exc}"
+    return str(block["tier"]), block.get("kind"), tol.stamp
+
+
+def _not_checked(
+    check: Check, edition: Path | None, reason: str, *, now: datetime, ledger_edition: str | None
+) -> record.Record:
+    site_edition, sha256 = _page_facts(edition, check.page)
+    tier, kind, version = _tier_kind_version(check)
+    return record.Record(
+        ledger_edition=ledger_edition, site_edition=site_edition, page=check.page, page_sha256=sha256,
+        stratum=check.stratum, series=check.series, displayed_value=None, displayed_unit=None,
+        observation_date=None, contract_or_window=None, fx_date=None, event_class="ordinary",
+        tier=tier, kind=kind, source_identity=check.source_identity, source_url=check.source_url,
+        source_vintage=None, transport=check.transport, source_value=None, source_unit=None, conversion=None,
+        delta_native=None, delta_usd_mt=None, tolerance=None, threshold=None, band=None,
+        tolerance_version=version, result="not checked", material=None, disposition=None, explanation=reason,
+        owner=None, issue=None, verifier=identity.verifier_identity(SCRIPT), verified_at=_stamp(now),
+        publisher=check.publisher,
+    )
+
+
+def _write(records: list[record.Record], check: Check, *, out: Path, now: datetime, label: str) -> Path:
+    stamp = now.astimezone(timezone.utc)
+    return record.write(records, out / stamp.strftime("%Y-%m-%d"), f"{stamp:%Y%m%dT%H%M%S%fZ}-{check.name}-{label}")
+
+
+def _outcome(check: Check, path: Path, records: list[record.Record], crashed: str | None) -> Outcome:
+    return Outcome(check=check.name, path=path, results=tuple(r.result for r in records), crashed=crashed)
+
+
+def run(
+    edition: Path,
+    *,
+    out: Path,
+    now: datetime,
+    label: str,
+    checks: Sequence[Check] = CHECKS,
+    ledger_edition: str | None = None,
+) -> list[Outcome]:
+    """Run each check on ``edition``; a check that raises leaves a ``not checked`` record."""
+    outcomes = []
+    for check in checks:
+        crashed: str | None = None
+        try:
+            records = check.run(edition, now, ledger_edition)
+            path = _write(records, check, out=out, now=now, label=label)
+        except Exception as exc:  # noqa: BLE001 — any crash becomes a stated record, never a gap
+            crashed = "".join(traceback.format_exception_only(type(exc), exc)).strip()
+            records = [_not_checked(check, edition, f"verifier crashed: {crashed}", now=now,
+                                    ledger_edition=ledger_edition)]
+            path = _write(records, check, out=out, now=now, label=label)
+        outcomes.append(_outcome(check, path, records, crashed))
+    return outcomes
+
+
+def unavailable(
+    reason: str,
+    *,
+    out: Path,
+    now: datetime,
+    label: str,
+    checks: Sequence[Check] = CHECKS,
+    ledger_edition: str | None = None,
+) -> list[Outcome]:
+    """An edition that cannot be read at all: one ``not checked`` record per check."""
+    outcomes = []
+    for check in checks:
+        records = [_not_checked(check, None, f"edition unavailable: {reason}", now=now, ledger_edition=ledger_edition)]
+        outcomes.append(_outcome(check, _write(records, check, out=out, now=now, label=label), records, None))
+    return outcomes
+
+
+def by_name(names: Sequence[str]) -> list[Check]:
+    known = {check.name: check for check in CHECKS}
+    unknown = [name for name in names if name not in known]
+    if unknown:
+        raise KeyError(f"unknown checks {unknown}; registered: {sorted(known)}")
+    return [known[name] for name in names]
+
+
+def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m verify census", description=__doc__.splitlines()[0])
+    parser.add_argument("--edition", type=Path, required=True, help="root of a built site (e.g. docs/)")
+    parser.add_argument("--check", action="append", default=None, help="run only this check (repeatable)")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"records directory (default {DEFAULT_OUT})")
+    parser.add_argument("--ledger-edition", default=None, help="L-YYYY-MM-DD-n, when this census is the weekly edition")
+    parser.add_argument("--label", default="local", help="appended to each records file name")
+    args = parser.parse_args(argv)
+    try:
+        checks = by_name(args.check) if args.check else list(CHECKS)
+    except KeyError as exc:
+        print(f"verify census: {exc.args[0]}", file=sys.stderr)
+        return 2
+    outcomes = run(args.edition, out=args.out, now=now or datetime.now(timezone.utc), label=args.label,
+                   checks=checks, ledger_edition=args.ledger_edition)
+    for outcome in outcomes:
+        counts = {result: outcome.results.count(result) for result in dict.fromkeys(outcome.results)}
+        crashed = f" · crashed: {outcome.crashed}" if outcome.crashed else ""
+        print(f"{outcome.check}: {counts}{crashed} → {outcome.path}")
+    return 1 if failed(outcomes) else 0

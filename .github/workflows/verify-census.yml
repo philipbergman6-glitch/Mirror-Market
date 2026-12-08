@@ -1,0 +1,144 @@
+name: Verify Census
+
+# The accuracy verifier's regime (AL3 #642, spec #639): a census of every
+# displayed basket number, on every published edition, by the independent
+# verifier in verify/. scripts/ci_verify.py decides what to do from state
+# alone (the Pages publishers' runs and the run logs already committed under
+# verification/runs/), so a run that GitHub delays, drops or replaces in the
+# queue is caught up by the next one:
+#
+#   census  every edition a Pages publisher deployed (any of the three
+#           workflows below) and no run has censused yet, inside a 3-day
+#           lookback; read from that run's own Pages artifact (artifact.tar,
+#           hashed), never from the database
+#   retry   a check whose newest result on an edition is `not yet published`
+#           or `not checked`, until its cap from publication runs out (ECB
+#           24 h; MAGyP 72 h when its check lands, #645). This is the re-run
+#           "inside each source's window": DCE and CEPEA the next morning
+#   ledger  a ledger week runs Friday 18:00 UTC to Friday 18:00 UTC; the newest
+#           edition of its first census run is the weekly ledger edition,
+#           and its records carry L-YYYY-MM-DD-n
+#
+# A failure here never touches a deploy. No other workflow waits on, calls or
+# is triggered by this one (tests/test_verify_workflow.py), and a red run here
+# means "numbers went unchecked", never "the edition did not go out".
+#
+# Two known traps this design respects:
+#
+# (a) A push to main cancels queued `workflow_dispatch` runs in the `pages`
+#     concurrency group: deploy-dashboard.yml runs with
+#     `cancel-in-progress: ${{ github.event_name == 'push' }}`, and that
+#     cancels the whole group, including other workflows merely queued in it
+#     (the Gulf backfill was lost that way on 2026-08-22). So this workflow is
+#     NOT in `pages`: it has its own group, never publishes, and a dispatch of
+#     it cannot be killed by a merge. Its record commit cannot trigger a deploy
+#     either: a GITHUB_TOKEN push starts no workflow, verification/ is outside
+#     the deploy's `paths`, and the message carries [skip ci].
+#
+# (b) Bot commits do not reset the inactivity clock (#6). GitHub disables a
+#     public repo's scheduled workflows after 60 days without repository
+#     activity, and this workflow's own github-actions[bot] record commits do
+#     not count as that activity, so they cannot keep its schedule alive. The
+#     guard is scripts/ci_inactivity_clock.py in deploy-dashboard.yml, which
+#     reads every workflow's state (this one included) and warns from day 45
+#     since the last human commit. Do not count on the workflow_run trigger
+#     to carry on past that: GitHub's docs do not say whether a workflow set
+#     to `disabled_inactivity` still answers it, and it has never been seen.
+#
+# Its own concurrency group with cancel-in-progress false: runs never overlap.
+# GitHub keeps one pending run per group and drops an older pending one when a
+# newer one queues; nothing is lost, because every run plans from state.
+
+on:
+  # After every Pages publisher finishes, whatever its conclusion: a deploy
+  # run can publish and still go red on a later step. Whether it published is
+  # read from its deploy steps, not from the run's conclusion.
+  workflow_run:
+    workflows: [Update Dashboard, Refresh Prices, Mirror World Edition]
+    types: [completed]
+    branches: [main]
+  # Backstop and retry clock: catches an edition whose workflow_run never
+  # fired, and drives retries inside each source's window. A run with nothing
+  # due is a green no-op that commits nothing.
+  schedule:
+    - cron: '41 */3 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  # write: commits verification/records and verification/runs to main
+  contents: write
+  # read: lists the publishers' runs, jobs and Pages artifacts, downloads them
+  actions: read
+
+concurrency:
+  group: verify-census
+  cancel-in-progress: false
+
+jobs:
+  census:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # main's tip, not the event's SHA: a pending run's SHA can predate the
+      # previous run's record commit, and the run logs there are what says
+      # which editions are already censused.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # continue-on-error so the records of a red census are still committed
+      # below; the last step turns the run red.
+      - name: Census every published edition
+        id: census
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_verify.py --history verification --out "$RUNNER_TEMP/verification"
+
+      # The way the deploy commits its layer-run record: a fresh worktree of
+      # main's newest commit per attempt, so a moved main is re-read, never
+      # rebased over. Records and run logs are new, uniquely named files, so
+      # there is nothing to merge. Never data/history/ (history-guard).
+      - name: Commit verification records
+        id: commit
+        if: ${{ !cancelled() }}
+        run: |
+          OUT="$RUNNER_TEMP/verification"
+          if [[ ! -d "$OUT" ]] || [[ -z "$(find "$OUT" -type f -print -quit)" ]]; then
+            echo "No verification records to commit."
+            exit 0
+          fi
+          RECORD="$RUNNER_TEMP/verification-commit"
+          for attempt in 1 2 3; do
+            git worktree remove --force "$RECORD" 2>/dev/null || true
+            git fetch --depth=1 origin main
+            git worktree add --detach "$RECORD" FETCH_HEAD
+            mkdir -p "$RECORD/verification"
+            cp -R "$OUT/." "$RECORD/verification/"
+            git -C "$RECORD" config user.name "github-actions[bot]"
+            git -C "$RECORD" config user.email "github-actions[bot]@users.noreply.github.com"
+            git -C "$RECORD" add verification
+            git -C "$RECORD" commit -m "chore(verify): verification records [skip ci]"
+            if git -C "$RECORD" push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Push rejected (attempt $attempt) — re-adding onto moved main."
+          done
+          echo "::error::verification records push failed after 3 attempts"
+          exit 1
+
+      - name: Fail loudly on unchecked numbers
+        id: fail_loudly
+        if: ${{ !cancelled() && steps.census.outcome == 'failure' }}
+        run: |
+          echo "::error title=Verify census failed::A check crashed, a source was down, or an edition could not be read. Its not-checked records carry the reason (see the census step's summary)."
+          exit 1

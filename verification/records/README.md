@@ -7,6 +7,10 @@ never sees it.
 
 - **Layout:** `<YYYY-MM-DD of the check>/<verified_at>-<check>.jsonl`. A file is
   created once and never rewritten; a later run writes a new file.
+  The verify workflow (`.github/workflows/verify-census.yml`, AL3 #642) names
+  its files `<verified_at>-<check>-run<publisher run id>.jsonl` and logs which
+  edition each came from in `../runs/`. Records of the weekly ledger edition
+  carry `ledger_edition` `L-YYYY-MM-DD-n`; every other record carries `null`.
 - **Schema:** `verify/record.py` → `Record`, the spec's field list in order, plus
   `publisher`. `null` means not learned or not
   applicable, never zero.

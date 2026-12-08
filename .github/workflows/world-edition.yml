@@ -259,6 +259,10 @@ jobs:
         with:
           name: github-pages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/mirror-market-candidate/
+          # Kept 4 days, not the action's 1: the verify workflow (verify-census.yml)
+          # reads this very artifact and retries a check until its cap (MAGyP 72 h).
+          # Nothing here waits on that workflow.
+          retention-days: 4
 
   deploy:
     needs: build
