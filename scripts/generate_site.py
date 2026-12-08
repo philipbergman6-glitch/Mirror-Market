@@ -37,6 +37,7 @@ Usage:
     python scripts/generate_site.py --only scan    # the headline
     python scripts/generate_site.py --only workstation
     python scripts/generate_site.py --only opportunities
+    python scripts/generate_site.py --only accuracy   # the accuracy ledger
 """
 
 from __future__ import annotations
@@ -244,6 +245,43 @@ def _render_scan(
         generated_at=now,
     )
     return artifacts["dashboard"]
+
+
+def _render_accuracy(
+    output_dir: Path, nav: list[dict], *, now: datetime, records_dir: str | Path | None = None,
+    known_pages: frozenset[str] = frozenset(), **_
+) -> Path:
+    """The public accuracy ledger (AL2 #641), from the committed verification records alone.
+
+    ``known_pages`` are the edition's page paths, so a record whose page is no
+    longer published is named rather than linked (a dead link would fail the
+    promotion contract, and a verification record must never block a deploy).
+    Records it cannot read (owner 2026-12-08) render the labelled refused
+    state, never a ledger built on them and never a blocked deploy; the
+    refusal is loud here instead: an error in the build log and a GitHub
+    Actions annotation on the run.
+    """
+    import config
+    from app import accuracy_ledger
+
+    directory = Path(records_dir) if records_dir is not None else config.VERIFICATION_RECORDS_DIR
+    ledger = accuracy_ledger.ledger_from(directory, now=now, known_pages=frozenset(known_pages))
+    if ledger["state"] == "refused":
+        log.error("ACCURACY LEDGER REFUSED: %s", ledger["reason"])
+        print(f"::error title=Accuracy ledger refused::{ledger['reason']}", flush=True)
+    relpath = "accuracy.html"
+    root = relative_root(relpath)
+    html = _env().get_template("accuracy.html.j2").render(
+        ledger=ledger,
+        root=root,
+        market_nav=nav_items_at(nav, root),
+        current_page="accuracy",
+        current_market=None,
+        day_line=now.strftime("%A %d %B %Y").upper(),
+        generated_at=now.strftime("%Y-%m-%d %H:%M UTC"),
+        generated_at_iso=now.isoformat(),
+    )
+    return _write(output_dir, relpath, html)
 
 
 def _render_players(output_dir: Path, nav: list[dict], **_) -> Path:
@@ -582,7 +620,7 @@ def generate_site(
     markets = load_markets()
     tiers = compute_tiers(markets)
     nav = nav_items(tiers, markets=markets)
-    names = ["world", "scan", "players", "origins", "workstation", "opportunities", *markets]
+    names = ["world", "scan", "accuracy", "players", "origins", "workstation", "opportunities", *markets]
     if only and only not in names:
         raise SystemExit(f"--only {only!r} matches no page; known: {', '.join(names)}")
     if without_world and only:
@@ -604,6 +642,7 @@ def generate_site(
         ("world", "index.html", _render_world, {"now": now, "bundle": bundle}),
         ("scan", "scan.html", _render_scan,
          {"public_trust_state": public_trust_state, "now": now}),
+        ("accuracy", "accuracy.html", _render_accuracy, {"now": now}),
         ("players", "players.html", _render_players, {}),
         ("origins", "origins.html", _render_origins, {"ctx": ctx, "now": now, "markets": markets}),
         ("workstation", "workstation.html", _render_workstation, {"ctx": ctx, "now": now}),
@@ -616,6 +655,11 @@ def generate_site(
             _render_market,
             {"slug": slug, "markets": markets, "tiers": tiers, "ctx": ctx, "now": now},
         ))
+
+    # The ledger links a record's page only while the edition publishes it.
+    for name, _relpath, _render, kwargs in pages:
+        if name == "accuracy":
+            kwargs["known_pages"] = frozenset(relpath for _n, relpath, _r, _k in pages)
 
     if only:
         wanted = {only, f"market:{only}"}
@@ -685,7 +729,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--only",
         metavar="PAGE",
-        help="render one page only: world, scan, players, origins, workstation, "
+        help="render one page only: world, scan, accuracy, players, origins, workstation, "
         "opportunities, or a market slug",
     )
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR))

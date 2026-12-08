@@ -1,0 +1,241 @@
+{% extends "_base.html.j2" %}
+{#
+  The public accuracy ledger (AL2 #641, spec #639; DESIGN.md decision log
+  2026-12-08). Rendered from the committed verification records alone
+  (app/accuracy_ledger.py builds the view; this template only lays it out).
+  Existing components only: .sec-head, .dtable, .caption, .empty-state, the
+  warning badge, and the verification pill set (.vpill, defined in
+  _base.html.j2 because the How to read key shows it on every page).
+  No new colour, no chart. Numbers use .num.
+#}
+{% block title %}Mirror Market — Accuracy Ledger{% endblock %}
+
+{% block page_css %}
+.sec-head { display: flex; align-items: baseline; gap: 12px; margin: 26px 0 16px; flex-wrap: wrap; }
+.sec-no { font-family: var(--mono); font-size: 12px; color: var(--green); font-weight: 500; }
+.sec-head h2 { font-family: var(--display); font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; }
+.sec-head .why { color: var(--text-dim); font-size: 12px; margin-left: auto; }
+.acc-summary { font-size: 14px; margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.acc-tally { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin: 6px 0 10px; }
+.acc-tally .num { font-weight: 500; }
+.acc-sha { font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
+.acc .dtable td { vertical-align: top; overflow-wrap: anywhere; }
+.acc .dtable .caption { margin: 2px 0 0; font-size: 11px; }
+.acc details > summary { cursor: pointer; font-size: 13px; color: var(--text-muted); margin-bottom: 8px; }
+.acc-method p, .acc-method li { font-size: 13px; line-height: 1.55; margin-bottom: 8px; max-width: 78ch; }
+.acc-method ul { padding-left: 18px; }
+@media (max-width: 768px) {
+  .sec-head .why { flex-basis: 100%; margin-left: 0; overflow-wrap: anywhere; }
+}
+{% endblock %}
+
+{% block brand %}<h1>Mirror<br><em>Accuracy</em></h1>{% endblock %}
+
+{% block mast_meta %}
+    <div class="day">{{ day_line }}</div>
+    {% if ledger.data.latest_pass %}
+    {% set lp = ledger.data.latest_pass %}
+    {% if ledger.data.edition %}<div>Ledger edition <b data-ledger-edition="{{ ledger.data.edition.id }}">{{ ledger.data.edition.id }}</b> · closed {{ ledger.data.edition.closed }}</div>
+    {% else %}<div>Ledger edition: none stamped yet · the census stamps one a week</div>{% endif %}
+    <div>Latest pass <b data-latest-pass="{{ lp.id }}">{{ lp.id }}</b> · {{ lp.closed }}</div>
+    <div>records sha256 <span class="acc-sha" data-records-sha256="{{ lp.sha256 }}">{{ lp.sha256 }}</span></div>
+    {% elif ledger.state == 'refused' %}
+    <div>Ledger edition: refused · the committed records could not be read</div>
+    {% else %}
+    <div>Ledger edition: none yet · no record committed</div>
+    {% endif %}
+    <div>Generated {{ generated_at }} · rendered from <code>verification/records/</code> alone</div>
+    <div>Basket v1 · pre-buyer</div>
+{% endblock %}
+
+{% macro say(cell) -%}
+  {%- if cell is none -%}<span class="muted">—</span>
+  {%- elif cell.withheld -%}<span class="caption">{{ cell.withheld }}</span>
+  {%- else -%}{{ cell.text }}{%- endif -%}
+{%- endmacro %}
+
+{% macro value(cell, attribution=none) -%}
+  {%- if cell.text -%}<span class="num">{{ cell.text }}</span>{% if attribution %}<div class="caption">{{ attribution }}</div>{% endif %}
+  {%- else -%}<span class="muted">—</span><div class="caption">{{ cell.why }}</div>{%- endif -%}
+{%- endmacro %}
+
+{% macro page_link(link) -%}
+  {%- if link is none -%}<span class="muted">—</span>
+  {%- elif link.href -%}<a href="{{ root }}{{ link.href }}">{{ link.page }}</a>
+  {%- else -%}{{ link.page }} <span class="caption">(no longer published)</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro grade(row) -%}
+  {%- if row.pill -%}<span class="{{ row.pill_css }}" data-vpill="{{ row.pill }}">{{ row.pill_label }}</span>
+  {%- else -%}<span class="htr-word">nothing to verify</span>{%- endif -%}
+  {%- if row.material %} <span class="caption">{{ row.material }}</span>{% endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="acc" data-ledger-state="{{ ledger.state }}">
+
+{# ================================================================ #}
+<section id="summary">
+  <div class="sec-head"><span class="sec-no">01</span><h2>Summary</h2><span class="why">can I lean on this edition's basket numbers?</span></div>
+  <p class="caption">{{ ledger.data.pre_buyer }}</p>
+  {% if ledger.state == 'empty' %}
+  <div class="empty-state state-empty"><span class="es-label">empty</span>{{ ledger.reason }}</div>
+  {% elif ledger.state == 'refused' %}
+  <div class="empty-state state-empty" data-ledger-refused><span class="es-label">refused</span>{{ ledger.reason }}</div>
+  <p class="caption">A committed record under <code>verification/records/</code> could not be read, so this page shows no result rather than one built on it. The rest of the site was published as usual; the build log names the fault.</p>
+  {% else %}
+  {% set s = ledger.data.summary %}
+  <div class="acc-summary">
+    {% if ledger.data.lapsed %}<span class="badge badge-warning" data-regime-lapsed>lapsed</span> <span data-lapsed-text>{{ ledger.data.lapsed }}</span>
+    {% else %}<span>Last pass <b>{{ s.last_pass }}</b> ({{ s.age_days }} day{{ "s" if s.age_days != 1 }} ago).</span>{% endif %}
+  </div>
+  <p data-unexplained-material="{{ s.unexplained_material }}"><b class="num">{{ s.unexplained_material }}</b> unexplained material discrepanc{{ "y" if s.unexplained_material == 1 else "ies" }} among the <span class="num">{{ s.numbers }}</span> number{{ "s" if s.numbers != 1 }} most recently checked.</p>
+  <div class="acc-tally">
+    {% for p in s.pills %}<span><span class="{{ p.css }}">{{ p.label }}</span> <span class="num">{{ p.count }}</span></span>{% endfor %}
+    {% if s.nothing_to_verify %}<span><span class="htr-word">nothing to verify</span> <span class="num">{{ s.nothing_to_verify }}</span></span>{% endif %}
+  </div>
+  <p class="caption">Checked against the site edition{{ "s" if s.checked_editions|length != 1 }} generated {{ s.checked_editions|join(", ") if s.checked_editions else "— (no page was read)" }}; the check ran {{ s.last_pass }}. The gap between the two is the time the regime took.</p>
+  {% if ledger.data.passes %}
+  <details id="editions">
+    <summary>Every ledger edition and pass, never overwritten: {{ ledger.data.editions|length }} edition{{ "s" if ledger.data.editions|length != 1 }}, {{ ledger.data.passes|length }} pass{{ "es" if ledger.data.passes|length != 1 }}, newest first</summary>
+    <div class="table-scroll">
+    <table class="dtable">
+      <thead><tr><th>Pass</th><th>Ledger edition</th><th>Closed</th><th class="num">Records</th><th>Records sha256 up to it</th></tr></thead>
+      <tbody>
+      {% for e in ledger.data.passes %}
+      <tr data-pass="{{ e.id }}"{% if e.edition %} data-edition="{{ e.edition }}"{% endif %}><td class="num">{{ e.id }}</td><td class="num">{{ e.edition or "—" }}</td><td class="num">{{ e.closed }}</td><td class="num">{{ e.records }}</td><td><span class="acc-sha">{{ e.sha256 }}</span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if ledger.state != 'refused' %}
+{# ================================================================ #}
+<section id="strata">
+  <div class="sec-head"><span class="sec-no">02</span><h2>Strata</h2><span class="why">which numbers, against whom, how close · counts over {{ ledger.data.window }} from {{ ledger.data.window_start }}</span></div>
+  <div class="table-scroll">
+  <table class="dtable">
+    <thead><tr><th>Stratum</th><th>Now</th><th>Checked against</th><th>{{ ledger.data.window }}</th><th>Tolerance · threshold</th><th>Last checked</th><th>Failure-rate bound</th></tr></thead>
+    <tbody>
+    {% for r in ledger.data.strata %}
+    <tr data-stratum="{{ r.stratum }}">
+      <td><span class="num">{{ r.stratum }}</span> {{ r.name }}</td>
+      <td>{{ grade(r) }}{% if r.reason is string %}<div class="caption">{{ r.reason }}</div>{% elif r.reason %}<div class="caption">{{ say(r.reason) }}</div>{% endif %}</td>
+      <td>{% if r.tier %}Tier {{ r.tier }}{% if r.kind %} · {{ r.kind }}{% endif %}{% if r.attribution %}<div class="caption">{{ r.attribution }}</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if r.counts %}<span class="num">{{ r.counts.pass }}</span> pass · <span class="num">{{ r.counts.immaterial }}</span> immaterial · <span class="num">{{ r.counts.material_explained }}</span> material explained · <span class="num">{{ r.counts.material_unexplained }}</span> material unexplained · <span class="num">{{ r.counts.unverifiable }}</span> unverifiable · <span class="num">{{ r.counts.not_yet_published }}</span> not yet published · <span class="num">{{ r.counts.not_checked }}</span> not checked{% if r.counts.nothing_to_verify %} · <span class="num">{{ r.counts.nothing_to_verify }}</span> nothing to verify{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if r.tolerance %}{{ say(r.tolerance) }}{% if r.threshold %}<div class="caption">material above <span class="num">{{ r.threshold }}</span> USD/MT</div>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if r.last_checked %}<span class="num">{{ r.last_checked }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td data-bound>{% if r.bound %}{{ r.bound }}{% else %}<span class="muted">—</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="caption">Who checks each stratum is in 06 Method. A stratum reads "not checked" until its first record is committed; it never reads as a pass by absence. The bound counts sessions, not numbers: one parser defect hits every number of a session at once.</p>
+</section>
+
+{# ================================================================ #}
+{% macro sample_table(rows, full) %}
+  <div class="table-scroll">
+  <table class="dtable">
+    <thead><tr><th>Number</th><th>Shown</th><th>Verifying value</th><th>Difference</th><th>Grade</th><th>{% if full %}Identity{% else %}Why{% endif %}</th><th>Checked</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr data-result="{{ r.result }}" data-stratum="{{ r.stratum }}">
+      <td><span class="num">{{ r.stratum }}</span> {{ r.series }}<div class="caption">{{ page_link(r.page) }}{% if r.observation_date %} · as of <span class="num">{{ r.observation_date }}</span>{% endif %}</div></td>
+      <td>{{ value(r.displayed) }}</td>
+      <td>{{ value(r.source, r.attribution) }}<div class="caption">{{ say(r.source_vintage) }}</div></td>
+      <td>{% if r.delta_native %}<span class="num">{{ r.delta_native }}</span> native{% endif %}{% if r.delta_usd_mt %}<div><span class="num">{{ r.delta_usd_mt }}</span> USD/MT</div>{% endif %}{% if not r.delta_native and not r.delta_usd_mt %}<span class="muted">—</span><div class="caption">no difference was computed</div>{% endif %}{% if r.threshold %}<div class="caption">material above <span class="num">{{ r.threshold }}</span> USD/MT</div>{% endif %}</td>
+      <td>{{ grade(r) }}{% if full and r.explanation %}<div class="caption">{{ say(r.explanation) }}</div>{% endif %}{% if r.issue %}<div class="caption">issue {{ r.issue }}</div>{% endif %}</td>
+      <td>{% if full %}<div class="caption">Tier {{ r.tier }}{% if r.kind %} · {{ r.kind }}{% endif %} · {{ r.event_class }}{% if r.transport %} · {{ r.transport }}{% endif %}</div>
+        <div class="caption">source: {{ say(r.source_identity) }}{% if r.source_url %} · {{ r.source_url }}{% endif %}</div>
+        {% if r.contract_or_window %}<div class="caption">contract or window: {{ say(r.contract_or_window) }}</div>{% endif %}
+        {% if r.fx_date %}<div class="caption">FX date <span class="num">{{ r.fx_date }}</span></div>{% endif %}
+        {% if r.conversion %}<div class="caption">conversion: {{ say(r.conversion) }}</div>{% endif %}
+        <div class="caption">tolerance {{ say(r.tolerance) }}{% if r.band %} · band {{ say(r.band) }}{% endif %} · <span class="num">{{ r.tolerance_version }}</span></div>
+        {% if r.page_sha256 %}<div class="caption">page sha256 <span class="acc-sha">{{ r.page_sha256 }}</span></div>{% endif %}
+      {% else %}{% if r.explanation %}{{ say(r.explanation) }}{% else %}<span class="muted">—</span>{% endif %}{% endif %}</td>
+      <td><span class="num">{{ r.verified_at }}</span><div class="caption">{{ r.pass_id }}{% if r.ledger_edition %} · {{ r.ledger_edition }}{% endif %} · checked the edition generated {{ r.site_edition or "— (no page was read)" }} · {{ r.verifier }}</div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% endmacro %}
+
+<section id="discrepancies">
+  <div class="sec-head"><span class="sec-no">03</span><h2>Discrepancies</h2><span class="why">what differed, whether it matters, and what is known about why</span></div>
+  {% if ledger.data.discrepancies %}
+  {{ sample_table(ledger.data.discrepancies, false) }}
+  <p class="caption">Material and explained are two separate facts. Every discrepancy in the 13-week window is listed, and an unexplained material one is listed whatever its age.</p>
+  {% else %}
+  <div class="empty-state"><span class="es-label">none</span>{% if ledger.state == 'empty' %}No pass has run, so nothing has been compared.{% else %}No discrepancy is recorded in the {{ ledger.data.window }} from {{ ledger.data.window_start }}, and no unexplained material one at any date.{% endif %}</div>
+  {% endif %}
+</section>
+
+{# ================================================================ #}
+<section id="samples">
+  <div class="sec-head"><span class="sec-no">04</span><h2>Samples</h2><span class="why">every number in its newest check, field by field</span></div>
+  {% if ledger.data.samples %}
+  <details>
+    <summary>{{ ledger.data.samples|length }} record{{ "s" if ledger.data.samples|length != 1 }}: the newest check of each number</summary>
+    {{ sample_table(ledger.data.samples, true) }}
+  </details>
+  {% else %}
+  <div class="empty-state"><span class="es-label">none</span>No record committed yet.</div>
+  {% endif %}
+</section>
+
+{# ================================================================ #}
+<section id="tolerance-changes">
+  <div class="sec-head"><span class="sec-no">05</span><h2>Tolerance changes</h2><span class="why">a tolerance cannot move quietly</span></div>
+  {% if ledger.data.tolerance_versions|length > 1 %}
+  <div class="table-scroll">
+  <table class="dtable">
+    <thead><tr><th>Tolerance version</th><th>First record</th><th>Last record</th><th class="num">Records</th></tr></thead>
+    <tbody>
+    {% for v in ledger.data.tolerance_versions %}
+    <tr><td><span class="num">{{ v.version }}</span></td><td class="num">{{ v.first }}</td><td class="num">{{ v.last }}</td><td class="num">{{ v.records }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="caption">Each record was graded under the version it names and is never re-graded. What changed, and on what evidence, is in the history of <code>verify/tolerances.json</code>.</p>
+  {% elif ledger.data.tolerance_versions %}
+  <div class="empty-state"><span class="es-label">none</span>No tolerance change: every record was graded under <span class="num">{{ ledger.data.tolerance_versions[0].version }}</span>.</div>
+  {% else %}
+  <div class="empty-state"><span class="es-label">none</span>No record committed yet, so no tolerance has been applied.</div>
+  {% endif %}
+</section>
+{% endif %}
+
+{# ================================================================ #}
+<section id="method" class="acc-method">
+  <div class="sec-head"><span class="sec-no">06</span><h2>Method</h2><span class="why">how to judge the verifier itself</span></div>
+  <p>The verifier is a separate package (<code>verify/</code>) that imports nothing from the product and no language-model library. It reads each number as a reader saw it on a built page, fetches the verifying publisher's own document (or recomputes a derived number from the displayed legs), converts with its own unit constants, and grades the difference against its own versioned tolerance file. No language model decides any result.</p>
+  <p>A difference inside the native tolerance is a pass. Outside it, it is a discrepancy, material when it also exceeds the economic threshold in USD/MT on the leg it moves (0.5 for bean-scale and derived numbers, 1.5 for oil legs). A wrong date, contract, window, unit or FX date is a metadata fail, material at any difference. Tier 1 is the publisher of record, tier 2 a second provider whose definition may differ, tier 3 a recomputation.</p>
+  <div class="table-scroll">
+  <table class="dtable">
+    <thead><tr><th>Stratum</th><th>Basket v1</th><th>Checked by</th></tr></thead>
+    <tbody>
+    {% for b in ledger.data.basket %}<tr><td><span class="num">{{ b.stratum }}</span></td><td>{{ b.name }}</td><td>{{ b.who }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>Records are append-only JSON lines under <code>verification/records/</code>, and they are this page's only input.</li>
+    <li>A pass is the records of one verification run, cited as <code>P-YYYY-MM-DD-n</code> (the n-th pass that UTC day). A ledger edition, <code>L-YYYY-MM-DD-n</code>, is the weekly stamp the census puts on one pass's records; this page never invents one. Each sha256 covers every record up to that pass: one JSON line per record with keys sorted and no spaces, ordered by <code>verified_at</code> and then by the line, each ending in a newline. A later pass never changes an earlier pass's or edition's id or hash.</li>
+    <li>The regime reads lapsed once the newest pass is more than {{ ledger.data.lapse_days }} days old (twice the {{ ledger.data.cadence_days }}-day ledger cadence). Old results stay visible.</li>
+    <li>The failure-rate bound is the one-sided {{ ledger.data.confidence }} Clopper-Pearson upper bound over graded sessions in the last {{ ledger.data.window }}; with no failure it is 1 − {{ ledger.data.alpha }}<sup>1/n</sup>. A session fails when any of its numbers is materially off. A graded record with no observation date withholds its stratum's bound; a record that graded nothing (a source down) is counted on the day its check ran.</li>
+    <li>Where a publisher does not state when it published, the record says "publication time unknown" rather than guess.</li>
+  </ul>
+  <p class="caption">Spec #639 · ticket #641 · every value shown with its verifying publisher's attribution.</p>
+</section>
+
+
+</div>
+{% endblock %}

@@ -53,6 +53,7 @@
   'origins': "Origin comparison: Brazil, Argentina and the US Gulf FOB and landed in USD/MT, each with its session and price type. Daily edition.",
   'workstation': "Futures workstation: the CBOT, Dalian and other soy contract rows, spreads and the board crush in USD/MT. Delayed closes, never live.",
   'opportunities': "Opportunities: ranked soy trade leads and market signals from public data, each with its evidence and date. Daily edition.",
+  'accuracy': "Accuracy ledger: which displayed soy numbers were checked against an independent publisher, how close they came, and what happened when they did not match.",
   'players': "Players: the crushers, traders and buyers across the soy complex, mapped by country and role.",
 } %}
 {#- A market page's description follows its tier: a stub renders no blocks
@@ -194,7 +195,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .how-to-read .htr-lede { color: var(--text-muted); font-size: 12px; margin-bottom: 8px; }
 .how-to-read dl { margin: 0; }
 .how-to-read .htr-row { display: grid; grid-template-columns: 176px 1fr; gap: 10px; padding: 5px 0; border-top: 1px dotted var(--rule); align-items: baseline; }
-.how-to-read dt .kind, .how-to-read dt .pill, .how-to-read dt .tier-pill { white-space: nowrap; }
+.how-to-read dt .kind, .how-to-read dt .pill, .how-to-read dt .vpill, .how-to-read dt .tier-pill { white-space: nowrap; }
 .how-to-read dt { min-width: 0; }
 .how-to-read dd { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 .how-to-read .htr-word { font-family: var(--mono); font-size: 11px; color: var(--ink); }
@@ -322,6 +323,16 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
 .pill-no_print_since.overdue { background: #E8C983; color: #4A3608; }
 .pill-dark { background: var(--bearish); color: #fff; }
 .pill-out_of_cadence { background: transparent; border: 1px solid var(--rule-heavy); color: var(--text-dim); }
+/* Verification pills (accuracy ledger, AL2 #641; DESIGN.md decision log
+   2026-12-08): their own set, so no glyph carries a propagation meaning and a
+   verification meaning at once. Same shape as .pill, existing tokens only.
+   Here, not on the ledger page, because the How to read key shows them on
+   every page. */
+.vpill { font-family: var(--display); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 3px; white-space: nowrap; }
+.vpill-pass { background: transparent; border: 1px solid var(--green); color: var(--green); }
+.vpill-explained, .vpill-not-yet-published, .vpill-not-checked { background: #E4E8E4; color: var(--text-muted); }
+.vpill-unexplained { background: var(--bearish); color: #fff; }
+.vpill-unverifiable { background: transparent; border: 1px solid var(--text-dim); color: var(--text-dim); }
 /* Cyclone hazard chip (S2 #374 §8.2): a second chip under the state pill, on
    market-page ledgers, the origins board and block 06's storm rows. Same
    shape as .pill; three fills, all existing tokens — the alert badge, the
@@ -367,7 +378,7 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
   .mc, .chart-box, .empty-state, .alert, .sig, tr, .deeper { break-inside: avoid; }
   section, .block { break-inside: auto; }
   h2, .subhdr, .sec-head, .block-head { break-after: avoid; }
-  .kind, .pill, .badge, .hz-chip, .rule-tag, .fx-tag, .tier-pill { border: 1px solid currentColor; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .kind, .pill, .vpill, .badge, .hz-chip, .rule-tag, .fx-tag, .tier-pill { border: 1px solid currentColor; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .table-scroll { overflow: visible; }
   .table-scroll > .dtable { min-width: 0; }
   a { color: inherit; text-decoration: none; }
@@ -410,9 +421,11 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font); fo
   <a href="{{ root }}opportunities.html"{% if current_page == 'opportunities' %} class="current"{% endif %}>Opportunities</a>
   <a href="{{ root }}players.html"{% if current_page == 'players' %} class="current"{% endif %}>Players</a>
   </span>
-  {# Reading aids, pushed right as one unit: the full text report and the key. #}
+  {# Reading aids, pushed right as one unit: the full text report, the
+     accuracy ledger (AL2 #641) and the key. #}
   <span class="mn-group mn-utils">
   <a href="{{ root }}briefing.html" class="mn-util{% if current_page == 'briefing' %} current{% endif %}">Briefing</a>
+  <a href="{{ root }}accuracy.html" class="mn-util{% if current_page == 'accuracy' %} current{% endif %}">Accuracy</a>
   <a href="#how-to-read" class="mn-util" data-open-key>How to read</a>
   </span>
   </span>

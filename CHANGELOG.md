@@ -4,6 +4,26 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — public accuracy ledger page, accuracy.html (AL2 #641, 2026-12-08)
+
+- **What.** `accuracy.html`, a third dim nav utility beside Briefing and How to read, rendered from the
+  committed verification records (`verification/records/`) alone: 01 Summary · 02 Strata · 03 Discrepancies ·
+  04 Samples · 05 Tolerance changes · 06 Method. The census's weekly ledger edition `L-YYYY-MM-DD-n`, the
+  latest pass `P-YYYY-MM-DD-n` and its records sha256 in the masthead, every past pass and edition indexed. Per-stratum 13-week counts and a 95 % failure-rate bound over
+  sessions. "Regime lapsed" after 2 × the 7-day cadence; "No verification pass has run yet." before any.
+  Headline section 12 gains a one-line pointer.
+- **Pills.** A separate verification pill set (pass / explained / unexplained / unverifiable / not yet
+  published / not checked) in the How to read key. DESIGN.md decision row: the spec's default, owner
+  approved 2026-12-08.
+- **No withholding.** Owner rule 2026-12-01 supersedes the spec's withheld-value caption: every value is
+  shown with its verifying publisher's attribution.
+- **Gate.** The page is a promotion-contract URL (and so in the public smoke); records it cannot
+  read render "ledger refused: <reason>" (owner 2026-12-08), which promotion passes so the site still
+  deploys; the build logs an error and a GitHub Actions `::error` annotation. A failing check never fails
+  promotion.
+- Tests: `tests/test_accuracy_page.py` (21, driven by the AL1 CLI's own records), wayfinding, render and
+  promotion additions.
+
 ## Unreleased — opportunity wanted side read from the detection (#697, 2026-12-03)
 
 - **Bug.** `scoring._wanted_side` picked the buyer side by a rule-name list, so a

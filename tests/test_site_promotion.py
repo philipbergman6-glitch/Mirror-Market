@@ -31,6 +31,10 @@ def _pages() -> dict[str, str]:
     # The briefing text lives on its own page (wayfinding pass, 2026-10-07).
     pages["briefing.html"] = f"""<!doctype html><html><head>{generated}</head><body>{key}{nav}
       <section id="briefing"><div class="briefing">Daily briefing</div></section></body></html>"""
+    # The accuracy ledger (AL2 #641), before any pass: the stated empty state.
+    pages["accuracy.html"] = f"""<!doctype html><html><head>{generated}</head><body>{key}{nav}
+      <div class="acc" data-ledger-state="empty"><section id="summary">
+      <div class="empty-state">No verification pass has run yet.</div></section></div></body></html>"""
     return pages
 
 
@@ -170,6 +174,65 @@ def test_the_scan_page_is_held_to_the_headline_rules():
 
 def test_scan_html_is_a_contract_url():
     assert {"index.html", "scan.html", "briefing.html"} <= set(expected_site_paths())
+
+
+def test_the_accuracy_ledger_is_in_the_contract_and_must_render_its_summary():
+    assert "accuracy.html" in expected_site_paths()
+    assert "accuracy.html" in expected_site_paths(with_world=False)
+    now = datetime(2026, 8, 18, 13, tzinfo=timezone.utc)
+
+    pages = _pages()
+    pages["accuracy.html"] = pages["accuracy.html"].replace('data-ledger-state="empty"', "")
+    verdict = verify_site_candidate(pages, today=date(2026, 8, 18), now=now)
+    assert "accuracy ledger is absent" in verdict.failures
+
+    pages = _pages()
+    pages["accuracy.html"] = pages["accuracy.html"].replace("No verification pass has run yet.", "")
+    verdict = verify_site_candidate(pages, today=date(2026, 8, 18), now=now)
+    assert "accuracy ledger empty state is unlabelled" in verdict.failures
+
+    pages = _pages()
+    pages["accuracy.html"] = pages["accuracy.html"].replace('data-ledger-state="empty"', 'data-ledger-state="ok"')
+    verdict = verify_site_candidate(pages, today=date(2026, 8, 18), now=now)
+    assert "accuracy ledger pass id or records hash is not rendered" in verdict.failures
+
+    # Refused (owner 2026-12-08): a labelled state that never blocks promotion;
+    # an unlabelled one is a broken render.
+    pages = _pages()
+    pages["accuracy.html"] = pages["accuracy.html"].replace('data-ledger-state="empty"', 'data-ledger-state="refused"')
+    verdict = verify_site_candidate(pages, today=date(2026, 8, 18), now=now)
+    assert "accuracy ledger refused state is unlabelled" in verdict.failures
+
+
+def test_the_rendered_accuracy_page_satisfies_the_contract(tmp_path):
+    """The real template, both states, through the whole contract: dead links,
+    the language scan, the generated stamp, the ledger rule."""
+    from scripts import generate_site
+    from tests.test_accuracy_page import _verify
+
+    now = datetime(2026, 11, 26, 9, tzinfo=timezone.utc)
+    stamp = '<meta name="mirror-market-generated-at" content="2026-11-26T09:00:00+00:00">'
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1510", "6.66")
+    malformed = tmp_path / "malformed"
+    _verify(tmp_path, malformed, "0.1510", "6.66")
+    for path in malformed.rglob("*.jsonl"):
+        path.write_text(path.read_text(encoding="utf-8").replace('"result": "', '"result": "bogus ')
+                        .replace('"result":"', '"result":"bogus '), encoding="utf-8")
+    for directory in (empty, records, malformed):
+        pages = {path: html.replace(
+                     '<meta name="mirror-market-generated-at" content="2026-08-18T12:00:00+00:00">', stamp)
+                 for path, html in _pages().items()}
+        out = tmp_path / f"docs-{directory.name}"
+        known = frozenset(expected_site_paths())
+        page = generate_site._render_accuracy(out, [], now=now, records_dir=directory, known_pages=known)
+        pages["accuracy.html"] = page.read_text(encoding="utf-8")
+        verdict = verify_site_candidate(pages, today=date(2026, 11, 26), now=now)
+        assert not [f for f in verdict.failures if "accuracy" in f or "claim" in f], verdict.failures
+        if directory is malformed:  # the refused state really rendered, and promotion passes it
+            assert 'data-ledger-state="refused"' in pages["accuracy.html"]
 
 
 def test_a_candidate_that_lost_a_globe_file_is_refused():

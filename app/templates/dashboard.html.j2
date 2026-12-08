@@ -433,6 +433,12 @@ details .det-content { padding: 0 16px 16px; max-width: 100%; overflow-x: auto; 
 <section id="about">
   <div class="sec-head"><span class="sec-no">12</span><h2>About the Data</h2><span class="why">sources · methodology · units</span></div>
 
+  {#- AL2 #641: one line to the accuracy ledger, from the same committed
+      verification records accuracy.html renders. -#}
+  {% if accuracy_pointer %}
+  <p class="caption" data-accuracy-pointer><a href="{{ root }}accuracy.html">{{ accuracy_pointer.text }} &rarr;</a>{% if accuracy_pointer.lapsed %} <span class="badge badge-warning">lapsed</span>{% endif %}</p>
+  {% endif %}
+
   <details>
     <summary>Data Sources ({{ production_layers|length }} Operational Layers)</summary>
     <div class="det-content">

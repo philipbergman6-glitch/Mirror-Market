@@ -192,3 +192,31 @@ def test_shared_environment_installs_the_key_and_refuses_autoescape_override():
     assert env.globals["how_to_read"] is wayfinding.how_to_read_vocabulary
     with pytest.raises(ValueError):
         site_environment(autoescape=False)
+
+
+def test_key_explains_every_verification_pill_the_ledger_can_emit():
+    """AL2 #641: the accuracy ledger's own pill set is in the key, class for class."""
+    from app import accuracy_ledger
+
+    entries = {e["key"]: e for group in wayfinding.how_to_read_vocabulary().values() for e in group["entries"]}
+    rows = [
+        {"result": "pass", "disposition": None},
+        {"result": "discrepancy", "disposition": "explained"},
+        {"result": "discrepancy", "disposition": "unexplained"},
+        {"result": "metadata fail", "disposition": "unexplained"},
+        {"result": "unverifiable", "disposition": None},
+        {"result": "not yet published", "disposition": None},
+        {"result": "not checked", "disposition": None},
+        {"result": "nothing to verify", "disposition": None},
+    ]
+    emitted = {accuracy_ledger.pill_of(row) for row in rows} - {None}
+    assert emitted == set(accuracy_ledger.PILLS)
+    for pill in emitted:
+        entry = entries[f"verify:{pill}"]
+        assert entry["css"] == accuracy_ledger.pill_css(pill)
+        assert entry["label"] == accuracy_ledger.PILLS[pill][0]
+    # The spec's set, by label: a separate set, never the propagation pills.
+    assert [label for label, _ in accuracy_ledger.PILLS.values()] == [
+        "pass", "explained", "unexplained", "unverifiable", "not yet published", "not checked",
+    ]
+    assert not any("pill-" in accuracy_ledger.pill_css(p).replace("vpill-", "") for p in emitted)
