@@ -70,7 +70,7 @@ def test_free_text_may_repeat_the_values():
 
 def test_every_publisher_has_an_attribution_line():
     assert set(publishers.PUBLISHER_ATTRIBUTION) == {
-        "cme_bulletin", "dce", "cepea", "magyp", "usda_ams", "ecb", "bcb_ptax", "cfets", "sarb", "fbil", "grain_sa_jse",
+        "cme_bulletin", "dce", "cepea", "magyp", "usda_ams", "ecb", "bcb_ptax", "cfets", "sarb", "fbil", "jse_mtm",
     }
     assert all(line.strip() for line in publishers.PUBLISHER_ATTRIBUTION.values())
 

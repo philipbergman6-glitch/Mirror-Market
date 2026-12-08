@@ -16,7 +16,7 @@ import io
 import json
 import tarfile
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -24,10 +24,18 @@ import pytest
 from scripts import ci_verify
 from tests._verify_fakes import SyntheticDce
 from tests.test_verify_fx_band import page_html
-from verify import ams_pdf, census, cepea, dce_closes, dinem, ecb, fx_band, ptax
+from verify import ams_pdf, census, cepea, dce_closes, dinem, ecb, fx_band, jse_mtm, ptax
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
+# AL8 #647: the fixture plus the 2026-12-07 reference date from the live
+# hist-90d document, fetched 2026-12-08 (Source: ECB): the ZAR card below is
+# struck on the SAFEX legs' 12-07 session, which the 11-25 fixture cannot reach.
+ECB_DOC = ECB_XML.read_text(encoding="utf-8").replace(
+    "<Cube>\n",
+    '<Cube>\n<Cube time="2026-12-07"><Cube currency="USD" rate="1.0865"/><Cube currency="BRL" rate="6.1798"/>'
+    '<Cube currency="CNY" rate="7.2423"/><Cube currency="INR" rate="100.751"/><Cube currency="ZAR" rate="18.9007"/>'
+    "</Cube>\n", 1).encode("utf-8")
 PTAX_CSV = FIXTURES / "ptax_fechamento_usd_2026-11-03_12-07.csv"
 # Wednesday 2026-11-25 20:00 UTC: the ECB fixture carries the 24th's fix.
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
@@ -45,14 +53,18 @@ DINEM = {
     dinem.circular_url("20261207", 2115, 227, 1): FIXTURES / "dinem_circular_2115_2026-12-07.html",
 }
 
+JSE = {jse_mtm.archive_url(date(2026, 12, 7)): FIXTURES / "jse_mtm_AGR1207_2026-12-07.xls"}
+
 
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
-    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_DOC)
     # Every registered check reads its saved publisher document (AL5 #644: CEPEA).
     monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
     # AL6 #645: DINEM's saved index and circular 2115.
     monkeypatch.setattr(dinem, "fetch", lambda url: DINEM[url].read_bytes())
+    # AL10 #650: the JSE's dated MTM file for 2026-12-07.
+    monkeypatch.setattr(jse_mtm, "fetch", lambda url: JSE[url].read_bytes())
     monkeypatch.setattr(ptax, "fetch", lambda url: PTAX_CSV.read_bytes())  # AL8 #647: BRL vs PTAX
 
 
@@ -88,11 +100,15 @@ def _site_pages() -> dict[str, str]:
     origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
     cbot = (FIXTURES / "cbot_edition.html").read_text(encoding="utf-8")
     argentina = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
+    south_africa = (FIXTURES / "south_africa_edition.html").read_text(encoding="utf-8")
+    # AL8 #647: the ZAR card the product rendered for 2026-12-07 (its stored London-day bar).
+    zar = page_html(fx_band.ZAR, usd_per="0.05747", home_per="17.40", fx_as_of="2026-12-07", rng="0.05735 – 0.05770")
+    currency = zar[zar.index('<section class="block" data-verify-stratum="6"'):zar.index("</body>")]
+    south_africa = south_africa.replace("</body>", currency + "</body>")
     return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/argentina.html": argentina,
             "./markets/cbot.html": cbot,
+            "./markets/south_africa.html": south_africa,
             "./origins.html": origins,
-            "./markets/south_africa.html": page_html(fx_band.ZAR, usd_per="0.05712", home_per="17.51",
-                                                     rng="0.05690 – 0.05725"),
             "./markets/india.html": page_html(fx_band.INR, usd_per="0.01077", home_per="92.92",
                                               rng="0.01070 – 0.01080")}
 

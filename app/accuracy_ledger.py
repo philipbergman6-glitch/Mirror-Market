@@ -81,7 +81,7 @@ BASKET_V1: tuple[tuple[str, str, str], ...] = (
     ("7", "Board crush (CBOT named) + DCE crush (named months)", "script (recomputed from the displayed legs)"),
     ("8", "One landed origin to destination row", "script (recomputed from the displayed legs)"),
     ("9", "AMS 3511 cash oil / meal", "script"),
-    ("10", "SAFEX soybean last traded (ZAR/MT)", "script"),
+    ("10", "SAFEX soybean JSE MTM (ZAR/MT)", "script"),
 )
 _BASKET_KEYS = tuple(key for key, _, _ in BASKET_V1)
 

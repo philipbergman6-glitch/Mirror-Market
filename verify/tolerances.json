@@ -183,17 +183,17 @@
       "notes": "The fetcher reads MARS; the verifier reads the AMS 3511 PDF. AL7 #646 (before any stratum-9 record existed): the AMS values are taken at their printed decimals, and the 0.05 USD/MT the rule carried is restated as what it was, half a unit of the page's 1 dp display, plus the conversion residue the rule grants, through the closed plus vocabulary."
     },
     "10": {
-      "name": "SAFEX soybean last traded (ZAR/MT)",
+      "name": "SAFEX soybean JSE MTM (ZAR/MT)",
       "tier": "1",
       "kind": "exact",
       "verifier": "script",
-      "verifying_publisher": "grain_sa_jse",
+      "verifying_publisher": "jse_mtm",
       "native_tolerance": {"value": 0, "unit": "ZAR/MT", "plus": "display rounding"},
       "threshold_usd_mt": 0.5,
       "band": null,
-      "identity_checks": ["contract month", "date"],
-      "since": "2026-11-25",
-      "notes": "Spec reading of the owner's 'add SAFEX to V5' (owner may override). Same document as the fetcher. Last traded, not a settlement or MTM."
+      "identity_checks": ["contract month (the session's headline: largest open interest)", "session date", "'JSE MTM' label"],
+      "since": "2026-12-08",
+      "notes": "Re-scoped by the owner 2026-12-08 (#650): since #706 the page shows the JSE's own MTM (Layer 18b), so the verifying document is the JSE's dated archive file AGR<MMDD>.xls for the displayed session, not Grain SA's last-traded table (59 sessions measured: last trade = MTM on 9, median |delta| 7 ZAR/MT, max 270). Whole rand, so the only allowance is our display rounding. The exchange's mark, never a settlement. USD/MT sizing uses the verifier's own ECB ZAR cross; grading the displayed ZAR rate itself is stratum 6's job (AL8 #647, not yet built)."
     }
   }
 }

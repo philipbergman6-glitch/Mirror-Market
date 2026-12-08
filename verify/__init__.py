@@ -32,6 +32,7 @@ Run it::
     python -m verify dce --edition docs --dce-dir saved/
     python -m verify cepea --edition docs             # stratum 3, live CEPEA series XLS
     python -m verify agrural --edition docs           # stratum 3u, unverifiable
+    python -m verify jse-mtm --edition docs           # stratum 10, the JSE dated MTM file
     python -m verify census --edition docs            # every registered check
 
 Exit status: 0 when every displayed number was graded (a discrepancy is a
