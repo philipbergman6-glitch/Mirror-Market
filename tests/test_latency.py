@@ -78,9 +78,15 @@ def test_every_layer_spec_declares_its_provider_delay_basis():
 
 
 def test_layer_specs_cover_only_real_production_layers():
+    """One exception, named: the ICE CT/SB entry (#669) is carved out of the
+    CBOT board layers, which must themselves be real layers."""
     from config import PRODUCTION_LAYER_KEYS
+    from latency.domain import CBOT_BOARD_LAYERS, ICE_SOFTS
 
     for layer in LATENCY_CLASS_BY_LAYER:
+        if layer == ICE_SOFTS:
+            assert set(CBOT_BOARD_LAYERS) <= set(PRODUCTION_LAYER_KEYS)
+            continue
         assert layer in PRODUCTION_LAYER_KEYS, layer
 
 

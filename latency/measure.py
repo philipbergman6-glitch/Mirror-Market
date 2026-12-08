@@ -127,14 +127,58 @@ def measure_from_rows(
     return measurements
 
 
+def ice_softs_row(
+    rows: Mapping[str, Mapping[str, Any]],
+    stored: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    """The ICE CT/SB entry's row, carved out of the CBOT board layers' rows (#669).
+
+    The board layers' own ``observed_at`` is the newest bar of any ticker —
+    the CBOT session, one weekday newer than ICE's (B48 #626) — so the
+    observation is read from the ICE rows themselves: ``stored`` is
+    ``pipeline.query.read_board_sessions(ICE_SOFTS_COMMODITIES)``. It is the
+    **oldest** ICE leg, for the reason ``board_session`` takes the oldest:
+    a curve one session behind the front month must not hide behind it. The
+    fetch stamps and status are those of the board layer holding that leg
+    (``prices`` on a tie). Any ICE leg never stored withholds the
+    observation (invariant 2); no row for a board layer means the entry was
+    not run.
+    """
+    from latency.domain import CBOT_BOARD_LAYERS, ICE_SOFTS_COMMODITIES
+
+    if any(rows.get(layer) is None for layer in CBOT_BOARD_LAYERS):
+        return None
+    oldest: tuple[date, str] | None = None
+    withheld = False
+    for layer in CBOT_BOARD_LAYERS:
+        by_commodity = stored.get(layer) or {}
+        for commodity in ICE_SOFTS_COMMODITIES:
+            raw = by_commodity.get(commodity)
+            if raw is None or raw != raw:  # never learned, or NaN
+                withheld = True
+                continue
+            session = date.fromisoformat(str(raw)[:10])
+            if oldest is None or session < oldest[0]:
+                oldest = (session, layer)
+    source = CBOT_BOARD_LAYERS[0] if oldest is None else oldest[1]
+    row = dict(rows[source])
+    row["observed_at"] = None if withheld or oldest is None else oldest[0].isoformat()
+    return row
+
+
 def measure(
     *,
     published_at: datetime | None = None,
     generated_at: datetime | None = None,
     specs: tuple[LayerLatency, ...] = LAYER_LATENCIES,
 ) -> list[LayerMeasurement]:
-    """Measure every trader-critical layer from the live database."""
-    from pipeline.query import read_freshness
+    """Measure every trader-critical layer from the live database.
+
+    The ICE CT/SB entry has no freshness row of its own: it is built from
+    the board layers' rows and the stored ICE sessions (``ice_softs_row``).
+    """
+    from latency.domain import CBOT_BOARD_LAYERS, ICE_SOFTS, ICE_SOFTS_COMMODITIES
+    from pipeline.query import read_board_sessions, read_freshness
 
     frame = read_freshness()
     rows: dict[str, Mapping[str, Any]] = {}
@@ -145,6 +189,14 @@ def measure(
             str(layer): {str(column): value for column, value in values.items()}
             for layer, values in frame.set_index("layer_name").to_dict("index").items()
         }
+    # Read the store only once a board layer has run: before that the entry is
+    # not-run, and a database with no board rows need not hold their tables.
+    if any(spec.layer == ICE_SOFTS for spec in specs) and all(
+        layer in rows for layer in CBOT_BOARD_LAYERS
+    ):
+        ice = ice_softs_row(rows, read_board_sessions(ICE_SOFTS_COMMODITIES))
+        if ice is not None:
+            rows[ICE_SOFTS] = ice
     return measure_from_rows(
         rows, published_at=published_at, generated_at=generated_at, specs=specs
     )
