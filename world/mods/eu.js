@@ -110,8 +110,8 @@
       }
       function eudrBlock() {
         if (ud.state !== 'ok') return NA(ud.reason);
-        return `<p>From <b>${dLong(ud.large_operators_from)}</b>, large and medium-sized operators and traders placing soy on the EU market must show by due diligence that it is deforestation-free (not from land ${esc(ud.cutoff)})${ud.legal_quote ? ` and ${esc(ud.legal_quote.toLowerCase())}` : ''}. ${chip(ud.kind)}</p>
-          <p class="fine">${esc(ud.regulation)}, as amended by ${esc(ud.amended_by)}, Art. 38: "${esc(ud.article_quote)}". Scope, per the Commission: "${esc(ud.scope_quote)}" Micro and small enterprises: ${dLong(ud.sme_from)}.</p>`;
+        return `<p>From <b>${dLong(ud.large_operators_from)}</b>, large and medium-sized companies${ud.also_from_then ? `, and ${esc(ud.also_from_then)},` : ''} placing soy on the EU market must show by due diligence that it is deforestation-free (not from land ${esc(ud.cutoff)})${ud.legal_quote ? ` and ${esc(ud.legal_quote.toLowerCase())}` : ''}. ${chip(ud.kind)}</p>
+          <p class="fine">${esc(ud.regulation)}, as amended by ${esc(ud.amended_by)}, Art. 38: "${esc(ud.article_quote)}". Scope, per the Commission: "${esc(ud.scope_quote)}" ${ud.also_from_then ? 'Other micro' : 'Micro'} and small enterprises: ${dLong(ud.sme_from)}.</p>`;
       }
       const src = s => (s ? `<li>${esc(s.publisher)}: <span class="mod-eu-url">${esc(s.url)}</span>, retrieved ${dShort(s.retrieved_at)} ${esc(String(s.retrieved_at).slice(11, 16))} UTC</li>` : '');
       const sources = () => `<ul class="fine mod-eu-src">${[fxB.source, pr.source, im.source, ud.source].filter(Boolean).map(src).join('')}</ul>`;
