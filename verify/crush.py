@@ -130,7 +130,8 @@ def _cbot_contract(contract: str) -> tuple[str, Month]:
 def _dce_contract(contract: str) -> tuple[str, Month]:
     product = dce.VARIETIES[dce.variety_of_contract(contract)].product
     match = _DCE_MONTH.match(contract)
-    assert match is not None  # variety_of_contract proved the YYMM shape
+    if match is None:
+        raise ValueError(f"{contract!r} is not <variety> + YYMM")
     month = int(match.group(2))
     if not 1 <= month <= 12:
         raise ValueError(f"{contract!r} names month {month:02d}")
@@ -224,11 +225,12 @@ def _read_margin(section: Tag) -> tuple[str, float, int, str, str | None, str]:
     value = float(text.replace(",", ""))
     text_all = page.visible_text(card)
     as_of = _dates(_AS_OF, text_all, "the margin's 'as of'")
+    if as_of is None:
+        raise page.PageReadError("the margin states no 'as of' date")
     fx_date = _dates(_STRUCK, text_all, "the margin's 'legs struck at FX'", required=False)
     periods = [t for d in card.select(".mc-delta") if not _HOME_MARGIN.match(t := page.visible_text(d))]
     if len(periods) != 1:
         raise page.PageReadError(f"the margin card names {len(periods)} crush periods {periods}, expected one")
-    assert as_of is not None
     return text, value, len(match.group(2) or ""), as_of, fx_date, periods[0]
 
 
@@ -272,7 +274,8 @@ def read_block(section: Tag) -> Block:
                                  f"expected one each of {ROLES}")
     captions = " ".join(page.visible_text(c) for c in section.find_all(class_="caption", recursive=False))
     observed = _dates(_OBSERVED, captions, "the crush caption's 'all observed' session")
-    assert observed is not None
+    if observed is None:
+        raise page.PageReadError("the crush caption names no 'all observed' session")
     return Block(margin_text=margin_text, margin=margin, margin_decimals=decimals, as_of=as_of, fx_date=fx_date,
                  period=period, observed=observed, legs=legs)
 
@@ -295,6 +298,8 @@ def records_of(roots: Sequence[Path], page_name: str, sha256: str) -> list[dict[
         if not root.is_dir():
             continue
         for path in sorted(root.rglob("*.jsonl")):
+            if sha256 not in path.read_text(encoding="utf-8"):
+                continue  # cheap skip: the committed tree grows weekly, most files are other editions
             for row in record.read(path):
                 if row.get("page") == page_name and row.get("page_sha256") == sha256:
                     found.append(row)
@@ -327,7 +332,12 @@ def _leg_status(venue: Venue, leg: Leg, session: str, rows: list[dict[str, Any]]
             verified = False
             said.append(f"stratum {stratum} read {row['displayed_value']!r}, the crush reads {leg.text}")
             continue
-        if row["observation_date"] and row["observation_date"] != session:
+        if not row["observation_date"]:
+            # A record that dates nothing cannot say the leg printed on the crush's session.
+            verified = False
+            said.append(f"stratum {stratum} {row['result']}, but its record states no session")
+            continue
+        if row["observation_date"] != session:
             problem = (f"leg {name}: its own stratum-{stratum} record dates it {row['observation_date']}, "
                        f"the crush says {session}")
         verified = verified and row["result"] == "pass"
@@ -421,8 +431,10 @@ def _grade(ctx: _Context, venue: Venue, edition: Path, roots: Sequence[Path]) ->
     section = soup.select_one("section#block-crush")
     if section is None:
         return say(site_edition, explanation="page unreadable: the page has no block-crush section")
-    empty = section.select_one(".empty-state")
-    if empty is not None:
+    # The block's own empty state is a direct child (blocks/_block.html.j2); a
+    # nested one (the cash panel's) never withholds the crush.
+    empty = section.find(class_="empty-state", recursive=False)
+    if isinstance(empty, Tag):
         return say(site_edition, result="nothing to verify",
                    explanation=f"the crush is withheld: {page.visible_text(empty)}")
     try:
@@ -440,6 +452,8 @@ def _grade(ctx: _Context, venue: Venue, edition: Path, roots: Sequence[Path]) ->
     leg_term = sum(0.5 * 10 ** -legs[r].decimals * weights[r] for r in ROLES)
     margin_term = 0.5 * 10 ** -block.margin_decimals
     allowance = yield_term + leg_term + margin_term
+    # Stratum 7's threshold is one number for every derived number (owner
+    # #477 Q1, bean-scale); the file's API keys it by product, so ask as beans.
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, "bean")
     grade = grade_exact(delta, allowance, [Impact(venue.series, delta, threshold)])
 

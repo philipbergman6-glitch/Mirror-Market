@@ -54,3 +54,18 @@ def test_a_displayed_landed_total_is_never_nothing_to_verify(tmp_path):
 def test_a_page_without_the_landed_sections_is_not_checked(tmp_path):
     got = _check(tmp_path, ('id="section-waterfall"', 'id="section-elsewhere"'))
     assert got.result == "not checked" and "section-waterfall" in got.explanation
+
+
+def test_a_blank_landed_cell_is_unreadable_never_counted_as_n_a(tmp_path):
+    got = _check(tmp_path, ('<td class="num strong"><span class="muted">n/a</span></td>',
+                            '<td class="num strong"></td>'))
+    assert got.result == "not checked"
+
+
+def test_a_waterfall_with_no_totals_is_unreadable_never_nothing_to_verify(tmp_path):
+    html = PAGE.read_text(encoding="utf-8").replace("wf-row total", "wf-row")
+    edition = tmp_path / "edition"
+    edition.mkdir()
+    (edition / "origins.html").write_text(html, encoding="utf-8")
+    (got,) = landed.check(edition, now=NOW)
+    assert got.result == "not checked" and "no waterfall total" in got.explanation

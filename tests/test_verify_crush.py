@@ -238,3 +238,22 @@ def test_a_recomputed_crush_is_retried_like_a_pending_leg():
     import scripts.ci_verify as ci_verify
 
     assert record.RECOMPUTED in ci_verify.RETRY_RESULTS
+
+
+def test_a_leg_record_that_dates_nothing_cannot_verify_its_leg(tmp_path):
+    edition = _edition(tmp_path)
+    records = _leg_records(edition, tmp_path / "records")
+    rows = [r for p in records.rglob("*-dce.jsonl") for r in record.read(p)]
+    undated = [record.Record(**{**r, "observation_date": None, "verified_at": "2026-12-08T12:01:00Z"})
+               for r in rows if r["series"] == "DCE crush bean leg"]
+    record.write(undated, records / "2026-12-08", "20261208T120100Z-dce")
+    got = _check(edition, (records,))[crush.DCE.series]
+    assert got.result == record.RECOMPUTED and "its record states no session" in got.explanation
+
+
+def test_an_empty_state_inside_the_block_does_not_withhold_the_crush(tmp_path):
+    # A nested empty state (the cash panel's, say) is not the block's own: the crush is still graded.
+    edition = _edition(tmp_path, dalian=[("Sina Finance via AKShare.", 'Sina Finance via AKShare.<div class="cash-leg">'
+                                                                       '<div class="empty-state">no cash</div></div>')])
+    got = _check(edition, (tmp_path / "none",))[crush.DCE.series]
+    assert got.result == record.RECOMPUTED and "inside the propagated rounding" in got.explanation

@@ -15,7 +15,8 @@ caught up by the next one:
    ``verification/runs/`` (``--history``).
 3. **What to do now.** A census of every check on each edition not yet
    censused; a retry of each check whose newest result on an edition is
-   ``not yet published`` or ``not checked``, until the check's
+   ``not yet published``, ``not checked`` or ``recomputed; legs not yet
+   verified`` (a crush whose leg records may still land), until the check's
    ``retry_cap`` from the edition's publication runs out (then the last
    record stands). A ledger week runs from Friday 18:00 UTC to the next; the
    newest edition of its first census run is the weekly ledger edition, and
