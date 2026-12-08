@@ -213,6 +213,15 @@ def test_our_own_ingest_failure_is_stated_as_ours(tmp_db):
     assert opportunity.ladder is Ladder.LEAD
 
 
+def _hold_gulf_bids(conn, report_date: str) -> None:
+    """The bids the last success stored; a success over none is withheld (#756)."""
+    conn.execute(
+        "INSERT INTO gulf_bids (report_date, commodity, location, delivery) "
+        "VALUES (?, 'Soybeans', 'Gulf', 'Dec')",
+        (report_date,),
+    )
+
+
 def test_a_failed_rerun_after_a_same_session_success_is_not_our_outage(tmp_db):
     """#632 (owner option B on #518): the usable rows a success stored on this
     session are still there, so a later failed re-run blocks nothing. The
@@ -222,6 +231,7 @@ def test_a_failed_rerun_after_a_same_session_success_is_not_our_outage(tmp_db):
         "VALUES (?, ?, ?, ?)",
         ("gulf_bids", "2026-11-19 11:04:00", "2026-11-19 12:50:00", "failed"),
     )
+    _hold_gulf_bids(tmp_db, "2026-11-19")
     tmp_db.commit()
     opportunity = build_candidate(
         make_detection(), today=TODAY, conn=tmp_db, entries=PLAYER_ENTRIES
@@ -236,6 +246,7 @@ def test_a_session_with_nothing_usable_since_the_last_success_still_blocks(tmp_d
         "VALUES (?, ?, ?, ?)",
         ("gulf_bids", "2026-11-18 11:04:00", "2026-11-19 12:50:00", "failed"),
     )
+    _hold_gulf_bids(tmp_db, "2026-11-18")
     tmp_db.commit()
     opportunity = build_candidate(
         make_detection(), today=TODAY, conn=tmp_db, entries=PLAYER_ENTRIES

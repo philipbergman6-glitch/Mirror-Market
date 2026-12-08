@@ -186,12 +186,24 @@ def test_usable_partial_advances_last_success(patched_db):
 
 
 def test_incomplete_still_preserves_last_success(patched_db):
+    from latency import clock as run_clock
+
+    run_clock.reset()  # a clock another test left would stamp an observed_at past the rows
+    _hold_weather_rows(patched_db)
     store.save_freshness("weather", 100)
     _, first = _row(patched_db)
     store.save_freshness("weather", 10, status="incomplete", keys_returned=3, keys_expected=24)
     status, kept = _row(patched_db)
     assert status == "incomplete"
     assert kept == first
+
+
+def _hold_weather_rows(db) -> None:
+    """The rows a carried last_success describes; without them it is withheld (#756)."""
+    conn = sqlite3.connect(str(db))
+    with conn:
+        conn.execute("INSERT INTO weather (region, Date) VALUES ('US Illinois', '2026-08-10')")
+    conn.close()
 
 
 def test_usable_partial_without_missing_keys_is_refused(patched_db):

@@ -56,6 +56,7 @@ from analysis.opportunities.domain import (
     identity_key,
 )
 from analysis.origins.domain import Grade, Incoterm, Money, Port, ShipmentWindow, SourceRef
+from pipeline import layer_rows
 from pricing.semantics import PriceType, confidence_for_quote_kind, price_type_for_quote_kind
 
 log = logging.getLogger(__name__)
@@ -330,12 +331,14 @@ def layer_budget(layer: str, *, default: int) -> int:
 def layer_last_success(conn, layer: str) -> date | None:
     """When our ingest of ``layer`` last succeeded. The honest date for a
     source that publishes none of its own."""
-    rows = _rows(
-        conn,
-        "SELECT last_success FROM data_freshness WHERE layer_name = ?",
-        (layer,),
-    )
-    return _as_date(rows[0][0]) if rows and rows[0][0] else None
+    if conn is None:
+        return None
+    try:
+        stamps = layer_rows.read_stamps(conn, layer)
+    except sqlite3.OperationalError as exc:  # no data_freshness table: no date, as _rows
+        log.debug("opportunity read failed: data_freshness (%s)", exc)
+        return None
+    return _as_date(stamps.last_success) if stamps and stamps.last_success else None
 
 
 def _zscore(current: float, history: list[float]) -> tuple[float | None, float, float]:

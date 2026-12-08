@@ -20,6 +20,8 @@ is stubbed.
 
 from __future__ import annotations
 
+import sqlite3
+
 import pandas as pd
 import pytest
 
@@ -277,7 +279,17 @@ def test_frozen_upstream_flips_the_layer_to_stale_end_to_end(patched_db):
     def _run_on(day: int) -> None:
         """One pipeline run `day` days after the freeze, same stale file."""
         main._HARD_FAILURES.clear()
-        main._finalize_layer("prices", _price_layer(days_ago=day))
+        payload = _price_layer(days_ago=day)
+        # The layer stores its rows before it is graded, and the stamps read
+        # back are capped to the rows held (#756).
+        newest = main._latest_observation_date(payload).strftime("%Y-%m-%d")
+        conn = sqlite3.connect(str(patched_db))
+        with conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO prices (commodity, Date) VALUES ('C0', ?)", (newest,)
+            )
+        conn.close()
+        main._finalize_layer("prices", payload)
 
     # Day 0: everything normal.
     _run_on(0)

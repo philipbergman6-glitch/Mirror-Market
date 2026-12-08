@@ -1,0 +1,206 @@
+"""#756: a freshness stamp never claims rows the database does not hold.
+
+`data_freshness` is a history table (it rides the committed CSV), but most of
+the layers it describes keep their rows in the R2 seed. A deploy run commits
+its CSVs *before* the candidate smoke and promotes its seed only after it, so a
+run that fails smoke leaves the next run reading a newer freshness row against
+an older seed's rows. These tests replay that skew on the real store, history
+and snapshot code and read the result through the public read paths.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from pipeline import history
+from pipeline import store as pipeline_store
+from pipeline.db_snapshot import pull, push
+from tests.test_db_snapshot import MemoryStore
+
+BUILT_AT = datetime(2026, 12, 4, 23, 0, tzinfo=timezone.utc)
+SESSION_A = date(2026, 12, 1)  # the seed's newest COT report
+SESSION_B = date(2026, 12, 8)  # the failed-smoke run's newest COT report
+
+
+def _clock(observed_on: date) -> SimpleNamespace:
+    return SimpleNamespace(
+        observed_on=observed_on, fetch_started_at=None, fetch_completed_at=None, stored_at=None
+    )
+
+
+def _cot_frame(through: date) -> pd.DataFrame:
+    dates = pd.date_range(end=pd.Timestamp(through), periods=3, freq="7D")
+    return pd.DataFrame({
+        "Date": dates,
+        "commercial_long": 1.0, "commercial_short": 2.0, "commercial_net": -1.0,
+        "noncommercial_long": 3.0, "noncommercial_short": 1.0, "noncommercial_net": 2.0,
+        "total_open_interest": 10.0,
+    })
+
+
+def _run_cot(observed_through: date) -> None:
+    """One pipeline run's COT leg: import history, store rows, grade them."""
+    history.import_history()
+    pipeline_store.save_cot_data("Soybeans", _cot_frame(observed_through))
+    pipeline_store.save_freshness(
+        "cot", rows_fetched=3, status="success", clock=_clock(observed_through)
+    )
+
+
+@pytest.fixture
+def skewed(patched_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The issue's scenario, replayed: seed A, CSVs from failed-smoke run B.
+
+    1. Run A stores COT through SESSION_A, exports history, passes smoke: it is
+       the seed.
+    2. Run B stores COT through SESSION_B and exports history (CSV committed),
+       then fails smoke, so the seed stays A.
+    3. Run C restores seed A and imports B's CSVs, and does not fetch COT.
+    """
+    monkeypatch.setattr("pipeline.history.HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setattr("pipeline.history.get_connection", lambda: sqlite3.connect(str(patched_db)))
+
+    _run_cot(SESSION_A)
+    history.export_history()
+    seed = MemoryStore()
+    push(patched_db, seed, run_id="A", built_at=BUILT_AT)
+
+    _run_cot(SESSION_B)
+    history.export_history()
+
+    patched_db.unlink()
+    pull(patched_db, seed)
+    history.import_history()
+    return patched_db
+
+
+def test_scan_page_stamp_is_clipped_to_the_rows_the_database_holds(skewed: Path) -> None:
+    """Before #756 the scan page read cot as observed SESSION_B over rows ending SESSION_A."""
+    from pipeline.query import read_freshness
+
+    row = read_freshness().set_index("layer_name").loc["cot"]
+
+    assert row["observed_at"] == pd.Timestamp(SESSION_A)
+
+
+def test_a_failed_rerun_does_not_carry_a_success_the_database_lacks(skewed: Path) -> None:
+    """Run C re-fetches COT and fails. The success it would carry forward is run B's.
+
+    Before #756 ``save_freshness`` copied B's ``last_success`` into C's failed
+    row, so ``recovered_in_session`` read the session as recovered and the
+    INGEST_OUTAGE blocker and the market-page outage verdict went silent over
+    rows that end a week earlier.
+    """
+    from pipeline import reliability
+
+    pipeline_store.save_freshness("cot", rows_fetched=0, status="failed", clock=_clock(None))
+
+    conn = sqlite3.connect(str(skewed))
+    try:
+        last_success, last_attempt = conn.execute(
+            "SELECT last_success, last_attempt FROM data_freshness WHERE layer_name = 'cot'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert last_success == SESSION_A.isoformat()
+    assert reliability.recovered_in_session(last_success, last_attempt) is False
+
+
+def test_outage_blocker_reads_the_capped_success(tmp_db: sqlite3.Connection) -> None:
+    """A restored failed row whose own observation is past the rows held.
+
+    Run B1 stored Gulf bids for 11-19 and succeeded; B2 re-ran the same
+    session, received the 11-19 report, failed and stored nothing, then
+    failed smoke. Run C holds the seed's bids through 11-18 under B2's row, so
+    the success that "recovered" the session is not in this database and the
+    outage blocker must stand.
+    """
+    from analysis.opportunities.domain import BlockerCode
+    from analysis.opportunities.rules import assess_blockers
+    from tests.opportunity_fixtures import make_detection
+
+    tmp_db.execute(
+        "INSERT INTO gulf_bids (report_date, commodity, location, delivery) "
+        "VALUES ('2026-11-18', 'Soybeans', 'Gulf', 'Dec')"
+    )
+    tmp_db.execute(
+        "INSERT INTO data_freshness (layer_name, last_success, last_attempt, status, observed_at) "
+        "VALUES ('gulf_bids', '2026-11-19 11:04:00', '2026-11-19 12:50:00', 'failed', '2026-11-19')"
+    )
+    tmp_db.commit()
+
+    found = assess_blockers(make_detection(), conn=tmp_db, today=date(2026, 11, 20), has_counterparty=True)
+
+    outage = next(b for b in found if b.code is BlockerCode.INGEST_OUTAGE)
+    assert "last good run 2026-11-18" in outage.message
+
+
+# ── the registry ─────────────────────────────────────────────────────
+
+
+def test_every_production_layer_names_its_own_rows() -> None:
+    """A layer missing from the map would silently pass its stamps uncapped."""
+    from config import PRODUCTION_LAYER_KEYS
+    from pipeline.layer_rows import LAYER_ROWS
+
+    assert sorted(set(PRODUCTION_LAYER_KEYS) - set(LAYER_ROWS)) == []
+    assert sorted(set(LAYER_ROWS) - set(PRODUCTION_LAYER_KEYS)) == []
+
+
+def test_every_mapped_table_and_column_exists_in_the_schema(tmp_db: sqlite3.Connection) -> None:
+    from pipeline.layer_rows import LAYER_ROWS, Held, Unknown, rows_held
+
+    for layer in LAYER_ROWS:
+        assert isinstance(rows_held(tmp_db, layer), (Held, Unknown))  # raises on a wrong name
+
+
+def test_a_table_the_database_lacks_is_a_hard_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pipeline import layer_rows
+
+    monkeypatch.setitem(layer_rows.LAYER_ROWS, "cot", (layer_rows.OwnRows("cot", "Date"),))
+    conn = sqlite3.connect(":memory:")
+    with pytest.raises(layer_rows.LayerRowsError, match="cot"):
+        layer_rows.rows_held(conn, "cot")
+
+
+def test_a_layer_off_the_map_is_unknown_and_passes_unchanged(tmp_db: sqlite3.Connection) -> None:
+    from pipeline.layer_rows import Unknown, cap, rows_held
+
+    held = rows_held(tmp_db, "retired_layer")
+    capped = cap("2026-12-08", "2026-12-08 08:00:00", held)
+
+    assert isinstance(held, Unknown)
+    assert (capped.observed_at, capped.last_success) == ("2026-12-08", "2026-12-08 08:00:00")
+    assert capped.note and capped.note.startswith("unknown: retired_layer has no entry")
+
+
+def test_a_layer_holding_no_rows_has_its_stamps_withheld(tmp_db: sqlite3.Connection) -> None:
+    """A row restored for a layer the seed never stored: nothing to describe."""
+    from pipeline.layer_rows import cap, rows_held
+
+    capped = cap("2026-12-08", "2026-12-08 08:00:00", rows_held(tmp_db, "cot"))
+
+    assert (capped.observed_at, capped.last_success) == (None, None)
+    assert capped.note and capped.note.startswith("withheld")
+
+
+def test_stamps_within_the_rows_held_are_untouched() -> None:
+    from pipeline.layer_rows import Held, cap
+
+    capped = cap("2026-12-01", "2026-12-02 08:00:00", Held("2026-12-01"))
+
+    assert capped == type(capped)("2026-12-01", "2026-12-02 08:00:00", None)
+
+
+def test_a_row_that_never_succeeded_is_not_given_a_success() -> None:
+    from pipeline.layer_rows import Held, cap
+
+    capped = cap("2026-12-08", None, Held("2026-12-01"))
+
+    assert (capped.observed_at, capped.last_success) == ("2026-12-01", None)
