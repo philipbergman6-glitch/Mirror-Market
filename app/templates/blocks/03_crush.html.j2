@@ -28,7 +28,9 @@
     {% if d.loading_note %}<div class="caption">{{ d.loading_note }}</div>{% endif %}
   </div>
   {% for name in ['bean', 'oil', 'meal'] %}
-  <div class="mc">
+  {#- AL4 #643: a located crush (Dalian's named months) marks each leg for the
+      verifier. A locator only: it reads the contract and value from the text. -#}
+  <div class="mc"{% if block.verify_located %} data-verify-leg="{{ name }}"{% endif %}>
     <div class="mc-label">{{ name }} — {{ d.legs[name].key }}</div>
     <div class="mc-val">{{ f.usd(d.legs[name].usd_mt) }}</div>
     <div class="mc-delta muted">USD/MT{% if name != 'bean' %} · yield {{ '%.3f'|format(d.yields[name]) }} MT/MT{% endif %}</div>
@@ -80,7 +82,8 @@
     </thead>
     <tbody>
       {% for r in c.rows %}
-      <tr>
+      {#- AL7 #646: a located crush (CBOT's) marks each AMS 3511 cash row for the verifier. -#}
+      <tr{% if block.verify_located %} data-verify-figure="cash-ask"{% endif %}>
         <td>{{ r.product }}</td>
         <td>{{ r.location }}</td>
         <td>{{ r.terms }}</td>

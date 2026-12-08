@@ -7,8 +7,12 @@
    and cannot label two, so each card states its own. #}
 {% import 'blocks/_macros.html.j2' as f %}
 {% set d = block.data %}
+{#- AL7 #646: a located basis (CBOT's, over AMS 3147) marks each number for the
+    verifier. A locator only: it reads value, slot, contract and date from the text. -#}
+{% set loc = block.verify_located %}
+{% set chosen = d.window_rows | selectattr('is_chosen') | first if d.window_rows else none %}
 <div class="grid grid-3">
-  <div class="mc">
+  <div class="mc"{% if loc %} data-verify-figure="basis"{% endif %}>
     <div class="mc-label">{{ d.label }}</div>
     <div class="mc-val {{ 'up' if d.basis_usd_mt > 0 else 'down' }}">{{ f.signed(d.basis_usd_mt) }}</div>
     <div class="mc-delta muted">USD/MT · {{ d.direction }} to the board</div>
@@ -16,16 +20,19 @@
     {% if d.window %}<div class="caption">local leg: {{ d.loading }}{% if d.board_contract %} · over {{ d.board_contract }}{% endif %}</div>{% endif %}
     {{ f.asof(d.as_of, d.age_days) }}
   </div>
-  <div class="mc">
+  <div class="mc"{% if loc %} data-verify-figure="local-leg"{% endif %}>
     <div class="mc-label">Local{% if d.local_quote_kind %} <span class="kind">{{ d.local_kind_label or d.local_quote_kind|replace('_', ' ') }}</span>{% endif %}</div>
     <div class="mc-val">{{ f.usd(d.local_usd_mt) }}</div>
     <div class="mc-delta muted">USD/MT</div>
     {#- B30 #504: one named window's print, never a mean across windows. -#}
     {% if d.window %}<div class="caption">{{ d.loading }}{% if d.windows_printed > 1 %} · nearest of {{ d.windows_printed }} printed{% endif %}</div>{% endif %}
+    {#- AL7 #646: the leg as the venue printed it, before conversion (only a
+        print that was converted: a USD/MT print would repeat the figure above). -#}
+    {% if chosen and d.home_unit != 'USD/MT' %}<div class="caption">{{ f.num(chosen.home_value, 4 if d.home_unit == 'USD/bu' else 1) }} {{ d.home_unit }} as printed{% if chosen.quotes > 1 %} · mean of {{ chosen.quotes }} quotes{% endif %}</div>{% endif %}
     {#- A1 #298: the local leg's rate may be a prior close; the board needs none. -#}
     {% if d.fx_label %}<div class="caption">struck at {{ d.fx_label }}</div>{% endif %}
   </div>
-  <div class="mc">
+  <div class="mc"{% if loc %} data-verify-figure="board-leg"{% endif %}>
     <div class="mc-label">CBOT board{% if d.board_quote_kind %} <span class="kind">{{ d.board_kind_label or d.board_quote_kind|replace('_', ' ') }}</span>{% endif %}</div>
     <div class="mc-val">{{ f.usd(d.board_usd_mt) }}</div>
     <div class="mc-delta muted">USD/MT · same session</div>

@@ -5279,6 +5279,10 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("india", "currency"),
     ("south_africa", "currency"),
     ("dalian", "price"),
+    # AL7 #646: the Gulf basis (stratum 5 leg and basis, 1b board leg) and the
+    # CBOT crush (1b bean leg, stratum 9 AMS 3511 cash rows).
+    ("cbot", "basis"),
+    ("cbot", "crush"),
 })
 
 # The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its

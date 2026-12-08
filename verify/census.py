@@ -38,7 +38,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import ecb, fx_cny, identity, page, record, tolerances
+from verify import ams, ams_pdf, ecb, fx_cny, identity, page, record, tolerances
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -73,6 +73,22 @@ def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[re
     )
 
 
+def _ams(run: Callable[..., list[record.Record]], url: str) -> RunCheck:
+    def go(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+        return run(edition, ams.DEFAULT_PAGE, document=None, url=url, tolerances_path=tolerances.DEFAULT_PATH,
+                   now=now, ledger_edition=ledger_edition)
+    return go
+
+
+def _ams_check(name: str, stratum: str, series: str, source_identity: str, url: str, transport: str,
+               run: Callable[..., list[record.Record]]) -> Check:
+    # AL7 #646. AMS posts 3147 each trading day and 3511 each week; a day
+    # covers any edition that showed an issue before the fixed URL served it.
+    return Check(name=name, stratum=stratum, series=series, page=ams.DEFAULT_PAGE, publisher=ams.PUBLISHER,
+                 source_identity=source_identity, source_url=url, transport=transport,
+                 retry_cap=timedelta(hours=24), run=_ams(run, url))
+
+
 CHECKS: tuple[Check, ...] = (
     Check(
         name="fx-cny",
@@ -88,6 +104,12 @@ CHECKS: tuple[Check, ...] = (
         retry_cap=timedelta(hours=24),
         run=_fx_cny,
     ),
+    _ams_check("ams-gulf", ams.STRATUM_GULF, ams.SERIES_GULF_LEG, ams.SOURCE_IDENTITY_GULF, ams_pdf.URL_3147,
+               ams.SAME_DOCUMENT, ams.check_gulf),
+    _ams_check("ams-zs", ams.STRATUM_ZS, ams.SERIES_ZS_BOARD, ams.SOURCE_IDENTITY_ZS, ams_pdf.URL_3147,
+               ams.INDEPENDENT, ams.check_zs),
+    _ams_check("ams-cash", ams.STRATUM_CASH, ams.SERIES_CASH, ams.SOURCE_IDENTITY_CASH, ams_pdf.URL_3511,
+               ams.INDEPENDENT, ams.check_cash),
 )
 
 

@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import ecb
+from verify import ams_pdf, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -35,15 +35,25 @@ def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
 
 
+@pytest.fixture(autouse=True)
+def saved_ams(monkeypatch):
+    """AL7 #646: the AMS issues the fixture CBOT page shows."""
+    saved = {ams_pdf.URL_3147: FIXTURES / "ams_3147_2026-12-07.pdf",
+             ams_pdf.URL_3511: FIXTURES / "ams_3511_2026-11-30_12-04.pdf"}
+    monkeypatch.setattr(ams_pdf, "fetch", lambda url: saved[url].read_bytes())
+
+
 def _site_tar() -> bytes:
     html = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
     html = html.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66").replace("@FX_AS_OF@", "2026-11-24")
-    body = html.encode("utf-8")
+    pages = {"./markets/dalian.html": html.encode("utf-8"),
+             "./markets/cbot.html": (FIXTURES / "cbot_edition.html").read_bytes()}
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
-        info = tarfile.TarInfo("./markets/dalian.html")
-        info.size = len(body)
-        tar.addfile(info, io.BytesIO(body))
+        for name, body in pages.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
     return buffer.getvalue()
 
 

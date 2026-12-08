@@ -24,12 +24,16 @@ import config
 from app.block_builders import build_blocks
 from app.templating import site_environment
 from tests.test_market_blocks import _OPEN_BAND, _day, registry, seeded  # noqa: F401 — fixtures
+from tests.test_processor_cash import _bars, cash_db  # noqa: F401 — fixtures
+from verify import ams_page
 from verify import page as verify_page
 
 # What a located block must carry inside its section, per block id.
 _FIGURE_SELECTOR = {
     "currency": "[data-verify-figure='fx-rate'][data-verify-series]",
     "price": "[data-verify-leg]",
+    "basis": "[data-verify-figure]",
+    "crush": "[data-verify-leg]",
 }
 
 
@@ -128,3 +132,59 @@ def test_the_verifier_reads_the_product_rendered_cny_block(seeded, registry):  #
     assert legs["DCE Soybean No.2"] == 3600.0
     assert legs["DCE Soybean Oil"] == 8000.0
     assert all(leg.home_unit == "CNY/MT" for leg in reading.legs)
+
+
+def _page(*blocks) -> str:
+    body = "".join(site_environment().get_template("blocks/_block.html.j2").render(block=b) for b in blocks)
+    return ('<html><head><meta name="mirror-market-generated-at" content="2026-11-25T19:24:28+00:00">'
+            f"</head><body>{body}</body></html>")
+
+
+def test_the_verifier_reads_the_product_rendered_gulf_basis_and_crush_legs(seeded, registry):  # noqa: F811
+    """AL7 #646 end to end: block 04's legs and block 03's named legs, as the product renders them."""
+    blocks = build_blocks(registry["cbot"], None, seeded, markets=registry, block_ids=("basis", "crush"))
+    for block in blocks:
+        assert block.state == "ok", (block.id, block.reason)
+    html = _page(*blocks)
+    basis = ams_page.read_basis(html)
+    data = next(b for b in blocks if b.id == "basis").data
+    chosen = next(row for row in data["window_rows"] if row["is_chosen"])
+    assert (basis.stratum, basis.observation_date) == ("5", data["as_of"])
+    assert (basis.window, basis.board_contract) == (data["window"], data["board_contract"])
+    # The new "as printed" caption: the chosen window's own print, before conversion.
+    assert basis.local_native.text == f"{chosen['home_value']:.4f}" and basis.local_native.unit == "USD/bu"
+    assert basis.local_quotes == chosen["quotes"] == 2
+    assert basis.basis.value == round(data["basis_usd_mt"], 1)
+    assert basis.board.value == round(data["board_usd_mt"], 1)
+
+    crush = ams_page.read_crush(html)
+    assert crush.stratum == "7" and crush.cash is None
+    assert [(leg.name, leg.contract) for leg in crush.legs] == [("bean", "ZSF27"), ("oil", "ZLF27"), ("meal", "ZMF27")]
+    assert crush.observation_date == data["as_of"]
+
+
+def test_the_verifier_reads_the_product_rendered_ams_3511_cash_rows(cash_db):  # noqa: F811
+    from datetime import date
+
+    from analysis.processor_cash import cash_leg_panel
+
+    _bars(cash_db)
+    panel = cash_leg_panel(cash_db, "cbot", today=date(2026, 10, 5))
+    leg = {"key": "ZS=F", "usd_mt": 400.0}  # a continuous leg: no named close for stratum 1b to read
+    block = {"verify_located": True, "data": {
+        "profitable": True, "margin_usd_mt": 50.0, "margin_home": None, "period_label": None,
+        "as_of": "2026-10-02", "age_days": 3, "legs": {"bean": leg, "oil": leg, "meal": leg},
+        "yields": {"oil": 0.19, "meal": 0.79}, "legs_named": False, "contract_note": None,
+        "provisional": False, "cash": panel,
+    }}
+    inner = site_environment().get_template("blocks/03_crush.html.j2").render(block=block)
+    html = ('<html><head><meta name="mirror-market-generated-at" content="2026-10-05T19:24:28+00:00"></head>'
+            f'<body><section id="block-crush" data-verify-stratum="7">{inner}</section></body></html>')
+    reading = ams_page.read_crush(html)
+    assert reading.legs == () and reading.observation_date is None
+    cash = reading.cash
+    assert cash is not None
+    rows = panel["data"]["rows"]
+    assert len(cash.rows) == len(rows)
+    assert cash.published_at is not None and cash.published_at.isoformat() == "2026-10-02T19:47:00+00:00"
+    assert {(r.location, r.terms) for r in cash.rows} >= {("CA-South", "delivered · rail")}
