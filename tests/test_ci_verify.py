@@ -22,7 +22,8 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import ecb
+from tests._verify_fakes import SyntheticDce
+from verify import dce_closes, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -33,6 +34,12 @@ NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+
+
+@pytest.fixture(autouse=True)
+def synthetic_dce(monkeypatch):
+    """DCE is the census's other network boundary (AL4 #643): serve quotes matching the synthetic legs."""
+    monkeypatch.setattr(dce_closes, "live_source", SyntheticDce)
 
 
 def _site_tar() -> bytes:

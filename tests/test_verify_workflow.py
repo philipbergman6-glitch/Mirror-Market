@@ -136,3 +136,15 @@ def test_the_workflow_states_both_known_traps():
     flat = " ".join(comments.split()).lower()
     assert "a push to main cancels queued `workflow_dispatch` runs" in flat and "`pages`" in flat
     assert "bot commits do not reset" in flat and "#6" in flat
+
+
+def test_the_census_has_a_pinned_headless_chrome_for_the_dce_check():
+    # AL4 #643: dce.com.cn answers only a JavaScript browser.
+    steps = _steps(VERIFY_FLOW)
+    ids = [step.get("id") for step in steps]
+    chrome = steps[ids.index("chrome")]
+    assert "browser-actions/setup-chrome" in chrome["uses"]
+    assert chrome["with"]["chrome-version"] == "stable"
+    assert ids.index("chrome") < ids.index("census")
+    census_step = steps[ids.index("census")]
+    assert census_step["env"]["VERIFY_CHROME"] == "${{ steps.chrome.outputs.chrome-path }}"

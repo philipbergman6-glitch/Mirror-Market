@@ -5268,7 +5268,9 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
 # number in it (`Block.verify_located`) — the FX rate cards
 # (`data-verify-figure="fx-rate"`) and the price-leg cards
 # (`data-verify-leg`). Dalian's price block is here because its CNY/MT home
-# prints are the legs the CNY rate moves. A locator finds an element and
+# prints are the legs the CNY rate moves, and both its DCE blocks because
+# stratum 2 grades them against DCE's own quotes (AL4 #643): block 01's legs
+# and the crush's three named-month legs. A locator finds an element and
 # asserts nothing: the verifier reads value, unit and date from the visible
 # text. Later strata tickets (#643–#650) grow this set until it equals
 # AVAILABILITY_BASKET_BLOCKS; tests/test_verify_locators.py fails when a block
@@ -5279,6 +5281,7 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("india", "currency"),
     ("south_africa", "currency"),
     ("dalian", "price"),
+    ("dalian", "crush"),
 })
 
 # The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its

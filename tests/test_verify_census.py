@@ -17,7 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from verify import census, ecb, record
+from tests._verify_fakes import SyntheticDce
+from verify import census, dce_closes, ecb, record
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -41,13 +42,19 @@ def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
 
 
+@pytest.fixture(autouse=True)
+def synthetic_dce(monkeypatch):
+    """DCE is the census's other network boundary (AL4 #643): serve quotes matching the synthetic legs."""
+    monkeypatch.setattr(dce_closes, "live_source", SyntheticDce)
+
+
 def _rows(outcome: census.Outcome) -> list[dict]:
     return record.read(outcome.path)
 
 
 def test_the_registry_holds_the_cny_check_with_its_retry_cap():
     names = [check.name for check in census.CHECKS]
-    assert names == ["fx-cny"]
+    assert names == ["fx-cny", "dce"]
     fx = census.CHECKS[0]
     assert (fx.stratum, fx.series, fx.page, fx.publisher) == ("6", "CNY/USD", "markets/dalian.html", "ecb")
     assert fx.retry_cap == timedelta(hours=24)
@@ -55,20 +62,24 @@ def test_the_registry_holds_the_cny_check_with_its_retry_cap():
 
 def test_a_census_grades_every_registered_check_and_files_records_per_check(tmp_path, saved_ecb):
     outcomes = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42")
-    assert [o.check for o in outcomes] == ["fx-cny"]
-    (fx,) = outcomes
+    assert [o.check for o in outcomes] == ["fx-cny", "dce"]
+    fx, dce = outcomes
     assert fx.crashed is None
     assert fx.path.parent == tmp_path / "records" / "2026-11-25"
     assert fx.path.name == "20261125T200000000000Z-fx-cny-run42.jsonl"
     assert [row["result"] for row in _rows(fx)] == ["pass", "pass"]
     assert fx.results == ("pass", "pass")
+    # Stratum 2: the three block-01 legs graded; the withheld crush has nothing to verify.
+    assert dce.crashed is None
+    assert dce.path.name == "20261125T200000000000Z-dce-run42.jsonl"
+    assert dce.results == ("pass", "pass", "pass", "nothing to verify")
     assert census.failed(outcomes) is False
 
 
 def test_the_weekly_ledger_edition_is_stamped_on_every_record(tmp_path, saved_ecb):
-    (fx,) = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42",
-                       ledger_edition="L-2026-11-25-1")
-    assert {row["ledger_edition"] for row in _rows(fx)} == {"L-2026-11-25-1"}
+    outcomes = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42",
+                          ledger_edition="L-2026-11-25-1")
+    assert {row["ledger_edition"] for o in outcomes for row in _rows(o)} == {"L-2026-11-25-1"}
 
 
 def test_an_unreachable_source_is_not_checked_and_fails_the_census(tmp_path, monkeypatch):
@@ -76,7 +87,7 @@ def test_an_unreachable_source_is_not_checked_and_fails_the_census(tmp_path, mon
         raise ecb.SourceUnavailable("ECB document could not be fetched: timed out")
 
     monkeypatch.setattr(ecb, "fetch", down)
-    (fx,) = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42")
+    fx, _dce = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42")
     rows = _rows(fx)
     assert {row["result"] for row in rows} == {"not checked"}
     assert all("source down" in row["explanation"] for row in rows)
@@ -108,12 +119,13 @@ def test_a_crashing_check_still_leaves_a_not_checked_record_with_the_reason(tmp_
 def test_an_edition_without_the_page_is_not_checked_not_a_crash_of_the_run(tmp_path, saved_ecb):
     edition = tmp_path / "edition"
     edition.mkdir()
-    (fx,) = census.run(edition, out=tmp_path / "records", now=NOW, label="run42")
-    (row,) = _rows(fx)
-    assert row["result"] == "not checked"
-    assert "markets/dalian.html" in row["explanation"]
-    assert row["site_edition"] is None and row["page_sha256"] is None
-    assert census.failed([fx]) is True
+    outcomes = census.run(edition, out=tmp_path / "records", now=NOW, label="run42")
+    for outcome in outcomes:
+        (row,) = _rows(outcome)
+        assert row["result"] == "not checked"
+        assert "markets/dalian.html" in row["explanation"]
+        assert row["site_edition"] is None and row["page_sha256"] is None
+        assert census.failed([outcome]) is True
 
 
 def test_an_unavailable_edition_writes_not_checked_for_every_check(tmp_path):
@@ -121,11 +133,12 @@ def test_an_unavailable_edition_writes_not_checked_for_every_check(tmp_path):
         "the Pages artifact of run 123 expired before its census",
         out=tmp_path / "records", now=NOW, label="run123",
     )
-    (fx,) = outcomes
-    (row,) = _rows(fx)
-    assert row["result"] == "not checked"
-    assert row["explanation"] == "edition unavailable: the Pages artifact of run 123 expired before its census"
-    assert row["site_edition"] is None and row["page_sha256"] is None
+    assert [o.check for o in outcomes] == ["fx-cny", "dce"]
+    for outcome in outcomes:
+        (row,) = _rows(outcome)
+        assert row["result"] == "not checked"
+        assert row["explanation"] == "edition unavailable: the Pages artifact of run 123 expired before its census"
+        assert row["site_edition"] is None and row["page_sha256"] is None
     assert census.failed(outcomes) is True
 
 
@@ -139,7 +152,7 @@ def test_a_not_yet_published_source_does_not_fail_the_census(tmp_path, monkeypat
         if not (m := re.match(r'<Cube time="(\d{4}-\d{2}-\d{2})">', line)) or m.group(1) <= "2026-11-23"
     )
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: trimmed.encode("utf-8"))
-    (fx,) = census.run(_edition(tmp_path), out=tmp_path / "records", now=early, label="run42")
+    fx, _dce = census.run(_edition(tmp_path), out=tmp_path / "records", now=early, label="run42")
     assert set(fx.results) == {"not yet published"}
     assert census.failed([fx]) is False
 
@@ -154,7 +167,7 @@ def test_cli_exit_codes(tmp_path):
     )
     assert done.returncode == 1, done.stderr  # not checked: the page is missing
     assert "not checked" in done.stdout
-    assert len(list(out.rglob("*.jsonl"))) == 1
+    assert len(list(out.rglob("*.jsonl"))) == 2  # one per registered check
 
     unknown = subprocess.run(
         [sys.executable, "-m", "verify", "census", "--edition", str(edition), "--check", "nope"],

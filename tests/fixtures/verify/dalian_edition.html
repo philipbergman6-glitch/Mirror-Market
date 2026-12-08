@@ -5,7 +5,9 @@
 <!-- AL1 #640 verifier fixture: the structure of a rendered markets/dalian.html
      (blocks 01 and 05, locators as the product emits them), with SYNTHETIC
      leg values. @USD_PER_CNY@, @CNY_PER_USD@ and @FX_AS_OF@ are filled per
-     test case. -->
+     test case. AL4 #643: the crush block (03) renders withheld, as the product
+     does when its legs share no session; tests/_verify_fakes.py serves DCE
+     quotes matching these synthetic legs. -->
 <meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00">
 <title>Dalian · Mirror Market</title>
 <script>var notANumber = "as of 1999-01-01 0.9999 USD per CNY";</script>
@@ -17,23 +19,27 @@
 <div class="mc" data-verify-leg="DCE Soybean No.2">
 <div class="mc-label">DCE Soybean No.2 · headline</div>
 <div class="mc-delta muted">imported/GMO crush bean</div>
-<div class="mc-val">$570.0<small class="muted"> /MT</small></div>
+<div class="mc-val">570.0<small class="mc-unit"> USD/MT</small></div>
 <div class="mc-delta muted">3,800.00 CNY/MT</div>
 <div class="caption">as of 2026-11-24</div>
 </div>
 <div class="mc" data-verify-leg="DCE Soybean Oil">
 <div class="mc-label">DCE Soybean Oil</div>
-<div class="mc-val">$1,290.0<small class="muted"> /MT</small></div>
+<div class="mc-val">1,290.0<small class="mc-unit"> USD/MT</small></div>
 <div class="mc-delta muted">8,600.00 CNY/MT</div>
 <div class="caption">as of 2026-11-24</div>
 </div>
 <div class="mc" data-verify-leg="DCE Soybean Meal">
 <div class="mc-label">DCE Soybean Meal</div>
-<div class="mc-val">$450.0<small class="muted"> /MT</small></div>
+<div class="mc-val">450.0<small class="mc-unit"> USD/MT</small></div>
 <div class="mc-delta muted">3,000.00 CNY/MT</div>
 <div class="caption">as of 2026-11-24</div>
 </div>
 </div>
+</section>
+<section class="block" data-verify-stratum="7" id="block-crush">
+<div class="block-head"><span class="block-no">03</span><h2>Crush margin</h2></div>
+<div class="empty-state state-stale"><span class="es-label">no data</span> no month all three legs traded on the session</div>
 </section>
 <section class="block" data-verify-stratum="6" id="block-currency">
 <div class="block-head"><span class="block-no">05</span><h2>Currency</h2></div>

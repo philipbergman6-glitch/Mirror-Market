@@ -13,7 +13,9 @@
 Two guards are always on, session-wide (see tests/_guards.py, ticket #84):
 writing anywhere inside the repo's committed `data/history/` raises, and so
 does any outbound socket connect. The network guard is opt-out per test with
-`@pytest.mark.network`; the history guard has no opt-out.
+`@pytest.mark.network`; the history guard has no opt-out. A third, per test:
+the verifier's headless Chrome never starts unless the test is marked
+`network` (`_no_browser`), because a subprocess slips past the socket guard.
 """
 
 from __future__ import annotations
@@ -59,6 +61,26 @@ def _network_marker(request: pytest.FixtureRequest):
         yield
     finally:
         _guards.set_network_allowed(False)
+
+
+@pytest.fixture(autouse=True)
+def _no_browser(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
+    """No test launches Chrome unless marked `network` (AL4 #643).
+
+    The socket guard cannot see a subprocess: an unstubbed DCE check would
+    start a headless Chrome that reaches dce.com.cn on its own. A test gets
+    the verifier's own "no browser" failure instead, which it can assert on.
+    """
+    if request.node.get_closest_marker("network") is not None:
+        yield
+        return
+    from verify import browser
+
+    def refuse(self: browser.HeadlessChrome) -> None:
+        raise browser.BrowserUnavailable("tests never launch a browser (mark the test `network` to allow one)")
+
+    monkeypatch.setattr(browser.HeadlessChrome, "_start", refuse)
+    yield
 
 
 @pytest.fixture(autouse=True)
