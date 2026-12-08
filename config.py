@@ -5277,7 +5277,9 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
 # number in it (`Block.verify_located`) — the FX rate cards
 # (`data-verify-figure="fx-rate"`) and the price-leg cards
 # (`data-verify-leg`). Dalian's price block is here because its CNY/MT home
-# prints are the legs the CNY rate moves; Brazil's is stratum 3 itself, the
+# prints are the legs the CNY rate moves, and both its DCE blocks because
+# stratum 2 grades them against DCE's own quotes (AL4 #643): block 01's legs
+# and the crush's three named-month legs. Brazil's is stratum 3 itself, the
 # two CEPEA indicators (AL5 #644); Argentina's because each MAGyP leg card is
 # a stratum-4 number (AL6 #645). A locator finds an element and
 # asserts nothing: the verifier reads value, unit and date from the visible
@@ -5290,6 +5292,7 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("india", "currency"),
     ("south_africa", "currency"),
     ("dalian", "price"),
+    ("dalian", "crush"),
     ("brazil", "price"),
     ("argentina", "price"),
 })

@@ -48,7 +48,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import agrural, cepea, dinem, ecb, fx_cny, identity, magyp, page, record, tolerances
+from verify import agrural, cepea, dce, dce_closes, dinem, ecb, fx_cny, identity, magyp, page, record, tolerances
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -87,6 +87,13 @@ def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[re
     )
 
 
+def _dce(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return dce_closes.check(
+        edition, dce_closes.DEFAULT_PAGE, source=None, ecb_document=None, ecb_url=ecb.HIST_90D_URL,
+        tolerances_path=tolerances.DEFAULT_PATH, now=now, ledger_edition=ledger_edition,
+    )
+
+
 def _cepea(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
     return cepea.check(
         edition, cepea.DEFAULT_PAGE, documents={}, urls={i.name: i.url for i in cepea.INDICATORS},
@@ -117,6 +124,23 @@ CHECKS: tuple[Check, ...] = (
         # any edition that showed a date before its fix was out.
         retry_cap=timedelta(hours=24),
         run=_fx_cny,
+    ),
+    Check(
+        name="dce",
+        stratum=dce_closes.STRATUM,
+        series=dce_closes.SERIES,
+        page=dce_closes.DEFAULT_PAGE,
+        publisher=dce_closes.PUBLISHER,
+        source_identity=dce.IDENTITY,
+        source_url=dce.report_url("b"),
+        transport=dce_closes.TRANSPORT,
+        # DCE posts a trade date's quotes after its 15:00 CST close (07:00 UTC);
+        # a day covers the 19:00 UTC edition through the next morning (spec #639).
+        retry_cap=timedelta(hours=24),
+        run=_dce,
+        # Block 01 was located for fx-cny; the crush locator is this check's own
+        # (AL4 #643), so the check starts with the first edition that lists both.
+        reads=("dalian/price", "dalian/crush"),
     ),
     Check(
         name="cepea",
