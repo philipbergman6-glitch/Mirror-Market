@@ -54,9 +54,14 @@
         ? `The CFR premium for soybeans from ${esc(FROM[lead.origin] || lead.origin_label)} to China, ${mon(lead.ship_month)} shipment, ${lead.run.chg_cents_bu < 0 ? 'fell' : 'rose'} <b class="num">${f0(Math.abs(lead.run.chg_cents_bu))} ¢/bu</b> from ${dShort(lead.run.since)} to <b class="num">${lead.cents_bu_lo === lead.cents_bu_hi ? f0(lead.cents_bu_lo) : `${f0(lead.cents_bu_lo)} to ${f0(lead.cents_bu_hi)}`} ¢/bu</b> over CBOT on ${dShort(P.as_of)}.`
         : lead ? `China CFR premiums held over the sessions quoted for each current shipment month (to ${dShort(P.as_of)}).`
         : `China CFR premium changes are n/a: every origin is quoted as a range (${dShort(P.as_of)}).`;
+    // Days after the FAS listing snapshot are not checked (#754): never read as days without a flash.
+    const unchecked = isOk(F) ? F.days.filter(d => d.checked === false) : [];
+    const span = !unchecked.length ? 'over the last 10 business days'
+      : F.checked_through ? `from ${dShort(F.window[0])} to ${dShort(F.checked_through)}` : 'in the days read';
+    const uncheckedNote = unchecked.length ? ` ${unchecked.map(d => dShort(d.date)).join(', ')} not checked: ${tidy(unchecked[unchecked.length - 1].not_checked)}.` : '';
     const flashLine = !isOk(F) ? '' : F.totals.china_count
-      ? ` US flash sales to China: <b class="num">${f0(F.totals.china_t)} t</b> in ${F.totals.china_count} ${F.totals.china_count === 1 ? 'sale' : 'sales'} over the last 10 business days${F.totals.unknown_t ? `, plus <b class="num">${f0(F.totals.unknown_t)} t</b> to unknown destinations` : ''}.`
-      : ` No US flash sale to China in the last 10 business days.`;
+      ? ` US flash sales to China: <b class="num">${f0(F.totals.china_t)} t</b> in ${F.totals.china_count} ${F.totals.china_count === 1 ? 'sale' : 'sales'} ${span}${F.totals.unknown_t ? `, plus <b class="num">${f0(F.totals.unknown_t)} t</b> to unknown destinations` : ''}.${uncheckedNote}`
+      : F.checked_through || !unchecked.length ? ` No US flash sale to China ${span}.${uncheckedNote}` : ` US flash sales to China:${uncheckedNote}`;
 
     const brz = isOk(P) ? (P.rows.find(r => r.origin === 'brazil') || P.rows[0]) : null;
     const gulf = isOk(P) ? (P.rows.find(r => r.origin === 'us_gulf') || P.rows[0]) : null;
@@ -70,7 +75,7 @@
       <div class="mod-chinaimport-fig">
         <dt>US flash sales to China, 10 business days</dt>
         <dd>${isOk(F) ? `<span class="big">${f0(F.totals.china_t)}<span class="unit">t</span></span>` : NA(F)}</dd>
-        <dd class="fine">${isOk(F) ? `${F.totals.china_count} of ${F.totals.count} soybean flashes` : ''}</dd>
+        <dd class="fine">${isOk(F) ? `${F.totals.china_count} of ${F.totals.count} soybean flashes${unchecked.length ? `; ${unchecked.length} ${unchecked.length === 1 ? 'day' : 'days'} not checked` : ''}` : ''}</dd>
         <dd class="mod-chinaimport-chips">${isOk(F) ? `${chip(K.flash)} ${chip(`${dShort(F.window[0])} to ${dShort(F.window[1])}`)}` : ''}</dd>
       </div>
       <div class="mod-chinaimport-fig">
@@ -129,11 +134,13 @@
     }
     function flashList(full) {
       if (!isOk(F)) return NA(F);
-      const rows = F.days.filter(d => full || d.soy.length).map(d => {
+      const rows = F.days.filter(d => full || (d.soy && d.soy.length)).map(d => {
+        if (!d.announcements) return `<li class="mod-chinaimport-none"><span class="d">${dShort(d.date)}</span><span class="fine">not checked: ${tidy(d.not_checked)}</span></li>`;
         if (!d.soy.length) return `<li class="mod-chinaimport-none"><span class="d">${dShort(d.date)}</span><span class="fine">${d.announcements.length ? 'no soybean flash (other commodities)' : 'no flash published'}</span></li>`;
         return d.soy.map(s => `<li class="${s.flag ? `is-${s.flag}` : ''}"><span class="d">${dShort(d.date)}</span><span class="dest">${esc(s.destination.replace(/^unknown destinations$/i, 'Unknown'))}</span><span class="v">${tonnes(s.tonnes)}</span><span class="fine my">MY ${esc(s.marketing_year)}</span></li>`).join('');
       }).join('');
       return `<ul class="mod-chinaimport-flash">${rows}</ul>
+        ${unchecked.length ? `<p class="reason">${uncheckedNote.trim()}</p>` : ''}
         ${F.missing_esr.length ? `<p class="reason">Not found in the FAS newsroom: ${esc(F.missing_esr.join(', '))}. Those days may be missing a sale.</p>` : ''}
         <p class="fine">Soybeans only, metric tons, ${dShort(F.window[0])} to ${dShort(F.window[1])}. China and unknown destinations are marked. ${esc(F.threshold_note)} ${esc(F.calendar_note)}${F.holidays_skipped && F.holidays_skipped.length ? ` Holidays skipped: ${F.holidays_skipped.map(dShort).join(', ')}.` : ''}</p>`;
     }
