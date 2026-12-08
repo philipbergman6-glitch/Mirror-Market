@@ -33,6 +33,7 @@ a remedy naming who could resolve it.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from datetime import date, timedelta
 
 import config
@@ -53,7 +54,7 @@ from analysis.opportunities.domain import (
 )
 from analysis.opportunities.signals import Detection
 from analysis.origins import players as players_mod
-from pipeline import reliability
+from pipeline import layer_rows, reliability
 
 log = logging.getLogger(__name__)
 
@@ -221,22 +222,18 @@ def _ingest_blockers(conn, detection: Detection) -> list[Blocker]:
     out: list[Blocker] = []
     for layer in layers:
         try:
-            row = conn.execute(
-                "SELECT status, last_success, last_attempt FROM data_freshness "
-                "WHERE layer_name = ?",
-                (layer,),
-            ).fetchone()
-        except Exception:  # noqa: BLE001 — a missing table is data, not a crash
+            stamps = layer_rows.read_stamps(conn, layer)
+        except sqlite3.OperationalError:  # no data_freshness table: data, not a crash
             continue
-        if not row or row[0] != "failed":
+        if stamps is None or stamps.status != "failed":
             continue
-        if reliability.recovered_in_session(row[1], row[2]):
+        if reliability.recovered_in_session(stamps.last_success, stamps.last_attempt):
             continue
         out.append(Blocker(
             code=BlockerCode.INGEST_OUTAGE,
             message=(
                 f"Our '{layer}' ingest failed on the last run; last good run "
-                f"{str(row[1])[:10] or 'unknown'}. This is our outage, not the market's."
+                f"{str(stamps.last_success or '')[:10] or 'unknown'}. This is our outage, not the market's."
             ),
             remedy="Re-run the pipeline for that layer before acting on this.",
         ))

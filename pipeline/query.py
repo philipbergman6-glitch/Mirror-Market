@@ -607,6 +607,35 @@ def read_board_sessions(commodities: tuple[str, ...]) -> dict[str, dict[str, str
     return out
 
 
+def _cap_to_rows_held(conn: sqlite3.Connection, df: pd.DataFrame) -> pd.DataFrame:
+    """Clip each row's observed_at/last_success to the layer's own rows (#756).
+
+    ``freshness_cap`` says what the cap did per row: NULL when the stamps were
+    within the rows held, else ``clipped: …``, ``withheld: …`` or
+    ``unknown: …`` (``pipeline.layer_rows``).
+    """
+    from pipeline import layer_rows
+
+    df = df.copy()
+    notes: list[str | None] = []
+    for index, row in df.iterrows():
+        observed = _text_or_none(row.get("observed_at"))
+        success = _text_or_none(row.get("last_success"))
+        capped = layer_rows.cap(observed, success, layer_rows.rows_held(conn, str(row["layer_name"])))
+        if "observed_at" in df.columns:
+            df.at[index, "observed_at"] = capped.observed_at
+        df.at[index, "last_success"] = capped.last_success
+        notes.append(capped.note)
+    df["freshness_cap"] = pd.Series(notes, index=df.index, dtype=object)
+    return df
+
+
+def _text_or_none(value: Any) -> str | None:
+    if value is None or (isinstance(value, float) and value != value):  # NULL reads as NaN
+        return None
+    return str(value)
+
+
 def read_freshness() -> pd.DataFrame:
     """
     Read data freshness timestamps for all layers.
@@ -633,6 +662,7 @@ def read_freshness() -> pd.DataFrame:
         except (sqlite3.OperationalError, pd.errors.DatabaseError) as exc:
             logger.warning("Read failed for data_freshness: %s", exc)
             return pd.DataFrame()
+        df = _cap_to_rows_held(conn, df)
 
     for col in (
         "last_success", "last_attempt", "observed_at",

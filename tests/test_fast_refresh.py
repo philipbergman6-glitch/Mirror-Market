@@ -176,6 +176,64 @@ def test_a_layer_missing_entirely_from_coverage_is_refused():
     assert any("absent here" in f for f in verdict.failures)
 
 
+def _with_ice(manifest: dict, observed: str | None) -> dict:
+    """The ICE CT/SB latency entry (#669): not a layer, so not in coverage."""
+    out = dict(manifest)
+    out["latency"] = {"layers": [
+        {"layer": "prices", "observed_at": "2026-08-18T18:15:00+00:00"},
+        {"layer": "ice_softs", "observed_at": observed},
+    ]}
+    return out
+
+
+_UNCHANGED = dict(
+    prices="2026-08-18T18:15:00+00:00",
+    psd="2026-08-01T23:59:59+00:00",
+    weather="2026-08-19T23:59:59+00:00",
+)
+
+
+def test_an_ice_observation_going_backwards_is_refused_behind_an_unchanged_board():
+    """prices' coverage is the newest ticker (CBOT); it cannot show ICE
+    going backwards, so gate 2 reads the ICE entry itself (#669)."""
+    public = _with_ice(_PUBLISHED, "2026-08-14T18:20:00+00:00")
+    candidate = _with_ice(_manifest(_UNCHANGED), "2026-08-13T18:20:00+00:00")
+    verdict = verify_refresh_is_not_a_regression(candidate, public)
+    assert not verdict.promotable
+    assert verdict.failures == (
+        "ice_softs: observation went backwards, "
+        "2026-08-14T18:20:00+00:00 -> 2026-08-13T18:20:00+00:00",
+    )
+
+
+def test_an_ice_observation_lost_is_refused():
+    public = _with_ice(_PUBLISHED, "2026-08-14T18:20:00+00:00")
+    for candidate in (
+        _with_ice(_manifest(_UNCHANGED), None),
+        _manifest(_UNCHANGED),  # no ICE row at all
+    ):
+        verdict = verify_refresh_is_not_a_regression(candidate, public)
+        assert not verdict.promotable
+        assert any(f.startswith("ice_softs:") for f in verdict.failures), verdict.failures
+
+
+def test_a_newer_or_equal_ice_observation_passes():
+    public = _with_ice(_PUBLISHED, "2026-08-14T18:20:00+00:00")
+    for observed in ("2026-08-14T18:20:00+00:00", "2026-08-17T18:20:00+00:00"):
+        verdict = verify_refresh_is_not_a_regression(
+            _with_ice(_manifest(_UNCHANGED), observed), public
+        )
+        assert verdict.promotable, verdict.failures
+
+
+def test_a_public_edition_without_the_ice_entry_has_nothing_to_regress_against():
+    """The first deploy after #669 ships: the published manifest predates it."""
+    verdict = verify_refresh_is_not_a_regression(
+        _with_ice(_manifest(_UNCHANGED), None), _PUBLISHED
+    )
+    assert verdict.promotable, verdict.failures
+
+
 def test_a_tombstoned_page_is_refused_when_it_used_to_render():
     candidate = _manifest(
         {

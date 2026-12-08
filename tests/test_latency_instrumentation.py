@@ -37,6 +37,15 @@ def db(tmp_path, monkeypatch):
 
     monkeypatch.setattr(query, "DB_PATH", db_path)
     store.init_database()
+    # The rows the stamps below describe. A freshness stamp is capped to its
+    # layer's own rows (#756), so a stamp over an empty table reads withheld.
+    import sqlite3
+
+    conn = sqlite3.connect(db_path)
+    with conn:
+        conn.execute("INSERT INTO prices (commodity, Date) VALUES ('Soybeans', '2026-08-18')")
+        conn.execute("INSERT INTO safex_prices (Date, commodity) VALUES ('2026-08-04', 'Soybeans')")
+    conn.close()
     return db_path
 
 

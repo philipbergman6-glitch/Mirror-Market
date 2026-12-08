@@ -58,7 +58,16 @@ from datetime import date, datetime, time, timedelta
 from enum import Enum
 from zoneinfo import ZoneInfo
 
-from config import FX_SESSION_CLOSE_DAY_OFFSET, FX_SESSION_CLOSE_LOCAL, FX_SESSION_TIMEZONE, JSE_MTM_TIMEZONE
+from config import (
+    EXCHANGE_BAR_CLOSE_DAY_OFFSET,
+    EXCHANGE_BAR_CLOSE_LOCAL,
+    EXCHANGE_BAR_TIMEZONE,
+    FX_SESSION_CLOSE_DAY_OFFSET,
+    FX_SESSION_CLOSE_LOCAL,
+    FX_SESSION_TIMEZONE,
+    ICE_US_BAR_CLOSE_WEEKDAY_OFFSET,
+    JSE_MTM_TIMEZONE,
+)
 
 # ---------------------------------------------------------------------------
 # Stages
@@ -100,15 +109,17 @@ class Verdict(str, Enum):
 
 
 class LatencyClass(str, Enum):
-    """The five things a reader treats differently.
+    """The six things a reader treats differently.
 
     They are separated because their *acceptable* staleness differs by two
     orders of magnitude, not because their plumbing does. A weekly CFTC
     report four days old is on time; a board price four days old is an
-    outage.
+    outage. ICE softs are board prices one weekday behind CBOT by the
+    provider's rule (B48 #626), so they are judged on their own (#669).
     """
 
     BOARD_PRICE = "board_price"
+    ICE_SOFTS = "ice_softs"
     PHYSICAL_ORIGIN = "physical_origin"
     FX = "fx"
     FUNDAMENTALS = "fundamentals"
@@ -153,6 +164,14 @@ Named so the refresh slot's fire time and this target are checked against
 each other by tests/test_refresh_slot.py rather than restated in prose.
 """
 
+ICE_ACQUISITION_TARGET = BOARD_ACQUISITION_TARGET + timedelta(days=1)
+"""The ICE CT/SB acquisition objective (#669): the board's, one weekday later.
+
+For a bar whose next weekday follows it directly. A Friday bar's provider
+floor runs over the weekend, and ``LayerMeasurement.acquisition_target``
+adds that excess (48 h, +/-1 h on a clock-change Sunday) to it.
+"""
+
 OBJECTIVES: dict[LatencyClass, LatencyObjective] = {
     LatencyClass.BOARD_PRICE: LatencyObjective(
         latency_class=LatencyClass.BOARD_PRICE,
@@ -171,6 +190,25 @@ OBJECTIVES: dict[LatencyClass, LatencyObjective] = {
             "evidence moves the slot (and this target) earlier. DCE shares the class: "
             "its 10:30 UTC dispatch is ~3h30m after the 15:00 CST close, well inside "
             "it; the DCE backstop's alarm no longer relies on a breach."
+        ),
+    ),
+    LatencyClass.ICE_SOFTS: LatencyObjective(
+        latency_class=LatencyClass.ICE_SOFTS,
+        acquisition_target=ICE_ACQUISITION_TARGET,
+        pipeline_target=_PIPELINE_TARGET,
+        basis=(
+            "Owner decision on #669, 2026-12-08: ICE cotton and sugar are judged one "
+            "weekday behind CBOT. Under the ICE finality rule (B48 #626) Yahoo's ICE "
+            "bar labelled D is final at 00:00 New York ending the next weekday, the "
+            "midnight that also finishes CBOT's bar for that weekday, so the board "
+            "slot's 01:00 New York dispatch (Tue-Sat) that fetches CBOT D fetches ICE "
+            "D-1. The observation is the 14:20 New York close (Cotton No. 2; Sugar "
+            "No. 11 closes 13:00 — ICE Futures U.S. Regular Trading Hours, September "
+            "2026), so a Mon-Thu bar's floor is 33h40m and 36 h — the board's 12 h "
+            "plus one weekday — is 02:20 New York, 2h20m past that midnight (the CBOT "
+            "board gets 2h15m past its own). A Friday bar's floor runs over the "
+            "weekend to Tuesday 00:00, and the weekend is added to the target: it is "
+            "the provider's, not our schedule's."
         ),
     ),
     LatencyClass.FX: LatencyObjective(
@@ -328,14 +366,48 @@ class ObservationClock:
 
 
 @dataclass(frozen=True)
+class BarFinality:
+    """When a provider's bar labelled D stops being unfinished.
+
+    The settlement guard's own rule (``fetchers._settlement.SessionRule``
+    ``.final_at``), restated from the same config constants because this
+    module is stdlib-only; tests/test_latency_ice.py pins the two equal for
+    every label of two years. ``close_local`` on the label moved
+    ``close_weekday_offset`` weekdays forward, then ``close_day_offset``
+    calendar days.
+    """
+
+    timezone: str
+    close_local: tuple[int, int]
+    close_day_offset: int
+    close_weekday_offset: int = 0
+
+    def final_at(self, label: date) -> datetime:
+        day = label
+        for _ in range(self.close_weekday_offset):
+            day += timedelta(days=1)
+            while day.weekday() >= 5:
+                day += timedelta(days=1)
+        day += timedelta(days=self.close_day_offset)
+        return datetime.combine(day, time(*self.close_local), tzinfo=ZoneInfo(self.timezone))
+
+
+@dataclass(frozen=True)
 class LayerLatency:
-    """One trader-critical layer's latency specification."""
+    """One trader-critical layer's latency specification.
+
+    ``finality`` is set where the provider's floor is not one constant: the
+    declared ``provider_delay`` is then the floor of a bar whose next weekday
+    follows it directly, and each measurement takes its own bar's floor from
+    the rule (``LayerMeasurement.provider_floor``).
+    """
 
     layer: str
     latency_class: LatencyClass
     clock: ObservationClock
     provider_delay: timedelta
     provider_delay_basis: str
+    finality: BarFinality | None = None
 
     @property
     def objective(self) -> LatencyObjective:
@@ -386,6 +458,39 @@ _YAHOO_FUTURES_BASIS = (
     "to New York midnight — 9h45m — is the provider's, not our schedule's."
 )
 
+# B48 (#626): Yahoo's ICE US bar labelled D is final at 00:00 New York ending
+# the next weekday after D — the guard's ICE rule, read from the same config.
+# The observation is the later of the two closes, 14:20 New York (Cotton No. 2;
+# Sugar No. 11 closes 13:00, ICE Futures U.S. Regular Trading Hours, September
+# 2026), so a sugar age is a lower bound by up to 80 minutes — the same
+# direction as a day-granular clock. No ICE closure calendar is declared: an
+# ICE holiday reads as a breach (latency.calendars, #399).
+_ICE_CLOSE = ObservationClock("America/New_York", (14, 20))
+_ICE_FINAL = BarFinality(
+    EXCHANGE_BAR_TIMEZONE,
+    EXCHANGE_BAR_CLOSE_LOCAL,
+    EXCHANGE_BAR_CLOSE_DAY_OFFSET,
+    ICE_US_BAR_CLOSE_WEEKDAY_OFFSET,
+)
+_ICE_PROVIDER_DELAY = timedelta(hours=33, minutes=40)
+_YAHOO_ICE_BASIS = (
+    "Yahoo's ICE US cotton/sugar bar labelled D is final only at 00:00 "
+    "America/New_York ending the next weekday after D (B48 #626: 19 values "
+    "served after New York midnight D+1 were later revised; none served after "
+    "this cutoff). From the 14:20 New York close that is 33h40m for a Mon-Thu "
+    "bar and the weekend more for a Friday bar (to Tuesday 00:00), all of it "
+    "the provider's."
+)
+
+ICE_SOFTS = "ice_softs"
+"""The ICE CT/SB latency entry (#669). Not a layer: it is carved out of the
+CBOT board layers' ICE rows, whose own observed_at is the newest bar of any
+ticker — always the CBOT session, one weekday newer than ICE's."""
+
+ICE_SOFTS_COMMODITIES: tuple[str, ...] = ("Sugar", "Cotton")
+"""The commodities the ICE entry is measured from: every Layer 1 commodity
+the guard routes to the ICE rule (pinned by tests/test_latency_ice.py)."""
+
 CBOT_BOARD_LAYERS: tuple[str, ...] = ("prices", "forward_curve")
 """The CBOT board: the layers the 'board' refresh slot fetches and gates on,
 and whose session date the masthead states (owner decision on #622).
@@ -409,6 +514,10 @@ LAYER_LATENCIES: tuple[LayerLatency, ...] = (
         "AKShare republishes the DCE/CZCE daily file after the 15:00 CST close; "
         "no publication timestamp is exposed, so two hours is a stated working "
         "assumption rather than a measurement.",
+    ),
+    LayerLatency(
+        ICE_SOFTS, LatencyClass.ICE_SOFTS, _ICE_CLOSE, _ICE_PROVIDER_DELAY, _YAHOO_ICE_BASIS,
+        finality=_ICE_FINAL,
     ),
     LayerLatency("currencies", LatencyClass.FX, _FX_CLOSE, timedelta(minutes=30), _YAHOO_BASIS),
     # Physical legs. Each hour below is the source's own observed publication
@@ -677,8 +786,34 @@ class LayerMeasurement:
         acquired = self.acquisition
         if acquired is None:
             return None
-        remainder = acquired - self.spec.provider_delay
+        remainder = acquired - self.provider_floor
         return max(remainder, timedelta(0))
+
+    @property
+    def provider_floor(self) -> timedelta:
+        """The provider's share of this bar's acquisition.
+
+        The declared ``provider_delay``, except under a ``finality`` rule,
+        where it is this bar's own: its final instant less its observation.
+        """
+        finality, observed = self.spec.finality, self.stamps.observed_at
+        if finality is None or observed is None:
+            return self.spec.provider_delay
+        session = self.spec.clock.session_of(observed)
+        assert session is not None  # a finality rule needs a session clock
+        return finality.final_at(session) - observed
+
+    @property
+    def acquisition_target(self) -> timedelta:
+        """The objective's acquisition target for this bar.
+
+        The class target is set against the declared floor; a bar whose own
+        floor is longer (an ICE Friday bar, final on Tuesday) gets the
+        difference added, because that time is the provider's.
+        """
+        return self.spec.objective.acquisition_target + (
+            self.provider_floor - self.spec.provider_delay
+        )
 
     def _verdict(self, measured: timedelta | None, target: timedelta) -> Verdict:
         if measured is None:
@@ -687,7 +822,7 @@ class LayerMeasurement:
 
     @property
     def acquisition_verdict(self) -> Verdict:
-        return self._verdict(self.acquisition, self.spec.objective.acquisition_target)
+        return self._verdict(self.acquisition, self.acquisition_target)
 
     @property
     def pipeline_verdict(self) -> Verdict:
@@ -695,7 +830,9 @@ class LayerMeasurement:
 
     @property
     def end_to_end_verdict(self) -> Verdict:
-        return self._verdict(self.end_to_end, self.spec.objective.end_to_end_target)
+        return self._verdict(
+            self.end_to_end, self.acquisition_target + self.spec.objective.pipeline_target
+        )
 
     @property
     def venue_closed(self) -> bool:
@@ -800,16 +937,35 @@ def started_after_objective(
     when the held bar is the newest session as of the fetch start (a stale
     upstream bar is a data problem and stays a breach) and the clock has a
     session close to measure from. Any missing stamp means not proven.
+    Under a ``finality`` rule "newest" is the newest bar the rule had made
+    final, and the target is that bar's own (``acquisition_target``).
     """
     if observed_at is None or fetch_started_at is None:
         return False
     clock = spec.clock
     if clock.granularity is not Granularity.SESSION_CLOSE:
         return False
-    newest = _newest_session_at(clock, fetch_started_at)
+    newest: date | None
+    if spec.finality is not None:
+        # The newest bar the provider had made final, not the newest that had
+        # closed: under the ICE rule the latter is never the one held (#669).
+        newest = _newest_final_session(spec.finality, fetch_started_at)
+    else:
+        newest = _newest_session_at(clock, fetch_started_at)
     if newest is None or clock.session_of(observed_at) != newest:
         return False
-    return fetch_started_at - observed_at > spec.objective.acquisition_target
+    measured = LayerMeasurement(
+        spec=spec, stamps=StageStamps(observed_at=observed_at), granularity=clock.granularity
+    )
+    return fetch_started_at - observed_at > measured.acquisition_target
+
+
+def _newest_final_session(finality: BarFinality, at: datetime) -> date:
+    """The newest weekday label whose bar the rule had made final by ``at``."""
+    day = at.astimezone(ZoneInfo(finality.timezone)).date()
+    while day.weekday() >= 5 or finality.final_at(day) > at:
+        day -= timedelta(days=1)
+    return day
 
 
 def age_at(measurement: LayerMeasurement, now: datetime) -> timedelta | None:

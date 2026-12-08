@@ -661,6 +661,12 @@ def _seed_freshness(conn, layer: str, status: str, last_success: str | None) -> 
 def test_missing_rows_after_a_failed_ingest_says_so(site_db):
     """"no rows" alone cannot tell a rate limit from a market with no source."""
     _seed_freshness(site_db, "india_domestic", "failed", "2026-08-11T00:00:00")
+    # The last good run's rows, long out of the window (#756: a success over
+    # none of its rows is withheld).
+    site_db.execute(
+        "INSERT INTO india_domestic_prices (Date, commodity) VALUES ('2026-08-11', 'Soybean (Mandi MH)')"
+    )
+    site_db.commit()
 
     tier = markets_mod.compute_tiers()["india"]
 

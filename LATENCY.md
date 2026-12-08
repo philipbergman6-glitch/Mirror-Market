@@ -114,6 +114,7 @@ days old is an outage.
 | Class | acquisition | pipeline | end to end |
 |---|---|---|---|
 | **Board price** (CBOT, curve, DCE) | ≤ 12 h | ≤ 25 min | ≤ 12 h 25 m |
+| **ICE softs** (cotton CT, sugar SB; #669) | ≤ 36 h, + the weekend for a Friday bar | ≤ 25 min | ≤ 36 h 25 m (Friday bar ≤ 84 h 25 m) |
 | **FX** | ≤ 6 h | ≤ 25 min | ≤ 6 h 25 m |
 | **Physical origin** (CEPEA, AgRural, Gulf, MAGyP, SAFEX, mandi, EC) | ≤ 8 h | ≤ 25 min | ≤ 8 h 25 m |
 | **Fundamentals** (USDA, CFTC, FAS, EIA, GTR, FRED) | ≤ 24 h | ≤ 25 min | ≤ 24 h 25 m |
@@ -149,9 +150,40 @@ Two of these deserve their reasoning stated here:
   13:15–16:38 UTC landing red — the backstop now does explicitly (§4).
   `tests/test_refresh_slot.py` checks the fire time against this target for
   every weekday of 2026 in both seasons.
-- **One pipeline budget for all five classes.** The work after a fetch does not
+- **ICE softs are one weekday behind CBOT** (owner decision on #669,
+  2026-12-08). Yahoo's ICE US bar labelled D is final only at 00:00 New York
+  ending the *next weekday* (B48 #626). That is the same midnight that
+  finishes CBOT's bar for that weekday. So the board slot at 01:00 New York
+  fetches CBOT D and ICE D−1, and the ICE leg gets its own entry, `ice_softs`,
+  rather than the board's 12 h. Its observation is the **14:20 New York**
+  close. That is Cotton No. 2's close; Sugar No. 11 closes 13:00 (ICE Futures
+  U.S. *Regular Trading Hours*, September 2026). So a sugar age is a lower
+  bound by up to 80 minutes. A Mon–Thu bar's provider floor is **33h40m**,
+  and the objective is **36 h**: the board's 12 h plus one weekday. That puts
+  the deadline at 02:20 New York, 2h20m past the midnight that finalises the
+  bar; the CBOT board gets 2h15m past its own. A Friday bar is final on
+  Tuesday, so its floor runs over the weekend: 81h40m (±1 h on a
+  clock-change Sunday). The weekend is added to that bar's target (84 h),
+  because it is the provider's time, not our schedule's. Each manifest row
+  states the floor and target its bar was judged against
+  (`provider_floor_s`, `acquisition_target_s`), and the operator report says
+  so in the class header.
+  The entry is measured from the ICE rows themselves
+  (`latency.measure.ice_softs_row`): the oldest stored CT/SB session across
+  `prices` and the `forward_curve` snapshot, with the fetch stamps of the
+  layer holding that leg. It is not measured from `prices.observed_at`, which
+  is the newest bar of any ticker and so always the CBOT session. Any CT/SB
+  leg never stored withholds the date. No ICE closure calendar is declared,
+  so a run after an ICE holiday reads `breaches`, never `closed`.
+  **Replayed** over the 47 committed `forward_curve` runs since 2026-11-26,
+  using the curve's own CT/SB legs against its soy legs: 44 runs get the same
+  verdict for ICE and CBOT. Two differ because they predate #636's deploy,
+  when ICE held a bar that was not yet final. The third, 2026-12-02 07:18 UTC,
+  meets ICE and breaches CBOT by 3 minutes, which is the 5-minute gap between
+  the 14:20 and 14:15 New York closes.
+- **One pipeline budget for all six classes.** The work after a fetch does not
   know what class the number belongs to: the same clean, store, generate and
-  deploy path carries all of them. Five copies of one fact would be five things
+  deploy path carries all of them. Six copies of one fact would be six things
   to keep in step.
 
 **A fourth verdict: `closed`** (2026-10-07, #399). A board-price objective
@@ -285,7 +317,13 @@ edition's `manifest.json` through `scripts/latency_report.py
 the run was responsible for is a red run, not a log line. So is a gated layer
 the run cannot show an age for (no observation, no fetch stamp, or no row in
 the manifest): `UNMEASURED` fails the gate, because `unknown` never silently
-meets. The test is the acquisition leg, not the overall verdict, which on a
+meets. The ICE entry (`ice_softs`, §3) is a valid gate layer but **no slot gates
+it yet**. The board slot still fails on `prices,forward_curve` only and
+prints the ICE verdict beside them. Before the gate can name it, the
+entry needs evidence from operation, and a run after an ICE holiday would
+be red with no calendar to excuse it. `--late-start-is-not-a-breach`
+judges an ICE bar by the newest bar the ICE rule had made final, and by
+that bar's own target. The test is the acquisition leg, not the overall verdict, which on a
 published manifest is always `unknown` — the manifest is written before its
 own deploy (review of #630: a failed curve fetch otherwise passed the board
 gate and the backstop read the run as delivered). The gate is scoped
@@ -383,7 +421,11 @@ gates, and the second is new:
 2. `trust.site_promotion.verify_refresh_is_not_a_regression` — does it know at
    least as much as the edition it would replace? It compares the candidate's
    `manifest.json` against the published one: no layer's observation may go
-   backwards or vanish, and no page that rendered may tombstone.
+   backwards or vanish, and no page that rendered may tombstone. The same
+   holds for the ICE entry (§3), read from the manifest's `latency` block.
+   `prices` coverage carries the CBOT session, the newest ticker, so it could
+   not show a CT/SB date going backwards (#669). A published edition that
+   predates the entry has nothing to compare it against.
 
 Failure is a **no-op**. `scripts/refresh_prices.py` exits non-zero before the
 Pages upload step, so the live site is untouched. Exit codes are distinct so CI
@@ -424,7 +466,7 @@ refused by gate 2, and the live site stays as it was.
 | `scripts/latency_report.py` | operator report from the live DB, or from a published manifest with `--manifest URL`; `--fail-on-breach` for CI |
 | `scripts/smoke_site.py --url` | prints `PUBLICATION LATENCY` — generation → publicly readable, the one interval no process can observe from inside itself. Reported, never failed on: a slow Pages deploy is an operational fact, not a reason to alert on a site that published correctly |
 
-**Masthead age:** CBOT-session age; ICE CT/SB rows are one weekday older (24 h; 72 h Tue) and carry their own dates (B48 #626; follow-up [#669](https://github.com/philipbergman6-glitch/Mirror-Market/issues/669)).
+**Masthead age:** CBOT-session age, by decision (#669): the masthead stays CBOT-led. ICE CT/SB rows are one weekday older (24 h; 72 h on Tuesday) and carry their own dates on the rows (B48 #626). Their age is measured and judged by the `ice_softs` entry (§3), in `manifest.json` and `scripts/latency_report.py`. The masthead, the Layer Freshness table and MCP `freshness()` show no ICE line.
 
 ---
 
@@ -572,6 +614,11 @@ exists, the board reaches a reader on the next evening's build, about 26–34 h
 after it settles — accepted by the owner as invariant 11's intended trade. A
 wrong number is worse than a gap: before B47 the page showed day D sooner, but
 the number was the last trade or an overnight print, not the settlement.
+
+**ICE softs (cotton, sugar).** One weekday behind the CBOT board, by the
+provider's rule (B48 #626): the same 01:00 New York board slot fetches
+ICE D−1, about **34 h 45 m** after a Mon–Thu close and about **82 h 45 m**
+after a Friday close (read on Tuesday), against the §3 objective.
 
 **FX.** The London-day close (23:00 UTC in BST, 00:00 UTC in GMT) is publicly
 readable in **1 h 11 m to 3 h 38 m** via the 23:30 catch-up (a 01:11–02:38 UTC

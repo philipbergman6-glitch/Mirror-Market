@@ -414,6 +414,10 @@ def verify_refresh_is_not_a_regression(
 
     3. **No page may go missing or tombstone** that the public edition had.
 
+    Rule 2 also covers a latency entry that is not a layer (the ICE CT/SB
+    entry, #669), read from the ``latency`` block: the layer it is carved
+    from reports only its newest ticker's date.
+
     ``with_world=False`` (a data check run without the world bundle, never
     published) does not count the globe page (index.html) as lost; every
     layer and every other page is held to the same rules.
@@ -472,6 +476,32 @@ def verify_refresh_is_not_a_regression(
             and cand_observed is None
         ):
             regressions.append(f"{layer}: {pub_row.get('status')} -> {cand_row.get('status')}")
+
+    # A latency entry carved out of a layer (ICE CT/SB, #669) states its own
+    # observation, which the layer's coverage row — the newest bar of any of
+    # its tickers — hides. It is held to the same rule. Entries that are
+    # layers are not compared twice.
+    def _entries(manifest: dict, layers: dict[str, dict]) -> dict[str, dict]:
+        return {
+            row["layer"]: row
+            for row in (manifest.get("latency") or {}).get("layers", [])
+            if "layer" in row and row["layer"] not in layers
+        }
+
+    cand_entries = _entries(candidate, cand_cov)
+    for entry, pub_row in _entries(public, pub_cov).items():
+        pub_observed = pub_row.get("observed_at")
+        if pub_observed is None:
+            continue
+        cand_observed = (cand_entries.get(entry) or {}).get("observed_at")
+        if cand_observed is None:
+            regressions.append(
+                f"{entry}: published edition observed {pub_observed}, this candidate has none"
+            )
+        elif cand_observed < pub_observed:
+            regressions.append(
+                f"{entry}: observation went backwards, {pub_observed} -> {cand_observed}"
+            )
 
     def _pages(manifest: dict) -> dict[str, bool]:
         return {

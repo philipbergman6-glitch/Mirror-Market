@@ -123,10 +123,14 @@ class Tolerances:
         return float(value)
 
     @staticmethod
-    def native_allowance(block: dict[str, Any], decimals: int, conversion: float | None = None) -> float:
+    def native_allowance(
+        block: dict[str, Any], decimals: int, conversion: float | None = None, *, display_scale: float = 1.0,
+    ) -> float:
         """The native tolerance, plus each rounding part the block's ``plus`` names.
 
-        Display rounding is half a unit in the last displayed place. Conversion
+        Display rounding is half a unit in the last displayed place, times
+        ``display_scale`` where the page displays another unit than the
+        tolerance's own (stratum 3 prints BRL/MT and grades in BRL/sc). Conversion
         rounding depends on the check's own arithmetic, so the check passes its
         residue as ``conversion``: required where the block names it, refused
         where it does not (it would widen a tolerance the file never granted).
@@ -137,7 +141,7 @@ class Tolerances:
         parts = _plus_parts(str(block.get("name", "stratum")), native)
         allowance = float(native["value"])
         if "display" in parts:
-            allowance += 0.5 * 10 ** -decimals
+            allowance += 0.5 * 10 ** -decimals * display_scale
         if "conversion" in parts:
             if conversion is None or conversion < 0:
                 raise ValueError(

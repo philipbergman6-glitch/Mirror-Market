@@ -5,6 +5,9 @@ real: ``tests/fixtures/verify/dce/`` holds DCE's dayQuotes answers for 2026-12-0
 to 08, read headless through DCE's anti-bot check, and
 ``dalian_dce_edition.html`` is blocks 01, 03 and 05 of the edition published
 2026-12-08 08:45 UTC. Every displayed DCE number on it matched DCE exactly.
+Its located-block manifest (#778) is added, as an edition built with the
+crush locator carries it; that edition predates the locator, so the page
+body's ``data-verify-leg`` on the crush legs is added the same way.
 
 Owner rule 2026-12-01 overrides the ticket's "withheld" box: the record
 commits DCE's value with its attribution, like every other record.
@@ -370,6 +373,8 @@ def test_the_census_registers_the_dce_check_with_a_next_morning_cap():
     assert (check.stratum, check.page, check.publisher) == ("2", "markets/dalian.html", "dce")
     assert check.transport == "independent document"
     assert check.retry_cap.total_seconds() == 24 * 3600
+    # Its start (#778): the first edition built with the crush locator, as well as block 01's.
+    assert check.reads == ("dalian/price", "dalian/crush")
 
 
 def test_the_census_runs_the_dce_check_on_an_edition(tmp_path, monkeypatch):
@@ -381,3 +386,25 @@ def test_the_census_runs_the_dce_check_on_an_edition(tmp_path, monkeypatch):
     assert outcome.results == ("pass",) * 7
     assert outcome.path.name.endswith("-dce-t.jsonl")
     assert census.failed([outcome]) is False
+
+
+def _manifest(listed: str | None):
+    """Edit the fixture's located-block manifest: ``None`` removes it, as on an edition before #778."""
+    def edit(html: str) -> str:
+        start = html.index('<meta name="mirror-market-verify-blocks"')
+        end = html.index(">", start) + 2
+        tag = "" if listed is None else f'<meta name="mirror-market-verify-blocks" content="{listed}">\n'
+        return html[:start] + tag + html[end:]
+    return edit
+
+
+@pytest.mark.parametrize("listed", [None, "dalian/currency dalian/price brazil/price"])
+def test_an_edition_built_before_the_crush_locator_skips_the_dce_check(tmp_path, listed):
+    # A page built before #777's crush locator would read as an unlocated crush (not checked, red);
+    # the census skips it instead, writes nothing and stays green.
+    (outcome,) = census.run(_edition(tmp_path, _manifest(listed)), out=tmp_path / "records", now=NOW,
+                            label="t", checks=census.by_name(["dce"]))
+    assert outcome.path is None and outcome.results == () and outcome.skipped is not None
+    assert "dalian/crush" in outcome.skipped
+    assert census.failed([outcome]) is False
+    assert not (tmp_path / "records").exists()

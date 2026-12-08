@@ -63,6 +63,7 @@ from config import (
     FAST_REFRESH_HISTORY_PERIOD,
     SEED_SHORT_WINDOW_MAX_AGE_DAYS,
 )
+from pipeline import layer_rows
 from pipeline.history import committed_tables
 
 logger = logging.getLogger(__name__)
@@ -247,9 +248,21 @@ def clear_history_tables(path: Path) -> list[str]:
             row[0]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
-        cleared = sorted(t for t in committed_tables() if t in present)
+        governed = committed_tables()
+        cleared = sorted(t for t in governed if t in present)
+        seed_rows = sorted(layer_rows.seed_governed_layers(governed))
         with conn:
             for table in cleared:
+                if table == "data_freshness":
+                    # Split by authority (#756 (a)): a layer whose rows the
+                    # seed carries keeps the seed's own freshness row, the one
+                    # written with those rows; the CSV refills the rest.
+                    marks = ", ".join("?" * len(seed_rows))
+                    conn.execute(
+                        f"DELETE FROM data_freshness WHERE layer_name NOT IN ({marks})",  # noqa: S608 — placeholders only
+                        seed_rows,
+                    )
+                    continue
                 conn.execute(f'DELETE FROM "{table}"')
     finally:
         conn.close()

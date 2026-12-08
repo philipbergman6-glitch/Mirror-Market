@@ -34,7 +34,7 @@ from config import (
     PROCESSOR_CASH_QUOTE_KIND,
     STORAGE_DIR,
 )
-from pipeline import divergence, grading
+from pipeline import divergence, grading, layer_rows
 from pipeline.connection import get_connection, managed_connection
 from pipeline.schema import _CREATE_ARGENTINA_FOB, ALL_SCHEMAS, INDEXES
 
@@ -2189,11 +2189,17 @@ def save_freshness(
         if status in grading.ADVANCES_LAST_SUCCESS:
             prior_success = now
         else:
+            # Carry the prior success forward only as far as the rows it
+            # describes are here (#756): a row restored from a newer run's
+            # CSV than the seed's rows would otherwise outlive the rows.
             row = conn.execute(
-                "SELECT last_success FROM data_freshness WHERE layer_name = ?",
+                "SELECT last_success, observed_at FROM data_freshness WHERE layer_name = ?",
                 (layer_name,),
             ).fetchone()
-            prior_success = row[0] if row else None
+            prior_success = (
+                layer_rows.cap(row[1], row[0], layer_rows.rows_held(conn, layer_name)).last_success
+                if row else None
+            )
         conn.execute(
             """INSERT OR REPLACE INTO data_freshness
                (layer_name, last_success, last_attempt, rows_fetched, status,

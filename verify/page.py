@@ -17,6 +17,11 @@ from dataclasses import dataclass
 from bs4 import BeautifulSoup, Tag
 
 EDITION_META = "mirror-market-generated-at"
+# The located blocks the edition was built with, "<market>/<block>" separated
+# by spaces (#778). An edition built before a check's block was located lists
+# no such entry, or carries no manifest at all: that is the check's start.
+LOCATED_META = "mirror-market-verify-blocks"
+_LOCATED_ENTRY = re.compile(r"^[a-z0-9_]+/[a-z0-9_]+$")
 
 _NUMBER = re.compile(r"^-?\d{1,3}(?:,\d{3})*(?:\.(\d+))?$|^-?\d+(?:\.(\d+))?$")
 _PER = re.compile(r"\b([A-Z]{3}) per ([A-Z]{3})\b")
@@ -88,6 +93,23 @@ def site_edition(soup: BeautifulSoup) -> str:
     if not isinstance(content, str) or not content.strip():
         raise PageReadError(f"the page carries no {EDITION_META} stamp, so the edition it shows is unknown")
     return content.strip()
+
+
+def located_blocks(soup: BeautifulSoup) -> frozenset[str] | None:
+    """The page's located-block manifest; ``None`` when the page carries none (built before #778)."""
+    metas = soup.find_all("meta", attrs={"name": LOCATED_META})
+    if not metas:
+        return None
+    if len(metas) > 1:
+        raise PageReadError(f"the page carries {len(metas)} {LOCATED_META} manifests, not one")
+    content = metas[0].get("content")
+    if not isinstance(content, str):
+        raise PageReadError(f"the page's {LOCATED_META} manifest has no content")
+    entries = content.split()
+    bad = [entry for entry in entries if not _LOCATED_ENTRY.match(entry)]
+    if bad:
+        raise PageReadError(f"the page's {LOCATED_META} manifest lists {bad}, not <market>/<block>")
+    return frozenset(entries)
 
 
 def read_fx_block(html: str, *, series: str) -> FxBlockReading:
