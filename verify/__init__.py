@@ -28,6 +28,8 @@ Run it::
 
     python -m verify fx-cny --edition docs            # live ECB document
     python -m verify fx-cny --edition docs --ecb-xml saved.xml
+    python -m verify dce --edition docs               # stratum 2, live DCE, headless Chrome
+    python -m verify dce --edition docs --dce-dir saved/
     python -m verify cepea --edition docs             # stratum 3, live CEPEA series XLS
     python -m verify agrural --edition docs           # stratum 3u, unverifiable
     python -m verify census --edition docs            # every registered check

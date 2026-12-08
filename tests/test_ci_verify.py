@@ -22,7 +22,8 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import ams_pdf, census, cepea, dinem, ecb
+from tests._verify_fakes import SyntheticDce
+from verify import ams_pdf, census, cepea, dce_closes, dinem, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -58,6 +59,12 @@ def saved_ams(monkeypatch):
     saved = {ams_pdf.URL_3147: FIXTURES / "ams_3147_2026-12-07.pdf",
              ams_pdf.URL_3511: FIXTURES / "ams_3511_2026-11-30_12-04.pdf"}
     monkeypatch.setattr(ams_pdf, "fetch", lambda url: saved[url].read_bytes())
+
+
+@pytest.fixture(autouse=True)
+def synthetic_dce(monkeypatch):
+    """DCE is the census's other network boundary (AL4 #643): serve quotes matching the synthetic legs."""
+    monkeypatch.setattr(dce_closes, "live_source", SyntheticDce)
 
 
 def _site_pages() -> dict[str, str]:

@@ -192,6 +192,37 @@ def test_the_verifier_reads_the_product_rendered_ams_3511_cash_rows(cash_db):  #
     assert {(r.location, r.terms) for r in cash.rows} >= {("CA-South", "delivered · rail")}
 
 
+def test_the_verifier_reads_the_product_rendered_dce_legs(seeded, registry):  # noqa: F811
+    """AL4 #643 seam end to end: block 01's legs and the crush's named legs, read from product markup."""
+    blocks = build_blocks(registry["dalian"], None, seeded, markets=registry, block_ids=("price", "crush"))
+    for block in blocks:
+        assert block.state == "ok", (block.id, block.reason)
+    body = "".join(
+        site_environment().get_template("blocks/_block.html.j2").render(block=block) for block in blocks
+    )
+    html = (
+        '<html><head><meta name="mirror-market-generated-at" content="2026-11-25T19:24:28+00:00">'
+        f"</head><body>{body}</body></html>"
+    )
+    reading = verify_page.read_dce_legs(html)
+
+    assert [(b.block, b.withheld, b.unreadable) for b in reading.blocks] == [("price", None, None),
+                                                                             ("crush", None, None)]
+    price = [leg for leg in reading.legs if leg.block == "price"]
+    assert {leg.series for leg in price} >= {"DCE Soybean No.2", "DCE Soybean Oil"}
+    assert all(leg.figure.unit == "CNY/MT" and leg.contract is None for leg in price)
+
+    crush = next(b for b in blocks if b.id == "crush").data
+    legs = {leg.series: leg for leg in reading.legs if leg.block == "crush"}
+    assert set(legs) == {"DCE crush bean leg", "DCE crush oil leg", "DCE crush meal leg"}
+    for name in ("bean", "oil", "meal"):
+        leg = legs[f"DCE crush {name} leg"]
+        assert leg.contract == crush["legs"][name]["key"]  # the named contract, as rendered
+        assert leg.figure.unit == "USD/MT"
+        assert leg.figure.value == pytest.approx(crush["legs"][name]["usd_mt"], abs=0.05)
+        assert leg.observation_date == crush["as_of"]
+
+
 def test_the_verifier_reads_the_product_rendered_magyp_block(seeded, registry):  # noqa: F811
     """AL6 #645, end to end: Argentina's rendered leg cards in, the stratum-4 reading out."""
     _seed_every_basket_source(seeded)
