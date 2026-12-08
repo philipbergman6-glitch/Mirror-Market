@@ -9,6 +9,7 @@ shows (3147 of 2026-12-07, 3511 for 2026-11-30 – 2026-12-04).
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict
 from datetime import date, datetime, timezone
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from verify import ams, ams_pdf, census, record, tolerances
+from verify import ams, ams_archive, ams_pdf, census, record, tolerances
 
 FIXTURES = Path(__file__).parent / "fixtures"
 VERIFY = FIXTURES / "verify"
@@ -375,3 +376,139 @@ def test_a_prelim_3147_is_not_graded_for_zs_until_the_final_then_stale(tmp_path,
 def test_every_ams_record_says_its_publication_time_is_unknown(tmp_path):
     rows = [*_gulf(_edition(tmp_path)), *_zs(_edition(tmp_path)), *_cash(_edition(tmp_path))]
     assert all("publication time unknown" in r.source_vintage for r in rows)
+
+
+# ---------------------------------------------------------------------------
+# Transcripts: a later census grades an issue AMS has since replaced (owner 2026-12-08)
+# ---------------------------------------------------------------------------
+def _sources(root: Path) -> ams_archive.Sources:
+    return ams_archive.Sources(read=(root,), write=root)
+
+
+def _newer_3147(monkeypatch) -> None:
+    """The fixed URL now serves the 2026-12-08 issue: other bytes, the next day's date."""
+    real = ams_pdf.lines_of
+
+    def lines_of(document: bytes) -> list[str]:
+        lines = real(PDF_3147)
+        if document == PDF_3147:
+            return lines
+        return [line.replace("12/7/2026", "12/8/2026").replace("December 7, 2026", "December 8, 2026")
+                for line in lines]
+
+    monkeypatch.setattr(ams_pdf, "lines_of", lines_of)
+    monkeypatch.setattr(ams_pdf, "fetch", lambda url: PDF_3147 + b"\n% the 8 December issue\n")
+
+
+def test_each_fetched_issue_is_transcribed_once_with_its_hash(tmp_path):
+    root = tmp_path / "sources"
+    for _ in range(2):  # the same PDF twice: one transcript
+        ams.check_gulf(_edition(tmp_path), document=PDF_3147, url=ams_pdf.URL_3147,
+                       tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+    (path,) = (root / "usda_ams" / "3147" / "2026-12-07").glob("*.json")
+    body = json.loads(path.read_text(encoding="utf-8"))
+    sha = hashlib.sha256(PDF_3147).hexdigest()
+    assert path.name == f"{sha[:16]}.json"
+    assert (body["publisher"], body["report"], body["issue"], body["url"]) == ("usda_ams", "3147", "2026-12-07",
+                                                                              ams_pdf.URL_3147)
+    assert (body["pdf_sha256"], body["pdf_bytes"], body["fetched_at"]) == (sha, len(PDF_3147), "2026-12-08T12:00:00Z")
+    assert body["lines"] == ams_pdf.lines_of(PDF_3147)
+
+
+def test_an_issue_ams_has_replaced_is_graded_from_its_transcript(tmp_path, monkeypatch):
+    root = tmp_path / "sources"
+    monkeypatch.setattr(ams_pdf, "fetch", lambda url: PDF_3147)
+    first = ams.check_gulf(_edition(tmp_path), document=None, url=ams_pdf.URL_3147,
+                           tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+    _newer_3147(monkeypatch)
+    later = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    for run in (ams.check_gulf, ams.check_zs):
+        rows = run(_edition(tmp_path), document=None, url=ams_pdf.URL_3147,
+                   tolerances_path=tolerances.DEFAULT_PATH, now=later, sources=_sources(root))
+        assert {r.result for r in rows} == {"pass"}
+        assert all("read from the verifier's transcript of the PDF fetched 2026-12-08T12:00Z" in r.source_vintage
+                   and "sources/usda_ams/3147/2026-12-07/" in r.source_vintage for r in rows)
+    graded = ams.check_gulf(_edition(tmp_path), document=None, url=ams_pdf.URL_3147,
+                            tolerances_path=tolerances.DEFAULT_PATH, now=later, sources=_sources(root))
+    assert [r.source_value for r in graded] == [r.source_value for r in first]
+    # The newer issue is transcribed too, beside the first.
+    assert sorted(p.name for p in (root / "usda_ams" / "3147").iterdir()) == ["2026-12-07", "2026-12-08"]
+
+
+def test_without_a_transcript_the_replaced_issue_is_not_checked_and_says_so(tmp_path, monkeypatch):
+    _newer_3147(monkeypatch)
+    rows = ams.check_gulf(_edition(tmp_path), document=None, url=ams_pdf.URL_3147,
+                          tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(tmp_path / "s"))
+    assert {r.result for r in rows} == {"not checked"}
+    assert all(r.explanation.startswith("source moved on") and "holds no transcript" in r.explanation for r in rows)
+
+
+def test_a_transcript_grades_while_ams_is_down(tmp_path, monkeypatch):
+    root = tmp_path / "sources"
+    ams.check_cash(_edition(tmp_path), document=PDF_3511, url=ams_pdf.URL_3511,
+                   tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+
+    def down(url):
+        raise ams_pdf.SourceUnavailable(f"AMS document {url} could not be fetched: timed out")
+
+    monkeypatch.setattr(ams_pdf, "fetch", down)
+    rows = ams.check_cash(_edition(tmp_path), document=None, url=ams_pdf.URL_3511,
+                          tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+    assert rows and {r.result for r in rows} == {"pass"}
+    without = ams.check_cash(_edition(tmp_path), document=None, url=ams_pdf.URL_3511,
+                             tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=None)
+    assert {r.result for r in without} == {"not checked"}
+    assert all("source down" in r.explanation and "holds no transcript" in r.explanation for r in without)
+
+
+def test_a_final_transcript_is_preferred_to_a_later_prelim(tmp_path, monkeypatch):
+    root = tmp_path / "sources"
+    ams.check_zs(_edition(tmp_path), document=PDF_3147, url=ams_pdf.URL_3147,
+                 tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+    real = ams_pdf.lines_of
+    prelim_pdf = PDF_3147 + b"\n% a later reissue, marked Prelim\n"
+    monkeypatch.setattr(ams_pdf, "lines_of", lambda document: real(PDF_3147) if document == PDF_3147 else
+                        [line.replace("- Final", "- Prelim") for line in real(PDF_3147)])
+    assert ams_pdf.parse_3147_lines(ams_pdf.lines_of(prelim_pdf)).vintage == "Prelim"
+    rows = ams.check_zs(_edition(tmp_path), document=prelim_pdf, url=ams_pdf.URL_3147,
+                        tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+    assert {r.result for r in rows} == {"pass"}
+    assert all("(Final)" in r.source_vintage and "transcript" in r.source_vintage for r in rows)
+
+
+@pytest.mark.parametrize("corrupt", [
+    lambda body: "not json",
+    lambda body: json.dumps({**body, "issue": "2026-12-04"}),
+    lambda body: json.dumps({**body, "lines": []}),
+    lambda body: json.dumps({k: v for k, v in body.items() if k != "url"}),
+    lambda body: json.dumps({**body, "fetched_at": "2026-12-08T12:00:00"}),
+])
+def test_a_transcript_that_cannot_be_read_is_refused_never_skipped(tmp_path, monkeypatch, corrupt):
+    root = tmp_path / "sources"
+    ams.check_gulf(_edition(tmp_path), document=PDF_3147, url=ams_pdf.URL_3147,
+                   tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+    (path,) = (root / "usda_ams" / "3147" / "2026-12-07").glob("*.json")
+    path.write_text(corrupt(json.loads(path.read_text(encoding="utf-8"))), encoding="utf-8")
+    _newer_3147(monkeypatch)
+    rows = ams.check_gulf(_edition(tmp_path), document=None, url=ams_pdf.URL_3147,
+                          tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
+    assert {r.result for r in rows} == {"not checked"}  # red, never a silent pass or skip
+    assert all(r.explanation.startswith("source unreadable: transcript") for r in rows)
+    with pytest.raises(ams_archive.TranscriptError):
+        ams_archive.issue(_sources(root), "3147", "2026-12-07")
+
+
+def test_a_census_hands_its_sources_to_the_ams_checks_and_not_to_the_others(tmp_path, monkeypatch):
+    root = tmp_path / "sources"
+    monkeypatch.setattr(ams_pdf, "fetch", lambda url: {ams_pdf.URL_3147: PDF_3147, ams_pdf.URL_3511: PDF_3511}[url])
+    ams_checks = [c for c in census.CHECKS if c.name.startswith("ams-")]
+    census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run1", checks=ams_checks,
+               sources=_sources(root))
+    assert {p.relative_to(root).parts[:3] for p in root.rglob("*.json")} == {
+        ("usda_ams", "3147", "2026-12-07"), ("usda_ams", "3511", "2026-12-04")}
+    assert [c.name for c in census.CHECKS if c.reads_sources] == ["ams-gulf", "ams-zs", "ams-cash"]
+    _newer_3147(monkeypatch)
+    later = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    outcomes = census.run(_edition(tmp_path), out=tmp_path / "records", now=later, label="run2",
+                          checks=ams_checks[:2], sources=_sources(root))
+    assert {o.check: set(o.results) for o in outcomes} == {"ams-gulf": {"pass"}, "ams-zs": {"pass"}}

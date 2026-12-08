@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import ams_pdf, ecb
+from verify import ams_pdf, cepea, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -30,9 +30,17 @@ ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
 
 
+CEPEA_XLS = {
+    cepea.PARANA.url: FIXTURES / "cepea_soja_parana_2026-11-26_12-07.xls",
+    cepea.PARANAGUA.url: FIXTURES / "cepea_soja_paranagua_2026-11-26_12-07.xls",
+}
+
+
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+    # Every registered check reads its saved publisher document (AL5 #644: CEPEA).
+    monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
 
 
 @pytest.fixture(autouse=True)
@@ -43,14 +51,28 @@ def saved_ams(monkeypatch):
     monkeypatch.setattr(ams_pdf, "fetch", lambda url: saved[url].read_bytes())
 
 
-def _site_tar() -> bytes:
-    html = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
-    html = html.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66").replace("@FX_AS_OF@", "2026-11-24")
-    pages = {"./markets/dalian.html": html.encode("utf-8"),
-             "./markets/cbot.html": (FIXTURES / "cbot_edition.html").read_bytes()}
+def _site_pages() -> dict[str, str]:
+    """An edition every registered check can grade: each page as the product renders it."""
+    dalian = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
+    dalian = (dalian.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66")
+              .replace("@FX_AS_OF@", "2026-11-24"))
+    brazil = (FIXTURES / "brazil_edition.html").read_text(encoding="utf-8")
+    for token, value in (("@PR_LABEL@", "CEPEA/ESALQ Paraná indicator"), ("@PR_BRL@", "2,651.00"),
+                         ("@PR_USD@", "467.5"), ("@PR_AS_OF@", "2026-12-07"),
+                         ("@PG_LABEL@", "CEPEA/ESALQ Paranaguá indicator"), ("@PG_BRL@", "2,749.50"),
+                         ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
+        brazil = brazil.replace(token, value)
+    origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
+    cbot = (FIXTURES / "cbot_edition.html").read_text(encoding="utf-8")
+    return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/cbot.html": cbot,
+            "./origins.html": origins}
+
+
+def _site_tar(pages: dict[str, str] | None = None) -> bytes:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
-        for name, body in pages.items():
+        for name, html in (pages or _site_pages()).items():
+            body = html.encode("utf-8")
             info = tarfile.TarInfo(name)
             info.size = len(body)
             tar.addfile(info, io.BytesIO(body))
@@ -85,14 +107,15 @@ class FakeGitHub:
         self.downloads: list[int] = []
 
     def add(self, workflow: str, run_id: int, published: datetime, *, conclusions=("success", "skipped", "skipped"),
-            artifact_name: str = "github-pages", expired: bool = False, attempt: int = 1) -> bytes:
+            artifact_name: str = "github-pages", expired: bool = False, attempt: int = 1,
+            pages: dict[str, str] | None = None) -> bytes:
         self.runs[workflow].append({"id": run_id, "run_attempt": attempt, "created_at": _iso(published - timedelta(minutes=30)),
                                     "html_url": f"https://github.com/o/r/actions/runs/{run_id}"})
         self.jobs[run_id] = [{"name": "build-deploy", "steps": [
             {"name": "Upload Pages artifact", "conclusion": "success", "completed_at": _iso(published)},
             *_deploy_steps(*conclusions, done=published),
         ]}]
-        tar = _site_tar()
+        tar = _site_tar(pages)
         artifact_id = run_id * 10
         self.artifacts[run_id] = [
             {"id": artifact_id + 1, "name": "pipeline-status", "expired": False, "digest": "sha256:aa"},
@@ -333,3 +356,53 @@ def test_a_run_missing_its_attempt_number_is_refused_not_assumed(tmp_path):
 def test_nothing_published_is_a_green_no_op(tmp_path):
     assert _main(tmp_path, FakeGitHub()) == 0
     assert _logs(tmp_path) == []
+
+
+def test_an_edition_built_before_a_check_existed_is_skipped_logged_and_never_retried(tmp_path):
+    # #778: the deploy before the check merged built a page that lists no
+    # brazil/price locators. The census skips cepea there (no record, green),
+    # logs why, and the next run counts it done.
+    pages = _site_pages()
+    manifest = '<meta name="mirror-market-verify-blocks" content="brazil/currency brazil/price dalian/currency">'
+    assert manifest in pages["./markets/brazil.html"]
+    pages["./markets/brazil.html"] = pages["./markets/brazil.html"].replace(manifest, "")
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2), pages=pages)
+    assert _main(tmp_path, gh) == 0
+    (log,) = _logs(tmp_path)
+    cepea_log = log["checks"]["cepea"]
+    assert cepea_log["records"] is None and cepea_log["results"] == [] and cepea_log["crashed"] is None
+    assert "built before cepea existed" in cepea_log["skipped"]
+    assert log["checks"]["fx-cny"]["skipped"] is None and log["checks"]["fx-cny"]["results"] == ["pass", "pass"]
+    history = _commit(tmp_path)
+    assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
+    assert not (tmp_path / "out").exists() or not list((tmp_path / "out").rglob("*.json"))
+
+
+def test_ams_transcripts_land_beside_the_records_and_a_later_census_grades_from_them(tmp_path, monkeypatch):
+    """AL7 #646 (owner 2026-12-08): the fixed AMS URL serves only its newest issue, so the run's
+    transcripts are committed under verification/sources/ and the next census reads them."""
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    assert _main(tmp_path, gh) == 0
+    written = sorted(p.relative_to(tmp_path / "out").parts[:4] for p in (tmp_path / "out" / "sources").rglob("*.json"))
+    assert written == [("sources", "usda_ams", "3147", "2026-12-07"), ("sources", "usda_ams", "3511", "2026-12-04")]
+    history = _commit(tmp_path)
+    # AMS has posted the next issue; a later edition still shows the 7 December one.
+    pdf = (FIXTURES / "ams_3147_2026-12-07.pdf").read_bytes()
+    real = ams_pdf.lines_of
+    monkeypatch.setattr(ams_pdf, "lines_of", lambda document: real(pdf) if document == pdf else
+                        [line.replace("12/7/2026", "12/8/2026").replace("December 7, 2026", "December 8, 2026")
+                         for line in real(pdf)])
+    monkeypatch.setattr(ams_pdf, "fetch", lambda url: {ams_pdf.URL_3147: pdf + b"\n% 8 Dec\n",
+                                                        ams_pdf.URL_3511: (FIXTURES / "ams_3511_2026-11-30_12-04.pdf")
+                                                        .read_bytes()}[url])
+    gh.add("deploy-dashboard.yml", 502, NOW + timedelta(hours=1))
+    assert _main(tmp_path, gh, now=NOW + timedelta(hours=3), history=history) == 0
+    (log,) = _logs(tmp_path)
+    for check in ("ams-gulf", "ams-zs"):
+        rows = _records(tmp_path, log, check)
+        assert {r["result"] for r in rows} == {"pass"}
+        assert all("transcript" in r["source_vintage"] for r in rows)
+    # Only the new issue is transcribed by the later run: the committed one is never rewritten.
+    assert [p.parts[-2] for p in (tmp_path / "out" / "sources").rglob("*.json")] == ["2026-12-08"]

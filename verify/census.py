@@ -13,6 +13,16 @@ is known without the check: the registry's identity, the page's own edition
 stamp and hash when the page exists, and the tier and kind from the tolerance
 file. Every other field is ``null``, never a guess.
 
+A check starts with the first edition built with the located blocks it reads
+(#778). Every page lists those blocks in ``<meta name="mirror-market-verify-
+blocks">``, from the product's ``VERIFY_LOCATED_BLOCKS``. An edition whose page
+lists none of them, or carries no list, was built before the check existed:
+the census skips the check there, writes no record and stays green, and says
+so. The start is read from the edition itself, so no date is set by hand. An
+edition that lists a block but no longer renders it is graded, and goes red:
+a lost locator is a product regression, never a skip. A check that reads no
+located block (``reads=()``) runs on every edition.
+
 A ``not yet published`` record is not a failure: the publisher has not posted,
 and the workflow retries it until the check's ``retry_cap`` (counted from the
 edition's publication) runs out; the last record then stands (spec #639).
@@ -38,7 +48,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import ams, ams_archive, ams_pdf, ecb, fx_cny, identity, page, record, tolerances
+from verify import agrural, ams, ams_archive, ams_pdf, cepea, ecb, fx_cny, identity, page, record, tolerances
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -55,15 +65,19 @@ class Check:
     stratum: str
     series: str
     page: str
-    publisher: str
+    publisher: str | None  # None where no publisher verifies it (stratum 3u)
     source_identity: str
-    source_url: str
-    transport: str
+    source_url: str | None
+    transport: str | None
     # How long after the edition's publication the workflow keeps retrying a
     # "not yet published" (or "not checked") result before the last record
     # stands. MAGyP's is 72 h (spec #639); the stratum ticket that adds it sets it.
     retry_cap: timedelta
     run: RunCheck
+    # The located blocks the check reads, "<market>/<block>": its start (#778).
+    # Every check but the two below lists them (tests/test_verify_census.py);
+    # fx-cny predates the manifest and agrural reads no number.
+    reads: tuple[str, ...] = ()
     # AL7 #646: a check whose publisher serves only its newest issue keeps
     # transcripts (verify/ams_archive.py); the census hands it their roots as
     # the keyword ``sources``.
@@ -77,6 +91,18 @@ def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[re
     )
 
 
+def _cepea(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return cepea.check(
+        edition, cepea.DEFAULT_PAGE, documents={}, urls={i.name: i.url for i in cepea.INDICATORS},
+        tolerances_path=tolerances.DEFAULT_PATH, now=now, ledger_edition=ledger_edition,
+    )
+
+
+def _agrural(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return agrural.check(edition, agrural.DEFAULT_PAGE, tolerances_path=tolerances.DEFAULT_PATH, now=now,
+                         ledger_edition=ledger_edition)
+
+
 def _ams(run: Callable[..., list[record.Record]], url: str) -> RunCheck:
     def go(edition: Path, now: datetime, ledger_edition: str | None,
            sources: ams_archive.Sources | None = None) -> list[record.Record]:
@@ -86,12 +112,13 @@ def _ams(run: Callable[..., list[record.Record]], url: str) -> RunCheck:
 
 
 def _ams_check(name: str, stratum: str, series: str, source_identity: str, url: str, transport: str,
-               run: Callable[..., list[record.Record]]) -> Check:
+               run: Callable[..., list[record.Record]], reads: tuple[str, ...]) -> Check:
     # AL7 #646. AMS posts 3147 each trading day and 3511 each week; a day
     # covers any edition that showed an issue before the fixed URL served it.
     return Check(name=name, stratum=stratum, series=series, page=ams.DEFAULT_PAGE, publisher=ams.PUBLISHER,
                  source_identity=source_identity, source_url=url, transport=transport,
-                 retry_cap=timedelta(hours=24), run=_ams(run, url), reads_sources=True)
+                 retry_cap=timedelta(hours=24), run=_ams(run, url), reads=reads,
+                 reads_sources=True)
 
 
 CHECKS: tuple[Check, ...] = (
@@ -109,21 +136,54 @@ CHECKS: tuple[Check, ...] = (
         retry_cap=timedelta(hours=24),
         run=_fx_cny,
     ),
+    Check(
+        name="cepea",
+        stratum=cepea.STRATUM,
+        series="CEPEA/ESALQ Paraná + Paranaguá",
+        page=cepea.DEFAULT_PAGE,
+        publisher=cepea.PUBLISHER,
+        # Two documents, so no one source_url: a record from the check itself
+        # names the one it graded against; this fallback names both here.
+        source_identity=(f"CEPEA/ESALQ series XLS, one per indicator (R$ per 60 kg sack): Paraná "
+                         f"{cepea.PARANA.url}, Paranaguá {cepea.PARANAGUA.url}"),
+        source_url=None,
+        transport=cepea.TRANSPORT,
+        # CEPEA states no publication time for the series XLS; its indicator
+        # page posts after 18:01 Brasília (2015 methodology). Two days covers
+        # a next-morning run and one more, past any XLS lag behind the page.
+        retry_cap=timedelta(hours=48),
+        run=_cepea,
+        reads=("brazil/price",),
+    ),
+    Check(
+        name="agrural",
+        stratum=agrural.STRATUM,
+        series=agrural.SERIES,
+        page=agrural.DEFAULT_PAGE,
+        publisher=None,
+        source_identity=agrural.SOURCE_IDENTITY,
+        source_url=None,
+        transport=None,
+        # Nothing to wait for: no publisher exists, so no retry can resolve it.
+        retry_cap=timedelta(0),
+        run=_agrural,
+    ),
     _ams_check("ams-gulf", ams.STRATUM_GULF, ams.SERIES_GULF_LEG, ams.SOURCE_IDENTITY_GULF, ams_pdf.URL_3147,
-               ams.SAME_DOCUMENT, ams.check_gulf),
+               ams.SAME_DOCUMENT, ams.check_gulf, ("cbot/basis",)),
     _ams_check("ams-zs", ams.STRATUM_ZS, ams.SERIES_ZS_BOARD, ams.SOURCE_IDENTITY_ZS, ams_pdf.URL_3147,
-               ams.INDEPENDENT, ams.check_zs),
+               ams.INDEPENDENT, ams.check_zs, ("cbot/basis", "cbot/crush")),
     _ams_check("ams-cash", ams.STRATUM_CASH, ams.SERIES_CASH, ams.SOURCE_IDENTITY_CASH, ams_pdf.URL_3511,
-               ams.INDEPENDENT, ams.check_cash),
+               ams.INDEPENDENT, ams.check_cash, ("cbot/crush",)),
 )
 
 
 @dataclass(frozen=True)
 class Outcome:
     check: str
-    path: Path
+    path: Path | None  # None when skipped: nothing was written
     results: tuple[str, ...]
     crashed: str | None  # the reason when the check did not run to completion
+    skipped: str | None = None  # the reason when the edition predates the check
 
 
 def failed(outcomes: Sequence[Outcome]) -> bool:
@@ -150,13 +210,36 @@ def _page_facts(edition: Path | None, page_name: str) -> tuple[str | None, str |
     return stamp, hashlib.sha256(html).hexdigest()
 
 
+def predates(check: Check, edition: Path) -> str | None:
+    """Why ``edition`` was built before ``check`` existed, or ``None`` when the check runs on it.
+
+    A missing page is not a start: the check runs and says ``not checked``.
+    """
+    if not check.reads:
+        return None
+    path = edition / check.page
+    if not path.is_file():
+        return None
+    listed = page.located_blocks(BeautifulSoup(path.read_bytes().decode("utf-8"), "html.parser"))
+    blocks = ", ".join(check.reads)
+    if listed is None:
+        return (f"edition built before {check.name} existed: {check.page} carries no {page.LOCATED_META} "
+                f"manifest, so its build located none of {blocks}")
+    missing = [block for block in check.reads if block not in listed]
+    if missing:
+        return f"edition built before {check.name} existed: its build did not locate {', '.join(missing)}"
+    return None
+
+
 def _tier_kind_version(check: Check) -> tuple[str, str | None, str]:
     try:
         tol = tolerances.load(tolerances.DEFAULT_PATH)
         block = tol.for_series(check.stratum, check.series)
     except (OSError, tolerances.ToleranceFileError) as exc:
         return "unknown (tolerance file not loaded)", None, f"not loaded: {exc}"
-    return str(block["tier"]), block.get("kind"), tol.stamp
+    kind = block.get("kind")
+    # Stratum 3u's kind is "unverifiable", a result, not a comparison kind.
+    return str(block["tier"]), kind if kind in record.KINDS else None, tol.stamp
 
 
 def _not_checked(
@@ -198,12 +281,18 @@ def run(
 ) -> list[Outcome]:
     """Run each check on ``edition``; a check that raises leaves a ``not checked`` record.
 
+    A check the edition predates is skipped: no record, and the outcome says why.
+
     ``sources``: the transcript roots handed to every check that ``reads_sources``.
     """
     outcomes = []
     for check in checks:
         crashed: str | None = None
         try:
+            skipped = predates(check, edition)
+            if skipped is not None:
+                outcomes.append(Outcome(check=check.name, path=None, results=(), crashed=None, skipped=skipped))
+                continue
             if check.reads_sources:
                 records = check.run(edition, now, ledger_edition, sources=sources)  # type: ignore[call-arg]
             else:
@@ -262,6 +351,9 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
                    checks=checks, ledger_edition=args.ledger_edition,
                    sources=ams_archive.Sources(read=(args.sources,), write=args.sources) if args.sources else None)
     for outcome in outcomes:
+        if outcome.skipped is not None:
+            print(f"{outcome.check}: skipped · {outcome.skipped}")
+            continue
         counts = {result: outcome.results.count(result) for result in dict.fromkeys(outcome.results)}
         crashed = f" · crashed: {outcome.crashed}" if outcome.crashed else ""
         print(f"{outcome.check}: {counts}{crashed} → {outcome.path}")

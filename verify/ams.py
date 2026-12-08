@@ -29,7 +29,9 @@ Three checks, one page (``markets/cbot.html``), one publisher (USDA AMS):
 Each AMS report sits at one fixed URL serving only the newest issue. A
 document older than the page is "not yet published" until it was due, then a
 stale source (not checked). A document newer than the page means the issue the
-page shows can no longer be had from that URL: not checked, with that reason.
+page shows can no longer be had from that URL, so each fetched issue is kept as
+a transcript (``verify/ams_archive.py``) and a later census grades from it;
+with no transcript of the issue shown: not checked, with that reason.
 """
 
 from __future__ import annotations

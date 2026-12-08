@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import sys
 
-from verify import ams, census, fx_cny
+from verify import agrural, ams, census, cepea, fx_cny
 
-CHECKS = {"fx-cny": fx_cny.main, "ams": ams.main, "census": census.main}
+CHECKS = {"fx-cny": fx_cny.main, "cepea": cepea.main, "agrural": agrural.main, "ams": ams.main, "census": census.main}
 
 
 def main(argv: list[str]) -> int:
