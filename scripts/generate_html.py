@@ -1249,6 +1249,9 @@ def generate(
         "briefing_uri": _to_data_uri(briefing_text) if briefing_text else "",
         "briefing_lines": briefing_text.count("\n") + 1 if briefing_text else 0,
         "health_html": _build_health_html(health) if health else "",
+        # Section 12's one line to the accuracy ledger (AL2 #641), from the
+        # committed verification records the ledger page itself reads.
+        "accuracy_pointer": _accuracy_pointer(now),
     }
     # Wayfinding pass: every headline section closes with the market-page
     # block that carries the same subject in depth, resolved against the
@@ -1300,6 +1303,13 @@ def generate(
         from scripts.generate_players import generate_players_page
         artifacts["players"] = generate_players_page(output_dir / "players.html")
     return artifacts
+
+
+def _accuracy_pointer(now: datetime) -> dict:
+    from app.accuracy_ledger import headline_pointer
+    from config import VERIFICATION_RECORDS_DIR
+
+    return headline_pointer(VERIFICATION_RECORDS_DIR, now=now)
 
 
 def static_site_candidate_renderer(*, public_trust_state=None, include_players: bool = False):

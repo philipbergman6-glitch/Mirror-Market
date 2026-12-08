@@ -24,6 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import config
+from app import accuracy_ledger
 from app.block_builders import (
     LEDGER_AWAITING_LABEL,
     LEDGER_STATE_DARK,
@@ -238,6 +239,13 @@ def how_to_read_vocabulary() -> dict[str, dict]:
                  "css": f"tier-pill {tier}"}
                 for tier in (TIER_PAGE, TIER_BRIEF, TIER_STUB)
             ],
+        },
+        "verification": {
+            "title": "Accuracy ledger results",
+            "lede": "Their own pill set, on the accuracy ledger only: a check of a number against "
+                    "the publisher that verifies it. Material or immaterial is printed beside the "
+                    "pill as a separate fact.",
+            "entries": accuracy_ledger.how_to_read_entries(),
         },
         "storms": {
             "title": "Cyclone hazard chips",

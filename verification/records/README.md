@@ -2,7 +2,9 @@
 
 One JSON line per checked number, written by the verifier (`verify/`, spec #639)
 or, for the human CME sitting, through a reviewed PR. This directory is the
-accuracy ledger's only input. It is **not** `data/history/`: the history-guard
+accuracy ledger's only input: `accuracy.html` (`app/accuracy_ledger.py`, AL2 #641)
+renders from these files and nothing else, and refuses to render a record the
+verifier's own validator (`verify/record.py`) rejects. It is **not** `data/history/`: the history-guard
 never sees it.
 
 - **Layout:** `<YYYY-MM-DD of the check>/<verified_at>-<check>.jsonl`. A file is

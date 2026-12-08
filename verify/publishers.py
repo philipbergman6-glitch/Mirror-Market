@@ -2,8 +2,8 @@
 
 A committed record names its verifying ``publisher``, and the record is
 refused when that key has no line here (``record._validate``) rather than
-guessed. The line is for the accuracy ledger page to print beside a check; no
-page reads it yet. Attribution is provenance, not a gate: every value is
+guessed. The accuracy ledger page (``app/accuracy_ledger.py``, AL2 #641)
+prints the line beside every verifying value. Attribution is provenance, not a gate: every value is
 committed (owner rule 2026-12-01, licensing never gates data).
 """
 

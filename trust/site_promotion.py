@@ -91,6 +91,10 @@ def expected_site_paths(*, with_world: bool = True) -> tuple[str, ...]:
         # headline section 11 both link to it, and because the "daily briefing
         # is absent" check below now reads it here.
         "briefing.html",
+        # The accuracy ledger (AL2 #641): a nav utility on every page, so a
+        # run that failed to build it would ship a nav that 404s. Its content
+        # rule below reads it here, like the briefing's.
+        "accuracy.html",
         "players.html",
         # The Phase 2 origin comparison. In the contract rather than optional
         # for the same reason every market URL is: the masthead links to it from
@@ -263,6 +267,22 @@ def verify_site_candidate(
             failures.append("daily briefing is absent")
         if "No briefing data" in briefing_page.get_text(" "):
             failures.append("daily briefing fallback is visible")
+
+    # The ledger renders either its summary or the stated empty state ("No
+    # verification pass has run yet."). A page with neither is a broken
+    # render. A failing *check* never reaches here as a failure: a red row is
+    # content, and a verification result never blocks a deploy (spec #639).
+    accuracy_page = parsed_pages.get("accuracy.html")
+    if accuracy_page is not None:
+        ledger = accuracy_page.select_one("[data-ledger-state]")
+        state = ledger.get("data-ledger-state") if ledger else None
+        summary = accuracy_page.select_one("#summary")
+        if state not in ("ok", "empty") or summary is None:
+            failures.append("accuracy ledger is absent")
+        elif state == "empty" and "No verification pass has run yet." not in summary.get_text(" "):
+            failures.append("accuracy ledger empty state is unlabelled")
+        elif state == "ok" and accuracy_page.select_one("[data-ledger-edition]") is None:
+            failures.append("accuracy ledger edition id is not rendered")
 
     # The globe's edition date, rendered by the server from the bundle's
     # edition.json: the one statement of which day the front page shows. A
