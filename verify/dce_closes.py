@@ -81,7 +81,7 @@ def _base(ctx: _Context, series: str, **fields: Any) -> record.Record:
         "page_sha256": ctx.page_sha256, "stratum": STRATUM, "series": series, "displayed_value": None,
         "displayed_unit": None, "observation_date": None, "contract_or_window": None, "fx_date": None,
         "event_class": "ordinary", "tier": ctx.block["tier"], "kind": ctx.block["kind"],
-        "source_identity": dce.IDENTITY, "source_url": dce.report_url("b"), "source_vintage": None,
+        "source_identity": dce.IDENTITY, "source_url": dce.ORIGIN, "source_vintage": dce.VINTAGE_NOTE,
         "transport": TRANSPORT, "source_value": None, "source_unit": None, "conversion": None,
         "delta_native": None, "delta_usd_mt": None, "tolerance": None, "threshold": None, "band": None,
         "tolerance_version": ctx.tolerances.stamp, "result": "not checked", "material": None,
@@ -92,12 +92,21 @@ def _base(ctx: _Context, series: str, **fields: Any) -> record.Record:
     return record.Record(**defaults)
 
 
+def _leg_variety(leg: page.PriceLeg) -> str | None:
+    try:
+        return dce.variety_of_contract(leg.contract) if leg.contract else dce.variety_of_label(leg.series)
+    except ValueError:
+        return None
+
+
 def _leg_fields(leg: page.PriceLeg) -> dict[str, Any]:
+    variety = _leg_variety(leg)
     return {
         "displayed_value": leg.figure.text, "displayed_unit": leg.figure.unit,
         "observation_date": leg.observation_date, "fx_date": leg.fx_date,
         "contract_or_window": leg.contract,
         "source_identity": CRUSH_IDENTITY if leg.block == "crush" else dce.IDENTITY,
+        "source_url": dce.report_url(variety) if variety else dce.ORIGIN,
     }
 
 
@@ -139,7 +148,10 @@ def _rates(ctx: _Context) -> ecb.ReferenceRates:
 
 
 def _source_problem(exc: Exception) -> str:
-    kind = "source down" if isinstance(exc, dce.SourceUnavailable) else "source unreadable"
+    if isinstance(exc, dce.NoBrowser):
+        kind = "verifier setup"  # our missing Chrome, never blamed on DCE
+    else:
+        kind = "source down" if isinstance(exc, dce.SourceUnavailable) else "source unreadable"
     return f"{kind}: {exc}"
 
 
@@ -199,6 +211,10 @@ def _grade_block01(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Reco
     held = session.most_held
     if held is not None and held.contract not in named:
         notes.append(f"DCE's most-held {variety.code} contract that day is {held.contract}")
+    untraded = [q.contract for q in (matches or [target]) if q.volume == 0]
+    if untraded:
+        notes.append(f"{' and '.join(untraded)} did not trade on {day} (volume 0); DCE's close for it is a "
+                     f"carried price, not a traded one")
     if not matches:
         settled = [q for q in session.quotes if q.settlement is not None and within(value - q.settlement, allowance)]
         if settled:

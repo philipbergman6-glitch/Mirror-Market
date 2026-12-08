@@ -215,6 +215,18 @@ def test_two_contracts_at_the_displayed_close_are_both_named(tmp_path):
     assert no2.contract_or_window == "b2701 or b2702 (inferred)"
 
 
+def test_a_matched_contract_that_did_not_trade_says_its_close_is_carried(tmp_path):
+    copy = _saved_copy(tmp_path, edit_rows=("dce_dayquotes_b_20261207.json", "b2701", "volumn", 0))
+    no2 = _by_series(_check(tmp_path, source=dce.SavedDce(copy)))["DCE Soybean No.2"]
+    assert no2.result == "pass"
+    assert "b2701 did not trade" in no2.explanation and "carried price" in no2.explanation
+
+
+def test_a_traded_match_carries_no_untraded_note(tmp_path):
+    no2 = _by_series(_check(tmp_path))["DCE Soybean No.2"]
+    assert "did not trade" not in no2.explanation
+
+
 def test_a_crush_leg_off_by_a_display_unit_is_an_immaterial_discrepancy(tmp_path):
     records = _check(tmp_path, edit=lambda h: h.replace("$543.7", "$544.0"))
     bean = _by_series(records)["DCE crush bean leg"]
@@ -261,6 +273,10 @@ def test_a_source_that_cannot_be_reached_is_not_checked_with_the_reason(tmp_path
     assert {r.result for r in records} == {"not checked"}
     assert all("anti-bot" in r.explanation for r in records)
     assert all(r.source_value is None and r.delta_native is None for r in records)
+    rows = _by_series(records)
+    assert rows["DCE Soybean Meal"].source_url == dce.report_url("m")  # each leg points at its own variety
+    assert rows["DCE crush oil leg"].source_url == dce.report_url("y")
+    assert all(r.source_vintage == "publication time not stated" for r in records)
 
 
 def test_a_missing_explicit_chrome_is_refused_with_its_path(tmp_path, monkeypatch):
@@ -274,6 +290,43 @@ def test_no_browser_is_not_checked_not_a_crash(tmp_path):
     records = _check(tmp_path, source=dce.LiveDce())
     assert {r.result for r in records} == {"not checked"}
     assert all("no headless browser" in r.explanation for r in records)
+    # The verifier's own missing Chrome is its setup, never filed as DCE being down.
+    assert all(r.explanation.startswith("verifier setup") for r in records)
+
+
+class _FlakyPage:
+    """``LiveDce._open_page`` stand-in: refuses the first ``refusals`` browsers, then opens."""
+
+    def __init__(self, refusals: int, error: type[dce.SourceUnavailable] = dce.SourceUnavailable) -> None:
+        self.refusals, self.error, self.calls = refusals, error, 0
+
+    def __call__(self, live: dce.LiveDce):
+        self.calls += 1
+        if self.calls <= self.refusals:
+            raise self.error(f"refused #{self.calls}")
+        return "page"
+
+
+def test_a_browser_held_at_the_challenge_gets_one_fresh_retry(monkeypatch):
+    # Probe run 48030724307: the runner's first browser timed out at the challenge, a fresh one passed.
+    flaky = _FlakyPage(refusals=1)
+    monkeypatch.setattr(dce.LiveDce, "_open_page", lambda live: flaky(live))
+    assert dce.LiveDce()._page() == "page" and flaky.calls == 2
+
+
+def test_two_refused_browsers_are_source_down_with_both_reasons(monkeypatch):
+    flaky = _FlakyPage(refusals=2)
+    monkeypatch.setattr(dce.LiveDce, "_open_page", lambda live: flaky(live))
+    with pytest.raises(dce.SourceUnavailable, match="refused #1; refused #2"):
+        dce.LiveDce()._page()
+
+
+def test_no_browser_is_not_retried(monkeypatch):
+    flaky = _FlakyPage(refusals=5, error=dce.NoBrowser)
+    monkeypatch.setattr(dce.LiveDce, "_open_page", lambda live: flaky(live))
+    with pytest.raises(dce.NoBrowser):
+        dce.LiveDce()._page()
+    assert flaky.calls == 1
 
 
 def test_an_unreadable_ecb_document_leaves_crush_legs_not_checked_but_grades_block_01(tmp_path):

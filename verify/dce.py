@@ -40,6 +40,10 @@ IDENTITY = (
     "a different publisher's document"
 )
 _CHALLENGE_TIMEOUT_S = 45.0
+# A GitHub runner's first browser was held at the challenge past the timeout and a
+# fresh one went straight through (probe run 48030724307, 2026-12-08), so the page
+# gets one more browser before DCE is reported down.
+_PAGE_ATTEMPTS = 2
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,10 @@ class SourceUnavailable(RuntimeError):
     """DCE could not be reached, or refused the browser."""
 
 
+class NoBrowser(SourceUnavailable):
+    """The verifier has no headless browser to read DCE with: its own setup, not DCE."""
+
+
 class DceDocumentError(ValueError):
     """DCE answered, but not with a document this parser can trust."""
 
@@ -100,6 +108,7 @@ class Quote:
     close: float | None        # 收盘价
     settlement: float | None   # 结算价
     open_interest: int | None  # 持仓量
+    volume: int | None         # 成交量; 0 means the contract did not trade, and DCE's close is a carried price
 
 
 @dataclass(frozen=True)
@@ -154,12 +163,13 @@ def parse_day_quotes(document: bytes | str, variety: str, trade_date: date) -> D
             continue  # 小计 / 总计: the variety's subtotal and total rows
         if not isinstance(contract, str) or not contract_shape.match(contract):
             raise DceDocumentError(f"{what}: the answer lists {contract!r}, not a {variety} contract")
-        interest = row.get("openInterest")
+        interest, volume = row.get("openInterest"), row.get("volumn")  # DCE's own spelling
         quotes.append(Quote(
             contract=contract,
             close=_price(row.get("close"), f"{what} {contract} close"),
             settlement=_price(row.get("clearPrice"), f"{what} {contract} clearPrice"),
             open_interest=int(interest) if isinstance(interest, (int, float)) else None,
+            volume=int(volume) if isinstance(volume, (int, float)) else None,
         ))
     return DayQuotes(variety=variety, trade_date=trade_date, quotes=tuple(quotes))
 
@@ -242,11 +252,22 @@ class LiveDce:
     def _page(self) -> browser.HeadlessChrome:
         if self._browser is not None:
             return self._browser
+        refusals: list[str] = []
+        for _ in range(_PAGE_ATTEMPTS):
+            try:
+                self._browser = self._open_page()
+                return self._browser
+            except NoBrowser:
+                raise
+            except SourceUnavailable as exc:
+                refusals.append(str(exc))
+        raise SourceUnavailable(f"{_PAGE_ATTEMPTS} fresh browsers, each refused: " + "; ".join(refusals))
+
+    def _open_page(self) -> browser.HeadlessChrome:
         try:
             chrome = browser.HeadlessChrome(self._chrome).__enter__()
         except browser.BrowserUnavailable as exc:
-            raise SourceUnavailable(f"no headless browser to read DCE with: {exc}") from exc
-        self._browser = chrome
+            raise NoBrowser(f"no headless browser to read DCE with: {exc}") from exc
         try:
             chrome.navigate(report_url("b"))
             # The challenge page (HTTP 412, untitled) runs its script, sets a cookie
@@ -260,10 +281,10 @@ class LiveDce:
                     )
                 time.sleep(0.5)
         except browser.BrowserUnavailable as exc:
-            self.close()
+            chrome.close()
             raise SourceUnavailable(f"DCE's report page could not be loaded: {exc}") from exc
         except SourceUnavailable:
-            self.close()
+            chrome.close()
             raise
         return chrome
 

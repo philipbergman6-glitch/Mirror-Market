@@ -25,7 +25,7 @@ class SyntheticDce:
         if trade_date != LAST_TRADE_DATE or variety not in _CLOSES:
             raise dce.SourceUnavailable(f"no synthetic DCE answer for {variety} {trade_date}")
         contract, close = _CLOSES[variety]
-        return dce.DayQuotes(variety, trade_date, (dce.Quote(contract, close, close + 4, 100_000),))
+        return dce.DayQuotes(variety, trade_date, (dce.Quote(contract, close, close + 4, 100_000, 50_000),))
 
     def url_for(self, variety: str, trade_date: date) -> str:
         return f"synthetic: {variety} {trade_date}"
