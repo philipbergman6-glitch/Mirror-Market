@@ -33,7 +33,8 @@ the JSE prints whole rand, and the page prints 2 dp. Identity checks
 The USD/MT size of a delta uses the verifier's own ECB cross (USD per EUR ÷
 ZAR per EUR) of the displayed date, or the latest prior fix at most 3 days
 old (A1). It only sizes a delta against the economic threshold. The ZAR rate
-itself is graded under stratum 6 (AL8 #647).
+itself belongs to stratum 6 (AL8 #647), not yet built: until it is, the
+displayed ZAR rate is not graded anywhere.
 
 Only the soybean card is stratum 10. The sunflower card in the same block is
 read and left without a record: it is not a basket number.
@@ -129,6 +130,10 @@ class SourceUnavailable(RuntimeError):
 
 class XlsDocumentError(ValueError):
     """The JSE answered, but not with an MTM file this parser can trust."""
+
+
+def _utc(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat(timespec="minutes").replace("+00:00", "Z")
 
 
 def archive_url(day: date) -> str:
@@ -245,11 +250,19 @@ def parse(content: bytes) -> MtmFile | NoFile:
     start = found[0]
     months: dict[str, Month] = {}
     for r in range(start + 1, sheet.nrows):
+        first = sheet.cell(r, 0)
+        if first.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK):
+            if all(sheet.cell(r, c).ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK) for c in range(sheet.ncols)):
+                continue  # a blank row never ends a section (late-2009 files put one after every month)
+            break  # a footer row (margin interest, the international prices table)
+        if first.ctype != xlrd.XL_CELL_TEXT:
+            # Older vintages store the month as an Excel date serial; this parser reads text months only.
+            raise XlsDocumentError(f"row {r + 1} under {column_a[start]!r}: month cell {first.value!r} is not text")
         text = column_a[r]
         month = _MONTH.match(text)
         if month is None:
-            if text == "" or _TITLE.match(text):
-                break  # the next section, or the end of the price table
+            if _TITLE.match(text):
+                break  # the next section
             raise XlsDocumentError(f"row {r + 1} under {column_a[start]!r}: {text!r} is neither a month nor a title")
         if month[1] not in _MONTHS:
             raise XlsDocumentError(f"row {r + 1}: {text!r} names no calendar month")
@@ -288,6 +301,7 @@ class Card:
     contract: str | None
     as_of: str
     event_class: str
+    says_settlement: bool  # the card's visible text calls something a settlement
 
 
 @dataclass(frozen=True)
@@ -318,7 +332,8 @@ def _read_card(card: Tag, label: str) -> Card:
     rolled = any(m[3] == dates[0] for m in _ROLL.finditer(text))
     return Card(label=label, text=prints[0], value=value, decimals=decimals,
                 contract=contracts[0] if contracts else None, as_of=dates[0],
-                event_class="contract_roll" if rolled else "ordinary")
+                event_class="contract_roll" if rolled else "ordinary",
+                says_settlement="settlement" in text.casefold())
 
 
 def read_block(html: str) -> Reading:
@@ -524,6 +539,9 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
         return _metadata_fail(ctx, card, f"label: the block calls its number {kind or 'nothing'!r}, not "
                                          f"{_LABEL!r}; the JSE file holds the exchange's MTM, so a number "
                                          "under another label is not the one this stratum verifies")
+    if card.says_settlement:
+        return _metadata_fail(ctx, card, "label: the card calls the JSE's mark a settlement; it is the exchange's "
+                                         "MTM, and nothing proves it the official settlement (invariant 3)")
     if card.contract is None:
         return _metadata_fail(ctx, card, "contract not identified: the card names no contract, so the session's "
                                          "headline month cannot be checked")
@@ -536,7 +554,7 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
         if ctx.checked_at < due:
             return _base(ctx, card, result="not yet published", explanation=(
                 f"the JSE has not posted AGR{shown:%m%d}.xls for {shown}; it is overdue at "
-                f"{due.isoformat(timespec='minutes').replace('+00:00', 'Z')}. Publication lag is an availability "
+                f"{_utc(due)}. Publication lag is an availability "
                 "fact, never a discrepancy"))
         previous, unread = _carried(ctx, card, shown)
         if previous is not None:
@@ -550,7 +568,7 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
                 **_sized_or_none(ctx, card, card.value - month.mtm))
         return _base(ctx, card, explanation=(
             f"source stale, or no session: the JSE archive holds no file for {shown} past its due time "
-            f"({due.isoformat(timespec='minutes').replace('+00:00', 'Z')}), and the displayed value is not the "
+            f"({_utc(due)}), and the displayed value is not the "
             f"previous session's mark" + (f"; {unread}" if unread else "")))
     if got.session != shown:
         return _base(ctx, card, explanation=(
@@ -566,27 +584,30 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
     delta = card.value - headline.mtm
     graded = {**found, "source_value": headline.mtm, "delta_native": round(delta, 6)}
     others = [m for m in got.months.values() if m.code != headline.code and within(card.value - m.mtm, allowance)]
-    matches = f"; the displayed value equals the {', '.join(f'{m.code} MTM {m.mtm:g}' for m in others)}" if others else ""
+    equal = ", ".join(f"{m.code} MTM {m.mtm:g}" for m in others)
+    matches = f"; the displayed value equals the {equal}" if others else ""
 
     if card.contract != headline.code:
         listed = got.months.get(card.contract)
         shown_month = (f"{card.contract} (open interest {listed.open_interest}, MTM {listed.mtm:g})" if listed
                        else f"{card.contract}, a month the file does not list")
+        # A value that is not the shown month's mark on D may be its mark on D-1, re-stamped: say so too.
+        previous = None
+        if listed is None or not within(card.value - listed.mtm, allowance):
+            previous, _ = _carried(ctx, card, shown)
+        carried = (f"; the displayed value is also the {previous.session} MTM of {card.contract}, a carried-forward "
+                   f"mark re-stamped {shown}") if previous is not None else ""
         return _metadata_fail(
             ctx, card, f"contract mismatch: the headline month on {shown} (largest open interest) is "
                        f"{headline.code} (open interest {headline.open_interest}, MTM {headline.mtm:g}); the page "
-                       f"shows {shown_month}{matches}",
+                       f"shows {shown_month}{matches}{carried}",
             **graded, **_sized_or_none(ctx, card, delta))
 
+    if within(delta, allowance):
+        return _base(ctx, card, **graded, **_sized_or_none(ctx, card, delta), result="pass", material=False)
     sized = _sized(ctx, card, delta)
     if not isinstance(sized, str):
         graded.update(sized)
-    impact = Impact(leg=SERIES, delta_usd_mt=graded.get("delta_usd_mt") or 0.0, threshold_usd_mt=threshold)
-    grade = grade_exact(delta, allowance, [impact])
-    if grade.result == "pass":
-        if isinstance(sized, str):
-            graded["conversion"] = f"none in ZAR/MT: compared as printed; USD/MT effect not struck: {sized}"
-        return _base(ctx, card, **graded, result="pass", material=False)
     if others:
         return _metadata_fail(ctx, card, f"wrong contract: the displayed value misses the {headline.code} MTM "
                                          f"{headline.mtm:g}{matches}", **graded)
@@ -601,6 +622,8 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
         return _base(ctx, card, **graded, explanation=(
             f"a {delta:+g} ZAR/MT difference from the {headline.code} MTM was found, but its USD/MT size cannot "
             f"be struck to judge materiality: {sized}"))
+    grade = grade_exact(delta, allowance, [Impact(leg=SERIES, delta_usd_mt=sized["delta_usd_mt"],
+                                                  threshold_usd_mt=threshold)])
     where = "above" if grade.material else "within"
     note = f"; wrong date not ruled out: {unread}" if unread else ""
     return _base(ctx, card, **graded, result="discrepancy", material=grade.material, disposition="unexplained",

@@ -659,7 +659,8 @@ the previous session's mark is a wrong date (a carried-forward mark re-stamped),
 including on a date the JSE posted no file for once that file is overdue
 (17:00 Johannesburg + 24 h); before that it is `not yet published`, after it,
 with no match, `not checked` (stale, or no session). The USD/MT size of a delta
-uses the verifier's own ECB ZAR cross; the ZAR rate itself is stratum 6 (#647).
+uses the verifier's own ECB ZAR cross; grading the displayed ZAR rate itself is stratum 6's job (AL8 #647),
+not yet built.
 The sunflower card in the same block is not stratum 10 and gets no record.
 
 **The regime runs as its own workflow (AL3 #642), never as a deploy step.**

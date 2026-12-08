@@ -49,7 +49,7 @@ def _layer(block: dict, name: str) -> dict:
 # ── basket ─────────────────────────────────────────────────────────────────
 
 
-def test_availability_basket_is_basket_v1s_nine_layers() -> None:
+def test_availability_basket_is_basket_v1s_ten_layers() -> None:
     # Pinned to docs/plans/source-reliability-a19.md §1: strata 1-6 and 9,
     # plus the Layer 11b closes the Gulf basis strikes on (B37 #534); derived
     # strata 7-8 have no layer of their own.

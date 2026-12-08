@@ -194,7 +194,7 @@
       "band": null,
       "identity_checks": ["contract month (the session's headline: largest open interest)", "session date", "'JSE MTM' label"],
       "since": "2026-12-08",
-      "notes": "Re-scoped by the owner 2026-12-08 (#650): since #706 the page shows the JSE's own MTM (Layer 18b), so the verifying document is the JSE's dated archive file AGR<MMDD>.xls for the displayed session, not Grain SA's last-traded table (59 sessions measured: last trade = MTM on 9, median |delta| 7 ZAR/MT, max 270). Whole rand, so the only allowance is our display rounding. The exchange's mark, never a settlement. USD/MT sizing uses the verifier's own ECB ZAR cross; the ZAR rate is graded under stratum 6."
+      "notes": "Re-scoped by the owner 2026-12-08 (#650): since #706 the page shows the JSE's own MTM (Layer 18b), so the verifying document is the JSE's dated archive file AGR<MMDD>.xls for the displayed session, not Grain SA's last-traded table (59 sessions measured: last trade = MTM on 9, median |delta| 7 ZAR/MT, max 270). Whole rand, so the only allowance is our display rounding. The exchange's mark, never a settlement. USD/MT sizing uses the verifier's own ECB ZAR cross; grading the displayed ZAR rate itself is stratum 6's job (AL8 #647, not yet built)."
     }
   }
 }

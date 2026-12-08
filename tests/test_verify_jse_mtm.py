@@ -287,3 +287,16 @@ def test_a_contract_roll_on_the_session_is_stated_in_the_event_class(tmp_path, s
 def test_live_archive_file_parses():  # pragma: no cover — opt-in, RUN_NETWORK_TESTS=1
     parsed = jse_mtm.parse(jse_mtm.fetch(jse_mtm.archive_url(date(2026, 12, 7))))
     assert isinstance(parsed, jse_mtm.MtmFile) and parsed.months["MAR27"].mtm == 9387.0
+
+
+def test_a_card_calling_the_mark_a_settlement_is_a_label_metadata_fail(tmp_path, served):
+    _, (row,) = _run(tmp_path, _edition(tmp_path, ("contract MAR27", "contract MAR27 · settlement")))
+    assert row["result"] == "metadata fail" and "calls the JSE's mark a settlement" in row["explanation"]
+
+
+def test_a_re_stamped_mark_under_a_rolled_headline_names_both_the_contract_and_the_date(tmp_path, served):
+    # The card shows MAY27 (not the headline) at 9,127: MAY27's 12-04 mark, not its 12-07 one (9,073).
+    edition = _edition(tmp_path, ("contract MAR27", "contract MAY27"), ("9,387.00 ZAR/MT", "9,127.00 ZAR/MT"))
+    _, (row,) = _run(tmp_path, edition)
+    assert row["result"] == "metadata fail" and row["explanation"].startswith("contract mismatch")
+    assert "the 2026-12-04 MTM of MAY27, a carried-forward mark re-stamped 2026-12-07" in row["explanation"]
