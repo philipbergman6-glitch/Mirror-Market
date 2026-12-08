@@ -633,7 +633,11 @@ product imports only `verify.record` and `verify.publishers` from the
 verifier (the boundary stays one-way). A pass is the records sharing one
 `verified_at`; its edition is the `ledger_edition` it carries, else
 `L-<UTC date>-<n>`, and each edition's sha256 covers every record up to it, so
-an earlier edition's id and hash survive every later pass. Every basket v1
+an earlier edition's id and hash survive every later-dated pass. A pass that
+lands back-dated (a `verified_at` before an edition already shown — a human
+sitting merged after later script passes) or names an id a derived edition
+holds would rewrite earlier editions, so such runs pass `--ledger-edition`
+with a fresh id and land in order. Every basket v1
 stratum is a row (names pinned to `tolerances.json` by test); one without a
 record reads `not checked`. Page thresholds are product config
 (`ACCURACY_LEDGER_CADENCE_DAYS`, `ACCURACY_LAPSE_CADENCES`,

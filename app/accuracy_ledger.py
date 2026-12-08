@@ -27,14 +27,19 @@ What the page shows, and the rules it keeps:
   pass whose records carry a ``ledger_edition`` belongs to that edition;
   otherwise its edition is ``L-<UTC date of the pass>-<n>``. Each edition's
   sha256 covers every record up to and including it (see :func:`records_sha256`),
-  so an earlier edition's id and hash never change when a later pass lands:
-  every past edition is kept by construction, because records are append-only.
+  so an earlier edition's id and hash never change when a later-dated pass
+  lands. They do change if a pass lands *back-dated* (a ``verified_at`` before
+  an edition already shown, e.g. a human sitting merged after later script
+  passes) or names an id a derived edition already holds: such runs must pass
+  ``--ledger-edition`` with a fresh id and land in order.
 * **Staleness**: the regime reads "lapsed" once the newest pass is older than
   ``ACCURACY_LAPSE_CADENCES`` x ``ACCURACY_LEDGER_CADENCE_DAYS``. Old results
   stay visible.
-* **Failure-rate bound** per stratum, over *sessions* on a rolling 13 weeks:
-  the one-sided Clopper-Pearson upper bound, which is 1 - 0.05^(1/n) when no
-  session failed.
+* **Failure-rate bound** per stratum, over *sessions* on a rolling
+  ``ACCURACY_BOUND_WINDOW_DAYS``: the one-sided Clopper-Pearson upper bound at
+  ``ACCURACY_BOUND_CONFIDENCE``, which is 1 - alpha^(1/n) when no session
+  failed. A graded record with no observation date withholds its stratum's
+  bound: its session is unknown, and it is never placed on the check's day.
 * **Wording**: free text a record carries is printed verbatim unless it would
   make a claim no public page may make (``pricing.policy.scan``, e.g. calling a
   number a settlement); then the cell says the wording is withheld and why.
@@ -111,6 +116,19 @@ PILLS: dict[str, tuple[str, str]] = {
 _PILL_ORDER = ("unexplained", "explained", "not_checked", "not_yet_published", "unverifiable", "pass")
 _GRADED = ("pass", "discrepancy", "metadata fail")
 _DISCREPANT = ("discrepancy", "metadata fail")
+
+
+def _material_unexplained(row: dict[str, Any]) -> bool:
+    return row["result"] in _DISCREPANT and row["material"] is True and row["disposition"] == "unexplained"
+
+
+def _pill_fields(pill: str | None) -> dict[str, Any]:
+    return {"pill": pill, "pill_label": PILLS[pill][0] if pill else None,
+            "pill_css": pill_css(pill) if pill else None}
+
+
+def _window_label(days: int) -> str:
+    return f"{days // 7} weeks" if days % 7 == 0 else f"{days} days"
 
 
 class LedgerRecordError(ValueError):
@@ -254,7 +272,15 @@ def _date_label(day: date) -> str:
     return day.strftime("%d %b %Y").lstrip("0")
 
 
-def _session(row: dict[str, Any]) -> date:
+def _window_day(row: dict[str, Any]) -> date:
+    """The day that places a record in the counting window.
+
+    The session it observed when the record states one; otherwise (a source
+    that was down, a page that could not be read) the day the check ran. Only
+    the counts use the fallback: a graded record with no observation date has
+    no session, and the bound is withheld rather than guessed (see
+    ``_stratum_row``).
+    """
     if row["observation_date"]:
         return date.fromisoformat(row["observation_date"])
     return _parse_instant(row["verified_at"], "record").date()
@@ -285,6 +311,8 @@ def _number(value: Any, digits: int = 4) -> str | None:
 def _delta_usd(value: Any) -> str | None:
     if value is None:
         return None
+    if isinstance(value, bool):
+        raise LedgerRecordError(f"a boolean {value!r} where a USD/MT delta was expected")
     return f"{value:+,.2f}"
 
 
@@ -313,10 +341,14 @@ def failure_rate_bound(failures: int, sessions: int, confidence: float) -> float
     return high
 
 
-def _bound_text(failures: int, sessions: int, confidence: float) -> str:
+def _bound_text(failures: int, sessions: int, confidence: float, *, window: str, undated: int = 0) -> str:
+    if undated:
+        noun = "record carries" if undated == 1 else "records carry"
+        return (f"bound withheld: {undated} graded {noun} no observation date, so the session "
+                "is unknown")
     bound = failure_rate_bound(failures, sessions, confidence)
     if bound is None:
-        return "no graded session in 13 weeks: no bound"
+        return f"no graded session in {window}: no bound"
     # Rounded up, never down: "under" must stay true at the printed precision.
     pct = math.ceil(bound * 1000 - 1e-9) / 10
     noun = "session" if sessions == 1 else "sessions"
@@ -373,9 +405,7 @@ def _sample(row: dict[str, Any], edition_of: dict[str, str], known_pages: frozen
         "band": _say(row["band"]),
         "tolerance_version": row["tolerance_version"],
         "result": row["result"],
-        "pill": pill,
-        "pill_label": PILLS[pill][0] if pill else None,
-        "pill_css": pill_css(pill) if pill else None,
+        **_pill_fields(pill),
         "material": None if material is None else ("material" if material else "immaterial"),
         "explanation": _say(row["explanation"]),
         "owner": row["owner"],
@@ -398,11 +428,10 @@ def _current(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], current: list[dict[str, Any]],
-                 *, window_start: date, today: date, confidence: float) -> dict[str, Any]:
+                 *, window_start: date, today: date, confidence: float, window: str) -> dict[str, Any]:
     base = {"stratum": key, "name": name, "who": who}
     if not rows:
-        return base | {"pill": "not_checked", "pill_label": PILLS["not_checked"][0],
-                       "pill_css": pill_css("not_checked"), "words": None, "reason": NO_RECORD_REASON,
+        return base | _pill_fields("not_checked") | {"words": None, "reason": NO_RECORD_REASON,
                        "tier": None, "kind": None, "attribution": None, "counts": None, "tolerance": None,
                        "threshold": None, "last_checked": None, "bound": None}
 
@@ -413,28 +442,30 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
     pill = next((p for p in _PILL_ORDER if p in pills), None)
     reasons = sorted({r["explanation"] for r in current if pill_of(r) == pill and r["explanation"]}) if pill else []
 
-    in_window = [r for r in rows if window_start <= _session(r) <= today]
+    in_window = [r for r in rows if window_start <= _window_day(r) <= today]
     counts = {
         "pass": sum(r["result"] == "pass" for r in in_window),
         "immaterial": sum(r["result"] in _DISCREPANT and r["material"] is False for r in in_window),
         "material_explained": sum(r["result"] in _DISCREPANT and r["material"] is True
                                   and r["disposition"] == "explained" for r in in_window),
-        "material_unexplained": sum(r["result"] in _DISCREPANT and r["material"] is True
-                                    and r["disposition"] == "unexplained" for r in in_window),
+        "material_unexplained": sum(_material_unexplained(r) for r in in_window),
         "unverifiable": sum(r["result"] == "unverifiable" for r in in_window),
         "not_yet_published": sum(r["result"] == "not yet published" for r in in_window),
         "not_checked": sum(r["result"] == "not checked" for r in in_window),
         "nothing_to_verify": sum(r["result"] == "nothing to verify" for r in in_window),
     }
     sessions: dict[date, bool] = {}
+    undated = 0
     for r in in_window:
-        if r["result"] in _GRADED:
-            sessions[_session(r)] = sessions.get(_session(r), False) or bool(r["material"])
+        if r["result"] not in _GRADED:
+            continue
+        if not r["observation_date"]:
+            undated += 1
+            continue
+        day = date.fromisoformat(r["observation_date"])
+        sessions[day] = sessions.get(day, False) or bool(r["material"])
     publisher = newest["publisher"]
-    return base | {
-        "pill": pill,
-        "pill_label": PILLS[pill][0] if pill else None,
-        "pill_css": pill_css(pill) if pill else None,
+    return base | _pill_fields(pill) | {
         "words": None if pill else "nothing to verify",
         "reason": _say("; ".join(reasons) if reasons else (
             "; ".join(sorted({r["explanation"] for r in current if r["explanation"]})) if not pill else None)),
@@ -445,7 +476,8 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         "tolerance": _say(newest_graded["tolerance"]) if newest_graded else None,
         "threshold": _number(newest_graded["threshold"], 2) if newest_graded else None,
         "last_checked": _instant_label(_parse_instant(newest["verified_at"], "record")),
-        "bound": _bound_text(sum(sessions.values()), len(sessions), confidence),
+        "bound": _bound_text(sum(sessions.values()), len(sessions), confidence, window=window,
+                             undated=undated),
     }
 
 
@@ -467,6 +499,7 @@ def build_ledger(
     today = now.date()
     window_start = today - timedelta(days=config.ACCURACY_BOUND_WINDOW_DAYS - 1)
     confidence = config.ACCURACY_BOUND_CONFIDENCE
+    window = _window_label(config.ACCURACY_BOUND_WINDOW_DAYS)
     unknown = sorted({row["stratum"] for row in rows} - set(_BASKET_KEYS))
     if unknown:
         raise LedgerRecordError(f"records name strata {unknown} that basket v1 does not list")
@@ -480,7 +513,7 @@ def build_ledger(
         current_by_stratum[row["stratum"]].append(row)
     strata = [
         _stratum_row(key, name, who, by_stratum[key], current_by_stratum[key],
-                     window_start=window_start, today=today, confidence=confidence)
+                     window_start=window_start, today=today, confidence=confidence, window=window)
         for key, name, who in BASKET_V1
     ]
     data: dict[str, Any] = {
@@ -488,6 +521,9 @@ def build_ledger(
         "strata": strata,
         "basket": [{"stratum": k, "name": n, "who": w} for k, n, w in BASKET_V1],
         "window_start": _date_label(window_start),
+        "window": window,
+        "confidence": f"{confidence * 100:g} %",
+        "alpha": f"{round(1 - confidence, 6):g}",
         "cadence_days": config.ACCURACY_LEDGER_CADENCE_DAYS,
         "lapse_days": config.ACCURACY_LEDGER_CADENCE_DAYS * config.ACCURACY_LAPSE_CADENCES,
     }
@@ -515,17 +551,13 @@ def build_ledger(
             nothing += 1
         else:
             pill_counts[pill] += 1
-    unexplained_material = sum(
-        row["result"] in _DISCREPANT and row["material"] is True and row["disposition"] == "unexplained"
-        for row in current
-    )
+    unexplained_material = sum(_material_unexplained(row) for row in current)
     checked_editions = sorted({row["site_edition"] for row in current if row["site_edition"]})
 
-    window_rows = [row for row in rows if window_start <= _session(row) <= today]
     discrepancies = [
         row for row in rows
         if row["result"] in _DISCREPANT and (
-            row in window_rows or (row["material"] is True and row["disposition"] == "unexplained"))
+            window_start <= _window_day(row) <= today or _material_unexplained(row))
     ]
     discrepancies.sort(key=lambda r: (_parse_instant(r["verified_at"], "record"), r["stratum"], r["series"]),
                        reverse=True)

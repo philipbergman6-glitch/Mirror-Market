@@ -191,6 +191,35 @@ def test_results_older_than_thirteen_weeks_leave_the_bound(tmp_path):
     assert "0 pass" in _text(fx)
 
 
+def test_a_graded_record_with_no_observation_date_withholds_the_bound(tmp_path):
+    # Its session is unknown: the bound is withheld, never placed on the day the check ran.
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1500", "6.66")
+    _rewrite(records, observation_date=None)
+    page = _render_known(tmp_path, records, SOON_AFTER)
+    fx = page.select_one('#strata tr[data-stratum="6"]')
+    assert fx.select_one("[data-bound]").get_text(strip=True) == (
+        "bound withheld: 2 graded records carry no observation date, so the session is unknown")
+
+
+def test_window_and_confidence_on_the_page_follow_config(tmp_path, monkeypatch):
+    import config
+
+    monkeypatch.setattr(config, "ACCURACY_BOUND_WINDOW_DAYS", 28)
+    monkeypatch.setattr(config, "ACCURACY_BOUND_CONFIDENCE", 0.9)
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1500", "6.66")
+    page = _render_known(tmp_path, records, SOON_AFTER)
+    text = _text(page)
+    assert "13 weeks" not in text and "95 %" not in text
+    assert "counts over 4 weeks from" in text
+    assert "one-sided 90 % Clopper-Pearson upper bound over graded sessions in the last 4 weeks" in text
+    assert "1 − 0.1 1/n" in text
+    # One passing session at 90 %: 1 - 0.1^(1/1) = 90.0 %.
+    assert page.select_one('#strata tr[data-stratum="6"] [data-bound]').get_text(strip=True) == (
+        "0 failures in 1 session, so under 90.0 % at 90 %")
+
+
 # ---------------------------------------------------------------------------
 # Edition identity
 # ---------------------------------------------------------------------------
