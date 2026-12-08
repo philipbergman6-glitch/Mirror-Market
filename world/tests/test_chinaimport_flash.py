@@ -37,18 +37,29 @@ LISTINGS = [s.replace(a, b) for s in LISTINGS for a, b in [REPLACE]] if REPLACE 
 CALLS = []
 class Resp:
     status_code = 200
-    def __init__(self, text): self.text = text
+    def __init__(self, text, headers=None): self.text, self.headers = text, headers or {}
     def raise_for_status(self): pass
 def get(url, headers=None, timeout=None):
     CALLS.append(url)
     if url == M.FAS_LIST:
         n = sum(1 for u in CALLS if u == M.FAS_LIST)
-        return Resp(LISTINGS[min(n, len(LISTINGS)) - 1])
-    return Resp(ITEM)
+        return Resp(LISTINGS[min(n, len(LISTINGS)) - 1], LISTING_HEADERS)
+    return Resp(ITEMS.get(url.removeprefix(M.FAS), ITEM))
 M.requests.get = get
 M.FAS_RETRY_PAUSE_S = 0
+if NOW:
+    class PinnedNow(M.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return M.datetime.fromisoformat(NOW).astimezone(tz)
+    M.datetime = PinnedNow
 """
 OLD_ITEM = '<html><time datetime="2019-01-02T09:00:00-05:00">2 Jan 2019</time></html>'
+# The 3 Dec page-1 fixture was saved without its headers. Its pager names the request that rendered it,
+# USDA's own monitor probe `_usda_monitor_ts=1796166766` = 2026-12-01 23:12:46 UTC, so that is its
+# Last-Modified (the header FAS sends is Drupal's render time: probed 8 Dec 2026, see the README).
+PAGE1_HEADERS = {"Last-Modified": "Tue, 01 Dec 2026 23:12:46 GMT", "Age": "0"}
+PAGE1_CAPTURED = "2026-12-03T14:10:00+00:00"   # 09:10 ET: the window ends Wed 2 Dec
 
 
 @pytest.fixture
@@ -58,10 +69,17 @@ def env(tmp_path: Path) -> dict[str, str]:
     return {"MW_DB": str(db), "MW_OUT": str(tmp_path / "out"), "MW_WORK": str(tmp_path / "work")}
 
 
-def run_flash(env: dict[str, str], listings: list[Path], *, replace: tuple[str, str] | None = None,
-              item: str = OLD_ITEM) -> tuple[dict, list[str], str]:
-    prelude = (f"import sys; sys.path.insert(0, {str(MODS)!r}); import export_chinaimport as M\n"
-               f"LISTING_PATHS = {[str(p) for p in listings]!r}; REPLACE = {replace!r}; ITEM = {item!r}\n")
+def prelude_for(listings: list[Path], *, replace: tuple[str, str] | None = None, item: str = OLD_ITEM,
+                items: dict[str, str] | None = None, headers: dict[str, str] | None = None,
+                now: str | None = None) -> str:
+    headers = PAGE1_HEADERS if headers is None else headers
+    return (f"import sys; sys.path.insert(0, {str(MODS)!r}); import export_chinaimport as M\n"
+            f"LISTING_PATHS = {[str(p) for p in listings]!r}; REPLACE = {replace!r}; ITEM = {item!r}\n"
+            f"ITEMS = {items or {}!r}; LISTING_HEADERS = {headers!r}; NOW = {now!r}\n")
+
+
+def run_flash(env: dict[str, str], listings: list[Path], **kw) -> tuple[dict, list[str], str]:
+    prelude = prelude_for(listings, **kw)
     code = "out = M.flash()\nprint(json.dumps({'flash': M.E.plain(out), 'calls': CALLS}))"
     clean = {k: v for k, v in os.environ.items() if not k.startswith("MW_")}
     r = subprocess.run([sys.executable, "-c", prelude + FAKE + code], cwd=REPO, env={**clean, **env},
@@ -112,8 +130,7 @@ def test_an_item_page_that_changed_format_withholds_flash_only(env):
 
 
 def test_the_mod_stays_ok_with_flash_na_when_every_edge_serves_page_71(env):
-    prelude = (f"import sys; sys.path.insert(0, {str(MODS)!r}); import export_chinaimport as M\n"
-               f"LISTING_PATHS = {[str(PAGE71)]!r}; REPLACE = None; ITEM = {OLD_ITEM!r}\n")
+    prelude = prelude_for([PAGE71])
     code = """
 M.feedtrade = lambda conn: ({"state": "ok"}, {"state": "ok"})
 M.port_spot = lambda conn: {"state": "n/a", "reason": "stub"}
@@ -130,3 +147,53 @@ print(open(M.E.DATA / "chinaimport.json", encoding="utf-8").read().replace(chr(1
     assert got["state"] == "ok"
     assert got["premiums"]["state"] == "ok" and got["gacc"]["state"] == "ok"
     assert got["flash"]["state"] == "n/a" and "page 71" in got["flash"]["reason"]
+
+
+def day(got: dict, iso: str) -> dict:
+    return next(d for d in got["days"] if d["date"] == iso)
+
+
+def test_a_day_after_the_listing_snapshot_is_not_checked_never_a_day_without_a_flash(env):
+    # The 3 Dec page-1 listing was rendered 1 Dec 23:12 UTC. A run at 3 Dec 14:10 UTC has a window to
+    # Wed 2 Dec, whose flashes (released ~08:30 ET) that snapshot could not list.
+    got, _, _ = run_flash(env, [PAGE1], now=PAGE1_CAPTURED)
+    assert got["state"] == "ok", got.get("reason")
+    assert got["window"][1] == "2026-12-02"
+    dec2 = day(got, "2026-12-02")
+    assert dec2["announcements"] is None and dec2["checked"] is False, dec2
+    assert dec2["not_checked"] == "listing snapshot from 2026-12-01 23:12 UTC; flashes since not seen"
+    dec1 = day(got, "2026-12-01")  # 10:00 ET on 1 Dec is before the render: covered
+    assert dec1["checked"] is True and dec1["announcements"] == []
+    assert got["checked_through"] == "2026-12-01"
+    assert got["source"]["listing_last_modified"] == "Tue, 01 Dec 2026 23:12:46 GMT"
+    assert got["source"]["listing_rendered_at"] == "2026-12-01T23:12:46+00:00"
+
+
+def test_a_listing_without_last_modified_withholds_flash(env):
+    # Without its render time the snapshot cannot be dated, so no day could be called checked.
+    got, _, err = run_flash(env, [PAGE1], headers={}, now=PAGE1_CAPTURED)
+    assert got["state"] == "n/a"
+    assert "Last-Modified" in got["reason"], got["reason"]
+    assert "flash sales withheld" in err
+
+
+def test_a_flash_reached_after_the_snapshot_shows_but_its_day_stays_not_checked(env):
+    # A related link can reach a flash the snapshot predates: it is read from FAS and counted, but other
+    # flashes that day may still be missing, so the day is not called checked.
+    item = ('<html><time datetime="2026-12-02T08:31:00-05:00">2 Dec</time><p>Private exporters reported sales '
+            'of 132,000 metric tons of soybeans for delivery to China during the 2026/2027 marketing year. '
+            'FAS-ESR-115-26</p>###</html>')
+    got, _, _ = run_flash(env, [PAGE1], items={"/newsroom/export-sales-china-114": item}, now=PAGE1_CAPTURED)
+    assert got["state"] == "ok", got.get("reason")
+    dec2 = day(got, "2026-12-02")
+    assert dec2["announcements"] == ["FAS-ESR-115-26"] and dec2["soy"][0]["tonnes"] == 132000
+    assert dec2["checked"] is False
+    assert dec2["not_checked"] == "listing snapshot from 2026-12-01 23:12 UTC; other flashes since may be missing"
+    assert got["totals"]["china_t"] == 132000 and got["complete"] is False
+
+
+def test_a_snapshot_rendered_after_the_last_release_checks_every_day(env):
+    got, _, _ = run_flash(env, [PAGE1], headers={"Last-Modified": "Wed, 02 Dec 2026 15:00:00 GMT"},
+                          now=PAGE1_CAPTURED)  # 10:00 ET on 2 Dec
+    assert got["complete"] is True and got["checked_through"] == "2026-12-02"
+    assert all(d["checked"] and d["announcements"] == [] for d in got["days"])

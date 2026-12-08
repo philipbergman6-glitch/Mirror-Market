@@ -36,6 +36,7 @@ import sys
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
@@ -565,16 +566,41 @@ FAS_FEED = {"news[0]": ["news_type:10106"]}
 FAS_NEUTRAL_KEYS = {"page", "_usda_monitor_ts"}   # pager-link keys that do not change what is listed
 FAS_LIST_TRIES = 8          # each try is a new connection, often a different edge
 FAS_RETRY_PAUSE_S = 2.0
+#: USDA posts flashes about 08:00 to 09:00 ET; a day's flashes are all out by this hour (ET). A day counts
+#: in the window once it has passed, and a listing snapshot covers a day only if rendered after it.
+FAS_RELEASED_BY_HOUR_ET = 10
+ET = ZoneInfo("America/New_York")
 SOY_CLAUSE = re.compile(
     r"([\d,]+) (?:metric tons|MT) of soybeans(?: received in the reporting period)? (?:for delivery )?to (?:the )?"
     r"([A-Za-z][A-Za-z ]*?) during (?:the )?(?:MY )?(\d{4}/\d{4})(?: marketing year)?")
 SOY_ANY = re.compile(r"(?:metric tons|MT) of soybeans\b")
 
 
-def fas_get(path: str) -> str:
+def fas_fetch(path: str) -> requests.Response:
     r = requests.get(FAS + path, headers=FAS_H, timeout=TIMEOUT)
     r.raise_for_status()
-    return r.text
+    return r
+
+
+def fas_get(path: str) -> str:
+    return fas_fetch(path).text
+
+
+def listing_rendered_at(headers) -> tuple[str, datetime]:
+    """When the served listing was rendered: its Last-Modified, Drupal's render time.
+
+    The CDN keeps a rendering up to a day (`max-age=86400`) and sends it unchanged, so this is the
+    snapshot's own time. Probed 8 Dec 2026: a TCP_HIT rendered 07:58 UTC on 7 Dec lacked that day's
+    08:36 ET flash; one rendered 14:20 UTC listed it. `Age` is Varnish's at the origin (0 on a day-old
+    TCP_HIT), not the snapshot's age, so it is not used.
+    """
+    raw = need(headers.get("Last-Modified"), "no Last-Modified on the FAS listing: its snapshot cannot be dated")
+    try:
+        at = parsedate_to_datetime(raw)
+    except (TypeError, ValueError) as exc:
+        raise FormatChanged(f"unreadable Last-Modified on the FAS listing: {raw!r}") from exc
+    need(at.tzinfo is not None, f"Last-Modified without a time zone on the FAS listing: {raw!r}")
+    return raw, at.astimezone(timezone.utc)
 
 
 class WrongListing(RuntimeError):
@@ -589,15 +615,17 @@ def listing_identity(page: str) -> tuple[int, dict]:
     return int(cur.group(1)), {k: v for k, v in q.items() if k not in FAS_NEUTRAL_KEYS}
 
 
-def fas_listing() -> tuple[list[str], int]:
-    """Page 1 of the flash-sales listing: its export-sales item paths and the try that got it.
+def fas_listing() -> tuple[list[str], int, tuple[str, datetime]]:
+    """Page 1 of the flash-sales listing: its export-sales item paths, the try that got it and its
+    Last-Modified (raw, and as UTC).
 
     Raises WrongListing when every try served another page or filter (named, per try), and
     FormatChanged when page 1 itself no longer lists export-sales items.
     """
     seen = []
     for k in range(1, FAS_LIST_TRIES + 1):
-        page = fas_get(FAS_LIST.removeprefix(FAS))
+        resp = fas_fetch(FAS_LIST.removeprefix(FAS))
+        page = resp.text
         try:
             n, filt = listing_identity(page)
         except FormatChanged as exc:
@@ -605,7 +633,8 @@ def fas_listing() -> tuple[list[str], int]:
         else:
             if n == 1 and filt == FAS_FEED:
                 hrefs = re.findall(r'href="(/newsroom/export-sales[^"#?]*)"', page)
-                return need(hrefs, "no export-sales items on page 1 of the FAS listing"), k
+                need(hrefs, "no export-sales items on page 1 of the FAS listing")
+                return hrefs, k, listing_rendered_at(resp.headers)
             shown = "&".join(f"{key}={v}" for key, vals in sorted(filt.items()) for v in vals) or "no filter"
             seen.append(f"page {n} of {shown}")
         if k < FAS_LIST_TRIES:
@@ -650,8 +679,8 @@ def flash_withheld(reason: str) -> dict:
 def flash() -> dict:
     # USDA posts flashes about 08:00 to 09:00 ET. Today counts only once 10:00 ET has passed, so a run
     # before the release never shows today as a day without a flash.
-    et = datetime.now(ZoneInfo("America/New_York"))
-    d = et.date() if et.hour >= 10 else et.date() - timedelta(days=1)
+    et = datetime.now(ET)
+    d = et.date() if et.hour >= FAS_RELEASED_BY_HOUR_ET else et.date() - timedelta(days=1)
     window = []
     while len(window) < 10:
         if is_business_day(d):
@@ -660,7 +689,7 @@ def flash() -> dict:
     window.reverse()
     first = window[0]
     try:
-        hrefs, tries = fas_listing()
+        hrefs, tries, (last_modified, rendered) = fas_listing()
         # The CDN listing can lag (on 2026-11-29 it missed FAS-ESR-109-26 of 20 Nov), so follow each
         # item's own "related news" links too, inside the window.
         seen, queue, items = set(), list(dict.fromkeys(hrefs)), {}
@@ -686,17 +715,30 @@ def flash() -> dict:
     seqs = sorted({(i["esr_year"], i["esr_seq"]) for i in inwin})
     missing = [f"FAS-ESR-{s}-{y}"
                for (y, lo), (y2, hi) in zip(seqs, seqs[1:], strict=False) if y == y2 for s in range(lo + 1, hi)]
+    # The listing is a snapshot (CDN, up to a day old). A day whose flashes were not all out when it was
+    # rendered is not checked: never shown as a day without a flash. Items reached through related links
+    # still show, but the day stays not checked: others released since may be missing.
+    snap = f"listing snapshot from {rendered:%Y-%m-%d %H:%M} UTC"
+    covered = [d for d in window
+               if datetime.combine(d, datetime.min.time(), ET).replace(hour=FAS_RELEASED_BY_HOUR_ET) <= rendered]
     days = []
     for day in window:
         its = [i for i in inwin if i["date"] == day.isoformat()]
         soy = [dict(s, esr=i["esr"], released=i["released"], url=i["url"]) for i in its for s in i["sales"]]
-        days.append({"date": day, "announcements": [i["esr"] for i in its], "soy": soy,
-                     "other": [i["esr"] for i in its if not i["sales"]]})
-    soy_all = [s for dd in days for s in dd["soy"]]
+        row = {"date": day, "checked": day in covered, "announcements": [i["esr"] for i in its], "soy": soy,
+               "other": [i["esr"] for i in its if not i["sales"]]}
+        if not row["checked"]:
+            row["not_checked"] = (f"{snap}; other flashes since may be missing" if its
+                                  else f"{snap}; flashes since not seen")
+            if not its:
+                row.update(announcements=None, soy=None, other=None)
+        days.append(row)
+    soy_all = [s for dd in days for s in dd["soy"] or []]
     tot = lambda f: sum(s["tonnes"] for s in soy_all if f(s))  # noqa: E731
     return {
         "state": "ok", "unit": "t", "unit_source": "metric tons (MT)", "window": [first, window[-1]],
         "days": days, "missing_esr": missing,
+        "checked_through": covered[-1] if covered else None, "complete": len(covered) == len(window),
         "totals": {"soy_t": tot(lambda s: True), "china_t": tot(lambda s: s["flag"] == "china"),
                    "unknown_t": tot(lambda s: s["flag"] == "unknown"), "count": len(soy_all),
                    "china_count": sum(1 for s in soy_all if s["flag"] == "china")},
@@ -711,6 +753,7 @@ def flash() -> dict:
                              and not is_business_day(first + timedelta(days=k))],
         "source": {"name": "USDA FAS newsroom, Export Sales Announcement (news_type 10106), Azure origin",
                    "url": FAS_LIST, "retrieved_at": got, "listing_tries": tries,
+                   "listing_last_modified": last_modified, "listing_rendered_at": rendered.isoformat(),
                    "snippet": inwin[-1]["text"][:240] if inwin else None},
     }
 
