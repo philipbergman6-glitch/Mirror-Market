@@ -196,6 +196,13 @@ def test_the_accuracy_ledger_is_in_the_contract_and_must_render_its_summary():
     verdict = verify_site_candidate(pages, today=date(2026, 8, 18), now=now)
     assert "accuracy ledger edition id is not rendered" in verdict.failures
 
+    # Refused (owner 2026-12-08): a labelled state that never blocks promotion;
+    # an unlabelled one is a broken render.
+    pages = _pages()
+    pages["accuracy.html"] = pages["accuracy.html"].replace('data-ledger-state="empty"', 'data-ledger-state="refused"')
+    verdict = verify_site_candidate(pages, today=date(2026, 8, 18), now=now)
+    assert "accuracy ledger refused state is unlabelled" in verdict.failures
+
 
 def test_the_rendered_accuracy_page_satisfies_the_contract(tmp_path):
     """The real template, both states, through the whole contract: dead links,
@@ -209,7 +216,12 @@ def test_the_rendered_accuracy_page_satisfies_the_contract(tmp_path):
     empty.mkdir()
     records = tmp_path / "records"
     _verify(tmp_path, records, "0.1510", "6.66")
-    for directory in (empty, records):
+    malformed = tmp_path / "malformed"
+    _verify(tmp_path, malformed, "0.1510", "6.66")
+    for path in malformed.rglob("*.jsonl"):
+        path.write_text(path.read_text(encoding="utf-8").replace('"result": "', '"result": "bogus ')
+                        .replace('"result":"', '"result":"bogus '), encoding="utf-8")
+    for directory in (empty, records, malformed):
         pages = {path: html.replace(
                      '<meta name="mirror-market-generated-at" content="2026-08-18T12:00:00+00:00">', stamp)
                  for path, html in _pages().items()}
@@ -219,6 +231,8 @@ def test_the_rendered_accuracy_page_satisfies_the_contract(tmp_path):
         pages["accuracy.html"] = page.read_text(encoding="utf-8")
         verdict = verify_site_candidate(pages, today=date(2026, 11, 26), now=now)
         assert not [f for f in verdict.failures if "accuracy" in f or "claim" in f], verdict.failures
+        if directory is malformed:  # the refused state really rendered, and promotion passes it
+            assert 'data-ledger-state="refused"' in pages["accuracy.html"]
 
 
 def test_a_candidate_that_lost_a_globe_file_is_refused():

@@ -341,20 +341,47 @@ def test_nothing_to_verify_is_words_never_a_pill(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Hard failures: the page never renders a record it cannot read
+# Unreadable records: the page refuses, labelled and loud, and the site deploys
 # ---------------------------------------------------------------------------
-def test_a_malformed_record_refuses_the_page(tmp_path):
+def test_a_malformed_record_renders_the_refused_state_and_says_so_in_the_build_log(tmp_path, capsys, caplog):
+    """Owner 2026-12-08: a record the ledger cannot read shows "ledger refused:
+    <reason>" on accuracy.html; the build log goes loud; the rest deploys."""
     import pytest
 
-    from app.accuracy_ledger import LedgerRecordError
+    from app.accuracy_ledger import LedgerRecordError, build_ledger, load_records
 
     records = tmp_path / "records"
     _verify(tmp_path, records, "0.1500", "6.66")
     _rewrite(records, result="looks fine")
+    # The reader underneath still hard-fails: nothing is built on the bad record.
     with pytest.raises(LedgerRecordError, match="result 'looks fine'"):
-        _render_known(tmp_path, records, SOON_AFTER)
-    with pytest.raises(LedgerRecordError, match="is not a directory"):
-        _render_known(tmp_path, tmp_path / "no-such-dir", SOON_AFTER)
+        build_ledger(load_records(records), now=SOON_AFTER)
+
+    with caplog.at_level("ERROR"):
+        page = _render_known(tmp_path, records, SOON_AFTER)
+    assert page.select_one("[data-ledger-state]")["data-ledger-state"] == "refused"
+    refused = page.select_one("#summary [data-ledger-refused]")
+    assert refused is not None
+    assert _text(refused).startswith("refused ledger refused:") and "result 'looks fine'" in _text(refused)
+    # No result is shown from records the page could not read.
+    for section in ("#strata", "#discrepancies", "#samples", "#tolerance-changes"):
+        assert page.select_one(section) is None
+    assert page.select_one("[data-ledger-edition]") is None
+    # Loud: an error in the build log and a GitHub Actions annotation.
+    assert any("ACCURACY LEDGER REFUSED" in r.getMessage() for r in caplog.records)
+    assert "::error title=Accuracy ledger refused::ledger refused:" in capsys.readouterr().out
+    # The headline's section 12 line says the same, in words.
+    from app.accuracy_ledger import headline_pointer
+
+    line = headline_pointer(records, now=SOON_AFTER)
+    assert line["text"].startswith("Accuracy ledger: ledger refused:") and "looks fine" in line["text"]
+
+
+def test_a_missing_records_directory_is_refused_too_never_an_empty_ledger(tmp_path):
+    page = _render_known(tmp_path, tmp_path / "no-such-dir", SOON_AFTER)
+    assert page.select_one("[data-ledger-state]")["data-ledger-state"] == "refused"
+    assert "is not a directory" in _text(page.select_one("[data-ledger-refused]"))
+    assert "No verification pass has run yet." not in _text(page.select_one("#summary"))
 
 
 def test_the_basket_list_is_the_verifiers_tolerance_file(tmp_path):
@@ -370,7 +397,7 @@ def test_the_basket_list_is_the_verifiers_tolerance_file(tmp_path):
 def test_a_pass_that_names_two_ledger_editions_refuses_the_page(tmp_path):
     import pytest
 
-    from app.accuracy_ledger import LedgerRecordError
+    from app.accuracy_ledger import LedgerRecordError, build_ledger, load_records
 
     records = tmp_path / "records"
     _verify(tmp_path, records, "0.1500", "6.66", extra=("--ledger-edition", "L-2026-11-25-1"))
@@ -378,4 +405,6 @@ def test_a_pass_that_names_two_ledger_editions_refuses_the_page(tmp_path):
     first, second = path.read_text(encoding="utf-8").splitlines()
     path.write_text(first + "\n" + second.replace("L-2026-11-25-1", "L-2026-11-25-2") + "\n", encoding="utf-8")
     with pytest.raises(LedgerRecordError, match="mixes ledger editions"):
-        _render_known(tmp_path, records, SOON_AFTER)
+        build_ledger(load_records(records), now=SOON_AFTER)
+    assert "mixes ledger editions" in _text(_render_known(tmp_path, records, SOON_AFTER).select_one(
+        "[data-ledger-refused]"))
