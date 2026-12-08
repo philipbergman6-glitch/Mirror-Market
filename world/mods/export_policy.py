@@ -562,8 +562,12 @@ def eudr() -> dict:
     key = re.search(r"Key dates related to the EUDR.{0,900}?Second EUDR amendment", ec)
     if not (box and key):
         fail("EC EUDR page: application-date box or key-dates block not found")
-    if not re.search(r"Large & medium-sized operators and traders,? 30 December 2026", box.group(0)):
+    # EC wording since 4 Dec 2026; the line below states both dates, so both are read from the page.
+    if not re.search(r"Large and medium-sized companies, as well as micro and small companies covered by the EU "
+                     r"Timber Regulation \(EUTR\): 30 December 2026", box.group(0)):
         fail(f"EC EUDR page: large/medium date sentence changed: {box.group(0)[:200]}")
+    if not re.search(r"micro & small enterprises \(SMEs\), 30 June 2027", box.group(0)):
+        fail(f"EC EUDR page: micro/small date sentence changed: {box.group(0)[:200]}")
     kh = sha16(key.group(0))
     prev = PREV_ITEMS.get("eudr", {}).get("status", {})
     base = prev.get("key_dates_hash") or BASE_HASH["eudr_key_dates"]  # last run's hash, else the hunt's
@@ -582,9 +586,10 @@ def eudr() -> dict:
     return {
         "id": "eudr", "countries": ["EU"], "event": "applies", "kind": KINDS["official"],
         "date": "2026-12-30", "time_note": None,
-        "title": "EUDR applies to large and medium operators",
-        "line": "From 30 Dec 2026 soy placed on the EU market by large and medium operators and traders needs "
-                "deforestation-free due diligence. Micro and small enterprises follow on 30 Jun 2027.",
+        "title": "EUDR applies to large and medium companies",
+        "line": "From 30 Dec 2026 soy placed on the EU market by large and medium companies, and by micro and small "
+                "companies already covered by the EU Timber Regulation, needs deforestation-free due diligence. "
+                "Other micro and small enterprises follow on 30 Jun 2027.",
         "status": {"state": "new_notice" if last_change else "no_change", "checked_at": at,
                    "key_dates_hash": kh, "baseline_hash": base, "reg_note": reg_note, "last_change": last_change},
         "sources": [src("European Commission, DG ENV EUDR page", EC_EUDR, at, box.group(0)),

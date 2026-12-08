@@ -390,7 +390,10 @@ def eudr() -> dict:
         return na(f"the EUDR sources did not answer ({page if isinstance(page, str) else reg})", url=EUDR_PAGE)
     page.encoding = reg.encoding = "utf-8"
     ec, rg = text(page.text), text(reg.text)
-    large = re.search(r"Large & medium-sized operators and traders, (\d{1,2} \w+ 20\d\d)", ec)
+    # EC wording since 4 Dec 2026: the large/medium date also covers micro and small companies already under the
+    # EU Timber Regulation. Any other wording is a format change, not something to guess around.
+    large = re.search(r"Large and medium-sized companies, as well as (micro and small companies covered by the EU "
+                      r"Timber Regulation \(EUTR\)): (\d{1,2} \w+ 20\d\d)", ec)
     sme = re.search(r"micro & small enterprises \(SMEs\), (\d{1,2} \w+ 20\d\d)", ec)
     legal = re.search(r"\b(Legally produced)\s*,", ec)
     scope = re.search(r"The Regulation covers the seven commodities[^.]*?soy[^.]*\.", ec)
@@ -403,13 +406,14 @@ def eudr() -> dict:
                     r"(\d{1,2} \w+ 20\d\d)", rg)
     if not (large and sme and scope and dd and legal and hdr and art):
         raise ShapeError("EUDR: application-date box, product scope or 2025/2650 Art. 38 sentence not found")
-    day = lambda m: datetime.strptime(m.group(1), "%d %B %Y").date()  # noqa: E731
-    d_large = day(large)
+    day = lambda m, g=1: datetime.strptime(m.group(g), "%d %B %Y").date()  # noqa: E731
+    d_large = day(large, 2)
     if day(art) != d_large:
-        raise ShapeError(f"EUDR: EC page says {large.group(1)}, Regulation 2025/2650 says {art.group(1)}")
+        raise ShapeError(f"EUDR: EC page says {large.group(2)}, Regulation 2025/2650 says {art.group(1)}")
     return {
         "state": "ok", "kind": KINDS["policy"], "regulation": "Regulation (EU) 2023/1115",
         "amended_by": "Regulation (EU) 2025/2650", "large_operators_from": d_large,
+        "also_from_then": large.group(1),
         "sme_from": day(sme),
         "scope_quote": scope.group(0), "duty_quote": dd.group(1), "cutoff": dd.group(2),
         "legal_quote": legal.group(1), "article_quote": art.group(0), "page_quote": large.group(0),
