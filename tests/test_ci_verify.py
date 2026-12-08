@@ -266,12 +266,21 @@ def test_a_missed_edition_inside_the_lookback_is_still_censused(tmp_path):
     assert sorted(log["edition"]["run_id"] for log in _logs(tmp_path)) == [502, 503]
 
 
+def _regime_started(tmp_path: Path, gh: FakeGitHub, at: datetime) -> Path:
+    gh.add("deploy-dashboard.yml", 401, at - timedelta(hours=1))
+    assert _main(tmp_path, gh, now=at) == 0
+    (log,) = _logs(tmp_path)
+    assert log["ledger_edition"] is None
+    return _commit(tmp_path)
+
+
 def test_the_weekly_ledger_edition_is_stamped_once_from_friday_evening(tmp_path):
     friday = datetime(2026, 11, 27, 20, 0, tzinfo=timezone.utc)
     gh = FakeGitHub()
+    history = _regime_started(tmp_path, gh, NOW)  # Wednesday: before the ledger week opens
     gh.add("refresh-prices.yml", 601, friday - timedelta(hours=3), artifact_name="github-pages-1")
     gh.add("refresh-prices.yml", 602, friday - timedelta(hours=1), artifact_name="github-pages-1")
-    assert _main(tmp_path, gh, now=friday) == 0
+    assert _main(tmp_path, gh, now=friday, history=history) == 0
     logs = {log["edition"]["run_id"]: log for log in _logs(tmp_path)}
     assert logs[602]["ledger_edition"] == "L-2026-11-27-1"  # the newest edition carries it
     assert logs[601]["ledger_edition"] is None
@@ -281,15 +290,34 @@ def test_the_weekly_ledger_edition_is_stamped_once_from_friday_evening(tmp_path)
     gh.add("deploy-dashboard.yml", 603, friday + timedelta(hours=5))
     assert _main(tmp_path, gh, now=friday + timedelta(hours=6), history=history) == 0
     (later,) = _logs(tmp_path)
-    assert later["ledger_edition"] is None  # one per week
+    assert later["ledger_edition"] is None  # one per ledger week
 
 
-def test_no_ledger_edition_before_friday_evening(tmp_path):
+def test_a_week_whose_friday_had_no_census_is_stamped_by_the_next_one(tmp_path):
     gh = FakeGitHub()
-    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
-    assert _main(tmp_path, gh) == 0
+    history = _regime_started(tmp_path, gh, NOW)
+    monday = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)  # nothing published since Wednesday
+    gh.add("refresh-prices.yml", 801, monday - timedelta(hours=1), artifact_name="github-pages-1")
+    assert _main(tmp_path, gh, now=monday, history=history) == 0
+    (log,) = _logs(tmp_path)
+    assert log["ledger_edition"] == "L-2026-11-30-1"
+
+
+def test_no_ledger_edition_on_the_first_run_or_before_friday_evening(tmp_path):
+    gh = FakeGitHub()
+    history = _regime_started(tmp_path, gh, NOW - timedelta(hours=1))  # the regime's first run: none
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(minutes=30))
+    assert _main(tmp_path, gh, history=history) == 0  # Wednesday, ledger week opened before the regime
     (log,) = _logs(tmp_path)
     assert log["ledger_edition"] is None
+
+
+def test_a_run_missing_its_attempt_number_is_refused_not_assumed(tmp_path):
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    del gh.runs["deploy-dashboard.yml"][0]["run_attempt"]
+    assert _main(tmp_path, gh) == 2
+    assert _logs(tmp_path) == []
 
 
 def test_nothing_published_is_a_green_no_op(tmp_path):

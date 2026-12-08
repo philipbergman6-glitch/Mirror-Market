@@ -15,8 +15,9 @@ name: Verify Census
 #           or `not checked`, until its cap from publication runs out (ECB
 #           24 h; MAGyP 72 h when its check lands, #645). This is the re-run
 #           "inside each source's window": DCE and CEPEA the next morning
-#   ledger  the newest edition censused from Friday 18:00 UTC is the weekly
-#           ledger edition; its records carry L-YYYY-MM-DD-n
+#   ledger  a ledger week runs Friday 18:00 UTC to Friday 18:00 UTC; the newest
+#           edition of its first census run is the weekly ledger edition,
+#           and its records carry L-YYYY-MM-DD-n
 #
 # A failure here never touches a deploy. No other workflow waits on, calls or
 # is triggered by this one (tests/test_verify_workflow.py), and a red run here

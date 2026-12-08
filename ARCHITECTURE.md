@@ -635,8 +635,10 @@ over that run's own Pages artifact (`artifact.tar`, hashed into the run log in
 `verification/runs/`); a check whose newest result is `not yet published` or
 `not checked` is retried until its `retry_cap` from publication runs out (ECB
 24 h; MAGyP 72 h with #645), so the publishers keep their Pages artifact 4
-days, not the action's 1. The newest edition censused from Friday 18:00 UTC is
-the weekly ledger edition (`ledger_edition` `L-YYYY-MM-DD-n` on its records).
+days, not the action's 1. A ledger week runs from Friday 18:00 UTC to the
+next; the newest edition of its first census run is the weekly ledger edition
+(`ledger_edition` `L-YYYY-MM-DD-n` on its records), so a week whose Friday
+edition failed is stamped by the next census, never skipped.
 A crash, a source that is down or an edition that cannot be read writes
 `not checked` records with the reason, which are committed before the run goes
 red. The workflow has its own concurrency group (never `pages`, whose push

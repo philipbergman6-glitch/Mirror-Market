@@ -17,9 +17,10 @@ caught up by the next one:
    censused; a retry of each check whose newest result on an edition is
    ``not yet published`` or ``not checked``, until the check's
    ``retry_cap`` from the edition's publication runs out (then the last
-   record stands). The newest edition censused on or after Friday 18:00 UTC,
-   in an ISO week with no ledger edition yet, is the weekly ledger edition:
-   its records carry ``L-YYYY-MM-DD-n``.
+   record stands). A ledger week runs from Friday 18:00 UTC to the next; the
+   newest edition of its first census run is the weekly ledger edition, and
+   its records carry ``L-YYYY-MM-DD-n``. A week whose Friday edition failed
+   is stamped by the next census, never skipped.
 
 The page read is the deployed one: the publisher run's own Pages artifact
 (``artifact.tar``, the bytes ``actions/deploy-pages`` published), never the
@@ -75,8 +76,13 @@ LOOKBACK = timedelta(days=3)
 # first run log, and reaches back only this far past it: an edition older than
 # that was published before the regime and its artifact is gone.
 FIRST_RUN_LOOKBACK = timedelta(hours=20)
-# The weekly ledger edition (spec #639, V6): from Friday 18:00 UTC.
+# The weekly ledger edition (spec #639, V6). A ledger week opens Friday 18:00
+# UTC and runs to the next; its first census carries the edition, so a week
+# whose Friday edition failed is stamped by the next census, never skipped.
 LEDGER_WEEKDAY, LEDGER_FROM = 4, time(18, 0)
+# A run is created before it deploys: list runs created this much before the
+# census window opens, then keep those whose deploy finished inside it.
+RUN_TO_DEPLOY_SLACK = timedelta(days=1)
 RETRY_RESULTS = frozenset({"not yet published", "not checked"})
 
 
@@ -104,14 +110,19 @@ class GhCli:
         return body
 
     def list_runs(self, workflow: str, created_since: datetime) -> list[dict[str, Any]]:
-        body = self._json(
-            f"repos/{self.repo}/actions/workflows/{workflow}/runs", "branch=main", "status=completed",
-            f"created=>={_iso(created_since)}", "per_page=100",
-        )
-        if body.get("total_count", 0) > len(body["workflow_runs"]):
-            raise RuntimeError(f"{workflow}: more than one page of runs since {_iso(created_since)}; refusing to guess")
-        runs: list[dict[str, Any]] = body["workflow_runs"]
-        return runs
+        runs: list[dict[str, Any]] = []
+        for page in range(1, 51):
+            body = self._json(
+                f"repos/{self.repo}/actions/workflows/{workflow}/runs", "branch=main", "status=completed",
+                f"created=>={_iso(created_since)}", "per_page=100", f"page={page}",
+            )
+            total = int(body["total_count"])  # absent is malformed, never "no runs"
+            runs.extend(body["workflow_runs"])
+            if len(runs) >= total or not body["workflow_runs"]:
+                if len(runs) != total:
+                    raise RuntimeError(f"{workflow}: listed {len(runs)} runs of {total} since {_iso(created_since)}")
+                return runs
+        raise RuntimeError(f"{workflow}: more than 50 pages of runs since {_iso(created_since)}")
 
     def list_jobs(self, run_id: int) -> list[dict[str, Any]]:
         jobs: list[dict[str, Any]] = self._json(f"repos/{self.repo}/actions/runs/{run_id}/jobs", "per_page=100")["jobs"]
@@ -141,8 +152,12 @@ class Edition:
     run_attempt: int
     run_url: str | None
     published_at: datetime
-    artifact: dict[str, Any] | None  # None with `problem` set when it cannot be read
+    artifact: dict[str, Any] | None  # None exactly when `problem` says why it cannot be read
     problem: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.artifact is None) == (self.problem is None):
+            raise ValueError(f"run {self.run_id}: an edition has an artifact or a reason it has none, not both/neither")
 
 
 def deployed_at(jobs: list[dict[str, Any]]) -> datetime | None:
@@ -175,11 +190,11 @@ def pages_artifact(
 def published_editions(gh: GitHub, since: datetime) -> list[Edition]:
     editions = []
     for workflow in PUBLISHERS:
-        for run in gh.list_runs(workflow, since - timedelta(days=1)):
+        for run in gh.list_runs(workflow, since - RUN_TO_DEPLOY_SLACK):
             when = deployed_at(gh.list_jobs(run["id"]))
             if when is None or when < since:
                 continue
-            attempt = int(run.get("run_attempt") or 1)
+            attempt = int(run["run_attempt"])
             artifact, problem = pages_artifact(run["id"], attempt, gh.list_artifacts(run["id"]))
             editions.append(Edition(workflow, run["id"], attempt, run.get("html_url"), when, artifact, problem))
     return sorted(editions, key=lambda e: e.published_at)
@@ -218,21 +233,27 @@ class Task:
     ledger_edition: str | None = None
 
 
-def floor(history: History, now: datetime) -> datetime:
+def census_since(history: History, now: datetime) -> datetime:
+    """The oldest publication time still censused."""
     start = history.first_run or now
     return max(now - LOOKBACK, start - FIRST_RUN_LOOKBACK)
 
 
 def ledger_edition_due(history: History, now: datetime) -> str | None:
-    monday = (now - timedelta(days=now.weekday())).date()
-    opens = datetime.combine(monday + timedelta(days=LEDGER_WEEKDAY), LEDGER_FROM, tzinfo=timezone.utc)
-    if now < opens:
+    """``L-<today>-1`` when the current ledger week (opened while the regime ran) has none yet.
+
+    One edition per ledger week, so ``n`` is 1; a higher ``n`` is for a
+    re-issued edition, which nothing issues yet.
+    """
+    back = (now.weekday() - LEDGER_WEEKDAY) % 7
+    opens = datetime.combine((now - timedelta(days=back)).date(), LEDGER_FROM, tzinfo=timezone.utc)
+    if opens > now:
+        opens -= timedelta(days=7)
+    if history.first_run is None or history.first_run >= opens:
+        return None  # the regime was not running when this ledger week opened
+    if any(when >= opens for when, _ in history.ledger_editions):
         return None
-    if any(when.isocalendar()[:2] == now.isocalendar()[:2] for when, _ in history.ledger_editions):
-        return None
-    day = now.date().isoformat()
-    n = 1 + sum(1 for _, ledger in history.ledger_editions if ledger.startswith(f"L-{day}-"))
-    return f"L-{day}-{n}"
+    return f"L-{now.date().isoformat()}-1"
 
 
 def plan(editions: Sequence[Edition], history: History, now: datetime,
@@ -346,7 +367,7 @@ def main(argv: Sequence[str] | None = None, *, gh: GitHub | None = None, now: da
                       f"{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
 
     history = read_history(args.history)
-    since = floor(history, now)
+    since = census_since(history, now)
     try:
         editions = published_editions(gh, since)
     except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError) as exc:
