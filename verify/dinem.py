@@ -55,6 +55,10 @@ class DinemDocumentError(ValueError):
     """DINEM answered, but not with a page this parser can trust."""
 
 
+class NotPosted(DinemDocumentError):
+    """DINEM served a circular's page with no rows: the empty shell of a circular not posted yet."""
+
+
 @dataclass(frozen=True)
 class CircularRef:
     """One row of the index: enough to address the circular's own page."""
@@ -200,5 +204,5 @@ def parse_circular(document: bytes) -> Circular:
         rows.append(Row(ncm=ncm.strip(), description=" ".join(description.split()),
                         price=_int(price, "price"), window=_window(start, end)))
     if not rows:
-        raise DinemDocumentError(f"DINEM circular {number} of {day} prints no rows (an unposted circular's shell)")
+        raise NotPosted(f"DINEM serves circular {number} of {day} with no rows: the page of a circular not posted")
     return Circular(number=number, day=day, rows=tuple(rows))

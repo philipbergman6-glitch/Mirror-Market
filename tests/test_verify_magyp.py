@@ -210,10 +210,23 @@ def test_a_circular_dinem_has_not_posted_yet_is_not_yet_published(tmp_path, serv
     assert bean["material"] is None and bean["disposition"] is None and bean["source_value"] is None
 
 
-def test_a_date_dinem_skipped_is_not_yet_published_never_a_discrepancy(tmp_path, served):
+def test_a_date_between_consecutive_circulars_is_a_wrong_date(tmp_path, served):
+    # Circular 2114 is 2026-12-04 and 2115 is 2026-12-07: consecutive numbers, so none is dated the 5th.
+    _, rows = _run(tmp_path, _dated(tmp_path, "2026-12-05"))
+    assert {row["result"] for row in rows} == {"metadata fail"}
+    assert all(row["material"] is True and row["disposition"] == "unexplained" for row in rows)
+    assert rows[0]["explanation"].startswith("wrong date: MAGyP published circular 2114 on 2026-12-04 and 2115")
+
+
+def test_a_date_inside_a_numbering_gap_is_not_yet_published_never_a_discrepancy(tmp_path, served):
+    # The same index with 04/12 numbered 2113: a circular number is missing, so one may yet be posted.
+    documents, _ = served
+    gapped = tmp_path / "index_gap.html"
+    gapped.write_bytes(INDEX.read_bytes().replace(b'"04/12/2026","2114"', b'"04/12/2026","2113"'))
+    documents[dinem.INDEX_URL] = gapped
     _, rows = _run(tmp_path, _dated(tmp_path, "2026-12-05"))
     assert {row["result"] for row in rows} == {"not yet published"}
-    assert "on either side of 2026-12-05" in rows[0]["explanation"]
+    assert "the numbering leaves room for an unlisted circular" in rows[0]["explanation"]
 
 
 def test_a_date_older_than_the_index_is_not_checked(tmp_path, served):
@@ -223,13 +236,16 @@ def test_a_date_older_than_the_index_is_not_checked(tmp_path, served):
     assert "2026-11-25..2026-12-07, not 2026-11-20" in rows[0]["explanation"]
 
 
-def test_a_listed_circular_served_as_the_empty_shell_is_not_checked(tmp_path, served):
+def test_a_listed_circular_served_as_the_empty_shell_is_not_yet_published(tmp_path, served):
+    # DINEM's page for a circular not posted echoes the number and date asked for and prints no rows.
+    shell = tmp_path / "shell.html"
+    shell.write_bytes(SHELL.read_bytes().replace(b"2026/12/08", b"2026/12/07").replace(b"2116", b"2115"))
     documents, _ = served
-    documents[dinem.circular_url("20261207", 2115, 227, 1)] = SHELL
+    documents[dinem.circular_url("20261207", 2115, 227, 1)] = shell
     code, rows = _run(tmp_path, _edition(tmp_path))
-    assert code == 1
-    assert {row["result"] for row in rows} == {"not checked"}
-    assert rows[0]["explanation"].startswith("source unreadable:")
+    assert code == 0  # the census retries it until its 72 h cap
+    assert {row["result"] for row in rows} == {"not yet published"}
+    assert "no rows" in rows[0]["explanation"] and "never a discrepancy" in rows[0]["explanation"]
 
 
 def test_an_unreachable_dinem_is_not_checked_with_the_reason(tmp_path, monkeypatch):

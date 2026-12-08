@@ -116,7 +116,25 @@ class Unreadable:
     reason: str
 
 
-@dataclass
+@dataclass(frozen=True)
+class _Unavailable:
+    """Why a circular could not be graded: the record's result and its reason."""
+
+    result: str
+    explanation: str
+
+
+def _unavailable(exc: Exception) -> _Unavailable:
+    """One mapping from a DINEM failure to a result, for the index and every circular."""
+    if isinstance(exc, dinem.NotPosted):
+        return _Unavailable("not yet published", f"{exc}. Republication lag is an availability fact, "
+                                                 "never a discrepancy")
+    if isinstance(exc, dinem.SourceUnavailable):
+        return _Unavailable("not checked", f"source down: {exc}")
+    return _Unavailable("not checked", f"source unreadable: {exc}")
+
+
+@dataclass(frozen=True)
 class _Context:
     page: str
     page_sha256: str
@@ -127,22 +145,21 @@ class _Context:
     verified_at: str
     ledger_edition: str | None
     fetch: Callable[[str], bytes]
-    circulars: dict[str, dinem.Circular | str] = field(default_factory=dict)  # url → circular, or why not
+    # url → circular, or why it could not be graded; filled as circulars are read (the one mutable part)
+    circulars: dict[str, dinem.Circular | _Unavailable] = field(default_factory=dict)
 
-    def circular(self, ref: dinem.CircularRef) -> dinem.Circular | str:
-        """The circular at ``ref``, fetched once; a reason string when it cannot be read."""
+    def circular(self, ref: dinem.CircularRef) -> dinem.Circular | _Unavailable:
+        """The circular at ``ref``, fetched once."""
         if ref.url not in self.circulars:
             try:
                 circular = dinem.parse_circular(self.fetch(ref.url))
-            except dinem.SourceUnavailable as exc:
-                self.circulars[ref.url] = f"source down: {exc}"
-            except dinem.DinemDocumentError as exc:
-                self.circulars[ref.url] = f"source unreadable: {exc}"
+            except (dinem.SourceUnavailable, dinem.DinemDocumentError) as exc:
+                self.circulars[ref.url] = _unavailable(exc)
             else:
                 if (circular.number, circular.day) != (ref.number, ref.day):
-                    self.circulars[ref.url] = (
+                    self.circulars[ref.url] = _Unavailable("not checked", (
                         f"source unreadable: DINEM answered {ref.url} with circular {circular.number} of "
-                        f"{circular.day}, not {ref.number} of {ref.day}")
+                        f"{circular.day}, not {ref.number} of {ref.day}"))
                 else:
                     self.circulars[ref.url] = circular
         return self.circulars[ref.url]
@@ -219,7 +236,10 @@ def read_block(html: str) -> tuple[str, list[Leg | Unreadable]]:
         try:
             legs.append(_read_leg(card))
         except page.PageReadError as exc:
-            legs.append(Unreadable(product=str(card.get("data-verify-leg")), reason=str(exc)))
+            # The series is named from the visible label when there is exactly one, never from the locator.
+            labels = card.select(".mc-label")
+            product = page.visible_text(labels[0]).split(" · ")[0].strip() if len(labels) == 1 else None
+            legs.append(Unreadable(product=product or None, reason=str(exc)))
     return edition, legs
 
 
@@ -240,6 +260,7 @@ def _series(product: str | None) -> str:
 
 def _base(ctx: _Context, leg: Leg | None, product: str | None, **fields: Any) -> record.Record:
     native = ctx.block["native_tolerance"]
+    allowance = ctx.tolerances.native_allowance(ctx.block, 0)
     defaults: dict[str, Any] = {
         "ledger_edition": ctx.ledger_edition,
         "site_edition": ctx.site_edition,
@@ -264,7 +285,7 @@ def _base(ctx: _Context, leg: Leg | None, product: str | None, **fields: Any) ->
         "conversion": None,
         "delta_native": None,
         "delta_usd_mt": None,
-        "tolerance": f"±{native['value']:g} {UNIT} (native {native['value']:g}, plus {native.get('plus', 'nothing')})",
+        "tolerance": f"±{allowance:g} {UNIT} (native {native['value']:g}, plus {native.get('plus', 'nothing')})",
         "threshold": None,
         "band": None,
         "tolerance_version": ctx.tolerances.stamp,
@@ -295,36 +316,52 @@ def _describe(row: dinem.Row) -> str:
 # --- grading --------------------------------------------------------------------
 @dataclass(frozen=True)
 class _Dated:
-    """What the index says about one displayed date."""
+    """The circular the index lists for one displayed date, and its neighbours."""
 
-    ref: dinem.CircularRef | None
+    ref: dinem.CircularRef
     neighbours: tuple[dinem.CircularRef, ...]
-    record_fields: dict[str, Any] | None  # set when the date cannot be graded
 
 
-def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated:
+@dataclass(frozen=True)
+class _Undated:
+    """A displayed date the index cannot grade, with the record's result and fields."""
+
+    fields: dict[str, Any]
+
+
+_LAG = "Republication lag is an availability fact, never a discrepancy"
+
+
+def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undated:
     refs = [ref for ref in index if ref.day == shown]
-    days = sorted({ref.day for ref in index})
-    newest = max(index, key=lambda ref: ref.day)
+    ordered = sorted(index, key=lambda ref: ref.day)
+    first, last = ordered[0], ordered[-1]
     if len(refs) > 1:
-        return _Dated(None, (), {"result": "not checked", "explanation": (
+        return _Undated({"result": "not checked", "explanation": (
             f"DINEM lists {len(refs)} circulars dated {shown} ({', '.join(str(r.number) for r in refs)}): "
             "which one the page shows is ambiguous")})
-    if not refs:
-        if shown > days[-1]:
-            return _Dated(None, (), {"result": "not yet published", "explanation": (
-                f"DINEM's index ends at circular {newest.number} of {days[-1]}; the page shows a price dated "
-                f"{shown}. Republication lag is an availability fact, never a discrepancy")})
-        if shown < days[0]:
-            return _Dated(None, (), {"result": "not checked", "explanation": (
-                f"DINEM's index page lists circulars {days[0]}..{days[-1]}, not {shown}")})
-        return _Dated(None, (), {"result": "not yet published", "explanation": (
-            f"DINEM lists circulars on either side of {shown} but none dated {shown}: not posted yet, or no "
-            "circular that day. Republication lag is an availability fact, never a discrepancy")})
-    ordered = sorted(index, key=lambda ref: ref.day)
-    at = ordered.index(refs[0])
-    neighbours = tuple(ordered[i] for i in (at - 1, at + 1) if 0 <= i < len(ordered))
-    return _Dated(refs[0], neighbours, None)
+    if refs:
+        at = ordered.index(refs[0])
+        return _Dated(refs[0], tuple(ordered[i] for i in (at - 1, at + 1) if 0 <= i < len(ordered)))
+    if shown > last.day:
+        return _Undated({"result": "not yet published", "explanation": (
+            f"DINEM's index ends at circular {last.number} of {last.day}; the page shows a price dated {shown}. "
+            f"{_LAG}")})
+    if shown < first.day:
+        return _Undated({"result": "not checked", "explanation": (
+            f"DINEM's index page lists circulars {first.day}..{last.day}, not {shown}")})
+    before = max((ref for ref in ordered if ref.day < shown), key=lambda ref: ref.day)
+    after = min((ref for ref in ordered if ref.day > shown), key=lambda ref: ref.day)
+    if after.number == before.number + 1:
+        # Circulars are numbered one per publication day: consecutive numbers leave no room for one dated `shown`.
+        return _Undated({"result": "metadata fail", "material": True, "disposition": "unexplained",
+                         "explanation": (
+                             f"wrong date: MAGyP published circular {before.number} on {before.day} and "
+                             f"{after.number} on {after.day}, consecutive numbers, so no circular is dated "
+                             f"{shown}, the date the page shows")})
+    return _Undated({"result": "not yet published", "explanation": (
+        f"DINEM lists circular {before.number} of {before.day} and {after.number} of {after.day} but none dated "
+        f"{shown}; the numbering leaves room for an unlisted circular. {_LAG}")})
 
 
 def _position_rows(circular: dinem.Circular, position: Position) -> tuple[list[dinem.Row], str | None]:
@@ -339,18 +376,20 @@ def _position_rows(circular: dinem.Circular, position: Position) -> tuple[list[d
         "cannot be named")
 
 
-def _grade_leg(ctx: _Context, leg: Leg, product: str, dated: _Dated, *, date_confirmed: bool) -> record.Record:
+def _grade_leg(
+    ctx: _Context, leg: Leg, tolerance_product: str, dated: _Dated, *, date_confirmed: bool,
+) -> record.Record:
     position = POSITIONS[leg.product]
     ref = dated.ref
-    assert ref is not None
     circular = ctx.circular(ref)
     vintage = f"circular {ref.number} of {ref.day}; {dinem.VINTAGE_NOTE}"
-    if isinstance(circular, str):
-        return _base(ctx, leg, leg.product, source_url=ref.url, explanation=circular)
+    if isinstance(circular, _Unavailable):
+        return _base(ctx, leg, leg.product, source_url=ref.url, result=circular.result,
+                     explanation=circular.explanation)
     rows, problem = _position_rows(circular, position)
     if problem:
         return _base(ctx, leg, leg.product, source_url=ref.url, source_vintage=vintage, explanation=problem)
-    threshold = ctx.tolerances.threshold_usd_mt(ctx.block, product)
+    threshold = ctx.tolerances.threshold_usd_mt(ctx.block, tolerance_product)
     allowance = ctx.tolerances.native_allowance(ctx.block, 0)
     identified = {
         "source_url": ref.url,
@@ -398,8 +437,10 @@ def _grade_leg(ctx: _Context, leg: Leg, product: str, dated: _Dated, *, date_con
     if grade.result == "pass":
         return _base(ctx, leg, leg.product, **graded, result="pass", material=False)
 
+    # A whole-dollar value can equal another printed row by chance, so a match names
+    # the cause only when the delta is material on its own; otherwise it is a note.
     elsewhere = matching(heading, skip=row)
-    if elsewhere:
+    if elsewhere and grade.material:
         same_position = all(r.ncm == row.ncm and r.description == row.description for r in elsewhere)
         kind = "wrong window" if same_position else "wrong product position code"
         return _base(ctx, leg, leg.product, **graded, result="metadata fail", material=True,
@@ -411,13 +452,13 @@ def _grade_leg(ctx: _Context, leg: Leg, product: str, dated: _Dated, *, date_con
     if not date_confirmed:
         for neighbour in dated.neighbours:
             other = ctx.circular(neighbour)
-            if isinstance(other, str):
-                unread.append(f"circular {neighbour.number} of {neighbour.day} ({other})")
+            if isinstance(other, _Unavailable):
+                unread.append(f"circular {neighbour.number} of {neighbour.day} ({other.explanation})")
                 continue
             same, _ = _position_rows(other, position)
             if matching([r for r in same if r.window == leg.window]):
                 other_days.append(f"circular {other.number} of {other.day}")
-    if other_days:
+    if other_days and grade.material:
         return _base(ctx, leg, leg.product, **graded, result="metadata fail", material=True,
                      disposition="unexplained",
                      explanation=f"wrong date: the displayed value misses {_describe(row)} on circular "
@@ -425,6 +466,12 @@ def _grade_leg(ctx: _Context, leg: Leg, product: str, dated: _Dated, *, date_con
                                  f"same position and band on {', '.join(other_days)}")
     where = "above" if grade.material else "within"
     notes = []
+    if elsewhere:
+        notes.append(f"the displayed value also equals {', '.join(map(_describe, elsewhere))}, too small a "
+                     "delta to name as its cause")
+    if other_days:
+        notes.append(f"the displayed value also equals the same position and band on {', '.join(other_days)}, "
+                     "too small a delta to name as its cause")
     if date_confirmed:
         notes.append("another leg dated the same day matches its circular row, so this is not a wrong date")
     if unread:
@@ -459,16 +506,21 @@ def check(
         raise SetupError(
             f"tolerance file grades stratum {STRATUM} as {block['kind']!r}; this check implements exact only")
     html = page_path.read_bytes()
+    unread: str | None = None
+    site_edition: str | None = None
+    legs: list[Leg | Unreadable] = []
+    try:
+        site_edition, legs = read_block(html.decode("utf-8"))
+    except (page.PageReadError, UnicodeDecodeError) as exc:
+        unread = f"page could not be read: {exc}"
     ctx = _Context(
-        page=page_name, page_sha256=hashlib.sha256(html).hexdigest(), site_edition=None, tolerances=tol,
+        page=page_name, page_sha256=hashlib.sha256(html).hexdigest(), site_edition=site_edition, tolerances=tol,
         block=block, verifier=verifier_identity(),
         verified_at=now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         ledger_edition=ledger_edition, fetch=dinem.fetch,
     )
-    try:
-        ctx.site_edition, legs = read_block(html.decode("utf-8"))
-    except (page.PageReadError, UnicodeDecodeError) as exc:
-        return [_base(ctx, None, None, explanation=f"page could not be read: {exc}")]
+    if unread is not None:
+        return [_base(ctx, None, None, explanation=unread)]
 
     out: list[record.Record | None] = [None] * len(legs)
     readable: list[tuple[int, Leg, str]] = []
@@ -488,27 +540,24 @@ def check(
         try:
             index = dinem.parse_index(ctx.fetch(dinem.INDEX_URL))
         except (dinem.SourceUnavailable, dinem.DinemDocumentError) as exc:
-            kind = "source down" if isinstance(exc, dinem.SourceUnavailable) else "source unreadable"
+            failure = _unavailable(exc)
             for i, leg, _ in readable:
-                out[i] = _base(ctx, leg, leg.product, explanation=f"{kind}: {exc}")
-            readable = []
+                out[i] = _base(ctx, leg, leg.product, result=failure.result, explanation=failure.explanation)
         else:
             located = {leg.as_of: _locate(index, date.fromisoformat(leg.as_of)) for _, leg, _ in readable}
-            pending: list[tuple[int, Leg, str]] = []
-            for i, leg, product in readable:
-                dated = located[leg.as_of]
-                if dated.record_fields is not None:
-                    out[i] = _base(ctx, leg, leg.product, **dated.record_fields)
+            pending: list[tuple[int, Leg, str, _Dated]] = []
+            for i, leg, tolerance_product in readable:
+                where = located[leg.as_of]
+                if isinstance(where, _Undated):
+                    out[i] = _base(ctx, leg, leg.product, **where.fields)
                 else:
-                    pending.append((i, leg, product))
+                    pending.append((i, leg, tolerance_product, where))
             # A leg that matches its own date's circular exactly proves that date for every leg dated the same.
-            first = {i: _grade_leg(ctx, leg, product, located[leg.as_of], date_confirmed=True)
-                     for i, leg, product in pending}
-            confirmed = {leg.as_of for i, leg, _ in pending if first[i].result == "pass"}
-            for i, leg, product in pending:
+            first = {i: _grade_leg(ctx, leg, tp, dated, date_confirmed=True) for i, leg, tp, dated in pending}
+            confirmed = {leg.as_of for i, leg, _, _ in pending if first[i].result == "pass"}
+            for i, leg, tp, dated in pending:
                 needs_date_search = first[i].result == "discrepancy" and leg.as_of not in confirmed
-                out[i] = (_grade_leg(ctx, leg, product, located[leg.as_of], date_confirmed=False)
-                          if needs_date_search else first[i])
+                out[i] = _grade_leg(ctx, leg, tp, dated, date_confirmed=False) if needs_date_search else first[i]
     return [r for r in out if r is not None]
 
 

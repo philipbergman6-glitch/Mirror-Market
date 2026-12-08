@@ -13,12 +13,15 @@ any), and the test/coverage impact.
 - **Identity.** Date (the circular's own number and date; a neighbouring circular's value is a wrong date),
   band (a band the circular does not print, or a value from another band, is a metadata fail), product
   position code (the verifier's own NCM + bulk line; a bagged or refined line's value is a metadata fail).
-- **Availability.** A circular DINEM has not posted is `not yet published`, never a discrepancy; the census
-  retries it for 72 h from the edition's publication, then the record stands.
+  A match with another row or circular names the cause only when the delta is material on its own; a date
+  between two consecutively numbered circulars is a wrong date.
+- **Availability.** A circular DINEM has not posted (past the index, inside a numbering gap, or listed with
+  an empty page) is `not yet published`, never a discrepancy; the census retries it for 72 h from the
+  edition's publication, then the record stands.
 - **Locator.** `("argentina", "price")` joins `config.VERIFY_LOCATED_BLOCKS`: each leg card carries
   `data-verify-leg`.
 - **Live.** 2026-12-08, against circular 2115 of 2026-12-07: 4 of 4 legs pass.
-- Tests: `tests/test_verify_magyp.py` (16), census, ci_verify (72 h cap) and locator additions.
+- Tests: `tests/test_verify_magyp.py` (17), census, ci_verify (72 h cap) and locator additions.
 
 ## Unreleased — public accuracy ledger page, accuracy.html (AL2 #641, 2026-12-08)
 
