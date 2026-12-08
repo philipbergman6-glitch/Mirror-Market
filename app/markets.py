@@ -45,7 +45,7 @@ from analysis.origins.sources import parse_ams_slot, parse_magyp_window
 from analysis.spreads import CRUSH_MEAL_YIELD_MT, CRUSH_OIL_YIELD_MT
 from analysis.thin_day import ThinDayRule, rule_from_spec
 from app.contract_roll import NAMED_RECORDS, record_reads
-from pipeline import reliability
+from pipeline import layer_rows, reliability
 from pipeline.connection import get_connection, managed_connection
 from pipeline.units import home_per_mt_to_usd_mt, native_label, to_metric_tons
 from pricing.semantics import (  # noqa: F401 — re-exported for the site layer
@@ -1540,14 +1540,11 @@ def _ingest_status(conn, layer: str, *, unless_recovered: bool = False) -> str |
     evidence, whichever run wrote them.
     """
     try:
-        row = conn.execute(
-            "SELECT status, last_success, last_attempt FROM data_freshness "
-            "WHERE layer_name = ?",
-            (layer,),
-        ).fetchone()
+        stamps = layer_rows.read_stamps(conn, layer)
     except (sqlite3.OperationalError, sqlite3.DatabaseError) as exc:
         log.debug("tier probe: data_freshness unavailable (%s)", exc)
         return None
+    row = (stamps.status, stamps.last_success, stamps.last_attempt) if stamps else None
     if not row or row[0] not in {"failed", "stale", "incomplete"}:
         return None
     if unless_recovered and row[0] == "failed" and reliability.recovered_in_session(row[1], row[2]):
