@@ -15,7 +15,8 @@ caught up by the next one:
    ``verification/runs/`` (``--history``).
 3. **What to do now.** A census of every check on each edition not yet
    censused; a retry of each check whose newest result on an edition is
-   ``not yet published`` or ``not checked``, until the check's
+   ``not yet published``, ``not checked`` or ``recomputed; legs not yet
+   verified`` (a crush whose leg records may still land), until the check's
    ``retry_cap`` from the edition's publication runs out (then the last
    record stands). A ledger week runs from Friday 18:00 UTC to the next; the
    newest edition of its first census run is the weekly ledger edition, and
@@ -63,7 +64,7 @@ from typing import Any, Protocol
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from verify import ams_archive, census  # noqa: E402
+from verify import ams_archive, census, record  # noqa: E402
 
 # Every workflow that calls actions/deploy-pages. Each names its deploy steps
 # with DEPLOY_STEP_PREFIX and keeps its Pages artifact ARTIFACT_RETENTION_DAYS
@@ -86,7 +87,9 @@ LEDGER_WEEKDAY, LEDGER_FROM = 4, time(18, 0)
 # A run is created before it deploys: list runs created this much before the
 # census window opens, then keep those whose deploy finished inside it.
 RUN_TO_DEPLOY_SLACK = timedelta(days=1)
-RETRY_RESULTS = frozenset({"not yet published", "not checked"})
+# AL9 #648: a crush recomputed while a leg was unverified is re-graded when a
+# retry of that leg's own check (DCE's next morning) may have verified it.
+RETRY_RESULTS = frozenset({"not yet published", "not checked", record.RECOMPUTED})
 
 
 class GitHub(Protocol):
@@ -327,7 +330,8 @@ def execute(task: Task, gh: GitHub, *, out: Path, now: datetime, verify_run: str
                            f"could not be read: {exc}")
             else:
                 outcomes = census.run(site, out=records, now=now, label=label, checks=task.checks,
-                                      ledger_edition=task.ledger_edition, sources=sources_for(history, out))
+                                      ledger_edition=task.ledger_edition, sources=sources_for(history, out),
+                                      records=(history / "records",) if history is not None else ())
     if problem is not None:
         outcomes = census.unavailable(problem, out=records, now=now, label=label, checks=task.checks,
                                       ledger_edition=task.ledger_edition)

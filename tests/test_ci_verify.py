@@ -97,7 +97,8 @@ def _site_pages() -> dict[str, str]:
     brl = page_html(fx_band.BRL, usd_per="0.1763", home_per="5.67", fx_as_of="2026-12-07")
     currency = brl[brl.index('<section class="block" data-verify-stratum="6"'):brl.index("</body>")]
     brazil = brazil.replace("</body>", currency + "</body>")
-    origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
+    # AL9 #648: the published origins page, fail-closed (stratum 8 has nothing to verify).
+    origins = (FIXTURES / "origins_edition.html").read_text(encoding="utf-8")
     cbot = (FIXTURES / "cbot_edition.html").read_text(encoding="utf-8")
     argentina = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
     south_africa = (FIXTURES / "south_africa_edition.html").read_text(encoding="utf-8")

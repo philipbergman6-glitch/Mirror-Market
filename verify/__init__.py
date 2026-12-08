@@ -34,6 +34,7 @@ Run it::
     python -m verify agrural --edition docs           # stratum 3u, unverifiable
     python -m verify jse-mtm --edition docs           # stratum 10, the JSE dated MTM file
     python -m verify census --edition docs            # every registered check
+    python -m verify census --edition docs --check crush --check landed   # strata 7 + 8 (AL9 #648)
 
 Exit status: 0 when every displayed number was graded (a discrepancy is a
 graded result, never a crash); 1 when any record is ``not checked`` — the
