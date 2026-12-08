@@ -57,14 +57,17 @@ def check(
 
     site_edition: str | None = None
     sha256: str | None = None
+    explanation = REASON
     path = edition / page_name
     if path.is_file():
         html = path.read_bytes()
         sha256 = hashlib.sha256(html).hexdigest()
         try:
             site_edition = page.site_edition(BeautifulSoup(html.decode("utf-8"), "html.parser"))
-        except (page.PageReadError, UnicodeDecodeError):
-            site_edition = None
+        except (page.PageReadError, UnicodeDecodeError) as exc:
+            explanation = f"{REASON}; the page's edition stamp could not be read: {exc}"
+    else:
+        explanation = f"{REASON}; the edition has no {page_name}, so no page stamp or hash"
     return [record.Record(
         ledger_edition=ledger_edition, site_edition=site_edition, page=page_name, page_sha256=sha256,
         stratum=STRATUM, series=SERIES, displayed_value=None, displayed_unit=None, observation_date=None,
@@ -72,7 +75,7 @@ def check(
         source_identity=SOURCE_IDENTITY, source_url=None, source_vintage=None, transport=None, source_value=None,
         source_unit=None, conversion=None, delta_native=None, delta_usd_mt=None, tolerance=None, threshold=None,
         band=None, tolerance_version=tol.stamp, result="unverifiable", material=None, disposition=None,
-        explanation=REASON, owner=None, issue=None, verifier=verifier,
+        explanation=explanation, owner=None, issue=None, verifier=verifier,
         verified_at=now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         publisher=None,
     )]

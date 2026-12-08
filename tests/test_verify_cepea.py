@@ -160,9 +160,24 @@ def test_a_date_cepea_printed_nothing_for_is_a_metadata_fail(tmp_path):
 
 
 def test_a_date_after_the_series_is_not_yet_published(tmp_path):
-    code, rows = _run(tmp_path, _edition(tmp_path, pr_as_of="2026-12-08", pg_as_of="2026-12-08"))
-    assert code == 0  # a later run can still resolve it
+    # Read 2026-12-08 22:00 UTC (19:00 Brasília): the 8th's print is out
+    # after 18:01 Brasília, but a later run can still find it in the XLS.
+    evening = datetime(2026, 12, 8, 22, 0, tzinfo=timezone.utc)
+    code, rows = _run(tmp_path, _edition(tmp_path, pr_as_of="2026-12-08", pg_as_of="2026-12-08"), now=evening)
+    assert code == 0
     assert {row["result"] for row in rows} == {"not yet published"}
+
+
+def test_an_xls_a_day_past_due_is_stale_not_pending(tmp_path):
+    # Read 2026-12-09 22:00 UTC: a full day after the 8th's print was due, an
+    # XLS still ending on the 7th is a stale or frozen copy (CLAUDE.md
+    # invariant 10's fixed-URL trap). It goes red, never "pending" forever.
+    late = datetime(2026, 12, 9, 22, 0, tzinfo=timezone.utc)
+    code, rows = _run(tmp_path, _edition(tmp_path, pr_as_of="2026-12-08", pg_as_of="2026-12-08"), now=late)
+    assert code == 1
+    for row in rows:
+        assert row["result"] == "not checked"
+        assert row["explanation"].startswith("source stale:")
 
 
 def test_a_card_that_does_not_name_its_indicator_is_not_checked(tmp_path):
@@ -240,6 +255,16 @@ def test_the_agrural_row_is_unverifiable_with_its_reason_and_never_a_pass(tmp_pa
     assert row["source_url"] is None and row["source_value"] is None and row["publisher"] is None
     assert row["page"] == "origins.html" and len(row["page_sha256"]) == 64
     assert row["site_edition"] == "2026-12-08T08:45:10.291623+00:00"
+
+
+def test_an_agrural_row_without_its_page_says_why_it_carries_no_stamp(tmp_path):
+    edition = tmp_path / "edition"
+    edition.mkdir()
+    out = tmp_path / "records"
+    assert agrural.main(["--edition", str(edition), "--out", str(out)], now=NOW) == 0
+    (row,) = [row for path in out.rglob("*.jsonl") for row in record.read(path)]
+    assert row["result"] == "unverifiable" and row["page_sha256"] is None
+    assert row["explanation"] == f"{agrural.REASON}; the edition has no origins.html, so no page stamp or hash"
 
 
 def test_the_verifier_never_names_agruralcombr():

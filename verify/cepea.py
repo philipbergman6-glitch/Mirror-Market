@@ -36,9 +36,10 @@ import urllib.error
 import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import xlrd
 from bs4 import BeautifulSoup, Tag
@@ -57,6 +58,12 @@ SERIES_URL = "https://www.cepea.org.br/br/indicador/series/soja.aspx?id={id}"
 # anywhere found; its 2015 Paranaguá methodology says "após as 18h01"
 # Brasília, never restated since (V2 #475). So the record says unknown.
 VINTAGE_NOTE = "publication time unknown"
+# A displayed date the XLS lacks is "not yet published" until a day after
+# that print was due (18:01 Brasília, the only time CEPEA states); past that
+# the copy is stale or frozen (CLAUDE.md invariant 10), never pending forever.
+PUBLISHED_AFTER = time(18, 1)
+PUBLICATION_TZ = ZoneInfo("America/Sao_Paulo")
+OVERDUE_AFTER = timedelta(hours=24)
 # How far either side of the displayed date a matching print is looked for
 # when naming a wrong date: a week covers a weekend and a holiday.
 MATCH_WINDOW_DAYS = 7
@@ -105,6 +112,12 @@ class Indicator:
 PARANA = Indicator("Paraná", 12)
 PARANAGUA = Indicator("Paranaguá", 92)
 INDICATORS = (PARANA, PARANAGUA)
+
+
+def due_by(day: date) -> datetime:
+    """When ``day``'s print is overdue in the series XLS, in UTC."""
+    local = datetime.combine(day, PUBLISHED_AFTER, tzinfo=PUBLICATION_TZ) + OVERDUE_AFTER
+    return local.astimezone(timezone.utc)
 
 
 def _fold(text: str) -> str:
@@ -276,6 +289,7 @@ class _Context:
     verifier: str
     verified_at: str
     ledger_edition: str | None
+    checked_at: datetime
 
 
 def verifier_identity() -> str:
@@ -371,6 +385,11 @@ def _grade_card(ctx: _Context, card: Card, documents: dict[str, Series | str]) -
         "source_vintage": f"XLS series {own.first}..{own.last}; {VINTAGE_NOTE}",
     }
     shown = date.fromisoformat(card.as_of)
+    if shown > own.last and ctx.checked_at >= due_by(shown):
+        due = due_by(shown).isoformat(timespec="minutes").replace("+00:00", "Z")
+        return _base(ctx, card, indicator, **graded,
+                     explanation=f"source stale: the {indicator.series} XLS ends at {own.last}, but the print for "
+                                 f"{shown} was overdue by {due}; a stale or frozen copy")
     if shown > own.last:
         return _base(ctx, card, indicator, **graded, result="not yet published",
                      explanation=f"the {indicator.series} XLS ends at {own.last}; the page shows a print dated {shown}")
@@ -473,7 +492,7 @@ def check(
         page=page_name, page_sha256=hashlib.sha256(html).hexdigest(), site_edition=None, tolerances=tol,
         block=block, sources=dict(urls), verifier=verifier_identity(),
         verified_at=now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        ledger_edition=ledger_edition,
+        ledger_edition=ledger_edition, checked_at=now.astimezone(timezone.utc),
     )
     try:
         reading = read_cards(html.decode("utf-8"))

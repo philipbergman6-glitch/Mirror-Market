@@ -106,8 +106,11 @@ CHECKS: tuple[Check, ...] = (
         series="CEPEA/ESALQ Paraná + Paranaguá",
         page=cepea.DEFAULT_PAGE,
         publisher=cepea.PUBLISHER,
-        source_identity="CEPEA/ESALQ series XLS, one per indicator (R$ per 60 kg sack)",
-        source_url=f"{cepea.PARANA.url} · {cepea.PARANAGUA.url}",
+        # Two documents, so no one source_url: a record from the check itself
+        # names the one it graded against; this fallback names both here.
+        source_identity=(f"CEPEA/ESALQ series XLS, one per indicator (R$ per 60 kg sack): Paraná "
+                         f"{cepea.PARANA.url}, Paranaguá {cepea.PARANAGUA.url}"),
+        source_url=None,
         transport=cepea.TRANSPORT,
         # CEPEA states no publication time for the series XLS; its indicator
         # page posts after 18:01 Brasília (2015 methodology). Two days covers
