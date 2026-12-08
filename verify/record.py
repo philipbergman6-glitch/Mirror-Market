@@ -19,8 +19,12 @@ from typing import Any
 
 from verify import publishers
 
+# AL9 #648 (owner rule): a Tier 3 recompute that passes while a leg's own
+# record has not verified is not "verified"; it reads these words instead.
+RECOMPUTED = "recomputed; legs not yet verified"
 RESULTS = (
     "pass", "discrepancy", "metadata fail", "unverifiable", "not yet published", "not checked", "nothing to verify",
+    RECOMPUTED,
 )
 EVENT_CLASSES = ("ordinary", "contract_roll", "window_change", "fx_boundary", "pre_final_capture", "provider_revision")
 KINDS = ("exact", "band", "recompute")
@@ -95,9 +99,9 @@ def _validate(record: Record) -> None:
         require(record.disposition is not None, "a discrepancy must say explained or unexplained")
     if record.result == "metadata fail":
         require(record.material is True, "a metadata fail is material at any delta")
-    if record.result == "pass":
-        require(record.material is False, "a pass is not material")
-    if record.result in ("not checked", "unverifiable", "not yet published", "nothing to verify"):
+    if record.result in ("pass", RECOMPUTED):
+        require(record.material is False, f"a {record.result!r} record is not material")
+    if record.result in ("not checked", "unverifiable", "not yet published", "nothing to verify", RECOMPUTED):
         require(bool(record.explanation), f"a {record.result!r} record must carry its reason")
     if record.disposition == "unexplained":
         require(record.explanation is not None, "an unexplained record still says what was found")

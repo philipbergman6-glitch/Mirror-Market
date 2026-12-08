@@ -118,6 +118,10 @@ PILLS: dict[str, tuple[str, str]] = {
 # Worst first: the pill a stratum row shows is the worst of its current records.
 _PILL_ORDER = ("unexplained", "explained", "not_checked", "not_yet_published", "unverifiable", "pass")
 _GRADED = ("pass", "discrepancy", "metadata fail")
+# Results printed as words, never a pill (DESIGN.md decision log): "nothing to
+# verify" is neither a pass nor unverifiable; a Tier 3 recompute whose legs have
+# not all verified is not a pass either (AL9 #648, owner rule). Worst first.
+WORDS = (vrecord.RECOMPUTED, "nothing to verify")
 _DISCREPANT = ("discrepancy", "metadata fail")
 
 
@@ -148,7 +152,7 @@ def pill_css(key: str) -> str:
 
 
 def pill_of(row: dict[str, Any]) -> str | None:
-    """The pill a record renders, or None for ``nothing to verify`` (words, never a pill)."""
+    """The pill a record renders, or None for a result in :data:`WORDS` (words, never a pill)."""
     result = row["result"]
     if result == "pass":
         return "pass"
@@ -160,7 +164,7 @@ def pill_of(row: dict[str, Any]) -> str | None:
         return "not_yet_published"
     if result == "not checked":
         return "not_checked"
-    if result == "nothing to verify":
+    if result in WORDS:
         return None
     raise LedgerRecordError(f"record result {result!r} has no rendering")
 
@@ -410,6 +414,7 @@ def _sample(row: dict[str, Any], pass_of: dict[str, dict[str, Any]],
         "tolerance_version": row["tolerance_version"],
         "result": row["result"],
         **_pill_fields(pill),
+        "words": row["result"] if pill is None else None,
         "material": None if material is None else ("material" if material else "immaterial"),
         "explanation": _say(row["explanation"]),
         "owner": row["owner"],
@@ -451,7 +456,8 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
     newest_graded = max(graded, key=lambda r: _parse_instant(r["verified_at"], "record")) if graded else None
     pills = {pill_of(r) for r in current} - {None}
     pill = next((p for p in _PILL_ORDER if p in pills), None)
-    reasons = sorted({r["explanation"] for r in current if pill_of(r) == pill and r["explanation"]}) if pill else []
+    reasons = sorted({r["explanation"] for r in current
+                      if (pill_of(r) == pill or r["result"] in WORDS) and r["explanation"]}) if pill else []
 
     in_window = [r for r in rows if window_start <= _window_day(r) <= today]
     counts = {
@@ -464,6 +470,7 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         "not_yet_published": sum(r["result"] == "not yet published" for r in in_window),
         "not_checked": sum(r["result"] == "not checked" for r in in_window),
         "nothing_to_verify": sum(r["result"] == "nothing to verify" for r in in_window),
+        "recomputed": sum(r["result"] == vrecord.RECOMPUTED for r in in_window),
     }
     sessions: dict[date, bool] = {}
     undated = 0
@@ -476,8 +483,11 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         day = date.fromisoformat(r["observation_date"])
         sessions[day] = sessions.get(day, False) or bool(r["material"])
     publisher = newest["publisher"]
+    # Words beside the pill: a pass pill from one crush never hides another
+    # crush that was only recomputed.
+    words = [w for w in WORDS if any(r["result"] == w for r in current)]
     return base | _pill_fields(pill) | {
-        "words": None if pill else "nothing to verify",
+        "words": " · ".join(words) if words else None,
         "reason": _say("; ".join(reasons) if reasons else (
             "; ".join(sorted({r["explanation"] for r in current if r["explanation"]})) if not pill else None)),
         "tier": newest["tier"],
@@ -556,11 +566,11 @@ def build_ledger(
                   "The results below describe that pass, not today's edition.")
 
     pill_counts = {key: 0 for key in PILLS}
-    nothing = 0
+    word_counts = {word: 0 for word in WORDS}
     for row in current:
         pill = pill_of(row)
         if pill is None:
-            nothing += 1
+            word_counts[row["result"]] += 1
         else:
             pill_counts[pill] += 1
     unexplained_material = sum(_material_unexplained(row) for row in current)
@@ -604,7 +614,8 @@ def build_ledger(
             "numbers": len(current),
             "pills": [{"key": k, "label": PILLS[k][0], "css": pill_css(k), "count": pill_counts[k]}
                       for k in PILLS],
-            "nothing_to_verify": nothing,
+            "nothing_to_verify": word_counts["nothing to verify"],
+            "words": [{"label": w, "count": n} for w, n in word_counts.items() if n],
             "unexplained_material": unexplained_material,
         },
         "lapsed": lapsed,

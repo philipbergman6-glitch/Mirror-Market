@@ -480,3 +480,31 @@ def test_cepea_passes_and_the_agrural_row_reads_unverifiable_never_a_tier(tmp_pa
     # "Tier" names a kind of check (1 publisher, 2 second provider, 3
     # recompute); an unverifiable number had none.
     assert "Tier unverifiable" not in _text(page)
+
+
+# ---------------------------------------------------------------------------
+# AL9 #648: a crush recomputed with a leg unverified reads as words, never a pass
+# ---------------------------------------------------------------------------
+def test_a_crush_recomputed_with_an_unverified_leg_reads_its_words_never_a_pass_pill(tmp_path):
+    from tests.test_verify_crush import _edition as crush_edition
+    from tests.test_verify_crush import _leg_records
+    from verify import crush, record, tolerances
+
+    edition = crush_edition(tmp_path)
+    legs = _leg_records(edition, tmp_path / "legs")
+    rows = crush.check(edition, records=(legs,), tolerances_path=tolerances.DEFAULT_PATH,
+                       now=datetime(2026, 12, 8, 12, 5, tzinfo=timezone.utc))
+    records = tmp_path / "records"
+    record.write(rows, records / "2026-12-08", "20261208T120500Z-crush")
+    page = _render(tmp_path, records, datetime(2026, 12, 8, 13, 0, tzinfo=timezone.utc))
+
+    row = page.select_one('#strata tr[data-stratum="7"]')
+    # The DCE crush verified (pass pill); the CBOT crush did not, and says so in words beside it.
+    assert [p["data-vpill"] for p in row.select(".vpill")] == ["pass"]
+    assert "recomputed; legs not yet verified" in _text(row)
+    assert "1 recomputed; legs not yet verified" in _text(row)
+    cbot = [tr for tr in page.select("#samples tr") if "CBOT board crush margin" in _text(tr)]
+    assert len(cbot) == 1 and cbot[0].select_one(".vpill") is None
+    assert "recomputed; legs not yet verified" in _text(cbot[0])
+    tally = _text(page.select_one(".acc-tally"))
+    assert "pass 1" in tally and "recomputed; legs not yet verified 1" in tally

@@ -295,11 +295,13 @@ def test_every_new_check_names_the_located_blocks_it_reads_and_the_product_locat
 
     located = {f"{slug}/{block}" for slug, block in config.VERIFY_LOCATED_BLOCKS}
     # fx-cny predates the manifest (it ran on editions that carry none, so a
-    # start would abandon their pending retries); agrural reads no number.
+    # start would abandon their pending retries); agrural reads no number;
+    # landed reads the origins page, no market block, whose landed row shows
+    # no number to locate while it is fail-closed (AL9 #648).
     # Every other check must say which located blocks it reads, or an edition
     # built before it would be graded and go red (#778).
     for check in census.CHECKS:
-        if check.name in {"fx-cny", "agrural"}:
+        if check.name in {"fx-cny", "agrural", "landed"}:
             assert check.reads == ()
         else:
             assert check.reads, f"{check.name} names no located block, so it has no start"

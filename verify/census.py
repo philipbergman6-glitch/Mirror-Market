@@ -54,12 +54,14 @@ from verify import (
     ams_archive,
     ams_pdf,
     cepea,
+    crush,
     dce,
     dce_closes,
     dinem,
     ecb,
     fx_cny,
     identity,
+    landed,
     magyp,
     page,
     record,
@@ -91,13 +93,18 @@ class Check:
     retry_cap: timedelta
     run: RunCheck
     # The located blocks the check reads, "<market>/<block>": its start (#778).
-    # Every check but the two below lists them (tests/test_verify_census.py);
-    # fx-cny predates the manifest and agrural reads no number.
+    # Every check but the three below lists them (tests/test_verify_census.py);
+    # fx-cny predates the manifest, agrural reads no number, and landed reads
+    # the origins page, which locates no landed number while it shows none.
     reads: tuple[str, ...] = ()
     # AL7 #646: a check whose publisher serves only its newest issue keeps
     # transcripts (verify/ams_archive.py); the census hands it their roots as
     # the keyword ``sources``.
     reads_sources: bool = False
+    # AL9 #648: a check graded on other checks' records (the crush's legs) gets
+    # the records roots as the keyword ``records``: this run's ``out`` first,
+    # then every root ``run`` was handed (the committed tree, in CI).
+    reads_records: bool = False
 
 
 def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
@@ -128,6 +135,16 @@ def _agrural(edition: Path, now: datetime, ledger_edition: str | None) -> list[r
 
 def _magyp(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
     return magyp.check(edition, magyp.DEFAULT_PAGE, now=now, ledger_edition=ledger_edition)
+
+
+def _crush(edition: Path, now: datetime, ledger_edition: str | None,
+           records: Sequence[Path] = ()) -> list[record.Record]:
+    return crush.check(edition, records=records, tolerances_path=tolerances.DEFAULT_PATH, now=now,
+                       ledger_edition=ledger_edition)
+
+
+def _landed(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return landed.check(edition, landed.DEFAULT_PAGE, now=now, ledger_edition=ledger_edition)
 
 
 def _ams(run: Callable[..., list[record.Record]], url: str) -> RunCheck:
@@ -233,6 +250,38 @@ CHECKS: tuple[Check, ...] = (
                ams.INDEPENDENT, ams.check_zs, ("cbot/basis", "cbot/crush")),
     _ams_check("ams-cash", ams.STRATUM_CASH, ams.SERIES_CASH, ams.SOURCE_IDENTITY_CASH, ams_pdf.URL_3511,
                ams.INDEPENDENT, ams.check_cash, ("cbot/crush",)),
+    # AL9 #648. After dce and ams-zs: it reads the leg records they just wrote.
+    Check(
+        name="crush",
+        stratum=crush.STRATUM,
+        series=f"{crush.CBOT.series} + {crush.DCE.series}",
+        page=crush.CBOT.page,
+        publisher=None,
+        source_identity=crush.SOURCE_IDENTITY,
+        source_url=None,
+        transport=crush.TRANSPORT,
+        # No source of its own: a retry waits only on its legs' records, so it
+        # shares the DCE check's next-morning day.
+        retry_cap=timedelta(hours=24),
+        run=_crush,
+        reads=("cbot/crush", "dalian/crush"),
+        reads_records=True,
+    ),
+    Check(
+        name="landed",
+        stratum=landed.STRATUM,
+        series=landed.SERIES,
+        page=landed.DEFAULT_PAGE,
+        publisher=None,
+        source_identity=landed.SOURCE_IDENTITY,
+        source_url=None,
+        transport=landed.TRANSPORT,
+        # Nothing to wait for: the page shows a landed total or it does not.
+        retry_cap=timedelta(0),
+        run=_landed,
+        # The origins page is no market block and locates nothing yet: while it
+        # is fail-closed there is no landed number to locate (verify/landed.py).
+    ),
 )
 
 
@@ -337,12 +386,14 @@ def run(
     checks: Sequence[Check] = CHECKS,
     ledger_edition: str | None = None,
     sources: ams_archive.Sources | None = None,
+    records: Sequence[Path] = (),
 ) -> list[Outcome]:
     """Run each check on ``edition``; a check that raises leaves a ``not checked`` record.
 
     A check the edition predates is skipped: no record, and the outcome says why.
 
     ``sources``: the transcript roots handed to every check that ``reads_sources``.
+    ``records``: further records roots, after ``out``, for every check that ``reads_records``.
     """
     outcomes = []
     for check in checks:
@@ -352,17 +403,19 @@ def run(
             if skipped is not None:
                 outcomes.append(Outcome(check=check.name, path=None, results=(), crashed=None, skipped=skipped))
                 continue
+            extra: dict[str, object] = {}
             if check.reads_sources:
-                records = check.run(edition, now, ledger_edition, sources=sources)  # type: ignore[call-arg]
-            else:
-                records = check.run(edition, now, ledger_edition)
-            path = _write(records, check, out=out, now=now, label=label)
+                extra["sources"] = sources
+            if check.reads_records:
+                extra["records"] = (out, *records)
+            written = check.run(edition, now, ledger_edition, **extra)
+            path = _write(written, check, out=out, now=now, label=label)
         except Exception as exc:  # noqa: BLE001 — any crash becomes a stated record, never a gap
             crashed = "".join(traceback.format_exception_only(type(exc), exc)).strip()
-            records = [_not_checked(check, edition, f"verifier crashed: {crashed}", now=now,
+            written = [_not_checked(check, edition, f"verifier crashed: {crashed}", now=now,
                                     ledger_edition=ledger_edition)]
-            path = _write(records, check, out=out, now=now, label=label)
-        outcomes.append(_outcome(check, path, records, crashed))
+            path = _write(written, check, out=out, now=now, label=label)
+        outcomes.append(_outcome(check, path, written, crashed))
     return outcomes
 
 
