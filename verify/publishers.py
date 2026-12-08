@@ -20,7 +20,7 @@ PUBLISHER_ATTRIBUTION: dict[str, str] = {
     "cfets": "CFETS",
     "sarb": "South African Reserve Bank (SARB)",
     "fbil": "FBIL",
-    "grain_sa_jse": "Grain SA (JSE/SAFEX)",
+    "jse_mtm": "JSE (SAFEX MTM file)",
 }
 
 

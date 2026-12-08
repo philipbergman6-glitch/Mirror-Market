@@ -16,14 +16,14 @@ import io
 import json
 import tarfile
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from scripts import ci_verify
 from tests._verify_fakes import SyntheticDce
-from verify import ams_pdf, census, cepea, dce_closes, dinem, ecb
+from verify import ams_pdf, census, cepea, dce_closes, dinem, ecb, jse_mtm
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -43,6 +43,8 @@ DINEM = {
     dinem.circular_url("20261207", 2115, 227, 1): FIXTURES / "dinem_circular_2115_2026-12-07.html",
 }
 
+JSE = {jse_mtm.archive_url(date(2026, 12, 7)): FIXTURES / "jse_mtm_AGR1207_2026-12-07.xls"}
+
 
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
@@ -51,6 +53,8 @@ def saved_ecb(monkeypatch):
     monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
     # AL6 #645: DINEM's saved index and circular 2115.
     monkeypatch.setattr(dinem, "fetch", lambda url: DINEM[url].read_bytes())
+    # AL10 #650: the JSE's dated MTM file for 2026-12-07.
+    monkeypatch.setattr(jse_mtm, "fetch", lambda url: JSE[url].read_bytes())
 
 
 @pytest.fixture(autouse=True)
@@ -81,8 +85,10 @@ def _site_pages() -> dict[str, str]:
     origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
     cbot = (FIXTURES / "cbot_edition.html").read_text(encoding="utf-8")
     argentina = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
+    south_africa = (FIXTURES / "south_africa_edition.html").read_text(encoding="utf-8")
     return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/argentina.html": argentina,
             "./markets/cbot.html": cbot,
+            "./markets/south_africa.html": south_africa,
             "./origins.html": origins}
 
 
