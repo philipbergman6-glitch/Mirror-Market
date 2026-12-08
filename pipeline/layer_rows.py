@@ -181,6 +181,28 @@ LAYER_ROWS: dict[str, tuple[OwnRows, ...]] = {
 }
 
 
+def seed_governed_layers(csv_tables: Iterable[str]) -> frozenset[str]:
+    """Layers whose ``data_freshness`` row a restored seed keeps (#756 (a)).
+
+    ``csv_tables`` are the tables a seed restore empties for the committed
+    CSVs to refill (``pipeline.history.committed_tables``). A layer whose
+    every table is among them has its rows, and so its freshness row, from
+    the CSVs. A layer with any table outside them keeps rows from the seed,
+    so the seed's own freshness row — written by the run that stored exactly
+    those rows — is the one that describes them. For a layer split across
+    both, the seed's row is the withholding direction: it is exact for the
+    seed's tables and can only understate the CSV-refilled ones.
+
+    A layer off the map is in neither set: its row is left to the CSV, as
+    before (#756), and the read-side cap reports it ``unknown``.
+    """
+    governed = set(csv_tables)
+    return frozenset(
+        layer for layer, tables in LAYER_ROWS.items()
+        if any(own.table not in governed for own in tables)
+    )
+
+
 def rows_held(conn: sqlite3.Connection, layer: str) -> Held | Unknown:
     """How far the layer's own rows in this database reach."""
     tables = LAYER_ROWS.get(layer)

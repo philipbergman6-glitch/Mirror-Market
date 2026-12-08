@@ -89,19 +89,26 @@ def test_scan_page_stamp_is_clipped_to_the_rows_the_database_holds(skewed: Path)
     assert row["observed_at"] == pd.Timestamp(SESSION_A)
 
 
-def test_a_failed_rerun_does_not_carry_a_success_the_database_lacks(skewed: Path) -> None:
-    """Run C re-fetches COT and fails. The success it would carry forward is run B's.
+def test_a_failed_rerun_does_not_carry_a_success_the_database_lacks(patched_db: Path) -> None:
+    """A row ahead of its rows, then a failed re-run: the success is not carried.
 
-    Before #756 ``save_freshness`` copied B's ``last_success`` into C's failed
-    row, so ``recovered_in_session`` read the session as recovered and the
-    INGEST_OUTAGE blocker and the market-page outage verdict went silent over
-    rows that end a week earlier.
+    The issue's scenario no longer produces this row on a seed restore, which
+    keeps a seed-only layer's own freshness row (#756 (a),
+    tests/test_freshness_authority.py). A row can still be ahead of its rows
+    where the seed had none for the layer and the CSV supplied it, or where a
+    database predates (a). Before #756 ``save_freshness`` copied that row's
+    ``last_success`` into the failed row, so ``recovered_in_session`` read the
+    session as recovered and the INGEST_OUTAGE blocker and the market-page
+    outage verdict went silent over rows that end a week earlier.
     """
     from pipeline import reliability
 
+    pipeline_store.save_cot_data("Soybeans", _cot_frame(SESSION_A))
+    pipeline_store.save_freshness("cot", rows_fetched=3, status="success", clock=_clock(SESSION_B))
+
     pipeline_store.save_freshness("cot", rows_fetched=0, status="failed", clock=_clock(None))
 
-    conn = sqlite3.connect(str(skewed))
+    conn = sqlite3.connect(str(patched_db))
     try:
         last_success, last_attempt = conn.execute(
             "SELECT last_success, last_attempt FROM data_freshness WHERE layer_name = 'cot'"
