@@ -17,12 +17,14 @@ from pathlib import Path
 
 import pytest
 
-from verify import census, ecb, record
+from verify import agrural, census, cepea, ecb, record
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 NOW = datetime(2026, 11, 25, 20, 0, 0, tzinfo=timezone.utc)
 REPO = Path(__file__).resolve().parents[1]
+# The fx-cny cases below run that one check; the whole registry has its own test.
+FX = census.by_name(["fx-cny"])
 
 
 def _edition(tmp_path: Path, usd_per_cny: str = "0.1500", cny_per_usd: str = "6.66") -> Path:
@@ -46,15 +48,14 @@ def _rows(outcome: census.Outcome) -> list[dict]:
 
 
 def test_the_registry_holds_the_cny_check_with_its_retry_cap():
-    names = [check.name for check in census.CHECKS]
-    assert names == ["fx-cny"]
-    fx = census.CHECKS[0]
+    assert "fx-cny" in [check.name for check in census.CHECKS]
+    (fx,) = FX
     assert (fx.stratum, fx.series, fx.page, fx.publisher) == ("6", "CNY/USD", "markets/dalian.html", "ecb")
     assert fx.retry_cap == timedelta(hours=24)
 
 
 def test_a_census_grades_every_registered_check_and_files_records_per_check(tmp_path, saved_ecb):
-    outcomes = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42")
+    outcomes = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42")
     assert [o.check for o in outcomes] == ["fx-cny"]
     (fx,) = outcomes
     assert fx.crashed is None
@@ -66,7 +67,7 @@ def test_a_census_grades_every_registered_check_and_files_records_per_check(tmp_
 
 
 def test_the_weekly_ledger_edition_is_stamped_on_every_record(tmp_path, saved_ecb):
-    (fx,) = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42",
+    (fx,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42",
                        ledger_edition="L-2026-11-25-1")
     assert {row["ledger_edition"] for row in _rows(fx)} == {"L-2026-11-25-1"}
 
@@ -76,7 +77,7 @@ def test_an_unreachable_source_is_not_checked_and_fails_the_census(tmp_path, mon
         raise ecb.SourceUnavailable("ECB document could not be fetched: timed out")
 
     monkeypatch.setattr(ecb, "fetch", down)
-    (fx,) = census.run(_edition(tmp_path), out=tmp_path / "records", now=NOW, label="run42")
+    (fx,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42")
     rows = _rows(fx)
     assert {row["result"] for row in rows} == {"not checked"}
     assert all("source down" in row["explanation"] for row in rows)
@@ -88,7 +89,7 @@ def _crashing(edition: Path, now: datetime, ledger_edition: str | None) -> list[
 
 
 def test_a_crashing_check_still_leaves_a_not_checked_record_with_the_reason(tmp_path):
-    crashing = census.Check(**{**census.CHECKS[0].__dict__, "name": "fx-cny", "run": _crashing})
+    crashing = census.Check(**{**FX[0].__dict__, "name": "fx-cny", "run": _crashing})
     (fx,) = census.run(_edition(tmp_path), checks=(crashing,), out=tmp_path / "records", now=NOW, label="run42")
     assert fx.crashed is not None and "ZeroDivisionError: a bug in the check" in fx.crashed
     (row,) = _rows(fx)
@@ -108,7 +109,7 @@ def test_a_crashing_check_still_leaves_a_not_checked_record_with_the_reason(tmp_
 def test_an_edition_without_the_page_is_not_checked_not_a_crash_of_the_run(tmp_path, saved_ecb):
     edition = tmp_path / "edition"
     edition.mkdir()
-    (fx,) = census.run(edition, out=tmp_path / "records", now=NOW, label="run42")
+    (fx,) = census.run(edition, checks=FX, out=tmp_path / "records", now=NOW, label="run42")
     (row,) = _rows(fx)
     assert row["result"] == "not checked"
     assert "markets/dalian.html" in row["explanation"]
@@ -119,7 +120,7 @@ def test_an_edition_without_the_page_is_not_checked_not_a_crash_of_the_run(tmp_p
 def test_an_unavailable_edition_writes_not_checked_for_every_check(tmp_path):
     outcomes = census.unavailable(
         "the Pages artifact of run 123 expired before its census",
-        out=tmp_path / "records", now=NOW, label="run123",
+        out=tmp_path / "records", now=NOW, label="run123", checks=FX,
     )
     (fx,) = outcomes
     (row,) = _rows(fx)
@@ -139,7 +140,7 @@ def test_a_not_yet_published_source_does_not_fail_the_census(tmp_path, monkeypat
         if not (m := re.match(r'<Cube time="(\d{4}-\d{2}-\d{2})">', line)) or m.group(1) <= "2026-11-23"
     )
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: trimmed.encode("utf-8"))
-    (fx,) = census.run(_edition(tmp_path), out=tmp_path / "records", now=early, label="run42")
+    (fx,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=early, label="run42")
     assert set(fx.results) == {"not yet published"}
     assert census.failed([fx]) is False
 
@@ -149,7 +150,8 @@ def test_cli_exit_codes(tmp_path):
     edition.mkdir()
     out = tmp_path / "records"
     done = subprocess.run(
-        [sys.executable, "-m", "verify", "census", "--edition", str(edition), "--out", str(out)],
+        [sys.executable, "-m", "verify", "census", "--edition", str(edition), "--out", str(out),
+         "--check", "fx-cny"],
         capture_output=True, text=True, cwd=REPO,
     )
     assert done.returncode == 1, done.stderr  # not checked: the page is missing
@@ -161,3 +163,60 @@ def test_cli_exit_codes(tmp_path):
         capture_output=True, text=True, cwd=REPO,
     )
     assert unknown.returncode == 2
+
+
+# ---------------------------------------------------------------------------
+# AL5 #644: stratum 3 (CEPEA) and 3u (AgRural) run on every edition
+# ---------------------------------------------------------------------------
+CEPEA_XLS = {
+    cepea.PARANA.url: FIXTURES / "cepea_soja_parana_2026-11-26_12-07.xls",
+    cepea.PARANAGUA.url: FIXTURES / "cepea_soja_paranagua_2026-11-26_12-07.xls",
+}
+
+
+def _brazil_edition(tmp_path: Path) -> Path:
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True, exist_ok=True)
+    html = (FIXTURES / "brazil_edition.html").read_text(encoding="utf-8")
+    for token, value in (("@PR_LABEL@", "CEPEA/ESALQ Paraná indicator"), ("@PR_BRL@", "2,651.00"),
+                         ("@PR_USD@", "467.5"), ("@PR_AS_OF@", "2026-12-07"),
+                         ("@PG_LABEL@", "CEPEA/ESALQ Paranaguá indicator"), ("@PG_BRL@", "2,749.50"),
+                         ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
+        html = html.replace(token, value)
+    (edition / "markets" / "brazil.html").write_text(html, encoding="utf-8")
+    (edition / "origins.html").write_text(
+        '<html><head><meta name="mirror-market-generated-at" content="2026-12-08T08:45:10+00:00"></head></html>',
+        encoding="utf-8")
+    return edition
+
+
+def test_the_registry_runs_cepea_and_carries_agrural_on_every_edition():
+    checks = {check.name: check for check in census.CHECKS}
+    assert (checks["cepea"].stratum, checks["cepea"].page, checks["cepea"].publisher) == (
+        "3", "markets/brazil.html", "cepea")
+    assert (checks["agrural"].stratum, checks["agrural"].page, checks["agrural"].publisher) == (
+        "3u", "origins.html", None)
+
+
+def test_a_census_grades_both_cepea_indicators_and_writes_agrural_unverifiable(tmp_path, monkeypatch):
+    monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
+    later = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    outcomes = census.run(_brazil_edition(tmp_path), checks=census.by_name(["cepea", "agrural"]),
+                          out=tmp_path / "records", now=later, label="run7")
+    by_check = {o.check: o for o in outcomes}
+    assert by_check["cepea"].results == ("pass", "pass")
+    (row,) = _rows(by_check["agrural"])
+    assert row["result"] == "unverifiable" and row["explanation"] == agrural.REASON
+    # Unverifiable is a stated result, never a red census and never a pass.
+    assert census.failed(outcomes) is False
+
+
+def test_a_crashed_agrural_check_still_writes_a_valid_not_checked_record(tmp_path):
+    # Its tolerance block's kind is "unverifiable", which is not a record kind:
+    # the fallback record must not itself be refused.
+    (check,) = census.by_name(["agrural"])
+    crashing = census.Check(**{**check.__dict__, "run": _crashing})
+    (outcome,) = census.run(_brazil_edition(tmp_path), checks=(crashing,), out=tmp_path / "records",
+                            now=NOW, label="run7")
+    (row,) = _rows(outcome)
+    assert row["result"] == "not checked" and row["kind"] is None and row["publisher"] is None

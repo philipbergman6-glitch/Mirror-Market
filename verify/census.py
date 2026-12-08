@@ -38,7 +38,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import ecb, fx_cny, identity, page, record, tolerances
+from verify import agrural, cepea, ecb, fx_cny, identity, page, record, tolerances
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -55,10 +55,10 @@ class Check:
     stratum: str
     series: str
     page: str
-    publisher: str
+    publisher: str | None  # None where no publisher verifies it (stratum 3u)
     source_identity: str
-    source_url: str
-    transport: str
+    source_url: str | None
+    transport: str | None
     # How long after the edition's publication the workflow keeps retrying a
     # "not yet published" (or "not checked") result before the last record
     # stands. MAGyP's is 72 h (spec #639); the stratum ticket that adds it sets it.
@@ -71,6 +71,18 @@ def _fx_cny(edition: Path, now: datetime, ledger_edition: str | None) -> list[re
         edition, fx_cny.DEFAULT_PAGE, ecb_document=None, ecb_url=ecb.HIST_90D_URL,
         tolerances_path=tolerances.DEFAULT_PATH, now=now, ledger_edition=ledger_edition,
     )
+
+
+def _cepea(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return cepea.check(
+        edition, cepea.DEFAULT_PAGE, documents={}, urls={i.name: i.url for i in cepea.INDICATORS},
+        tolerances_path=tolerances.DEFAULT_PATH, now=now, ledger_edition=ledger_edition,
+    )
+
+
+def _agrural(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
+    return agrural.check(edition, agrural.DEFAULT_PAGE, tolerances_path=tolerances.DEFAULT_PATH, now=now,
+                         ledger_edition=ledger_edition)
 
 
 CHECKS: tuple[Check, ...] = (
@@ -87,6 +99,34 @@ CHECKS: tuple[Check, ...] = (
         # any edition that showed a date before its fix was out.
         retry_cap=timedelta(hours=24),
         run=_fx_cny,
+    ),
+    Check(
+        name="cepea",
+        stratum=cepea.STRATUM,
+        series="CEPEA/ESALQ Paraná + Paranaguá",
+        page=cepea.DEFAULT_PAGE,
+        publisher=cepea.PUBLISHER,
+        source_identity="CEPEA/ESALQ series XLS, one per indicator (R$ per 60 kg sack)",
+        source_url=f"{cepea.PARANA.url} · {cepea.PARANAGUA.url}",
+        transport=cepea.TRANSPORT,
+        # CEPEA states no publication time for the series XLS; its indicator
+        # page posts after 18:01 Brasília (2015 methodology). Two days covers
+        # a next-morning run and one more, past any XLS lag behind the page.
+        retry_cap=timedelta(hours=48),
+        run=_cepea,
+    ),
+    Check(
+        name="agrural",
+        stratum=agrural.STRATUM,
+        series=agrural.SERIES,
+        page=agrural.DEFAULT_PAGE,
+        publisher=None,
+        source_identity=agrural.SOURCE_IDENTITY,
+        source_url=None,
+        transport=None,
+        # Nothing to wait for: no publisher exists, so no retry can resolve it.
+        retry_cap=timedelta(0),
+        run=_agrural,
     ),
 )
 
@@ -129,7 +169,9 @@ def _tier_kind_version(check: Check) -> tuple[str, str | None, str]:
         block = tol.for_series(check.stratum, check.series)
     except (OSError, tolerances.ToleranceFileError) as exc:
         return "unknown (tolerance file not loaded)", None, f"not loaded: {exc}"
-    return str(block["tier"]), block.get("kind"), tol.stamp
+    kind = block.get("kind")
+    # Stratum 3u's kind is "unverifiable", a result, not a comparison kind.
+    return str(block["tier"]), kind if kind in record.KINDS else None, tol.stamp
 
 
 def _not_checked(

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- AL5 #644 verifier fixture: the structure of a rendered markets/brazil.html
+     block 01 (locators as the product emits them), with the two CEPEA cards'
+     label, home print, USD/MT and date filled per test case:
+     @PR_LABEL@ @PR_BRL@ @PR_USD@ @PR_AS_OF@ (the Paraná card) and
+     @PG_LABEL@ @PG_BRL@ @PG_USD@ @PG_AS_OF@ (the Paranaguá card). -->
+<meta name="mirror-market-generated-at" content="2026-12-08T08:45:10.291623+00:00">
+<title>Brazil · Mirror Market</title>
+<script>var notANumber = "CEPEA/ESALQ Paranaguá indicator 9,999.00 BRL/MT as of 1999-01-01";</script>
+</head>
+<body>
+<section class="block" id="block-price" data-verify-stratum="3">
+  <div class="block-head">
+    <span class="block-no">01</span>
+    <h2>Local price</h2>
+    <span class="kind">physical assessment</span>
+    <span class="why">the decision number, USD/MT over home currency</span>
+  </div>
+<div class="grid grid-2">
+  <div class="mc" data-verify-leg="Soybean (CEPEA)">
+    <div class="mc-label">Soybean (CEPEA) · headline</div>
+    <div class="mc-delta muted">@PR_LABEL@</div>
+    <div class="mc-val">@PR_USD@<small class="mc-unit"> USD/MT</small></div>
+    <div class="mc-delta">
+      <span class="up">+0.3%</span> <span class="muted">USD session</span>
+    </div>
+    <div class="mc-delta muted">@PR_BRL@ BRL/MT</div>
+    <div class="caption">as of @PR_AS_OF@</div>
+  </div>
+  <div class="mc" data-verify-leg="Soybean (ESALQ/B3 Paranaguá)">
+    <div class="mc-label">Soybean (ESALQ/B3 Paranaguá)</div>
+    <div class="mc-delta muted">@PG_LABEL@</div>
+    <div class="mc-val">@PG_USD@<small class="mc-unit"> USD/MT</small></div>
+    <div class="mc-delta">
+      <span class="up">+0.1%</span> <span class="muted">USD session</span>
+    </div>
+    <div class="mc-delta muted">@PG_BRL@ BRL/MT</div>
+    <div class="caption">as of @PG_AS_OF@</div>
+  </div>
+</div>
+<div class="caption">CEPEA/ESALQ Paraná · Paranaguá port bid · daily · dates only — this stack stores no time of day</div>
+</section>
+</body>
+</html>

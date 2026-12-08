@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import ecb
+from verify import cepea, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -30,20 +30,42 @@ ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
 
 
+CEPEA_XLS = {
+    cepea.PARANA.url: FIXTURES / "cepea_soja_parana_2026-11-26_12-07.xls",
+    cepea.PARANAGUA.url: FIXTURES / "cepea_soja_paranagua_2026-11-26_12-07.xls",
+}
+
+
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+    # Every registered check reads its saved publisher document (AL5 #644: CEPEA).
+    monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
+
+
+def _site_pages() -> dict[str, str]:
+    """An edition every registered check can grade: each page as the product renders it."""
+    dalian = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
+    dalian = (dalian.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66")
+              .replace("@FX_AS_OF@", "2026-11-24"))
+    brazil = (FIXTURES / "brazil_edition.html").read_text(encoding="utf-8")
+    for token, value in (("@PR_LABEL@", "CEPEA/ESALQ Paraná indicator"), ("@PR_BRL@", "2,651.00"),
+                         ("@PR_USD@", "467.5"), ("@PR_AS_OF@", "2026-12-07"),
+                         ("@PG_LABEL@", "CEPEA/ESALQ Paranaguá indicator"), ("@PG_BRL@", "2,749.50"),
+                         ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
+        brazil = brazil.replace(token, value)
+    origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
+    return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./origins.html": origins}
 
 
 def _site_tar() -> bytes:
-    html = (FIXTURES / "dalian_edition.html").read_text(encoding="utf-8")
-    html = html.replace("@USD_PER_CNY@", "0.1500").replace("@CNY_PER_USD@", "6.66").replace("@FX_AS_OF@", "2026-11-24")
-    body = html.encode("utf-8")
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
-        info = tarfile.TarInfo("./markets/dalian.html")
-        info.size = len(body)
-        tar.addfile(info, io.BytesIO(body))
+        for name, html in _site_pages().items():
+            body = html.encode("utf-8")
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            tar.addfile(info, io.BytesIO(body))
     return buffer.getvalue()
 
 
