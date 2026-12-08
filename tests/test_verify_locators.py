@@ -25,6 +25,7 @@ from app.block_builders import build_blocks
 from app.templating import site_environment
 from tests.test_market_blocks import _OPEN_BAND, _day, registry, seeded  # noqa: F401 — fixtures
 from verify import cepea as verify_cepea
+from verify import magyp as verify_magyp
 from verify import page as verify_page
 
 # What a located block must carry inside its section, per block id.
@@ -161,6 +162,28 @@ def test_the_verifier_reads_the_product_rendered_dce_legs(seeded, registry):  # 
         assert leg.figure.unit == "USD/MT"
         assert leg.figure.value == pytest.approx(crush["legs"][name]["usd_mt"], abs=0.05)
         assert leg.observation_date == crush["as_of"]
+
+
+def test_the_verifier_reads_the_product_rendered_magyp_block(seeded, registry):  # noqa: F811
+    """AL6 #645, end to end: Argentina's rendered leg cards in, the stratum-4 reading out."""
+    _seed_every_basket_source(seeded)
+    (block,) = build_blocks(registry["argentina"], None, seeded, markets=registry, block_ids=("price",))
+    assert block.state == "ok", block.reason
+    body = site_environment().get_template("blocks/_block.html.j2").render(block=block)
+    html = ('<html><head><meta name="mirror-market-generated-at" content="2026-11-25T19:24:28+00:00">'
+            f"</head><body>{body}</body></html>")
+    edition, legs = verify_magyp.read_block(html)
+    assert edition == "2026-11-25T19:24:28+00:00"
+    assert all(isinstance(leg, verify_magyp.Leg) for leg in legs), legs
+    by_product = {leg.product: leg for leg in legs if isinstance(leg, verify_magyp.Leg)}
+    assert {"Soybeans", "Soybean Oil", "Soybean Meal"} <= set(by_product)
+    bean = by_product["Soybeans"]
+    # The seeded 450 USD/MT in the one-month band _OPEN_BAND, dated _day(0).
+    assert bean.value == 450.0 and bean.text == "450.0"
+    assert bean.window == (_OPEN_BAND, _OPEN_BAND)
+    assert bean.as_of == _day(0)
+    # Every product the page shows is one the verifier holds a MAGyP position for.
+    assert set(by_product) <= set(verify_magyp.POSITIONS)
 
 
 def test_the_verifier_reads_the_product_rendered_cepea_block(seeded, registry):  # noqa: F811
