@@ -3272,6 +3272,7 @@ def currency_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dic
         return STATE_EMPTY, f"no {market.currency_pair} rows in the currencies layer", {}
 
     when, rate = rows[-1]
+    bar_low, bar_high = _fx_bar_range(ctx, market.currency_pair, when)
     changes = {}
     for back in CHANGE_LOOKBACK_OBS:
         prior = rows[-1 - back][1] if len(rows) > back else None
@@ -3283,6 +3284,12 @@ def currency_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dic
         "home_currency": market.home_currency,
         "as_of": when.isoformat(),
         "age_days": _age_days(ctx.today, when),
+        # AL8 #647: the London-day bar's own range, the volatile-day rule's
+        # band (the ECB fix must lie inside it). None for a reference fix
+        # (config.FX_REFERENCE_PAIRS: one print a day, no range) and for a bar
+        # stored without a coherent Low <= High.
+        "bar_low": bar_low,
+        "bar_high": bar_high,
         **changes,
         # M3 #145: the USD figure carries an FX timestamp of its own. A Dalian
         # settle converts at a rate struck hours later — same-day comparable,
@@ -3293,6 +3300,29 @@ def currency_block(market: Market, ctx: SiteContext, **_) -> tuple[str, str, dic
             "time of day."
         ),
     }
+
+
+def _fx_bar_range(ctx: SiteContext, pair: str | None, when: date) -> tuple[float | None, float | None]:
+    """The stored Low and High of ``pair``'s bar dated ``when`` (USD per home), or (None, None).
+
+    A reference fix has no range to show; a bar missing either bound, or with
+    Low above High, shows none rather than a range nobody observed.
+    """
+    if not pair or pair in config.FX_REFERENCE_PAIRS or ctx.conn is None:
+        return None, None
+    # The card's own rate came from this table, so a failing read here is a
+    # defect to surface, never a quiet "no range".
+    row = ctx.conn.execute(
+        "SELECT Low, High FROM currencies WHERE pair = ? AND substr(Date, 1, 10) = ?",
+        (pair, when.isoformat()),
+    ).fetchone()
+    if row is None or row[0] is None or row[1] is None:
+        return None, None
+    low, high = float(row[0]), float(row[1])
+    if not 0 < low <= high:
+        log.warning("currencies/%s %s: Low %s / High %s is no range; none shown", pair, when, low, high)
+        return None, None
+    return low, high
 
 
 # ---------------------------------------------------------------------------

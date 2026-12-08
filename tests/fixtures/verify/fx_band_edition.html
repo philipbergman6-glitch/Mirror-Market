@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- AL8 #647 verifier fixture: the structure of a rendered markets/<market>.html
+     block 01 (price legs) and block 05 (currency), locators as the product
+     emits them, with SYNTHETIC values. Filled per test case: @PAIR@ @CCY@
+     @USD_PER@ @HOME_PER@ @FX_AS_OF@ @RANGE@ (the London-day range caption, or
+     nothing) @LEGS@ (the leg cards) @BLOCKS@ (the located-block manifest). -->
+<meta name="mirror-market-generated-at" content="@EDITION@">
+<meta name="mirror-market-verify-blocks" content="@BLOCKS@">
+<title>Market · Mirror Market</title>
+<script>var notANumber = "as of 1999-01-01 London-day range 0.9 – 1.1 struck at FX 1999-01-01 (9d prior)";</script>
+</head>
+<body>
+<section class="block" id="block-price">
+<div class="block-head"><span class="block-no">01</span><h2>Local price</h2></div>
+<div class="grid grid-2">
+@LEGS@
+</div>
+</section>
+<section class="block" data-verify-stratum="6" id="block-currency">
+<div class="block-head"><span class="block-no">05</span><h2>Currency</h2></div>
+<div class="grid grid-3">
+<div class="mc" data-verify-figure="fx-rate" data-verify-series="@PAIR@">
+<div class="mc-label">@PAIR@</div>
+<div class="mc-val">@USD_PER@</div>
+<div class="mc-delta muted">USD per @CCY@</div>
+@RANGE@
+<div class="caption">as of @FX_AS_OF@</div>
+</div>
+<div class="mc" data-verify-figure="fx-rate" data-verify-series="@PAIR@">
+<div class="mc-label">@CCY@ per USD</div>
+<div class="mc-val">@HOME_PER@</div>
+</div>
+<div class="mc">
+<div class="mc-label">Move</div>
+<div class="mc-val"><span class="up">+0.1%</span></div>
+</div>
+</div>
+</section>
+</body>
+</html>

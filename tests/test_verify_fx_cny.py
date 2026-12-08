@@ -75,7 +75,7 @@ def test_a_matching_rate_passes_with_every_field_stated(tmp_path):
     assert usd["source_vintage"] == "reference date 2026-11-24; publication time unknown"
     assert re.fullmatch(r"verify/fx_cny\.py@[0-9a-f]{40}(\+dirty)?", usd["verifier"])
     assert usd["verified_at"] == "2026-11-25T20:00:00Z"
-    assert re.fullmatch(r"v1 sha256:[0-9a-f]{12}", usd["tolerance_version"])
+    assert re.fullmatch(r"v2 sha256:[0-9a-f]{12}", usd["tolerance_version"])
     assert usd["source_url"] == f"saved copy: {ECB_XML.name}"
     assert _by_unit(rows)["CNY per USD"]["result"] == "pass"
 
@@ -238,9 +238,9 @@ def test_a_tolerance_file_missing_a_basket_stratum_is_refused(tmp_path):
     assert not (tmp_path / "records").exists()  # a setup error writes nothing
 
 
-def test_tolerance_file_v1_carries_the_owner_numbers():
+def test_tolerance_file_carries_the_owner_numbers():
     tol = tolerances.load()
-    assert tol.version == 1
+    assert tol.version == 2  # v2: AL8 #647 re-derived the BRL, ZAR and INR pairs
     # Owner #477 Q1: 0.5 USD/MT bean-scale and derived, 1.5 oil — in every block that grades.
     for key in ("1", "1b", "2", "3", "4", "5", "6", "7", "8", "9", "10"):
         block = tol.stratum(key)["threshold_usd_mt"]
@@ -255,7 +255,10 @@ def test_tolerance_file_v1_carries_the_owner_numbers():
     assert cbot["native_tolerance"]["unit"] == "ticks"
     assert tol.stratum("3u")["kind"] == "unverifiable"
     assert tol.for_series("6", "CNY/USD")["kind"] == "exact"
-    assert tol.for_series("6", "BRL/USD")["kind"] == "band"
+    # Owner 2026-12-08 (#647): BRL exact vs BCB PTAX only; ZAR and INR bands vs the ECB.
+    assert tol.for_series("6", "BRL/USD")["kind"] == "exact"
+    assert tol.for_series("6", "BRL/USD")["verifying_publisher"] == "bcb_ptax"
+    assert tol.for_series("6", "ZAR/USD")["kind"] == "band"
 
 
 def test_the_module_entry_point_runs_the_check(tmp_path):

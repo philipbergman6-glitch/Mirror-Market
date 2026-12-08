@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "since": "2026-11-25",
+  "version": 2,
+  "since": "2026-12-08",
   "source": "Spec #639 'Basket v1' and 'Materiality and grading'; owner decisions 2026-11-25 on #477 (Q1 thresholds, Q3 CBOT exact) and #479 (tolerances live here); per-stratum values from research/2026-11-25-accuracy-v4-v6-proposals.md section 1.2 and 1.4 (PR #619).",
   "rules": [
     "A delta is material when it exceeds the native tolerance AND the economic threshold. A metadata fail (date, contract, window, grade, incoterm, unit, FX date) is material at any delta.",
@@ -8,8 +8,8 @@
     "A record stamps the tolerance_version it was graded under. Past records are never re-graded. Each change is a 'Tolerance changes' ledger row; loosening needs measured evidence, not a failing sample."
   ],
   "economic_thresholds_note": "Each stratum's threshold_usd_mt is the one a grade reads: a number for every leg, or a table keyed by product (bean, meal, oil) with an optional default. A product the table neither names nor defaults is refused. Owner, 2026-11-25 (#477 Q1): 0.5 USD/MT for bean-scale and every derived number, 1.5 for oil legs. Pre-buyer numbers, open to revision in the A12 session (#406).",
-  "leg_products_note": "A leg's product is read from its displayed label: it must contain the words of exactly one product. A label naming none, or two, is refused (owner 2026-11-26, #663).",
-  "leg_products": {"bean": ["Soybeans", "Soybean No."], "meal": ["Meal"], "oil": ["Oil"]},
+  "leg_products_note": "A leg's product is read from its displayed label: it must contain the words of exactly one product. A label naming none, or two, is refused (owner 2026-11-26, #663). AL8 #647 adds 'Soybean (' and 'Sunflower (' to bean: the physical and board legs the BRL, ZAR and INR rates move are labelled 'Soybean (CEPEA)', 'Soybean (SAFEX)', 'Sunflower (SAFEX)', 'Soybean (NCDEX Indore spot)'; sunflower seed is bean-scale (0.5 USD/MT), and the open parenthesis keeps 'Soybean Meal' and 'Sunflower Oil' out.",
+  "leg_products": {"bean": ["Soybeans", "Soybean No.", "Soybean (", "Sunflower ("], "meal": ["Meal"], "oil": ["Oil"]},
   "strata": {
     "1": {
       "name": "CBOT ZS/ZL/ZM named-contract closes",
@@ -112,6 +112,7 @@
       "threshold_usd_mt": {"default": 0.5, "oil": 1.5, "applied_to": "the leg the rate moves"},
       "band": null,
       "identity_checks": ["FX date = price date, or a labelled prior close at most 3 days old (A1)"],
+      "fx_date_max_prior_days": 3,
       "since": "2026-11-25",
       "pairs": {
         "CNY/USD": {
@@ -121,26 +122,24 @@
           "notes": "Since B25 #495 the ECB is CNY's publisher of record: ECB USD per EUR / CNY per EUR, both legs from one reference date. Both ECB legs are fixed 4 dp and the product strikes the same cross, so the only allowance is our display rounding."
         },
         "BRL/USD": {
-          "tier": "2 (definition differs: London-day bar vs ECB 14:10 CET fix)",
-          "kind": "band",
-          "verifying_publisher": "ecb",
-          "band": {"rule": "volatile-day: the fix lies inside the displayed bar's [Low, High]", "cap_pct": 1.4},
-          "also": {"verifying_publisher": "bcb_ptax"},
-          "notes": "Since #701 the product's BRL/USD is the BCB PTAX closing rate (venda, fetchers/bcb_ptax.py), no longer a Yahoo London-day bar; tier, band and cap still state the Yahoo-era rule and are unchanged until re-derived against PTAX. Default V4-Q4. Graded on the leg it moves."
+          "tier": "1",
+          "kind": "exact",
+          "verifying_publisher": "bcb_ptax",
+          "notes": "AL8 #647, owner 2026-12-08: BRL is graded exactly against BCB PTAX only; no ECB comparison. Since #701 the product's BRL/USD is the BCB PTAX closing rate (venda), so PTAX is its publisher of record and the displayed rate and the closing bulletin for the displayed date share one definition. The verifier reads the ptax_internet closing CSV, the fetcher the Olinda OData service. The bulletin is 4 dp and the product shows its inverse unrounded, so the only allowance is our display rounding. v1 graded it as a band vs the ECB cross (Yahoo-era rule, cap 1.4 %); measured 2026-12-08 over 61 days, |PTAX - ECB cross| median 0.21 %, p90 0.42 %, max 1.57 %."
         },
         "ZAR/USD": {
           "tier": "2 (definition differs: London-day bar vs ECB 14:10 CET fix)",
           "kind": "band",
           "verifying_publisher": "ecb",
-          "band": {"rule": "volatile-day: the fix lies inside the displayed bar's [Low, High]", "cap_pct": 0.8},
-          "notes": "Default V4-Q4. Graded on the leg it moves."
+          "band": {"rule": "volatile-day: the fix lies inside the displayed bar's [Low, High]", "range": "displayed London-day bar [Low, High]", "cap_pct": 0.8},
+          "notes": "Default V4-Q4 (no owner answer on #477). The cap bounds the band and explains nothing by itself: a fix outside the bar is unexplained even inside the cap. Graded on the leg it moves."
         },
         "INR/USD": {
           "tier": "2 (definition differs: London-day bar vs ECB 14:10 CET fix)",
           "kind": "band",
           "verifying_publisher": "ecb",
-          "band": {"rule": "volatile-day: the fix lies inside the displayed bar's [Low, High]", "cap_pct": null},
-          "notes": "No V3 band was measured for INR, so there is no % cap yet: AL8 #647 sets one from evidence or leaves it null."
+          "band": {"rule": "volatile-day: the fix lies inside the displayed bar's [Low, High]", "range": "displayed London-day bar [Low, High]", "cap_pct": null},
+          "notes": "No V3 band was measured for INR, so AL8 #647 leaves the cap null: the bar's own range is the whole band. Graded on the leg it moves."
         }
       }
     },

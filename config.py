@@ -5283,7 +5283,7 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
 # two CEPEA indicators (AL5 #644); Argentina's because each MAGyP leg card is
 # a stratum-4 number (AL6 #645). A locator finds an element and
 # asserts nothing: the verifier reads value, unit and date from the visible
-# text. Later strata tickets (#643–#650) grow this set until it equals
+# text. Later strata tickets (#643–#650) grow this set until it covers
 # AVAILABILITY_BASKET_BLOCKS; tests/test_verify_locators.py fails when a block
 # here renders without its locators. A block outside the basket is located
 # only when a registered census check reads it (owner, 2026-12-08): as its
@@ -5303,6 +5303,10 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("brazil", "price"),
     ("argentina", "price"),
     ("south_africa", "price"),
+    # AL8 #647: not basket-grade (India strata stay out of v1), but its home
+    # prints are the legs the located INR rate moves, which stratum 6 grades
+    # on. south_africa/price above is also the ZAR rate's legs.
+    ("india", "price"),
 })
 
 # Located blocks outside the basket that a census check grades as its own
