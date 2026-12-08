@@ -280,7 +280,9 @@ def _wp_pdf(d: date, url: str) -> dict | None:
     if not r.content.startswith(b"%PDF"):
         raise FormatChanged(f"{url}: not a PDF (format changed)")
     text = _pdf_text(r.content, url)
-    if f"{d.day} {d.strftime('%B')} {d.year}" not in text:
+    # Any run of spaces between the parts: the 3 Dec 2026 masthead prints "3  December 2026" (two spaces).
+    # The day must stand alone, or "13 December 2026" would prove a 3 December issue.
+    if not re.search(rf"(?<!\d){d.day}\s+{d.strftime('%B')}\s+{d.year}(?!\d)", text):
         raise FormatChanged(f"{url}: issue date {d} not printed in the PDF (format changed)")
     return {"date": d, "url": url, "text": text, "retrieved_at": NOW}
 
