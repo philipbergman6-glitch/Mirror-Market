@@ -22,10 +22,20 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import census, cepea, dinem, ecb
+from tests.test_verify_fx_band import page_html
+from verify import census, cepea, dinem, ecb, fx_band, ptax
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
+PTAX_CSV = FIXTURES / "ptax_fechamento_usd_2026-11-03_12-07.csv"
+# The ECB fixture and the 2026-12-07 reference date from the live hist-90d
+# document, fetched 2026-12-08 (Source: ECB): the BRL card below is struck on
+# the CEPEA legs' day, which the 11-25 fixture cannot reach.
+ECB_DOC = ECB_XML.read_text(encoding="utf-8").replace(
+    "<Cube>\n",
+    '<Cube>\n<Cube time="2026-12-07"><Cube currency="USD" rate="1.0865"/><Cube currency="BRL" rate="6.1798"/>'
+    '<Cube currency="CNY" rate="7.2423"/><Cube currency="INR" rate="100.751"/><Cube currency="ZAR" rate="18.9007"/>'
+    "</Cube>\n", 1).encode("utf-8")
 # Wednesday 2026-11-25 20:00 UTC: the ECB fixture carries the 24th's fix.
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
 # The MAGyP check, for the plan-only 72 h test.
@@ -45,11 +55,12 @@ DINEM = {
 
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
-    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_DOC)
     # Every registered check reads its saved publisher document (AL5 #644: CEPEA).
     monkeypatch.setattr(cepea, "fetch", lambda url: CEPEA_XLS[url].read_bytes())
     # AL6 #645: DINEM's saved index and circular 2115.
     monkeypatch.setattr(dinem, "fetch", lambda url: DINEM[url].read_bytes())
+    monkeypatch.setattr(ptax, "fetch", lambda url: PTAX_CSV.read_bytes())  # AL8 #647: BRL vs PTAX
 
 
 def _site_pages() -> dict[str, str]:
@@ -63,10 +74,18 @@ def _site_pages() -> dict[str, str]:
                          ("@PG_LABEL@", "CEPEA/ESALQ Paranaguá indicator"), ("@PG_BRL@", "2,749.50"),
                          ("@PG_USD@", "484.9"), ("@PG_AS_OF@", "2026-12-07")):
         brazil = brazil.replace(token, value)
+    # AL8 #647: the BRL card struck on the CEPEA legs' own day (PTAX 12-07 venda 5.6706).
+    brl = page_html(fx_band.BRL, usd_per="0.1763", home_per="5.67", fx_as_of="2026-12-07")
+    currency = brl[brl.index('<section class="block" data-verify-stratum="6"'):brl.index("</body>")]
+    brazil = brazil.replace("</body>", currency + "</body>")
     origins = '<html><head><meta name="mirror-market-generated-at" content="2026-11-24T19:24:28+00:00"></head></html>'
     argentina = (FIXTURES / "argentina_edition.html").read_text(encoding="utf-8")
     return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/argentina.html": argentina,
-            "./origins.html": origins}
+            "./origins.html": origins,
+            "./markets/south_africa.html": page_html(fx_band.ZAR, usd_per="0.05712", home_per="17.51",
+                                                     rng="0.05690 – 0.05725"),
+            "./markets/india.html": page_html(fx_band.INR, usd_per="0.01077", home_per="92.92",
+                                              rng="0.01070 – 0.01080")}
 
 
 def _site_tar(pages: dict[str, str] | None = None) -> bytes:

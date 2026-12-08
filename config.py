@@ -5281,9 +5281,11 @@ AVAILABILITY_BASKET_BLOCKS: dict[tuple[str, str], int] = {
 # two CEPEA indicators (AL5 #644); Argentina's because each MAGyP leg card is
 # a stratum-4 number (AL6 #645). A locator finds an element and
 # asserts nothing: the verifier reads value, unit and date from the visible
-# text. Later strata tickets (#643–#650) grow this set until it equals
+# text. Later strata tickets (#643–#650) grow this set until it covers
 # AVAILABILITY_BASKET_BLOCKS; tests/test_verify_locators.py fails when a block
-# here renders without its locators.
+# here renders without its locators. The only blocks here outside the basket
+# are price blocks whose market's currency block is located: the legs a
+# located FX rate moves.
 VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("brazil", "currency"),
     ("dalian", "currency"),
@@ -5292,6 +5294,12 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     ("dalian", "price"),
     ("brazil", "price"),
     ("argentina", "price"),
+    # AL8 #647: not basket-grade themselves (India strata stay out of v1;
+    # SAFEX is stratum 10's to locate), but their home prints are the legs
+    # the located ZAR and INR rates move, which stratum 6 grades on. A price
+    # block outside the basket is located only for that reason.
+    ("south_africa", "price"),
+    ("india", "price"),
 })
 
 # The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its

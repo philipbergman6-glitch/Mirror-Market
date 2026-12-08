@@ -17,16 +17,21 @@ Two things are pinned here:
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from bs4 import BeautifulSoup
 
 import config
 from app.block_builders import build_blocks
 from app.templating import site_environment
+from pipeline import schema
 from tests.test_market_blocks import _OPEN_BAND, _day, registry, seeded  # noqa: F401 — fixtures
 from verify import cepea as verify_cepea
+from verify import fx_band as verify_fx_band
 from verify import magyp as verify_magyp
 from verify import page as verify_page
+from verify import tolerances as verify_tolerances
 
 # What a located block must carry inside its section, per block id.
 _FIGURE_SELECTOR = {
@@ -45,6 +50,12 @@ def _seed_every_basket_source(ctx) -> None:
         )
     for pair, rate in (("INR/USD", 0.012), ("ZAR/USD", 0.055)):
         ctx.conn.execute("INSERT INTO currencies (pair, Date, Close) VALUES (?,?,?)", (pair, _day(0), rate))
+    # The legs the located ZAR and INR rates move (AL8 #647).
+    ctx.conn.execute(schema._CREATE_JSE_MTM_PRICES)
+    ctx.conn.execute("INSERT INTO jse_mtm_prices (Date, commodity, Close, Volume, open_interest, contract) "
+                     "VALUES (?,?,?,?,?,?)", (_day(0), "Soybean (SAFEX)", 9387.0, 120.0, 900.0, "MAR27"))
+    ctx.conn.execute("INSERT INTO india_domestic_prices (Date, commodity, Close, unit) VALUES (?,?,?,?)",
+                     (_day(0), "Soybean (NCDEX Indore spot)", 76492.0, "INR/MT"))
     ctx.conn.commit()
 
 
@@ -53,10 +64,15 @@ def _render(block) -> BeautifulSoup:
     return BeautifulSoup(html, "html.parser")
 
 
+def _fx_leg_blocks() -> set[tuple[str, str]]:
+    """The price blocks whose legs a located FX rate moves (AL8 #647)."""
+    return {(slug, "price") for slug, block_id in config.VERIFY_LOCATED_BLOCKS if block_id == "currency"}
+
+
 def test_the_located_set_is_basket_grade_and_names_a_figure_rule():
     assert config.VERIFY_LOCATED_BLOCKS, "the FX blocks are located from AL1 on"
-    outside = set(config.VERIFY_LOCATED_BLOCKS) - set(config.AVAILABILITY_BASKET_BLOCKS)
-    assert not outside, f"{outside} are located but not basket-grade"
+    outside = set(config.VERIFY_LOCATED_BLOCKS) - set(config.AVAILABILITY_BASKET_BLOCKS) - _fx_leg_blocks()
+    assert not outside, f"{outside} are located but neither basket-grade nor the legs a located rate moves"
     for _slug, block_id in config.VERIFY_LOCATED_BLOCKS:
         assert block_id in _FIGURE_SELECTOR, f"no locator rule for block {block_id!r}"
 
@@ -74,7 +90,8 @@ def test_a_located_block_renders_its_locators(seeded, registry, slug, block_id):
     soup = _render(block)
     section = soup.select_one(f"section#block-{block_id}")
     assert section is not None
-    assert section.get("data-verify-stratum") == str(config.AVAILABILITY_BASKET_BLOCKS[(slug, block_id)]), (
+    stratum = config.AVAILABILITY_BASKET_BLOCKS.get((slug, block_id))
+    assert section.get("data-verify-stratum") == (None if stratum is None else str(stratum)), (
         f"{slug} block {block_id!r} renders without its stratum locator"
     )
     figures = section.select(_FIGURE_SELECTOR[block_id])
@@ -189,3 +206,48 @@ def test_every_page_lists_the_located_blocks_its_edition_was_built_with():
     html = site_environment().from_string('{% extends "_base.html.j2" %}').render(generated_at_iso="2026-12-08T09:00:00+00:00")
     listed = verify_page.located_blocks(BeautifulSoup(html, "html.parser"))
     assert listed == {f"{slug}/{block}" for slug, block in config.VERIFY_LOCATED_BLOCKS}
+
+
+def _ecb_xml(day: str, legs: dict[str, str]) -> bytes:
+    cubes = "".join(f'<Cube currency="{ccy}" rate="{rate}"/>' for ccy, rate in legs.items())
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" '
+        'xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><gesmes:subject>Reference rates</gesmes:subject>'
+        f'<Cube><Cube time="{day}">{cubes}</Cube></Cube></gesmes:Envelope>'
+    ).encode()
+
+
+def test_the_verifier_grades_the_product_rendered_zar_bar_against_its_own_range(seeded, registry, tmp_path):  # noqa: F811
+    """AL8 #647 end to end: the London-day range the product renders is the band the verifier reads."""
+    _seed_every_basket_source(seeded)
+    seeded.conn.execute("UPDATE currencies SET Close = 0.0575, Low = 0.0570, High = 0.0580 "
+                        "WHERE pair = 'ZAR/USD' AND Date = ?", (_day(0),))
+    seeded.conn.commit()
+    blocks = build_blocks(registry["south_africa"], None, seeded, markets=registry, block_ids=("price", "currency"))
+    for block in blocks:
+        assert block.state == "ok", (block.id, block.reason)
+    body = "".join(str(_render(block)) for block in blocks)
+    assert "London-day range 0.05700 – 0.05800" in BeautifulSoup(body, "html.parser").get_text(" ")
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True)
+    (edition / "markets" / "south_africa.html").write_text(
+        '<html><head><meta name="mirror-market-generated-at" content="2026-12-08T09:00:00+00:00"></head>'
+        f"<body>{body}</body></html>", encoding="utf-8")
+    # USD 1.1000 / ZAR 19.1638 per EUR = 0.0574000 USD per ZAR: inside [0.0570, 0.0580].
+    rows = verify_fx_band.check(
+        edition, verify_fx_band.ZAR, ecb_document=_ecb_xml(_day(0), {"USD": "1.1000", "ZAR": "19.1638"}),
+        ecb_url="synthetic", tolerances_path=verify_tolerances.DEFAULT_PATH,
+        now=datetime.now(timezone.utc) + timedelta(days=2),
+    )
+    usd = next(row for row in rows if row.displayed_unit == "USD per ZAR")
+    assert (usd.result, usd.disposition) == ("discrepancy", "explained"), usd.explanation
+    assert usd.fx_date == _day(0)
+
+
+def test_a_reference_fix_shows_no_range(seeded, registry):  # noqa: F811
+    # BRL is the PTAX fix since #701: one print a day, no London-day bar.
+    seeded.conn.execute("UPDATE currencies SET Low = Close * 0.99, High = Close * 1.01 WHERE pair = 'BRL/USD'")
+    seeded.conn.commit()
+    (block,) = build_blocks(registry["brazil"], None, seeded, markets=registry, block_ids=("currency",))
+    assert block.state == "ok", block.reason
+    assert "London-day range" not in _render(block).get_text(" ")

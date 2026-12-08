@@ -48,7 +48,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from verify import agrural, cepea, dinem, ecb, fx_cny, identity, magyp, page, record, tolerances
+from verify import agrural, cepea, dinem, ecb, fx_band, fx_cny, identity, magyp, page, record, tolerances
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
@@ -136,6 +136,26 @@ CHECKS: tuple[Check, ...] = (
         retry_cap=timedelta(hours=48),
         run=_cepea,
         reads=("brazil/price",),
+    ),
+    # AL8 #647: BRL, ZAR and INR, one check per market page. BRL's records
+    # also grade it exactly against BCB PTAX (its own source_url per record).
+    *(
+        Check(
+            name=pair.name,
+            stratum=fx_band.STRATUM,
+            series=pair.series,
+            page=pair.page,
+            publisher="ecb",
+            source_identity=fx_band.ecb_identity(pair),
+            source_url=ecb.HIST_90D_URL,
+            transport=fx_band.TRANSPORT,
+            # The ECB fix posts ~16:00 CET and PTAX ~13:00 Brasília on the
+            # displayed day: a day covers an edition built before either.
+            retry_cap=timedelta(hours=24),
+            run=fx_band.census_run(pair),
+            reads=pair.reads,
+        )
+        for pair in fx_band.PAIRS
     ),
     Check(
         name="agrural",

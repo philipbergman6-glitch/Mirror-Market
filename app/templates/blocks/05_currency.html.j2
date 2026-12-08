@@ -11,6 +11,10 @@
     <div class="mc-label">{{ d.pair }}</div>
     <div class="mc-val">{{ f.sig(d.usd_per_home) }}</div>
     <div class="mc-delta muted">USD per {{ d.home_currency }}</div>
+    {#- AL8 #647: a London-day bar's range is the verifier's band (the ECB
+        fix must lie inside it), shown where the rate is located. A reference
+        fix (BRL PTAX, the ECB pairs) is one print a day and has none. -#}
+    {% if block.verify_located and d.bar_low is not none and d.bar_high is not none %}<div class="caption">London-day range {{ f.sig(d.bar_low) }} – {{ f.sig(d.bar_high) }}</div>{% endif %}
     {{ f.asof(d.as_of, d.age_days) }}
   </div>
   <div class="mc"{{ loc }}>
