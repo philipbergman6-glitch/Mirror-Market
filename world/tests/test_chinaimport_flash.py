@@ -9,6 +9,12 @@ The fixtures are real responses to our exact listing URL, captured 3 Dec 2026 ~1
   fas_listing_2026-12-03_page1.html   "Currently on page 1" (rendered for USDA's own `_usda_monitor_ts` probe)
   fas_listing_2026-12-03_page71.html  "Currently on page 71", items dated 2019
 
+8 Dec 2026 (#767): edges held page 1 of `news_programs:17` + 10106, a subset that misses untagged
+flashes, so every run withheld. The listing is now requested at a freshly percent-encoded path, a cache
+key no other request fills (docs/research/fas-program17-2026-12.md). Captured that day:
+  fas_listing_2026-12-08_program17_page1.html  TCP_HIT for our URL, rendered 7 Dec 07:58:26 GMT
+  fas_listing_2026-12-08_page1.html            TCP_MISS for our URL, the bare feed, rendered 8 Dec 09:02:25 GMT
+
 The exporter runs in its own interpreter with a fake requests.get. Nothing here opens the network.
 """
 from __future__ import annotations
@@ -19,6 +25,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
@@ -27,11 +34,21 @@ MODS = REPO / "world" / "mods"
 FIX = Path(__file__).resolve().parent / "fixtures"
 PAGE1 = FIX / "fas_listing_2026-12-03_page1.html"
 PAGE71 = FIX / "fas_listing_2026-12-03_page71.html"
+P17_DEC8 = FIX / "fas_listing_2026-12-08_program17_page1.html"
+P17_DEC8_HEADERS = {"Last-Modified": "Mon, 07 Dec 2026 07:58:26 GMT", "Age": "0"}
+BARE_DEC8 = FIX / "fas_listing_2026-12-08_page1.html"
+BARE_DEC8_HEADERS = {"Last-Modified": "Tue, 08 Dec 2026 09:02:25 GMT", "Age": "0"}
+DEC8_RUN = "2026-12-08T09:10:00+00:00"   # 04:10 ET: the window ends Mon 7 Dec
 
-# LISTINGS: the listing bodies served in turn (the last one repeats). Any other path is an item page
-# ITEM (default: one dated 2019, outside every window, so it is never parsed).
+# A listing request is any URL whose decoded path is /newsroom/search. Two modes:
+#  - LISTINGS: the listing bodies served in turn (the last one repeats), whatever the request.
+#  - CDN: the edge as probed on 8 Dec 2026. Its cache key is the raw path, the query ignored. A key in
+#    CDN serves that (body, headers); any other key is a miss the origin renders as ORIGIN, and then
+#    holds it.
+# Any other path is an item page ITEM (default: one dated 2019, outside every window, never parsed).
 FAKE = """
 import json
+from urllib.parse import unquote, urlsplit
 LISTINGS = [open(p, encoding="utf-8").read() for p in LISTING_PATHS]
 LISTINGS = [s.replace(a, b) for s in LISTINGS for a, b in [REPLACE]] if REPLACE else LISTINGS
 CALLS = []
@@ -39,13 +56,24 @@ class Resp:
     status_code = 200
     def __init__(self, text, headers=None): self.text, self.headers = text, headers or {}
     def raise_for_status(self): pass
+def is_listing(url):
+    return url.startswith(M.FAS) and unquote(urlsplit(url).path) == "/newsroom/search"
 def get(url, headers=None, timeout=None):
     CALLS.append(url)
-    if url == M.FAS_LIST:
-        n = sum(1 for u in CALLS if u == M.FAS_LIST)
+    if is_listing(url):
+        if CDN is not None:
+            key = urlsplit(url).path
+            if key not in CDN:
+                CDN[key] = ORIGIN
+            body, hdrs = CDN[key]
+            return Resp(open(body, encoding="utf-8").read(), hdrs)
+        n = sum(1 for u in CALLS if is_listing(u))
         return Resp(LISTINGS[min(n, len(LISTINGS)) - 1], LISTING_HEADERS)
     return Resp(ITEMS.get(url.removeprefix(M.FAS), ITEM))
+def send(self, prep, **kw):   # the URL as requests would really put it on the wire
+    return get(prep.url)
 M.requests.get = get
+M.requests.Session.send = send
 M.FAS_RETRY_PAUSE_S = 0
 if NOW:
     class PinnedNow(M.datetime):
@@ -71,11 +99,15 @@ def env(tmp_path: Path) -> dict[str, str]:
 
 def prelude_for(listings: list[Path], *, replace: tuple[str, str] | None = None, item: str = OLD_ITEM,
                 items: dict[str, str] | None = None, headers: dict[str, str] | None = None,
-                now: str | None = None) -> str:
+                now: str | None = None, cdn: dict[str, tuple[Path, dict]] | None = None,
+                origin: tuple[Path, dict] | None = None) -> str:
     headers = PAGE1_HEADERS if headers is None else headers
+    cdn_src = None if cdn is None else {k: (str(b), h) for k, (b, h) in cdn.items()}
+    origin_src = None if origin is None else (str(origin[0]), origin[1])
     return (f"import sys; sys.path.insert(0, {str(MODS)!r}); import export_chinaimport as M\n"
             f"LISTING_PATHS = {[str(p) for p in listings]!r}; REPLACE = {replace!r}; ITEM = {item!r}\n"
-            f"ITEMS = {items or {}!r}; LISTING_HEADERS = {headers!r}; NOW = {now!r}\n")
+            f"ITEMS = {items or {}!r}; LISTING_HEADERS = {headers!r}; NOW = {now!r}\n"
+            f"CDN = {cdn_src!r}; ORIGIN = {origin_src!r}\n")
 
 
 def run_flash(env: dict[str, str], listings: list[Path], **kw) -> tuple[dict, list[str], str]:
@@ -89,8 +121,12 @@ def run_flash(env: dict[str, str], listings: list[Path], **kw) -> tuple[dict, li
     return got["flash"], got["calls"], r.stderr
 
 
+def listing_urls(calls: list[str]) -> list[str]:
+    return [u for u in calls if unquote(urlsplit(u).path) == "/newsroom/search"]
+
+
 def listing_calls(calls: list[str]) -> int:
-    return sum(1 for u in calls if "/newsroom/search" in u)
+    return len(listing_urls(calls))
 
 
 def test_a_page_71_listing_on_every_try_withholds_flash_with_the_page_named_and_loud(env):
@@ -197,3 +233,72 @@ def test_a_snapshot_rendered_after_the_last_release_checks_every_day(env):
                           now=PAGE1_CAPTURED)  # 10:00 ET on 2 Dec
     assert got["complete"] is True and got["checked_through"] == "2026-12-02"
     assert all(d["checked"] and d["announcements"] == [] for d in got["days"])
+
+
+# ── #767: edges holding the program-17 listing ───────────────────────────────────────────────────────
+
+def test_an_edge_holding_the_program_17_listing_is_bypassed_by_an_encoded_path(env):
+    # 8 Dec 2026: the plain path's cache key held page 1 of news_programs:17 + 10106 at every edge, so a
+    # request for the plain path withheld flash sales on all 8 tries. A freshly encoded path is a key no
+    # one has filled: the origin renders it for exactly our query.
+    got, calls, _ = run_flash(env, [], cdn={"/newsroom/search": (P17_DEC8, P17_DEC8_HEADERS)},
+                              origin=(BARE_DEC8, BARE_DEC8_HEADERS), now=DEC8_RUN)
+    assert got["state"] == "ok", got.get("reason")
+    assert got["source"]["listing_tries"] == 1
+    req = got["source"]["listing_request"]
+    assert urlsplit(req).path != "/newsroom/search" and unquote(urlsplit(req).path) == "/newsroom/search", req
+    assert parse_qs(urlsplit(req).query) == {"news[0]": ["news_type:10106"]}
+    assert got["source"]["url"] == "https://fas-prod.azureedge.us/newsroom/search?news%5B0%5D=news_type%3A10106"
+    assert got["source"]["listing_last_modified"] == "Tue, 08 Dec 2026 09:02:25 GMT"
+    # The 7 Dec 08:36 ET flash is the newest on the bare listing; it was opened.
+    assert any(c.endswith("/newsroom/export-sales-unknown-destinations-148") for c in calls)
+
+
+def test_every_try_uses_its_own_encoded_path(env):
+    # A filled encoded key ignores the query too, so a retry at the same key would get the same page.
+    got, calls, _ = run_flash(env, [PAGE71])
+    assert got["state"] == "n/a"
+    urls = listing_urls(calls)
+    paths = [urlsplit(u).path for u in urls]
+    assert len(urls) == 8 and len(set(paths)) == 8, paths
+    assert all(p != "/newsroom/search" and "%" in p for p in paths), paths
+    assert all(parse_qs(urlsplit(u).query) == {"news[0]": ["news_type:10106"]} for u in urls)
+    assert "each at a fresh encoded path" in got["reason"]
+
+
+def test_the_program_17_listing_is_never_read_as_the_flash_feed(env):
+    # 15 flashes lack the program tag (one with China soybeans, 14 Nov 2025): absent from it is not absent.
+    got, _, err = run_flash(env, [P17_DEC8], headers=P17_DEC8_HEADERS, now=DEC8_RUN)
+    assert got["state"] == "n/a"
+    assert "page 1 of news[0]=news_programs:17&news[1]=news_type:10106 x8" in got["reason"], got["reason"]
+    assert "flash sales withheld" in err
+
+
+def test_a_page_whose_current_query_disagrees_with_its_pager_is_not_used(env):
+    # The pager says the bare feed, but Drupal says it rendered the page for program 17: not trusted.
+    bare = '"currentQuery":{"news":["news_type:10106"]}'
+    p17 = '"currentQuery":{"news":["news_programs:17","news_type:10106"]}'
+    got, _, _ = run_flash(env, [BARE_DEC8], replace=(bare, p17), headers=BARE_DEC8_HEADERS, now=DEC8_RUN)
+    assert got["state"] == "n/a"
+    assert 'rendered for {"news": ["news_programs:17", "news_type:10106"]}' in got["reason"], got["reason"]
+
+
+def test_a_page_without_current_query_is_not_used(env):
+    got, _, _ = run_flash(env, [BARE_DEC8], replace=('"currentQuery":', '"otherQuery":'),
+                          headers=BARE_DEC8_HEADERS, now=DEC8_RUN)
+    assert got["state"] == "n/a"
+    assert "no currentQuery" in got["reason"], got["reason"]
+
+
+def test_an_encoded_path_decodes_to_the_listing_and_avoids_used_paths(env):
+    code = (f"import sys, json, random; sys.path.insert(0, {str(MODS)!r}); import export_chinaimport as M\n"
+            "rng, used = random.Random(767), set()\n"
+            "for _ in range(200): used.add(M.listing_path(used, rng))\n"
+            "print(json.dumps(sorted(used)))")
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("MW_")}
+    r = subprocess.run([sys.executable, "-c", code], cwd=REPO, env={**clean, **env},
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-2000:]
+    paths = json.loads(r.stdout.strip().splitlines()[-1])
+    assert len(paths) == 200  # every draw new
+    assert all(unquote(p) == "/newsroom/search" and p != "/newsroom/search" for p in paths)

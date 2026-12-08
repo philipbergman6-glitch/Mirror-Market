@@ -191,3 +191,14 @@ CI `world-edition` runs: `[chinaimport]` lines found with `gh run view <id> --lo
 
 - `GET /newsroom/searc%68?news%5B0%5D=news_type%3A10106` (an encoding the probes above did not use) → 200, `TCP_MISS`, `Last-Modified: Tue, 08 Dec 2026 09:20:56 GMT`, `currentQuery {"news":["news_type:10106"]}` [obs].
 - `GET /newsroom/private-exporters-report-sales-activity-bangladesh-china-egypt-japan-mexico-philippines` → 200, `TCP_HIT`; body carries `FAS-ESR-071-25` and "soybeans to China on 11/03/2025. The correct quantity is 132,000 MT" [obs].
+
+## Outcome: (b) built (owner decision, 8 Dec 2026)
+
+- `fas_listing` requests `listing_path()`, a fresh random encoding of `/newsroom/search` on each try, and accepts the page only when it is page 1, its pager filter is exactly `news[0]=news_type:10106`, and `currentQuery` is `{"news":["news_type:10106"]}`.
+- **A trap found in the first live run.** `requests` 2.34.2 `prepare()` re-quotes the URL and decodes `%65`/`%73` back to letters (`requote_uri`). Requested with `requests.get`, the run at 09:25 UTC still hit the plain key: all 8 tries returned `page 1 of news[0]=news_programs:17&news[1]=news_type:10106` [obs]. `curl` with the same kind of path got a `TCP_MISS` and the bare query [obs, 09:26:48].
+  - Fix: `fas_fetch_exact` resets the prepared URL before `Session.send`.
+  - The tests now hook `Session.send`, so the real preparation runs under test.
+- **Live run after the fix,** 8 Dec 09:28 UTC:
+  - The first try succeeded at `/%6E%65%77s%72oom/se%61%72ch?news%5B0%5D=news_type%3A10106`, `Last-Modified` 08 Dec 09:27:49 GMT.
+  - Window 23 Nov–7 Dec, all days checked, FAS-ESR-110-26 to 117-26 with no gaps.
+  - 8 soybean sales, 2,155,000 t in total, 1,396,000 t of it to China.
