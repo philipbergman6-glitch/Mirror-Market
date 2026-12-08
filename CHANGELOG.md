@@ -4,6 +4,22 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — accuracy stratum 4: MAGyP official FOB vs the DINEM circular (AL6 #645, 2026-12-08)
+
+- **What.** `verify/magyp.py` (`python -m verify magyp`, census check `magyp`) grades each located MAGyP leg
+  on Argentina's block 01 (soybeans, soy oil, meal, crude sunflower oil) against MAGyP's DINEM HTML circular
+  of the displayed date, read by `verify/dinem.py` — a different document from Layer 21's JSON web service.
+  Exact at 0 USD/MT (whole dollars): 1 USD/MT is material on beans and meal (0.5), not on the oil legs (1.5).
+- **Identity.** Date (the circular's own number and date; a neighbouring circular's value is a wrong date),
+  band (a band the circular does not print, or a value from another band, is a metadata fail), product
+  position code (the verifier's own NCM + bulk line; a bagged or refined line's value is a metadata fail).
+- **Availability.** A circular DINEM has not posted is `not yet published`, never a discrepancy; the census
+  retries it for 72 h from the edition's publication, then the record stands.
+- **Locator.** `("argentina", "price")` joins `config.VERIFY_LOCATED_BLOCKS`: each leg card carries
+  `data-verify-leg`.
+- **Live.** 2026-12-08, against circular 2115 of 2026-12-07: 4 of 4 legs pass.
+- Tests: `tests/test_verify_magyp.py` (16), census, ci_verify (72 h cap) and locator additions.
+
 ## Unreleased — public accuracy ledger page, accuracy.html (AL2 #641, 2026-12-08)
 
 - **What.** `accuracy.html`, a third dim nav utility beside Briefing and How to read, rendered from the

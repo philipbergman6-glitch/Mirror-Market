@@ -22,17 +22,30 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
-from verify import ecb
+from verify import census, ecb
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
 # Wednesday 2026-11-25 20:00 UTC: the ECB fixture carries the 24th's fix.
 NOW = datetime(2026, 11, 25, 20, 0, tzinfo=timezone.utc)
+# Read before the autouse fixture narrows the registry to the CNY check.
+(MAGYP,) = census.by_name(["magyp"])
 
 
 @pytest.fixture(autouse=True)
 def saved_ecb(monkeypatch):
     monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: ECB_XML.read_bytes())
+
+
+@pytest.fixture(autouse=True)
+def cny_check_only(monkeypatch):
+    """The fake artifact carries the Dalian page only, so the CNY check stands for every check here.
+
+    What a stratum check grades is its own test file's; this one tests which
+    editions are censused and retried, which is the same for every check
+    (each one's ``retry_cap`` is pinned by tests/test_verify_census.py).
+    """
+    monkeypatch.setattr(census, "CHECKS", census.by_name(["fx-cny"]))
 
 
 def _site_tar() -> bytes:
@@ -323,3 +336,20 @@ def test_a_run_missing_its_attempt_number_is_refused_not_assumed(tmp_path):
 def test_nothing_published_is_a_green_no_op(tmp_path):
     assert _main(tmp_path, FakeGitHub()) == 0
     assert _logs(tmp_path) == []
+
+
+def test_a_magyp_circular_not_yet_published_is_retried_for_72_hours_then_stands():
+    # AL6 #645: DINEM's HTML lags MAGyP's JSON by 40 h or more, so MAGyP's cap is 72 h, not the ECB's 24.
+    magyp = MAGYP
+    published = datetime(2026, 12, 7, 23, 0, tzinfo=timezone.utc)
+    edition = ci_verify.Edition(workflow="deploy-dashboard.yml", run_id=700, run_attempt=1, run_url=None,
+                                published_at=published, artifact={"id": 7000})
+    history = ci_verify.History(first_run=published, latest={700: {"magyp": (published, ["not yet published"])}})
+
+    def due(hours: int) -> list[str]:
+        tasks = ci_verify.plan([edition], history, published + timedelta(hours=hours), checks=(magyp,))
+        return [check.name for task in tasks for check in task.checks]
+
+    assert due(48) == ["magyp"]   # past the ECB's 24 h, still inside MAGyP's cap
+    assert due(71) == ["magyp"]
+    assert due(73) == []          # the last record, `not yet published`, stands

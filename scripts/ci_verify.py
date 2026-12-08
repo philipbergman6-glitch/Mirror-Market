@@ -257,7 +257,8 @@ def ledger_edition_due(history: History, now: datetime) -> str | None:
 
 
 def plan(editions: Sequence[Edition], history: History, now: datetime,
-         checks: Sequence[census.Check] = census.CHECKS) -> list[Task]:
+         checks: Sequence[census.Check] | None = None) -> list[Task]:
+    checks = census.CHECKS if checks is None else checks  # the registry as it stands when called
     tasks = []
     for edition in editions:
         done = history.latest.get(edition.run_id)
