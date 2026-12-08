@@ -1,0 +1,32 @@
+{
+ "verified_at": "2026-12-08T11:51:04Z",
+ "verify_run": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48053633045",
+ "task": "retry",
+ "ledger_edition": null,
+ "edition": {
+  "workflow": "deploy-dashboard.yml",
+  "run_id": 48001628120,
+  "run_attempt": 1,
+  "run_url": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48001628120",
+  "published_at": "2026-12-08T06:42:59Z",
+  "artifact_id": 16143255988,
+  "artifact_name": "github-pages",
+  "artifact_digest": "sha256:1a21cfd8372aa052fac75c6e5151d534120fe8e44743bc827bb6a9889cd28d09",
+  "artifact_tar_sha256": "abb303be1aa88dd4dd237973e99a0bd57f13841781feca9674a0e5a83e1fc473"
+ },
+ "unavailable": null,
+ "checks": {
+  "dce": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before dce existed: markets/dalian.html carries no mirror-market-verify-blocks manifest, so its build located none of dalian/price, dalian/crush"
+  },
+  "magyp": {
+   "records": null,
+   "results": [],
+   "crashed": null,
+   "skipped": "edition built before magyp existed: markets/argentina.html carries no mirror-market-verify-blocks manifest, so its build located none of argentina/price"
+  }
+ }
+}

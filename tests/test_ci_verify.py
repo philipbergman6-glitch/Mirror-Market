@@ -22,8 +22,9 @@ from pathlib import Path
 import pytest
 
 from scripts import ci_verify
+from tests._verify_fakes import SyntheticDce
 from tests.test_verify_fx_band import page_html
-from verify import census, cepea, dinem, ecb, fx_band, ptax
+from verify import census, cepea, dce_closes, dinem, ecb, fx_band, ptax
 
 FIXTURES = Path(__file__).parent / "fixtures" / "verify"
 ECB_XML = FIXTURES / "ecb_eurofxref_2026-11-10_25.xml"
@@ -61,6 +62,12 @@ def saved_ecb(monkeypatch):
     # AL6 #645: DINEM's saved index and circular 2115.
     monkeypatch.setattr(dinem, "fetch", lambda url: DINEM[url].read_bytes())
     monkeypatch.setattr(ptax, "fetch", lambda url: PTAX_CSV.read_bytes())  # AL8 #647: BRL vs PTAX
+
+
+@pytest.fixture(autouse=True)
+def synthetic_dce(monkeypatch):
+    """DCE is the census's other network boundary (AL4 #643): serve quotes matching the synthetic legs."""
+    monkeypatch.setattr(dce_closes, "live_source", SyntheticDce)
 
 
 def _site_pages() -> dict[str, str]:
