@@ -774,21 +774,6 @@ def test_every_market_builds_every_block_without_raising(seeded, registry):
             assert block.state == "ok" or block.reason.strip()
 
 
-def _seed_jse_mtm(conn) -> None:
-    """AL10 #650: the South Africa price block's source, the JSE MTM headline (Layer 18b)."""
-    from pipeline import schema as _schema
-
-    conn.execute(_schema._CREATE_JSE_MTM_CURVE)
-    conn.execute(_schema._CREATE_JSE_MTM_PRICES)
-    for offset, mtm in ((1, 9460.0), (0, 9387.0)):
-        conn.execute("INSERT INTO jse_mtm_prices (Date, commodity, Close, Volume, open_interest, contract) "
-                     "VALUES (?,?,?,?,?,?)", (_day(offset), "Soybean (SAFEX)", mtm, 606.0, 5505.0, "MAR27"))
-        conn.execute("INSERT INTO jse_mtm_curve (Date, commodity, contract, contract_month, mtm, volume, "
-                     "open_interest, headline, section) VALUES (?,?,?,?,?,?,?,?,?)",
-                     (_day(offset), "Soybean (SAFEX)", "MAR27", "2027-03", mtm, 606.0, 5505.0, 1,
-                      "SOYA BEANS FUTURE"))
-
-
 @pytest.mark.parametrize("slug, block_id", sorted(config.AVAILABILITY_BASKET_BLOCKS))
 def test_a_basket_grade_builder_reads_only_what_block_reads_derives(seeded, registry, slug, block_id):
     """B37 #534: the derivation the availability basket is checked against
@@ -804,7 +789,6 @@ def test_a_basket_grade_builder_reads_only_what_block_reads_derives(seeded, regi
     for pair, rate in (("ARS/USD", 0.0007), ("INR/USD", 0.012), ("ZAR/USD", 0.055)):
         seeded.conn.execute("INSERT INTO currencies (pair, Date, Close) VALUES (?,?,?)",
                             (pair, _day(0), rate))
-    _seed_jse_mtm(seeded.conn)
     seeded.conn.commit()
 
     (state, reason, _data), read = tables_read(seeded.conn, lambda: block_builders.BUILDERS[block_id](

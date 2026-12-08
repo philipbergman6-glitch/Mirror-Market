@@ -16,11 +16,13 @@ any), and the test/coverage impact.
   mark re-stamped with a later date is a metadata fail; a missing file is `not yet published` until 17:00
   Johannesburg + 24 h, then a wrong date (when the previous mark matches) or `not checked` (stale). USD/MT sizing
   uses the verifier's own ECB ZAR cross.
-- **Product.** `("south_africa", "price")` joins `AVAILABILITY_BASKET_BLOCKS` (stratum 10) and
-  `VERIFY_LOCATED_BLOCKS`; `jse_mtm` joins `AVAILABILITY_BASKET`. The accuracy ledger's stratum-10 row reads
+- **Product.** `("south_africa", "price")` joins `VERIFY_LOCATED_BLOCKS` and the new
+  `config.VERIFY_OWN_STRATUM_BLOCKS` (stratum 10). The availability basket is unchanged (owner, 2026-12-08):
+  a block outside it is located only when a registered census check reads it, as its own stratum or as
+  the legs a located FX rate moves (#647). The accuracy ledger's stratum-10 row reads
   "SAFEX soybean JSE MTM (ZAR/MT)".
 - **Live.** 2026-12-08, the live Pages edition with AL10's locators added: pass, 9,387.00 vs AGR1207.xls MAR27 9387.
-- Tests: `tests/test_verify_jse_mtm.py` (21), census, ci_verify, locator, basket and accuracy-page updates.
+- Tests: `tests/test_verify_jse_mtm.py` (23), census, ci_verify, locator and accuracy-page updates.
 
 ## Unreleased — accuracy stratum 4: MAGyP official FOB vs the DINEM circular (AL6 #645, 2026-12-08)
 

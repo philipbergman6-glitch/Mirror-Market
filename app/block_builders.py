@@ -4307,7 +4307,8 @@ def build_blocks(
     """
     blocks: list[Block] = []
     for block_id in block_ids:
-        stratum = config.AVAILABILITY_BASKET_BLOCKS.get((market.slug, block_id))
+        key = (market.slug, block_id)
+        stratum = config.AVAILABILITY_BASKET_BLOCKS.get(key, config.VERIFY_OWN_STRATUM_BLOCKS.get(key))
         located = (market.slug, block_id) in config.VERIFY_LOCATED_BLOCKS
         absent = absent_reason(market, block_id)
         if absent:

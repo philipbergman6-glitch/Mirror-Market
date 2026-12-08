@@ -42,7 +42,7 @@ def test_every_basket_grade_block_exists_and_has_a_source(registry):
         assert absent_reason(registry[slug], block) is None, (
             f"{slug} block {block!r} is declared basket-grade but has no source"
         )
-        assert stratum in range(1, 11), f"{slug} {block}: basket v1 has strata 1-10, not {stratum}"
+        assert stratum in range(1, 10), f"{slug} {block}: basket v1 has strata 1-9, not {stratum}"
 
 
 @pytest.mark.parametrize("slug, block", sorted(config.AVAILABILITY_BASKET_BLOCKS))
