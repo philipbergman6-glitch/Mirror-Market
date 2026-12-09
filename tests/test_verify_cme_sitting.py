@@ -26,7 +26,7 @@ from verify import cme_sitting, record, tolerances
 
 VERIFY = Path(__file__).parent / "fixtures" / "verify"
 PAGE = (VERIFY / "cbot_edition.html").read_text(encoding="utf-8")
-# Fri 2026-12-08 is T+1 of the 2026-12-07 session; the Final is out after 10:00 CT (16:00 UTC).
+# Tue 2026-12-08 is T+1 of the Mon 2026-12-07 session; the Final is out after 10:00 CT (16:00 UTC).
 NOW = datetime(2026, 12, 8, 17, 0, tzinfo=timezone.utc)
 SETTLED = {"ZSF27": "1254.75", "ZLF27": "57.37", "ZMF27": "353.4"}
 
@@ -102,10 +102,14 @@ def test_a_one_tick_difference_is_a_listed_discrepancy_graded_against_the_thresh
     records = _sit({"ZSF27": "1255.00", "ZLF27": "57.38", "ZMF27": "353.5"})
     for r in records:
         assert (r.result, r.material, r.disposition) == ("discrepancy", False, "unexplained"), r
-        assert abs(r.delta_native) == pytest.approx(1.0, abs=0.6)  # one tick, less what the display hid
         assert "within the economic threshold" in r.explanation
-    oil = _by(records)[("CBOT crush oil leg", "ZLF27")]
-    assert oil.delta_usd_mt == pytest.approx(1264.8 - 1265.0125, abs=1e-3)
+    by = _by(records)
+    # Worked by hand: 1255.00 ¢/bu = 461.1336, 57.38 ¢/lb = 1265.0125, 353.5 USD/st = 389.6670 USD/MT.
+    for key, delta_usd, tick_usd in ((("CBOT crush bean leg", "ZSF27"), 461.0 - 461.1336, 0.091859),
+                                     (("CBOT crush oil leg", "ZLF27"), 1264.8 - 1265.0125, 0.220462),
+                                     (("CBOT crush meal leg", "ZMF27"), 389.6 - 389.6670, 0.110231)):
+        assert by[key].delta_usd_mt == pytest.approx(delta_usd, abs=2e-4)
+        assert by[key].delta_native == pytest.approx(delta_usd / tick_usd, abs=2e-3)  # in ticks
 
 
 def test_a_difference_above_the_oil_threshold_is_material():
@@ -316,3 +320,29 @@ def test_a_stratum_one_record_must_be_a_persons():
     one = _sit(SETTLED)[0]
     with pytest.raises(record.RecordError, match="human"):
         record.committed(replace(one, verifier="verify/ams.py@0123456789abcdef"))
+
+
+def test_a_board_cell_the_aid_cannot_read_is_not_checked_never_dropped():
+    raw = _page(("ZMZ26 $394.6", "ZMZ26 394.6 USD/MT"))
+    sitting = cme_sitting.prepare(raw, session=None)
+    assert [series for series, _ in sitting.unread] == ["CBOT cash panel board close"]
+    assert "ZMZ26 394.6 USD/MT" in sitting.unread[0][1]
+
+
+def test_a_basis_block_with_numbers_but_no_board_leg_locator_is_not_checked():
+    raw = _page(('data-verify-figure="board-leg"', 'data-x="board-leg"'))
+    sitting = cme_sitting.prepare(raw, session=None)
+    assert [series for series, _ in sitting.unread] == ["CBOT basis board leg"]
+
+
+def test_a_page_with_no_named_close_names_no_bulletin_session():
+    start = PAGE.index('<section class="block" data-verify-stratum="7" id="block-crush">')
+    end = PAGE.index("</section>", start) + len("</section>")
+    basis = PAGE.index('<section class="block" data-verify-stratum="5" id="block-basis">')
+    basis_end = PAGE.index("</section>", basis) + len("</section>")
+    raw = _page((PAGE[start:end], '<section id="block-crush" data-verify-stratum="7"></section>'),
+                (PAGE[basis:basis_end], '<section id="block-basis" data-verify-stratum="5">'
+                                        '<div class="empty-state">no data</div></section>'))
+    (only,) = _sit({}, raw=raw)
+    assert only.result == "nothing to verify"
+    assert "None" not in only.source_identity and only.source_vintage is None

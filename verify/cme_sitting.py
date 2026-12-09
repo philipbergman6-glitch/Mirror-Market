@@ -90,6 +90,9 @@ SOURCE_IDENTITY = (
 
 _CONTRACT = re.compile(r"^Z[SLM][FGHJKMNQUVXZ]\d{2}$")
 _BOARD_CELL = re.compile(r"(Z[SLM][FGHJKMNQUVXZ]\d{2}) (\$[\d,]+(?:\.\d+)?)")
+# What else a board cell may show: a contract with no close ("ZMZ26 n/a"), the
+# separator, or the blank dash. Anything left over is a cell the aid misread.
+_BOARD_CELL_REST = re.compile(r"Z[SLM][FGHJKMNQUVXZ]\d{2} n/a|·|—")
 _STRIKE_SESSION = re.compile(r"\bBoard legs are CBOT closes of (\d{4}-\d{2}-\d{2})\b")
 _EIGHTHS = re.compile(r"^(\d+)'([0-7])$")
 _DECIMAL = re.compile(r"^\d+(?:\.\d+)?$")
@@ -214,7 +217,10 @@ def _cash_board(html: str) -> list[Close]:
         cells = row.find_all("td", recursive=False)
         if len(cells) != 7:
             raise PageReadError(f"a cash row shows {len(cells)} cells, expected 7")
-        found += _BOARD_CELL.findall(visible_text(cells[5]))
+        text = visible_text(cells[5])
+        if _BOARD_CELL_REST.sub("", _BOARD_CELL.sub("", text)).strip():
+            raise PageReadError(f"a board cell reads {text!r}, not '<contract> $<close>' or '<contract> n/a'")
+        found += _BOARD_CELL.findall(text)
     if not found:
         return []
     panel = rows[0].find_parent(class_="cash-leg")
@@ -230,8 +236,12 @@ def _cash_board(html: str) -> list[Close]:
 def _board_leg(html: str) -> tuple[list[Close], list[tuple[str, str]]]:
     soup = BeautifulSoup(html, "html.parser")
     section = soup.select_one("section#block-basis")
-    if section is None or section.select_one('[data-verify-figure="board-leg"]') is None:
-        return [], []  # nothing displayed: the block is withheld on this edition
+    if section is None:
+        return [], [(SERIES_BOARD_LEG, "the page has no block-basis section")]
+    if section.select_one('[data-verify-figure="board-leg"]') is None:
+        if isinstance(section.find(class_="empty-state", recursive=False), Tag):
+            return [], []  # nothing displayed: the block is withheld on this edition
+        return [], [(SERIES_BOARD_LEG, "the basis block shows neither a located board leg nor its empty state")]
     try:
         basis = ams_page.read_basis(html)
     except PageReadError as exc:
@@ -353,9 +363,11 @@ def grade(sitting: Sitting, typed: dict[str, float | str], *, initials: str, now
             "page_sha256": sitting.page_sha256, "stratum": STRATUM, "series": None, "displayed_value": None,
             "displayed_unit": None, "observation_date": None, "contract_or_window": None, "fx_date": None,
             "event_class": event, "tier": block["tier"], "kind": block["kind"],
-            "source_identity": SOURCE_IDENTITY.format(session=session), "source_url": None,
-            "source_vintage": (f"Final bulletin for trade date {session}, read {verified_at}; "
-                               "publication time unknown (the person reads the bulletin, not its posting time)"),
+            "source_identity": SOURCE_IDENTITY.format(session=session or "none (no session to read)"),
+            "source_url": None,
+            "source_vintage": None if session is None else (
+                f"Final bulletin for trade date {session}, read {verified_at}; "
+                "publication time unknown (the person reads the bulletin, not its posting time)"),
             "transport": "independent document", "source_value": None, "source_unit": None, "conversion": None,
             "delta_native": None, "delta_usd_mt": None, "tolerance": None, "threshold": None, "band": None,
             "tolerance_version": tol.stamp, "result": "not checked", "material": None, "disposition": None,

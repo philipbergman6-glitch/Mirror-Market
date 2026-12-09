@@ -63,7 +63,7 @@ from typing import Any
 
 import config
 from pricing.policy import scan
-from verify import publishers
+from verify import cme_sitting, publishers
 from verify import record as vrecord
 
 # Basket v1 (spec #639 "Basket v1"): stratum key, the name the verifier's
@@ -92,10 +92,11 @@ PRE_BUYER_LABEL = (
 EMPTY_REASON = "No verification pass has run yet."
 NO_RECORD_REASON = "no record committed yet"
 # AL11 #651: stratum 1 is a person's weekly CME read. The ledger knows a week
-# had no sitting from the committed records alone: no stratum-1 record (each
-# one a person's, verify.record refuses a script's) is newer than one ledger
-# cadence. That week reads these words, and is never filled in from AMS (1b).
-HUMAN_STRATUM = "1"
+# had no sitting from the committed records alone: no stratum-1 record that
+# read something (each one a person's, verify.record refuses a script's) is
+# newer than one ledger cadence. That week reads these words, and is never
+# filled in from AMS (1b).
+HUMAN_STRATUM = cme_sitting.STRATUM
 HUMAN_STEP_NOT_RUN = "not checked (human step not run)"
 PUBLICATION_TIME_UNKNOWN = "publication time unknown"
 
@@ -514,9 +515,12 @@ def _human_step(row: dict[str, Any], rows: list[dict[str, Any]], now: datetime) 
     The last sitting's results stay in the counts, samples and bound; only the
     row's pill and reason say that this week nobody read the bulletin.
     """
-    if not rows:
+    # A sitting that read nothing (every contract skipped, or the page could
+    # not be read) is not the human step having run.
+    sat = [r for r in rows if r["result"] != "not checked"]
+    if not sat:
         return row | _pill_fields("not_checked") | {"reason": _say(HUMAN_STEP_NOT_RUN)}
-    last = max(_parse_instant(r["verified_at"], "record") for r in rows)
+    last = max(_parse_instant(r["verified_at"], "record") for r in sat)
     if now - last <= timedelta(days=config.ACCURACY_LEDGER_CADENCE_DAYS):
         return row
     days = (now.date() - last.date()).days

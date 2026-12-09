@@ -6,8 +6,9 @@ Two checks:
 
 * a grep over every tracked code file (Python, workflow YAML, shell,
   JavaScript, TOML) for a cmegroup.com host, outside the allowlist below;
-* an AST walk over the verifier package: no string constant names one, so
-  no URL can be assembled from parts that each look harmless.
+* an AST walk over the verifier package: no string constant names one
+  (a host split across two constants would pass both checks; review is the
+  guard there).
 """
 
 from __future__ import annotations

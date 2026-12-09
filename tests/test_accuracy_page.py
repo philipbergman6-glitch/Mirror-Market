@@ -566,3 +566,19 @@ def test_before_any_sitting_stratum_one_reads_human_step_not_run_never_back_fill
     assert row.select_one(".vpill").get_text(strip=True) == "not checked"
     assert "not checked (human step not run)" in _text(row)
     assert page.select_one('#strata tr[data-stratum="1b"] .vpill').get_text(strip=True) == "pass"
+
+
+def test_a_sitting_that_read_nothing_is_not_a_sitting(tmp_path):
+    from tests.test_verify_cme_sitting import _answers
+    from tests.test_verify_cme_sitting import _edition as cbot_edition
+    from verify import cme_sitting
+
+    records = tmp_path / "records"
+    _sit(tmp_path, records)
+    skipped = {contract: "skip no time" for contract in _SETTLED}
+    later = datetime(2026, 12, 15, 17, 0, tzinfo=timezone.utc)
+    cme_sitting.main(["--initials", "PB", "--edition", str(cbot_edition(tmp_path / "again")), "--out", str(records)],
+                     now=later, ask=_answers(skipped))
+    row = _stratum_one(_render(tmp_path, records, datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)))
+    assert row.select_one(".vpill").get_text(strip=True) == "not checked"
+    assert "human step not run): no CME sitting since 8 Dec 2026 17:00 UTC" in _text(row)
