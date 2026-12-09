@@ -91,6 +91,12 @@ PRE_BUYER_LABEL = (
 )
 EMPTY_REASON = "No verification pass has run yet."
 NO_RECORD_REASON = "no record committed yet"
+# AL11 #651: stratum 1 is a person's weekly CME read. The ledger knows a week
+# had no sitting from the committed records alone: no stratum-1 record (each
+# one a person's, verify.record refuses a script's) is newer than one ledger
+# cadence. That week reads these words, and is never filled in from AMS (1b).
+HUMAN_STRATUM = "1"
+HUMAN_STEP_NOT_RUN = "not checked (human step not run)"
 PUBLICATION_TIME_UNKNOWN = "publication time unknown"
 
 # The verification pill set (spec #639, default V5-Q6; DESIGN.md decision log).
@@ -502,6 +508,22 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
     }
 
 
+def _human_step(row: dict[str, Any], rows: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """Stratum 1 reads "not checked (human step not run)" when no sitting falls inside the last cadence.
+
+    The last sitting's results stay in the counts, samples and bound; only the
+    row's pill and reason say that this week nobody read the bulletin.
+    """
+    if not rows:
+        return row | _pill_fields("not_checked") | {"reason": _say(HUMAN_STEP_NOT_RUN)}
+    last = max(_parse_instant(r["verified_at"], "record") for r in rows)
+    if now - last <= timedelta(days=config.ACCURACY_LEDGER_CADENCE_DAYS):
+        return row
+    days = (now.date() - last.date()).days
+    return row | _pill_fields("not_checked") | {"words": None, "reason": _say(
+        f"{HUMAN_STEP_NOT_RUN}: no CME sitting since {_instant_label(last)} ({days} days ago)")}
+
+
 # ---------------------------------------------------------------------------
 # The ledger
 # ---------------------------------------------------------------------------
@@ -537,6 +559,8 @@ def build_ledger(
                      window_start=window_start, today=today, confidence=confidence, window=window)
         for key, name, who in BASKET_V1
     ]
+    strata = [_human_step(row, by_stratum[HUMAN_STRATUM], now) if row["stratum"] == HUMAN_STRATUM else row
+              for row in strata]
     data: dict[str, Any] = {
         "pre_buyer": PRE_BUYER_LABEL,
         "strata": strata,

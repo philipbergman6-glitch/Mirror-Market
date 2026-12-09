@@ -52,7 +52,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Tag
 
-from verify import ams, dce, identity, page, record, tolerances
+from verify import ams, cme_sitting, dce, identity, page, record, tolerances
 from verify.grade import Impact, grade_exact
 
 SCRIPT = "verify/crush.py"
@@ -147,8 +147,7 @@ class Venue:
     series: str
     contract: Callable[[str], tuple[str, Month]]
     # role -> the (stratum, series) a leg's own record is filed under; series
-    # None where any series of that stratum naming the contract counts (the
-    # human stratum-1 read, whose series names are not the script's to fix).
+    # None where any series of that stratum naming the contract counts.
     leg_records: dict[str, tuple[tuple[str, str | None], ...]]
 
 
@@ -156,10 +155,14 @@ CBOT = Venue(
     key="cbot", page="markets/cbot.html", series="CBOT board crush margin", contract=_cbot_contract,
     leg_records={
         # The bean leg: AMS 3147's ZS futures price (1b, ams-zs) or the CME
-        # Daily Bulletin (1, human). Oil and meal: the CME read alone.
-        "bean": ((ams.STRATUM_ZS, ams.SERIES_ZS_BEAN), ("1", None)),
-        "oil": (("1", None),),
-        "meal": (("1", None),),
+        # Daily Bulletin (1, human). Oil and meal: the CME read alone. The
+        # sitting files each crush leg under its own series (AL11 #651), so a
+        # board close of the same contract on another session (the AMS 3511
+        # cash panel's) is never read as this leg.
+        "bean": ((ams.STRATUM_ZS, ams.SERIES_ZS_BEAN),
+                 (cme_sitting.STRATUM, cme_sitting.SERIES_CRUSH_LEG.format(role="bean"))),
+        "oil": ((cme_sitting.STRATUM, cme_sitting.SERIES_CRUSH_LEG.format(role="oil")),),
+        "meal": ((cme_sitting.STRATUM, cme_sitting.SERIES_CRUSH_LEG.format(role="meal")),),
     },
 )
 DCE = Venue(

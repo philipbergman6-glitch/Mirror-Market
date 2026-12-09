@@ -112,7 +112,9 @@ def test_the_page_builds_from_al1_cny_records_alone(tmp_path):
     for other in page.select("#strata tbody tr[data-stratum]"):
         if other["data-stratum"] != "6":
             assert other.select_one(".vpill").get_text(strip=True) == "not checked"
-            assert "no record committed yet" in _text(other)
+            # Stratum 1 is the weekly human CME sitting (AL11 #651): no record means nobody sat.
+            reason = "not checked (human step not run)" if other["data-stratum"] == "1" else "no record committed yet"
+            assert reason in _text(other)
 
     samples = page.select("#samples details tbody tr")
     assert len(samples) == 2
@@ -508,3 +510,59 @@ def test_a_crush_recomputed_with_an_unverified_leg_reads_its_words_never_a_pass_
     assert "recomputed; legs not yet verified" in _text(cbot[0])
     tally = _text(page.select_one(".acc-tally"))
     assert "pass 1" in tally and "recomputed; legs not yet verified 1" in tally
+
+
+# ---------------------------------------------------------------------------
+# AL11 #651: stratum 1 is a weekly human sitting; a week without one reads so
+# ---------------------------------------------------------------------------
+_SAT = datetime(2026, 12, 8, 17, 0, tzinfo=timezone.utc)
+_SETTLED = {"ZSF27": "1254.75", "ZLF27": "57.37", "ZMF27": "353.4"}
+
+
+def _sit(tmp_path: Path, records: Path, now: datetime = _SAT) -> None:
+    from tests.test_verify_cme_sitting import _answers
+    from tests.test_verify_cme_sitting import _edition as cbot_edition
+    from verify import cme_sitting
+
+    code = cme_sitting.main(["--initials", "PB", "--edition", str(cbot_edition(tmp_path)), "--out", str(records)],
+                            now=now, ask=_answers(_SETTLED))
+    assert code == 0
+
+
+def _stratum_one(page: BeautifulSoup):
+    return page.select_one('#strata tr[data-stratum="1"]')
+
+
+def test_a_sitting_inside_the_week_reads_pass_on_stratum_one(tmp_path):
+    records = tmp_path / "records"
+    _sit(tmp_path, records)
+    row = _stratum_one(_render(tmp_path, records, datetime(2026, 12, 15, 16, 59, tzinfo=timezone.utc)))
+    assert row.select_one(".vpill").get_text(strip=True) == "pass"
+    assert "human step not run" not in _text(row)
+    assert "CME Group daily settlement bulletin" in _text(row)
+
+
+def test_a_week_with_no_sitting_reads_not_checked_human_step_not_run(tmp_path):
+    records = tmp_path / "records"
+    _sit(tmp_path, records)
+    # One cadence (7 days) after the sitting, with no newer one: that week had no sitting.
+    page = _render(tmp_path, records, datetime(2026, 12, 15, 17, 1, tzinfo=timezone.utc))
+    row = _stratum_one(page)
+    assert row.select_one(".vpill").get_text(strip=True) == "not checked"
+    assert "not checked (human step not run): no CME sitting since 8 Dec 2026 17:00 UTC (7 days ago)" in _text(row)
+    assert "4 pass" in _text(row)  # the last sitting's results stay counted, never hidden
+
+
+def test_before_any_sitting_stratum_one_reads_human_step_not_run_never_back_filled_from_ams(tmp_path):
+    from tests.test_verify_ams import _edition as ams_edition
+    from tests.test_verify_ams import _zs
+    from verify import record
+
+    records = tmp_path / "records"
+    # AMS 3147's ZS futures price verified the bean leg (stratum 1b): stratum 1 still reads not checked.
+    record.write(_zs(ams_edition(tmp_path)), records / "2026-12-08", "20261208T120000Z-ams-zs")
+    page = _render(tmp_path, records, datetime(2026, 12, 8, 13, 0, tzinfo=timezone.utc))
+    row = _stratum_one(page)
+    assert row.select_one(".vpill").get_text(strip=True) == "not checked"
+    assert "not checked (human step not run)" in _text(row)
+    assert page.select_one('#strata tr[data-stratum="1b"] .vpill').get_text(strip=True) == "pass"

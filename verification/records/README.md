@@ -13,6 +13,10 @@ never sees it.
   its files `<verified_at>-<check>-run<publisher run id>.jsonl` and logs which
   edition each came from in `../runs/`. Records of the weekly ledger edition
   carry `ledger_edition` `L-YYYY-MM-DD-n`; every other record carries `null`.
+- **Human sitting (stratum 1, AL11 #651):** `python -m verify cme-sitting --initials XX`
+  writes `<verified_at>-cme-sitting.jsonl` here; the person opens a reviewed PR
+  with it. Every stratum-1 record is a person's (`human (XX)`); a week with
+  no sitting reads `not checked (human step not run)` on the ledger.
 - **Schema:** `verify/record.py` → `Record`, the spec's field list in order, plus
   `publisher`. `null` means not learned or not
   applicable, never zero.

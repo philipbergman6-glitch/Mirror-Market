@@ -17,6 +17,7 @@ Two things are pinned here:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -212,6 +213,61 @@ def test_the_verifier_reads_the_product_rendered_gulf_basis_and_crush_legs(seede
     assert crush.stratum == "7" and crush.cash is None
     assert [(leg.name, leg.contract) for leg in crush.legs] == [("bean", "ZSF27"), ("oil", "ZLF27"), ("meal", "ZMF27")]
     assert crush.observation_date == data["as_of"]
+
+
+_NAMED_CLOSE = re.compile(r"\bZ[SLM][FGHJKMNQUVXZ]\d{2}\b(?!\.CBT)")
+
+
+def test_every_cbot_block_rendering_a_named_close_is_located_and_read_by_the_cme_sitting(seeded, registry):  # noqa: F811
+    """AL11 #651: the CBOT named-contract closes an edition renders are in the locator set.
+
+    Every rendered CBOT block whose visible text names a ZS/ZL/ZM contract (a
+    Yahoo ticker such as "ZSF27.CBT" in a roll caption is a series name, not a
+    close) is a located block, and the stratum-1 sitting reads each close.
+    """
+    from verify import cme_sitting
+
+    blocks = build_blocks(registry["cbot"], None, seeded, markets=registry)
+    naming = set()
+    for block in blocks:
+        text = verify_page.visible_text(_render(block))
+        if _NAMED_CLOSE.search(text):
+            naming.add(block.id)
+            assert ("cbot", block.id) in config.VERIFY_LOCATED_BLOCKS, block.id
+    assert {"basis", "crush"} <= naming
+    closes, unread = cme_sitting.read_closes(_page(*blocks))
+    assert unread == []
+    assert sorted((c.series, c.contract) for c in closes) == [
+        ("CBOT basis board leg", "ZSF27"), ("CBOT crush bean leg", "ZSF27"),
+        ("CBOT crush meal leg", "ZMF27"), ("CBOT crush oil leg", "ZLF27"),
+    ]
+
+
+def test_the_cme_sitting_reads_the_product_rendered_cash_panels_board_closes(cash_db):  # noqa: F811
+    from datetime import date
+
+    from analysis.processor_cash import cash_leg_panel
+    from verify import cme_sitting
+
+    _bars(cash_db)
+    panel = cash_leg_panel(cash_db, "cbot", today=date(2026, 10, 5))
+    leg = {"key": "ZS=F", "usd_mt": 400.0}
+    block = {"verify_located": True, "data": {
+        "profitable": True, "margin_usd_mt": 50.0, "margin_home": None, "period_label": None,
+        "as_of": "2026-10-02", "age_days": 3, "legs": {"bean": leg, "oil": leg, "meal": leg},
+        "yields": {"oil": 0.19, "meal": 0.79}, "legs_named": False, "contract_note": None,
+        "provisional": False, "cash": panel,
+    }}
+    inner = site_environment().get_template("blocks/03_crush.html.j2").render(block=block)
+    html = ('<html><head><meta name="mirror-market-generated-at" content="2026-10-05T19:24:28+00:00"></head>'
+            f'<body><section id="block-crush" data-verify-stratum="7">{inner}</section></body></html>')
+    closes, unread = cme_sitting.read_closes(html)
+    assert unread == []
+    shown = {(b["contract"], round(b["usd_mt"], 1)) for r in panel["data"]["rows"] for b in r["board"]
+             if b["usd_mt"] is not None}
+    assert shown and {(c.contract, c.shown.value) for c in closes} == shown
+    assert {c.series for c in closes} == {"CBOT cash panel board close"}
+    assert {c.session for c in closes} == {str(panel["data"]["strike_session"])}
 
 
 def test_the_verifier_reads_the_product_rendered_ams_3511_cash_rows(cash_db):  # noqa: F811
