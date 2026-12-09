@@ -120,7 +120,7 @@ def test_the_page_builds_from_al1_cny_records_alone(tmp_path):
     assert "Source: ECB · derived cross" in first
     assert "publication time unknown" in first  # the ECB states no publication time
     assert samples[0].select_one('a[href="markets/dalian.html"]') is not None
-    assert "v2 sha256:" in first
+    assert "v3 sha256:" in first
     assert page.select_one("#discrepancies .empty-state") is not None
 
 

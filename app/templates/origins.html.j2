@@ -163,7 +163,7 @@
 {% block content %}
 
 {% for s in v.sections %}
-<section class="block" id="section-{{ s.id }}">
+<section class="block" id="section-{{ s.id }}"{% if s.id == 'waterfall' and v.verify_landed_stratum is not none %} data-verify-stratum="{{ v.verify_landed_stratum }}"{% endif %}>
   <div class="block-head">
     <span class="block-no">{{ s.no }}</span>
     <h2>{{ s.title }}</h2>
@@ -385,13 +385,13 @@
       </div>
       {% endfor %}
       {% if o.landed_usd_mt is not none %}
-      <div class="wf-row total">
+      <div class="wf-row total"{% if v.verify_landed_stratum is not none %} data-verify-figure="landed-total"{% endif %}>
         <span class="lbl">Landed {{ view.decision.destination }}, duty paid</span>
         <span class="amt">{{ f.usd(o.landed_usd_mt, 2) }}</span>
         <span class="run"></span>
       </div>
       {% else %}
-      <div class="wf-row total">
+      <div class="wf-row total"{% if v.verify_landed_stratum is not none %} data-verify-figure="landed-total"{% endif %}>
         <span class="lbl">Landed — not computed</span>
         <span class="amt muted">n/a</span>
         <span class="run"></span>

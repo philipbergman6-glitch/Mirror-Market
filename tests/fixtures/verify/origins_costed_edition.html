@@ -1,0 +1,2563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- #784 fixture: sections 01, 03 and 08 of origins.html as the product renders it
+     (app.origins_page.build_view + origins.html.j2) from the invented assumption set
+     tests/fixtures/assumptions_complete and the tests/test_origins_page_operational
+     session of 2026-08-17. Every route is costed: the page is not fail-closed. -->
+<meta content="2026-08-18T21:00:00+00:00" name="mirror-market-generated-at"/>
+<meta content="argentina/price brazil/currency brazil/price cbot/basis cbot/crush dalian/crush dalian/currency dalian/price india/currency india/price origins/landed south_africa/currency south_africa/price" name="mirror-market-verify-blocks"/>
+<meta content="0" name="mirror-market-layer-count"/>
+</head>
+<body>
+<section class="block" id="section-decision">
+<div class="block-head">
+<span class="block-no">01</span>
+<h2>Origin decision</h2>
+<span class="why">which origin is cheapest delivered, for this window</span>
+</div>
+<div class="win-scope hidden" data-window="2026-08-18">
+<div class="verdict blocked">
+<div class="verdict-lead">Not comparable</div>
+<div class="verdict-blocked-text" style="margin-top:8px">No two origins are comparable for this window. Each row below states why in its own terms.</div>
+</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>#</th><th>Origin</th><th>Terms</th><th>Window</th>
+<th class="num">Origin</th><th class="num">FOB eq.</th><th class="num">Landed</th>
+<th>State</th><th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Argentina official FOB (up-river)</a>
+<div class="caption" style="margin:0">Up-river (Rosario / San Lorenzo) · <span class="kind">administered</span></div>
+</td>
+<td>FOB vessel</td>
+<td>2026-09..2026-10</td>
+<td class="num">$452.0</td>
+<td class="num">$452.0</td>
+<td class="num strong">$569.9</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Brazil Paranaguá port bid (on truck)</a>
+<div class="caption" style="margin:0">Paranaguá · <span class="kind">physical</span></div>
+</td>
+<td>DAP truck</td>
+<td>—</td>
+<td class="num">$476.5</td>
+<td class="num">$487.5</td>
+<td class="num strong">$606.3</td>
+<td><span class="cmp cmp-window_unknown">no window published</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This source publishes a port-side level with no shipment period attached. It cannot be said to be quoted for this window — or any other — so it is shown and never ranked.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf CIF (NOLA barge)</a>
+<div class="caption" style="margin:0">US Gulf (NOLA / Mississippi) · <span class="kind">physical</span></div>
+</td>
+<td>CIF barge</td>
+<td>Sep 2026 1st half</td>
+<td class="num">$466.2</td>
+<td class="num">$480.7</td>
+<td class="num strong">$668.2</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="empty-state state-absent" style="margin-top:10px">
+<span class="es-label">no source · US PNW FOB (Columbia River)</span>
+      no PNW price series is ingested — AMS report 3147 covers Louisiana and Texas only, and the PNW export bid tables that exist are behind paid feeds. The row is declared rather than dropped: a three-origin board that silently omits the PNW reads as a complete comparison
+    </div>
+</div>
+<div class="win-scope" data-window="2026-09-01">
+<div class="verdict">
+<div class="verdict-lead">
+        Up-river (Rosario / San Lorenzo)
+        <span class="unit">— cheapest delivered North China (Qingdao / Rizhao / Dalian range), Sep 2026</span>
+</div>
+<div class="verdict-sub">
+        Landed $569.9/MT · ahead of the next origin by
+        <strong>$98.3/MT</strong>
+        (14.72%) ·
+        <span class="conf">administered</span>
+        · 2 of 3 origins comparable
+      </div>
+</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>#</th><th>Origin</th><th>Terms</th><th>Window</th>
+<th class="num">Origin</th><th class="num">FOB eq.</th><th class="num">Landed</th>
+<th>State</th><th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="strong">1</td>
+<td>
+<a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Argentina official FOB (up-river)</a>
+<div class="caption" style="margin:0">Up-river (Rosario / San Lorenzo) · <span class="kind">administered</span></div>
+</td>
+<td>FOB vessel</td>
+<td>2026-09..2026-10</td>
+<td class="num">$452.0</td>
+<td class="num">$452.0</td>
+<td class="num strong">$569.9</td>
+<td><span class="cmp cmp-comparable">ranked</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr>
+<td class="strong">2</td>
+<td>
+<a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf CIF (NOLA barge)</a>
+<div class="caption" style="margin:0">US Gulf (NOLA / Mississippi) · <span class="kind">physical</span></div>
+</td>
+<td>CIF barge</td>
+<td>Sep 2026 1st half</td>
+<td class="num">$466.2</td>
+<td class="num">$480.7</td>
+<td class="num strong">$668.2</td>
+<td><span class="cmp cmp-comparable">ranked</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Brazil Paranaguá port bid (on truck)</a>
+<div class="caption" style="margin:0">Paranaguá · <span class="kind">physical</span></div>
+</td>
+<td>DAP truck</td>
+<td>—</td>
+<td class="num">$476.5</td>
+<td class="num">$487.5</td>
+<td class="num strong">$606.3</td>
+<td><span class="cmp cmp-window_unknown">no window published</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This source publishes a port-side level with no shipment period attached. It cannot be said to be quoted for this window — or any other — so it is shown and never ranked.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="caption">
+      Origins observed 0 day(s) apart (limit 3).
+    </div>
+<div class="empty-state state-absent" style="margin-top:10px">
+<span class="es-label">no source · US PNW FOB (Columbia River)</span>
+      no PNW price series is ingested — AMS report 3147 covers Louisiana and Texas only, and the PNW export bid tables that exist are behind paid feeds. The row is declared rather than dropped: a three-origin board that silently omits the PNW reads as a complete comparison
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2026-10-01">
+<div class="verdict blocked">
+<div class="verdict-lead">Not comparable</div>
+<div class="verdict-blocked-text" style="margin-top:8px">Only Up-river (Rosario / San Lorenzo) is comparable for Oct 2026. A ranking of one is not a ranking — 'cheapest origin' with nothing to be cheaper than reads like a finding and contains none.</div>
+</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>#</th><th>Origin</th><th>Terms</th><th>Window</th>
+<th class="num">Origin</th><th class="num">FOB eq.</th><th class="num">Landed</th>
+<th>State</th><th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="strong">1</td>
+<td>
+<a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Argentina official FOB (up-river)</a>
+<div class="caption" style="margin:0">Up-river (Rosario / San Lorenzo) · <span class="kind">administered</span></div>
+</td>
+<td>FOB vessel</td>
+<td>2026-09..2026-10</td>
+<td class="num">$452.0</td>
+<td class="num">$452.0</td>
+<td class="num strong">$569.9</td>
+<td><span class="cmp cmp-comparable">ranked</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Brazil Paranaguá port bid (on truck)</a>
+<div class="caption" style="margin:0">Paranaguá · <span class="kind">physical</span></div>
+</td>
+<td>DAP truck</td>
+<td>—</td>
+<td class="num">$476.5</td>
+<td class="num">$487.5</td>
+<td class="num strong">$606.3</td>
+<td><span class="cmp cmp-window_unknown">no window published</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This source publishes a port-side level with no shipment period attached. It cannot be said to be quoted for this window — or any other — so it is shown and never ranked.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf CIF (NOLA barge)</a>
+<div class="caption" style="margin:0">US Gulf (NOLA / Mississippi) · <span class="kind">physical</span></div>
+</td>
+<td>CIF barge</td>
+<td>Sep 2026 2nd half</td>
+<td class="num">$466.6</td>
+<td class="num">$481.1</td>
+<td class="num strong">$668.7</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="empty-state state-absent" style="margin-top:10px">
+<span class="es-label">no source · US PNW FOB (Columbia River)</span>
+      no PNW price series is ingested — AMS report 3147 covers Louisiana and Texas only, and the PNW export bid tables that exist are behind paid feeds. The row is declared rather than dropped: a three-origin board that silently omits the PNW reads as a complete comparison
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2026-11-01">
+<div class="verdict blocked">
+<div class="verdict-lead">Not comparable</div>
+<div class="verdict-blocked-text" style="margin-top:8px">No two origins are comparable for this window. Each row below states why in its own terms.</div>
+</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>#</th><th>Origin</th><th>Terms</th><th>Window</th>
+<th class="num">Origin</th><th class="num">FOB eq.</th><th class="num">Landed</th>
+<th>State</th><th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Argentina official FOB (up-river)</a>
+<div class="caption" style="margin:0">Up-river (Rosario / San Lorenzo) · <span class="kind">administered</span></div>
+</td>
+<td>FOB vessel</td>
+<td>2026-09..2026-10</td>
+<td class="num">$452.0</td>
+<td class="num">$452.0</td>
+<td class="num strong">$569.9</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Brazil Paranaguá port bid (on truck)</a>
+<div class="caption" style="margin:0">Paranaguá · <span class="kind">physical</span></div>
+</td>
+<td>DAP truck</td>
+<td>—</td>
+<td class="num">$476.5</td>
+<td class="num">$487.5</td>
+<td class="num strong">$606.3</td>
+<td><span class="cmp cmp-window_unknown">no window published</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This source publishes a port-side level with no shipment period attached. It cannot be said to be quoted for this window — or any other — so it is shown and never ranked.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf CIF (NOLA barge)</a>
+<div class="caption" style="margin:0">US Gulf (NOLA / Mississippi) · <span class="kind">physical</span></div>
+</td>
+<td>CIF barge</td>
+<td>Sep 2026 2nd half</td>
+<td class="num">$466.6</td>
+<td class="num">$481.1</td>
+<td class="num strong">$668.7</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="empty-state state-absent" style="margin-top:10px">
+<span class="es-label">no source · US PNW FOB (Columbia River)</span>
+      no PNW price series is ingested — AMS report 3147 covers Louisiana and Texas only, and the PNW export bid tables that exist are behind paid feeds. The row is declared rather than dropped: a three-origin board that silently omits the PNW reads as a complete comparison
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2026-12-01">
+<div class="verdict blocked">
+<div class="verdict-lead">Not comparable</div>
+<div class="verdict-blocked-text" style="margin-top:8px">No two origins are comparable for this window. Each row below states why in its own terms.</div>
+</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>#</th><th>Origin</th><th>Terms</th><th>Window</th>
+<th class="num">Origin</th><th class="num">FOB eq.</th><th class="num">Landed</th>
+<th>State</th><th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Argentina official FOB (up-river)</a>
+<div class="caption" style="margin:0">Up-river (Rosario / San Lorenzo) · <span class="kind">administered</span></div>
+</td>
+<td>FOB vessel</td>
+<td>2026-09..2026-10</td>
+<td class="num">$452.0</td>
+<td class="num">$452.0</td>
+<td class="num strong">$569.9</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Brazil Paranaguá port bid (on truck)</a>
+<div class="caption" style="margin:0">Paranaguá · <span class="kind">physical</span></div>
+</td>
+<td>DAP truck</td>
+<td>—</td>
+<td class="num">$476.5</td>
+<td class="num">$487.5</td>
+<td class="num strong">$606.3</td>
+<td><span class="cmp cmp-window_unknown">no window published</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This source publishes a port-side level with no shipment period attached. It cannot be said to be quoted for this window — or any other — so it is shown and never ranked.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf CIF (NOLA barge)</a>
+<div class="caption" style="margin:0">US Gulf (NOLA / Mississippi) · <span class="kind">physical</span></div>
+</td>
+<td>CIF barge</td>
+<td>Sep 2026 2nd half</td>
+<td class="num">$466.6</td>
+<td class="num">$481.1</td>
+<td class="num strong">$668.7</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="empty-state state-absent" style="margin-top:10px">
+<span class="es-label">no source · US PNW FOB (Columbia River)</span>
+      no PNW price series is ingested — AMS report 3147 covers Louisiana and Texas only, and the PNW export bid tables that exist are behind paid feeds. The row is declared rather than dropped: a three-origin board that silently omits the PNW reads as a complete comparison
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2027-01-01">
+<div class="verdict blocked">
+<div class="verdict-lead">Not comparable</div>
+<div class="verdict-blocked-text" style="margin-top:8px">No two origins are comparable for this window. Each row below states why in its own terms.</div>
+</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>#</th><th>Origin</th><th>Terms</th><th>Window</th>
+<th class="num">Origin</th><th class="num">FOB eq.</th><th class="num">Landed</th>
+<th>State</th><th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Argentina official FOB (up-river)</a>
+<div class="caption" style="margin:0">Up-river (Rosario / San Lorenzo) · <span class="kind">administered</span></div>
+</td>
+<td>FOB vessel</td>
+<td>2026-09..2026-10</td>
+<td class="num">$452.0</td>
+<td class="num">$452.0</td>
+<td class="num strong">$569.9</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Brazil Paranaguá port bid (on truck)</a>
+<div class="caption" style="margin:0">Paranaguá · <span class="kind">physical</span></div>
+</td>
+<td>DAP truck</td>
+<td>—</td>
+<td class="num">$476.5</td>
+<td class="num">$487.5</td>
+<td class="num strong">$606.3</td>
+<td><span class="cmp cmp-window_unknown">no window published</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This source publishes a port-side level with no shipment period attached. It cannot be said to be quoted for this window — or any other — so it is shown and never ranked.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf CIF (NOLA barge)</a>
+<div class="caption" style="margin:0">US Gulf (NOLA / Mississippi) · <span class="kind">physical</span></div>
+</td>
+<td>CIF barge</td>
+<td>Sep 2026 2nd half</td>
+<td class="num">$466.6</td>
+<td class="num">$481.1</td>
+<td class="num strong">$668.7</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="empty-state state-absent" style="margin-top:10px">
+<span class="es-label">no source · US PNW FOB (Columbia River)</span>
+      no PNW price series is ingested — AMS report 3147 covers Louisiana and Texas only, and the PNW export bid tables that exist are behind paid feeds. The row is declared rather than dropped: a three-origin board that silently omits the PNW reads as a complete comparison
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2027-02-01">
+<div class="verdict blocked">
+<div class="verdict-lead">Not comparable</div>
+<div class="verdict-blocked-text" style="margin-top:8px">No two origins are comparable for this window. Each row below states why in its own terms.</div>
+</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>#</th><th>Origin</th><th>Terms</th><th>Window</th>
+<th class="num">Origin</th><th class="num">FOB eq.</th><th class="num">Landed</th>
+<th>State</th><th>Observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Argentina official FOB (up-river)</a>
+<div class="caption" style="margin:0">Up-river (Rosario / San Lorenzo) · <span class="kind">administered</span></div>
+</td>
+<td>FOB vessel</td>
+<td>2026-09..2026-10</td>
+<td class="num">$452.0</td>
+<td class="num">$452.0</td>
+<td class="num strong">$569.9</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Brazil Paranaguá port bid (on truck)</a>
+<div class="caption" style="margin:0">Paranaguá · <span class="kind">physical</span></div>
+</td>
+<td>DAP truck</td>
+<td>—</td>
+<td class="num">$476.5</td>
+<td class="num">$487.5</td>
+<td class="num strong">$606.3</td>
+<td><span class="cmp cmp-window_unknown">no window published</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This source publishes a port-side level with no shipment period attached. It cannot be said to be quoted for this window — or any other — so it is shown and never ranked.</td></tr>
+<tr>
+<td class="strong">—</td>
+<td>
+<a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf CIF (NOLA barge)</a>
+<div class="caption" style="margin:0">US Gulf (NOLA / Mississippi) · <span class="kind">physical</span></div>
+</td>
+<td>CIF barge</td>
+<td>Sep 2026 2nd half</td>
+<td class="num">$466.6</td>
+<td class="num">$481.1</td>
+<td class="num strong">$668.7</td>
+<td><span class="cmp cmp-window_mismatch">different window</span>
+</td>
+<td class="num">2026-08-17</td>
+</tr>
+<tr><td></td><td class="caption" colspan="8" style="padding-top:0">This origin is quoting, but for a different shipment period. The level is shown so it is clear the market is open; it is not ranked, because comparing two shipment windows measures carry as much as competitiveness.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="empty-state state-absent" style="margin-top:10px">
+<span class="es-label">no source · US PNW FOB (Columbia River)</span>
+      no PNW price series is ingested — AMS report 3147 covers Louisiana and Texas only, and the PNW export bid tables that exist are behind paid feeds. The row is declared rather than dropped: a three-origin board that silently omits the PNW reads as a complete comparison
+    </div>
+</div>
+</section>
+<section class="block" data-verify-stratum="8" id="section-waterfall">
+<div class="block-head">
+<span class="block-no">03</span>
+<h2>Landed-cost waterfall</h2>
+<span class="why">every dollar between the origin quote and the berth</span>
+</div>
+<div class="win-scope hidden" data-window="2026-08-18">
+<div class="wf">
+<div class="wf-head">
+<h3>US Gulf CIF (NOLA barge)</h3>
+<span class="kind">CIF barge</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">indicative</span>
+<span class="why">US No. 2 Yellow Soybeans</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$466.19</span>
+<span class="run">$466.19</span>
+<span class="wf-basis">
+          physical quote, CIF barge US Gulf (NOLA / Mississippi), shipment window Sep 2026 1st half, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Elevation (barge → vessel)</span>
+<span class="amt">$14.50</span>
+<span class="run">$480.69</span>
+<span class="wf-basis">
+          +14.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.elevation.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$52.00</span>
+<span class="run">$532.69</span>
+<span class="wf-basis">
+          +52.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$533.32</span>
+<span class="wf-basis">
+          0.12% of 532.69 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$69.33</span>
+<span class="run">$602.66</span>
+<span class="wf-basis">
+          13% of 533.32 USD/MT (import_duty base at this rung) — FIXTURE caveat — assumes a Section 301 exclusion · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.us_gulf.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$54.24</span>
+<span class="run">$656.90</span>
+<span class="wf-basis">
+          9% of 602.66 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$662.90</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$5.31</span>
+<span class="run">$668.21</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 662.90 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$0.00</span>
+<span class="run">$668.21</span>
+<span class="wf-basis">
+          +0.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.us_gulf)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$668.21</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Brazil Paranaguá port bid (on truck)</h3>
+<span class="kind">DAP truck</span>
+<span class="cmp cmp-window_unknown">no window published</span>
+<span class="conf">indicative</span>
+<span class="why">Brazilian soybeans, contract standard</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$476.54</span>
+<span class="run">$476.54</span>
+<span class="wf-basis">
+          physical quote, DAP truck Paranaguá, no shipment window published, observed 2026-08-17, converted at BRL/USD 0.19584 (2026-08-17)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin port costs</span>
+<span class="amt">$11.00</span>
+<span class="run">$487.54</span>
+<span class="wf-basis">
+          +11.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.origin_port_costs.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$44.00</span>
+<span class="run">$531.54</span>
+<span class="wf-basis">
+          +44.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$532.18</span>
+<span class="wf-basis">
+          0.12% of 531.54 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$15.97</span>
+<span class="run">$548.15</span>
+<span class="wf-basis">
+          3% of 532.18 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$49.33</span>
+<span class="run">$597.48</span>
+<span class="wf-basis">
+          9% of 548.15 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$603.48</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.84</span>
+<span class="run">$608.32</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 603.48 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-2.00</span>
+<span class="run">$606.32</span>
+<span class="wf-basis">
+          -2.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.br_paranagua)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$606.32</span>
+<span class="run"></span>
+</div>
+<div class="caption">Brazil Paranaguá port bid (on truck) publishes no shipment period — the level is a port-side assessment, so it cannot be said to be quoted for any particular month</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Argentina official FOB (up-river)</h3>
+<span class="kind">FOB vessel</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">administered</span>
+<span class="why">Argentine soybeans, Ley 21.453 reference quality</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$452.00</span>
+<span class="run">$452.00</span>
+<span class="wf-basis">
+          administered quote, FOB vessel Up-river (Rosario / San Lorenzo), shipment window 2026-09..2026-10, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$46.50</span>
+<span class="run">$498.50</span>
+<span class="wf-basis">
+          +46.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.ar_up_river)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.60</span>
+<span class="run">$499.10</span>
+<span class="wf-basis">
+          0.12% of 498.50 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$14.97</span>
+<span class="run">$514.07</span>
+<span class="wf-basis">
+          3% of 499.10 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$46.27</span>
+<span class="run">$560.34</span>
+<span class="wf-basis">
+          9% of 514.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$566.34</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.54</span>
+<span class="run">$570.88</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 566.34 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-1.00</span>
+<span class="run">$569.88</span>
+<span class="wf-basis">
+          -1.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.ar_up_river)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$569.88</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="caption">
+      Method v1.0.0 · assumption set 5cf5780c3183beb1.
+      Duty is charged on the CIF value and VAT on the duty-paid value, so the order
+      of these rows is part of the calculation.
+    </div>
+</div>
+<div class="win-scope" data-window="2026-09-01">
+<div class="wf">
+<div class="wf-head">
+<h3>US Gulf CIF (NOLA barge)</h3>
+<span class="kind">CIF barge</span>
+<span class="cmp cmp-comparable">ranked</span>
+<span class="conf">indicative</span>
+<span class="why">US No. 2 Yellow Soybeans</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$466.19</span>
+<span class="run">$466.19</span>
+<span class="wf-basis">
+          physical quote, CIF barge US Gulf (NOLA / Mississippi), shipment window Sep 2026 1st half, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Elevation (barge → vessel)</span>
+<span class="amt">$14.50</span>
+<span class="run">$480.69</span>
+<span class="wf-basis">
+          +14.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.elevation.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$52.00</span>
+<span class="run">$532.69</span>
+<span class="wf-basis">
+          +52.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$533.32</span>
+<span class="wf-basis">
+          0.12% of 532.69 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$69.33</span>
+<span class="run">$602.66</span>
+<span class="wf-basis">
+          13% of 533.32 USD/MT (import_duty base at this rung) — FIXTURE caveat — assumes a Section 301 exclusion · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.us_gulf.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$54.24</span>
+<span class="run">$656.90</span>
+<span class="wf-basis">
+          9% of 602.66 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$662.90</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$5.31</span>
+<span class="run">$668.21</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 662.90 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$0.00</span>
+<span class="run">$668.21</span>
+<span class="wf-basis">
+          +0.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.us_gulf)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$668.21</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Brazil Paranaguá port bid (on truck)</h3>
+<span class="kind">DAP truck</span>
+<span class="cmp cmp-window_unknown">no window published</span>
+<span class="conf">indicative</span>
+<span class="why">Brazilian soybeans, contract standard</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$476.54</span>
+<span class="run">$476.54</span>
+<span class="wf-basis">
+          physical quote, DAP truck Paranaguá, no shipment window published, observed 2026-08-17, converted at BRL/USD 0.19584 (2026-08-17)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin port costs</span>
+<span class="amt">$11.00</span>
+<span class="run">$487.54</span>
+<span class="wf-basis">
+          +11.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.origin_port_costs.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$44.00</span>
+<span class="run">$531.54</span>
+<span class="wf-basis">
+          +44.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$532.18</span>
+<span class="wf-basis">
+          0.12% of 531.54 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$15.97</span>
+<span class="run">$548.15</span>
+<span class="wf-basis">
+          3% of 532.18 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$49.33</span>
+<span class="run">$597.48</span>
+<span class="wf-basis">
+          9% of 548.15 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$603.48</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.84</span>
+<span class="run">$608.32</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 603.48 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-2.00</span>
+<span class="run">$606.32</span>
+<span class="wf-basis">
+          -2.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.br_paranagua)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$606.32</span>
+<span class="run"></span>
+</div>
+<div class="caption">Brazil Paranaguá port bid (on truck) publishes no shipment period — the level is a port-side assessment, so it cannot be said to be quoted for any particular month</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Argentina official FOB (up-river)</h3>
+<span class="kind">FOB vessel</span>
+<span class="cmp cmp-comparable">ranked</span>
+<span class="conf">administered</span>
+<span class="why">Argentine soybeans, Ley 21.453 reference quality</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$452.00</span>
+<span class="run">$452.00</span>
+<span class="wf-basis">
+          administered quote, FOB vessel Up-river (Rosario / San Lorenzo), shipment window 2026-09..2026-10, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$46.50</span>
+<span class="run">$498.50</span>
+<span class="wf-basis">
+          +46.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.ar_up_river)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.60</span>
+<span class="run">$499.10</span>
+<span class="wf-basis">
+          0.12% of 498.50 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$14.97</span>
+<span class="run">$514.07</span>
+<span class="wf-basis">
+          3% of 499.10 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$46.27</span>
+<span class="run">$560.34</span>
+<span class="wf-basis">
+          9% of 514.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$566.34</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.54</span>
+<span class="run">$570.88</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 566.34 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-1.00</span>
+<span class="run">$569.88</span>
+<span class="wf-basis">
+          -1.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.ar_up_river)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$569.88</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="caption">
+      Method v1.0.0 · assumption set 5cf5780c3183beb1.
+      Duty is charged on the CIF value and VAT on the duty-paid value, so the order
+      of these rows is part of the calculation.
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2026-10-01">
+<div class="wf">
+<div class="wf-head">
+<h3>US Gulf CIF (NOLA barge)</h3>
+<span class="kind">CIF barge</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">indicative</span>
+<span class="why">US No. 2 Yellow Soybeans</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$466.55</span>
+<span class="run">$466.55</span>
+<span class="wf-basis">
+          physical quote, CIF barge US Gulf (NOLA / Mississippi), shipment window Sep 2026 2nd half, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Elevation (barge → vessel)</span>
+<span class="amt">$14.50</span>
+<span class="run">$481.05</span>
+<span class="wf-basis">
+          +14.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.elevation.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$52.00</span>
+<span class="run">$533.05</span>
+<span class="wf-basis">
+          +52.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$533.69</span>
+<span class="wf-basis">
+          0.12% of 533.05 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$69.38</span>
+<span class="run">$603.07</span>
+<span class="wf-basis">
+          13% of 533.69 USD/MT (import_duty base at this rung) — FIXTURE caveat — assumes a Section 301 exclusion · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.us_gulf.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$54.28</span>
+<span class="run">$657.35</span>
+<span class="wf-basis">
+          9% of 603.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$663.35</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$5.32</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 663.35 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$0.00</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          +0.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.us_gulf)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$668.67</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Brazil Paranaguá port bid (on truck)</h3>
+<span class="kind">DAP truck</span>
+<span class="cmp cmp-window_unknown">no window published</span>
+<span class="conf">indicative</span>
+<span class="why">Brazilian soybeans, contract standard</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$476.54</span>
+<span class="run">$476.54</span>
+<span class="wf-basis">
+          physical quote, DAP truck Paranaguá, no shipment window published, observed 2026-08-17, converted at BRL/USD 0.19584 (2026-08-17)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin port costs</span>
+<span class="amt">$11.00</span>
+<span class="run">$487.54</span>
+<span class="wf-basis">
+          +11.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.origin_port_costs.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$44.00</span>
+<span class="run">$531.54</span>
+<span class="wf-basis">
+          +44.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$532.18</span>
+<span class="wf-basis">
+          0.12% of 531.54 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$15.97</span>
+<span class="run">$548.15</span>
+<span class="wf-basis">
+          3% of 532.18 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$49.33</span>
+<span class="run">$597.48</span>
+<span class="wf-basis">
+          9% of 548.15 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$603.48</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.84</span>
+<span class="run">$608.32</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 603.48 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-2.00</span>
+<span class="run">$606.32</span>
+<span class="wf-basis">
+          -2.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.br_paranagua)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$606.32</span>
+<span class="run"></span>
+</div>
+<div class="caption">Brazil Paranaguá port bid (on truck) publishes no shipment period — the level is a port-side assessment, so it cannot be said to be quoted for any particular month</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Argentina official FOB (up-river)</h3>
+<span class="kind">FOB vessel</span>
+<span class="cmp cmp-comparable">ranked</span>
+<span class="conf">administered</span>
+<span class="why">Argentine soybeans, Ley 21.453 reference quality</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$452.00</span>
+<span class="run">$452.00</span>
+<span class="wf-basis">
+          administered quote, FOB vessel Up-river (Rosario / San Lorenzo), shipment window 2026-09..2026-10, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$46.50</span>
+<span class="run">$498.50</span>
+<span class="wf-basis">
+          +46.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.ar_up_river)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.60</span>
+<span class="run">$499.10</span>
+<span class="wf-basis">
+          0.12% of 498.50 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$14.97</span>
+<span class="run">$514.07</span>
+<span class="wf-basis">
+          3% of 499.10 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$46.27</span>
+<span class="run">$560.34</span>
+<span class="wf-basis">
+          9% of 514.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$566.34</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.54</span>
+<span class="run">$570.88</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 566.34 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-1.00</span>
+<span class="run">$569.88</span>
+<span class="wf-basis">
+          -1.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.ar_up_river)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$569.88</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="caption">
+      Method v1.0.0 · assumption set 5cf5780c3183beb1.
+      Duty is charged on the CIF value and VAT on the duty-paid value, so the order
+      of these rows is part of the calculation.
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2026-11-01">
+<div class="wf">
+<div class="wf-head">
+<h3>US Gulf CIF (NOLA barge)</h3>
+<span class="kind">CIF barge</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">indicative</span>
+<span class="why">US No. 2 Yellow Soybeans</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$466.55</span>
+<span class="run">$466.55</span>
+<span class="wf-basis">
+          physical quote, CIF barge US Gulf (NOLA / Mississippi), shipment window Sep 2026 2nd half, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Elevation (barge → vessel)</span>
+<span class="amt">$14.50</span>
+<span class="run">$481.05</span>
+<span class="wf-basis">
+          +14.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.elevation.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$52.00</span>
+<span class="run">$533.05</span>
+<span class="wf-basis">
+          +52.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$533.69</span>
+<span class="wf-basis">
+          0.12% of 533.05 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$69.38</span>
+<span class="run">$603.07</span>
+<span class="wf-basis">
+          13% of 533.69 USD/MT (import_duty base at this rung) — FIXTURE caveat — assumes a Section 301 exclusion · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.us_gulf.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$54.28</span>
+<span class="run">$657.35</span>
+<span class="wf-basis">
+          9% of 603.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$663.35</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$5.32</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 663.35 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$0.00</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          +0.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.us_gulf)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$668.67</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Brazil Paranaguá port bid (on truck)</h3>
+<span class="kind">DAP truck</span>
+<span class="cmp cmp-window_unknown">no window published</span>
+<span class="conf">indicative</span>
+<span class="why">Brazilian soybeans, contract standard</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$476.54</span>
+<span class="run">$476.54</span>
+<span class="wf-basis">
+          physical quote, DAP truck Paranaguá, no shipment window published, observed 2026-08-17, converted at BRL/USD 0.19584 (2026-08-17)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin port costs</span>
+<span class="amt">$11.00</span>
+<span class="run">$487.54</span>
+<span class="wf-basis">
+          +11.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.origin_port_costs.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$44.00</span>
+<span class="run">$531.54</span>
+<span class="wf-basis">
+          +44.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$532.18</span>
+<span class="wf-basis">
+          0.12% of 531.54 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$15.97</span>
+<span class="run">$548.15</span>
+<span class="wf-basis">
+          3% of 532.18 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$49.33</span>
+<span class="run">$597.48</span>
+<span class="wf-basis">
+          9% of 548.15 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$603.48</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.84</span>
+<span class="run">$608.32</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 603.48 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-2.00</span>
+<span class="run">$606.32</span>
+<span class="wf-basis">
+          -2.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.br_paranagua)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$606.32</span>
+<span class="run"></span>
+</div>
+<div class="caption">Brazil Paranaguá port bid (on truck) publishes no shipment period — the level is a port-side assessment, so it cannot be said to be quoted for any particular month</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Argentina official FOB (up-river)</h3>
+<span class="kind">FOB vessel</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">administered</span>
+<span class="why">Argentine soybeans, Ley 21.453 reference quality</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$452.00</span>
+<span class="run">$452.00</span>
+<span class="wf-basis">
+          administered quote, FOB vessel Up-river (Rosario / San Lorenzo), shipment window 2026-09..2026-10, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$46.50</span>
+<span class="run">$498.50</span>
+<span class="wf-basis">
+          +46.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.ar_up_river)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.60</span>
+<span class="run">$499.10</span>
+<span class="wf-basis">
+          0.12% of 498.50 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$14.97</span>
+<span class="run">$514.07</span>
+<span class="wf-basis">
+          3% of 499.10 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$46.27</span>
+<span class="run">$560.34</span>
+<span class="wf-basis">
+          9% of 514.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$566.34</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.54</span>
+<span class="run">$570.88</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 566.34 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-1.00</span>
+<span class="run">$569.88</span>
+<span class="wf-basis">
+          -1.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.ar_up_river)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$569.88</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="caption">
+      Method v1.0.0 · assumption set 5cf5780c3183beb1.
+      Duty is charged on the CIF value and VAT on the duty-paid value, so the order
+      of these rows is part of the calculation.
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2026-12-01">
+<div class="wf">
+<div class="wf-head">
+<h3>US Gulf CIF (NOLA barge)</h3>
+<span class="kind">CIF barge</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">indicative</span>
+<span class="why">US No. 2 Yellow Soybeans</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$466.55</span>
+<span class="run">$466.55</span>
+<span class="wf-basis">
+          physical quote, CIF barge US Gulf (NOLA / Mississippi), shipment window Sep 2026 2nd half, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Elevation (barge → vessel)</span>
+<span class="amt">$14.50</span>
+<span class="run">$481.05</span>
+<span class="wf-basis">
+          +14.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.elevation.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$52.00</span>
+<span class="run">$533.05</span>
+<span class="wf-basis">
+          +52.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$533.69</span>
+<span class="wf-basis">
+          0.12% of 533.05 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$69.38</span>
+<span class="run">$603.07</span>
+<span class="wf-basis">
+          13% of 533.69 USD/MT (import_duty base at this rung) — FIXTURE caveat — assumes a Section 301 exclusion · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.us_gulf.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$54.28</span>
+<span class="run">$657.35</span>
+<span class="wf-basis">
+          9% of 603.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$663.35</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$5.32</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 663.35 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$0.00</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          +0.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.us_gulf)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$668.67</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Brazil Paranaguá port bid (on truck)</h3>
+<span class="kind">DAP truck</span>
+<span class="cmp cmp-window_unknown">no window published</span>
+<span class="conf">indicative</span>
+<span class="why">Brazilian soybeans, contract standard</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$476.54</span>
+<span class="run">$476.54</span>
+<span class="wf-basis">
+          physical quote, DAP truck Paranaguá, no shipment window published, observed 2026-08-17, converted at BRL/USD 0.19584 (2026-08-17)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin port costs</span>
+<span class="amt">$11.00</span>
+<span class="run">$487.54</span>
+<span class="wf-basis">
+          +11.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.origin_port_costs.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$44.00</span>
+<span class="run">$531.54</span>
+<span class="wf-basis">
+          +44.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$532.18</span>
+<span class="wf-basis">
+          0.12% of 531.54 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$15.97</span>
+<span class="run">$548.15</span>
+<span class="wf-basis">
+          3% of 532.18 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$49.33</span>
+<span class="run">$597.48</span>
+<span class="wf-basis">
+          9% of 548.15 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$603.48</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.84</span>
+<span class="run">$608.32</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 603.48 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-2.00</span>
+<span class="run">$606.32</span>
+<span class="wf-basis">
+          -2.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.br_paranagua)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$606.32</span>
+<span class="run"></span>
+</div>
+<div class="caption">Brazil Paranaguá port bid (on truck) publishes no shipment period — the level is a port-side assessment, so it cannot be said to be quoted for any particular month</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Argentina official FOB (up-river)</h3>
+<span class="kind">FOB vessel</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">administered</span>
+<span class="why">Argentine soybeans, Ley 21.453 reference quality</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$452.00</span>
+<span class="run">$452.00</span>
+<span class="wf-basis">
+          administered quote, FOB vessel Up-river (Rosario / San Lorenzo), shipment window 2026-09..2026-10, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$46.50</span>
+<span class="run">$498.50</span>
+<span class="wf-basis">
+          +46.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.ar_up_river)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.60</span>
+<span class="run">$499.10</span>
+<span class="wf-basis">
+          0.12% of 498.50 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$14.97</span>
+<span class="run">$514.07</span>
+<span class="wf-basis">
+          3% of 499.10 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$46.27</span>
+<span class="run">$560.34</span>
+<span class="wf-basis">
+          9% of 514.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$566.34</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.54</span>
+<span class="run">$570.88</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 566.34 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-1.00</span>
+<span class="run">$569.88</span>
+<span class="wf-basis">
+          -1.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.ar_up_river)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$569.88</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="caption">
+      Method v1.0.0 · assumption set 5cf5780c3183beb1.
+      Duty is charged on the CIF value and VAT on the duty-paid value, so the order
+      of these rows is part of the calculation.
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2027-01-01">
+<div class="wf">
+<div class="wf-head">
+<h3>US Gulf CIF (NOLA barge)</h3>
+<span class="kind">CIF barge</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">indicative</span>
+<span class="why">US No. 2 Yellow Soybeans</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$466.55</span>
+<span class="run">$466.55</span>
+<span class="wf-basis">
+          physical quote, CIF barge US Gulf (NOLA / Mississippi), shipment window Sep 2026 2nd half, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Elevation (barge → vessel)</span>
+<span class="amt">$14.50</span>
+<span class="run">$481.05</span>
+<span class="wf-basis">
+          +14.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.elevation.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$52.00</span>
+<span class="run">$533.05</span>
+<span class="wf-basis">
+          +52.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$533.69</span>
+<span class="wf-basis">
+          0.12% of 533.05 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$69.38</span>
+<span class="run">$603.07</span>
+<span class="wf-basis">
+          13% of 533.69 USD/MT (import_duty base at this rung) — FIXTURE caveat — assumes a Section 301 exclusion · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.us_gulf.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$54.28</span>
+<span class="run">$657.35</span>
+<span class="wf-basis">
+          9% of 603.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$663.35</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$5.32</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 663.35 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$0.00</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          +0.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.us_gulf)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$668.67</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Brazil Paranaguá port bid (on truck)</h3>
+<span class="kind">DAP truck</span>
+<span class="cmp cmp-window_unknown">no window published</span>
+<span class="conf">indicative</span>
+<span class="why">Brazilian soybeans, contract standard</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$476.54</span>
+<span class="run">$476.54</span>
+<span class="wf-basis">
+          physical quote, DAP truck Paranaguá, no shipment window published, observed 2026-08-17, converted at BRL/USD 0.19584 (2026-08-17)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin port costs</span>
+<span class="amt">$11.00</span>
+<span class="run">$487.54</span>
+<span class="wf-basis">
+          +11.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.origin_port_costs.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$44.00</span>
+<span class="run">$531.54</span>
+<span class="wf-basis">
+          +44.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$532.18</span>
+<span class="wf-basis">
+          0.12% of 531.54 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$15.97</span>
+<span class="run">$548.15</span>
+<span class="wf-basis">
+          3% of 532.18 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$49.33</span>
+<span class="run">$597.48</span>
+<span class="wf-basis">
+          9% of 548.15 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$603.48</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.84</span>
+<span class="run">$608.32</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 603.48 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-2.00</span>
+<span class="run">$606.32</span>
+<span class="wf-basis">
+          -2.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.br_paranagua)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$606.32</span>
+<span class="run"></span>
+</div>
+<div class="caption">Brazil Paranaguá port bid (on truck) publishes no shipment period — the level is a port-side assessment, so it cannot be said to be quoted for any particular month</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Argentina official FOB (up-river)</h3>
+<span class="kind">FOB vessel</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">administered</span>
+<span class="why">Argentine soybeans, Ley 21.453 reference quality</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$452.00</span>
+<span class="run">$452.00</span>
+<span class="wf-basis">
+          administered quote, FOB vessel Up-river (Rosario / San Lorenzo), shipment window 2026-09..2026-10, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$46.50</span>
+<span class="run">$498.50</span>
+<span class="wf-basis">
+          +46.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.ar_up_river)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.60</span>
+<span class="run">$499.10</span>
+<span class="wf-basis">
+          0.12% of 498.50 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$14.97</span>
+<span class="run">$514.07</span>
+<span class="wf-basis">
+          3% of 499.10 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$46.27</span>
+<span class="run">$560.34</span>
+<span class="wf-basis">
+          9% of 514.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$566.34</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.54</span>
+<span class="run">$570.88</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 566.34 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-1.00</span>
+<span class="run">$569.88</span>
+<span class="wf-basis">
+          -1.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.ar_up_river)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$569.88</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="caption">
+      Method v1.0.0 · assumption set 5cf5780c3183beb1.
+      Duty is charged on the CIF value and VAT on the duty-paid value, so the order
+      of these rows is part of the calculation.
+    </div>
+</div>
+<div class="win-scope hidden" data-window="2027-02-01">
+<div class="wf">
+<div class="wf-head">
+<h3>US Gulf CIF (NOLA barge)</h3>
+<span class="kind">CIF barge</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">indicative</span>
+<span class="why">US No. 2 Yellow Soybeans</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$466.55</span>
+<span class="run">$466.55</span>
+<span class="wf-basis">
+          physical quote, CIF barge US Gulf (NOLA / Mississippi), shipment window Sep 2026 2nd half, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Elevation (barge → vessel)</span>
+<span class="amt">$14.50</span>
+<span class="run">$481.05</span>
+<span class="wf-basis">
+          +14.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.elevation.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$52.00</span>
+<span class="run">$533.05</span>
+<span class="wf-basis">
+          +52.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.us_gulf)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$533.69</span>
+<span class="wf-basis">
+          0.12% of 533.05 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$69.38</span>
+<span class="run">$603.07</span>
+<span class="wf-basis">
+          13% of 533.69 USD/MT (import_duty base at this rung) — FIXTURE caveat — assumes a Section 301 exclusion · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.us_gulf.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$54.28</span>
+<span class="run">$657.35</span>
+<span class="wf-basis">
+          9% of 603.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$663.35</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$5.32</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 663.35 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$0.00</span>
+<span class="run">$668.67</span>
+<span class="wf-basis">
+          +0.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.us_gulf)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$668.67</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Brazil Paranaguá port bid (on truck)</h3>
+<span class="kind">DAP truck</span>
+<span class="cmp cmp-window_unknown">no window published</span>
+<span class="conf">indicative</span>
+<span class="why">Brazilian soybeans, contract standard</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$476.54</span>
+<span class="run">$476.54</span>
+<span class="wf-basis">
+          physical quote, DAP truck Paranaguá, no shipment window published, observed 2026-08-17, converted at BRL/USD 0.19584 (2026-08-17)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin port costs</span>
+<span class="amt">$11.00</span>
+<span class="run">$487.54</span>
+<span class="wf-basis">
+          +11.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.origin_port_costs.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$44.00</span>
+<span class="run">$531.54</span>
+<span class="wf-basis">
+          +44.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.br_paranagua)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.64</span>
+<span class="run">$532.18</span>
+<span class="wf-basis">
+          0.12% of 531.54 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$15.97</span>
+<span class="run">$548.15</span>
+<span class="wf-basis">
+          3% of 532.18 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$49.33</span>
+<span class="run">$597.48</span>
+<span class="wf-basis">
+          9% of 548.15 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$603.48</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.84</span>
+<span class="run">$608.32</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 603.48 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-2.00</span>
+<span class="run">$606.32</span>
+<span class="wf-basis">
+          -2.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.br_paranagua)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$606.32</span>
+<span class="run"></span>
+</div>
+<div class="caption">Brazil Paranaguá port bid (on truck) publishes no shipment period — the level is a port-side assessment, so it cannot be said to be quoted for any particular month</div>
+</div>
+<div class="wf">
+<div class="wf-head">
+<h3>Argentina official FOB (up-river)</h3>
+<span class="kind">FOB vessel</span>
+<span class="cmp cmp-window_mismatch">different window</span>
+<span class="conf">administered</span>
+<span class="why">Argentine soybeans, Ley 21.453 reference quality</span>
+</div>
+<div class="wf-row">
+<span class="lbl">Origin price, as quoted</span>
+<span class="amt">$452.00</span>
+<span class="run">$452.00</span>
+<span class="wf-basis">
+          administered quote, FOB vessel Up-river (Rosario / San Lorenzo), shipment window 2026-09..2026-10, observed 2026-08-17
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Ocean freight</span>
+<span class="amt">$46.50</span>
+<span class="run">$498.50</span>
+<span class="wf-basis">
+          +46.50 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.ocean_freight.ar_up_river)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Marine insurance</span>
+<span class="amt">$0.60</span>
+<span class="run">$499.10</span>
+<span class="wf-basis">
+          0.12% of 498.50 USD/MT (marine_insurance base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.marine_insurance.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import duty</span>
+<span class="amt">$14.97</span>
+<span class="run">$514.07</span>
+<span class="wf-basis">
+          3% of 499.10 USD/MT (import_duty base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_duty.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Import VAT</span>
+<span class="amt">$46.27</span>
+<span class="run">$560.34</span>
+<span class="wf-basis">
+          9% of 514.07 USD/MT (import_vat base at this rung) · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.import_vat.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Destination port costs</span>
+<span class="amt">$6.00</span>
+<span class="run">$566.34</span>
+<span class="wf-basis">
+          +6.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.destination_port_costs.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Financing / carry</span>
+<span class="amt">$4.54</span>
+<span class="run">$570.88</span>
+<span class="wf-basis">
+          6.5%/yr x 45d / 365 on 566.34 USD/MT · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.financing.cn_north)
+        </span>
+</div>
+<div class="wf-row">
+<span class="lbl">Quality adjustment</span>
+<span class="amt">$-1.00</span>
+<span class="run">$569.88</span>
+<span class="wf-basis">
+          -1.00 USD/MT, flat · entered by fixture on 2026-08-01, expires 2027-12-31 (fixture.quality.ar_up_river)
+        </span>
+</div>
+<div class="wf-row total" data-verify-figure="landed-total">
+<span class="lbl">Landed North China (Qingdao / Rizhao / Dalian range), duty paid</span>
+<span class="amt">$569.88</span>
+<span class="run"></span>
+</div>
+</div>
+<div class="caption">
+      Method v1.0.0 · assumption set 5cf5780c3183beb1.
+      Duty is charged on the CIF value and VAT on the duty-paid value, so the order
+      of these rows is part of the calculation.
+    </div>
+</div>
+</section>
+<section class="block" id="section-inputs">
+<div class="block-head">
+<span class="block-no">08</span>
+<h2>Inputs &amp; assumptions</h2>
+<span class="why">every number, its owner, and when it lapses</span>
+</div>
+<div class="grid grid-3">
+<div class="mc">
+<div class="mc-label">Assumption set</div>
+<div class="mc-val" style="font-size:16px;font-family:var(--mono)">5cf5780c3183beb1</div>
+<div class="mc-delta muted">14 live · 0 expired</div>
+</div>
+<div class="mc">
+<div class="mc-label">Method version</div>
+<div class="mc-val" style="font-size:16px;font-family:var(--mono)">v1.0.0</div>
+<div class="mc-delta muted">component order is part of the arithmetic</div>
+</div>
+<div class="mc">
+<div class="mc-label">Missing inputs</div>
+<div class="mc-val" style="font-size:16px">0</div>
+<div class="mc-delta muted">none</div>
+</div>
+</div>
+<div class="subhdr">Entered assumptions</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead><tr><th>Id</th><th>Component</th><th class="num">Value</th><th>Route</th><th>Window</th><th>Entered by</th><th>Expires</th><th>Confidence</th></tr></thead>
+<tbody>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.import_duty.cn_north <span class="tag tag-lane">used</span></td>
+<td>import_duty</td>
+<td class="num">0.03 fraction</td>
+<td>* → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — stands in for the policy rate; do not read as authoritative — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.import_duty.us_gulf.cn_north <span class="tag tag-lane">used</span></td>
+<td>import_duty</td>
+<td class="num">0.13 fraction</td>
+<td>us_gulf → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — stands in for the US-origin duty (MFN plus China's additional duty on US goods); without it the US leg is withheld as origin_duty_unmodelled (B22 #485). Do not read as authoritative. — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.import_vat.cn_north <span class="tag tag-lane">used</span></td>
+<td>import_vat</td>
+<td class="num">0.09 fraction</td>
+<td>* → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — stands in for the policy rate; do not read as authoritative — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.elevation.us_gulf <span class="tag tag-lane">used</span></td>
+<td>elevation</td>
+<td class="num">14.5 usd_per_mt</td>
+<td>us_gulf → *</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented barge-to-vessel elevation, not a quote — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.origin_port_costs.br_paranagua <span class="tag tag-lane">used</span></td>
+<td>origin_port_costs</td>
+<td class="num">11.0 usd_per_mt</td>
+<td>br_paranagua → *</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented on-truck-to-vessel terminal margin, not a quote — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.ocean_freight.us_gulf <span class="tag tag-lane">used</span></td>
+<td>ocean_freight</td>
+<td class="num">52.0 usd_per_mt</td>
+<td>us_gulf → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented Panamax rate, not a broker indication — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.ocean_freight.br_paranagua <span class="tag tag-lane">used</span></td>
+<td>ocean_freight</td>
+<td class="num">44.0 usd_per_mt</td>
+<td>br_paranagua → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented Panamax rate, not a broker indication — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.ocean_freight.ar_up_river <span class="tag tag-lane">used</span></td>
+<td>ocean_freight</td>
+<td class="num">46.5 usd_per_mt</td>
+<td>ar_up_river → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented Panamax rate, not a broker indication — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.quality.us_gulf <span class="tag tag-lane">used</span></td>
+<td>quality_adjustment</td>
+<td class="num">0.0 usd_per_mt</td>
+<td>us_gulf → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented protein differential, not measured — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.quality.br_paranagua <span class="tag tag-lane">used</span></td>
+<td>quality_adjustment</td>
+<td class="num">-2.0 usd_per_mt</td>
+<td>br_paranagua → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented protein differential, not measured — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.quality.ar_up_river <span class="tag tag-lane">used</span></td>
+<td>quality_adjustment</td>
+<td class="num">-1.0 usd_per_mt</td>
+<td>ar_up_river → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented protein differential, not measured — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.marine_insurance.cn_north <span class="tag tag-lane">used</span></td>
+<td>marine_insurance</td>
+<td class="num">0.0012 fraction</td>
+<td>* → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented cargo insurance rate, not a policy — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.destination_port_costs.cn_north <span class="tag tag-lane">used</span></td>
+<td>destination_port_costs</td>
+<td class="num">6.0 usd_per_mt</td>
+<td>* → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented discharge and handling cost, not a receiver quote — source: fixture</td></tr>
+<tr>
+<td style="font-family:var(--mono);font-size:11px">fixture.financing.cn_north <span class="tag tag-lane">used</span></td>
+<td>financing</td>
+<td class="num">0.065 rate_per_annum × 45d</td>
+<td>* → cn_north</td>
+<td>any</td>
+<td class="caption" style="margin:0">fixture</td>
+<td class="num">2027-12-31</td>
+<td><span class="conf">indicative</span></td>
+</tr>
+<tr><td></td><td class="caption" colspan="7" style="padding-top:0">FIXTURE — invented carry rate and period, not anybody's cost of funds — source: fixture</td></tr>
+</tbody>
+</table>
+</div>
+<div class="subhdr" style="margin-top:16px">Price lineage</div>
+<div class="table-scroll">
+<table class="dtable">
+<thead><tr><th>Origin</th><th>Layer</th><th>Table · key</th><th>Kind</th><th>Observed</th><th>FX</th></tr></thead>
+<tbody>
+<tr>
+<td><a href="markets/cbot.html" style="color:var(--green);text-decoration:none">US Gulf (NOLA / Mississippi)</a></td>
+<td style="font-family:var(--mono);font-size:11px">gulf_bids</td>
+<td style="font-family:var(--mono);font-size:11px">gulf_bids · Soybeans</td>
+<td><span class="kind">physical</span></td>
+<td class="num">2026-08-17</td>
+<td class="num">—</td>
+</tr>
+<tr>
+<td><a href="markets/brazil.html" style="color:var(--green);text-decoration:none">Paranaguá</a></td>
+<td style="font-family:var(--mono);font-size:11px">agrural</td>
+<td style="font-family:var(--mono);font-size:11px">brazil_spot_prices · Soybean (AgRural Paranaguá FOB)</td>
+<td><span class="kind">physical</span></td>
+<td class="num">2026-08-17</td>
+<td class="num">BRL/USD 0.19584 (2026-08-17)</td>
+</tr>
+<tr>
+<td><a href="markets/argentina.html" style="color:var(--green);text-decoration:none">Up-river (Rosario / San Lorenzo)</a></td>
+<td style="font-family:var(--mono);font-size:11px">magyp_fob</td>
+<td style="font-family:var(--mono);font-size:11px">argentina_fob · Soybeans</td>
+<td><span class="kind">administered</span></td>
+<td class="num">2026-08-17</td>
+<td class="num">—</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="caption">
+    Every local-currency price is converted at that row's <em>own</em> observation date,
+    never at today's rate. Files read: policy.yml, private/routes.yml.
+  </div>
+</section>
+</body>
+</html>

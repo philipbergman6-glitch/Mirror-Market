@@ -4,6 +4,22 @@ Format: human-readable summaries grouped by "run" — a discrete refactor or
 feature push. Each run notes the why, the user-visible behaviour change (if
 any), and the test/coverage impact.
 
+## Unreleased — accuracy stratum 8: a displayed landed total recomputed against the section-08 stack (#784, 2026-12-09)
+
+- **What.** `verify/landed.py` now recomputes every displayed landed total on `origins.html`: from the route's
+  displayed origin price, each rung is re-derived from the section-08 assumption its basis cites, in the
+  verifier's own order (flat USD/MT; fraction of the running value; rate × days / 365), and graded on the total
+  and on each rung. A fail-closed page is still `nothing to verify`.
+- **Tolerance.** `verify/tolerances.json` v3: stratum 8 moves from the draft's ±0.05 USD/MT per summed leg to
+  the propagated display rounding (≈ ±0.011 on a nine-rung route), as stratum 7. Tightening only.
+- **Never a pass.** No leg has a record of its own, so a recompute inside the rounding reads
+  `recomputed; legs not yet verified` and names the origin leg and every assumption id.
+- **Product.** `("origins", "landed")` joins `VERIFY_LOCATED_BLOCKS` and `VERIFY_OWN_STRATUM_BLOCKS` (stratum 8):
+  section 03 gets `data-verify-stratum="8"` and every total row `data-verify-figure="landed-total"`. The census
+  check `landed` reads it, so editions built before it are skipped. No visual change.
+- Tests: `tests/test_verify_landed.py` (fixture `origins_costed_edition.html`, rendered by the product from
+  `tests/fixtures/assumptions_complete`), locator, census and accuracy-page updates.
+
 ## Unreleased — accuracy stratum 10: SAFEX soybean JSE MTM vs the JSE's dated MTM file (AL10 #650, 2026-12-08)
 
 - **Re-scope (owner, 2026-12-08).** #650 was written for Grain SA's last-traded table, but since #706 the South
