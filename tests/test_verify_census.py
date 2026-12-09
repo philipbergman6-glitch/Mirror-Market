@@ -305,6 +305,7 @@ def test_every_new_check_names_the_located_blocks_it_reads_and_the_product_locat
         else:
             assert check.reads, f"{check.name} names no located block, so it has no start"
         assert set(check.reads) <= located, f"{check.name} reads blocks the product does not locate"
+        assert set(check.registered_with) <= located, f"{check.name} starts on blocks the product does not locate"
 
 
 def test_the_cli_says_a_check_was_skipped_and_exits_green(tmp_path, capsys):

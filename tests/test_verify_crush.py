@@ -87,6 +87,36 @@ def test_a_recompute_pass_with_an_unverified_leg_is_never_verified(tmp_path):
     assert "meal ZMF27: no record of its own" in got.explanation
 
 
+def _sitting(edition: Path, out: Path, typed: dict[str, float], session: str | None = None) -> None:
+    """A human stratum-1 sitting on the same edition (AL11 #651), its records committed beside the census's."""
+    from verify import cme_sitting
+
+    sitting = cme_sitting.prepare((edition / "markets" / "cbot.html").read_bytes(), session=session)
+    rows = cme_sitting.grade(sitting, typed, initials="PB", now=datetime(2026, 12, 8, 17, 0, tzinfo=timezone.utc))
+    record.write(rows, out / "2026-12-08", f"20261208T170000Z-cme-sitting-{sitting.session}")
+
+
+def test_a_human_sitting_that_passed_every_leg_verifies_the_board_crush(tmp_path):
+    edition = _edition(tmp_path)
+    records = _leg_records(edition, tmp_path / "records")
+    _sitting(edition, records, {"ZSF27": 1254.75, "ZLF27": 57.37, "ZMF27": 353.4})
+    got = _check(edition, (records,))[crush.CBOT.series]
+    assert got.result == "pass", got.explanation
+    assert "oil ZLF27: stratum 1 pass" in got.explanation and "meal ZMF27: stratum 1 pass" in got.explanation
+
+
+def test_the_cash_panels_board_close_of_a_leg_contract_is_not_that_leg(tmp_path):
+    """ZLF27 and ZMF27 also show in the AMS 3511 cash panel, on 2026-12-03: a sitting on that session
+    files them as cash-panel board closes, never as the crush's legs of 2026-12-07."""
+    edition = _edition(tmp_path)
+    records = _leg_records(edition, tmp_path / "records")
+    _sitting(edition, records, {"ZLZ26": 59.77, "ZLF27": 59.95, "ZMZ26": 358.0, "ZMF27": 352.9},
+             session="2026-12-03")
+    got = _check(edition, (records,))[crush.CBOT.series]
+    assert got.result == record.RECOMPUTED  # no metadata fail from another session's record
+    assert "oil ZLF27: no record of its own" in got.explanation
+
+
 def test_a_leg_record_that_is_not_a_pass_leaves_the_crush_unverified(tmp_path):
     edition = _edition(tmp_path)
     records = _leg_records(edition, tmp_path / "records")

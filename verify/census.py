@@ -23,6 +23,9 @@ edition that lists a block but no longer renders it is graded, and goes red:
 a lost locator is a product regression, never a skip. A check that reads no
 located block (``reads=()``) runs on every edition. A located block is
 ``<market>/<block>``, or a page's own section (``origins/landed``, #784).
+A check that needs what a later build added to a block it reads also names
+the blocks the build that registered it first listed (``registered_with``,
+#791), and starts with the edition listing those too.
 
 A ``not yet published`` record is not a failure: the publisher has not posted,
 and the workflow retries it until the check's ``retry_cap`` (counted from the
@@ -99,6 +102,12 @@ class Check:
     # Every check but the two below lists them (tests/test_verify_census.py):
     # fx-cny predates the manifest and agrural reads no number.
     reads: tuple[str, ...] = ()
+    # Located blocks first listed by the build that registered the check, beyond
+    # those it reads (#791). A check can need what a later build added to a
+    # block it reads (fx-zar: the London-day range on south_africa's rate card,
+    # #781), and that block was located earlier: the edition listing these was
+    # built with everything the check reads, so the check starts there.
+    registered_with: tuple[str, ...] = ()
     # AL7 #646: a check whose publisher serves only its newest issue keeps
     # transcripts (verify/ams_archive.py); the census hands it their roots as
     # the keyword ``sources``.
@@ -239,6 +248,7 @@ CHECKS: tuple[Check, ...] = (
             retry_cap=timedelta(hours=24),
             run=fx_band.census_run(pair),
             reads=pair.reads,
+            registered_with=pair.registered_with,
         )
         for pair in fx_band.PAIRS
     ),
@@ -379,6 +389,10 @@ def predates(check: Check, edition: Path) -> str | None:
     missing = [block for block in check.reads if block not in listed]
     if missing:
         return f"edition built before {check.name} existed: its build did not locate {', '.join(missing)}"
+    unregistered = [block for block in check.registered_with if block not in listed]
+    if unregistered:
+        return (f"edition built before {check.name} existed: its build located {blocks} but not "
+                f"{', '.join(unregistered)}, which the build that registered {check.name} first listed")
     return None
 
 

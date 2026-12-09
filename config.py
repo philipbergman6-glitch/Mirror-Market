@@ -5366,6 +5366,11 @@ VERIFY_WITHHOLD_ROUTES: tuple[tuple[str, str, str, str], ...] = (
     ("brazil", "3", "", "price"),
     ("brazil", "6", "", "currency"),
     ("argentina", "4", "", "price"),
+    # Stratum 1 (AL11 #651, the weekly human CME sitting): verify/cme_sitting.py's
+    # series; the AMS 3511 cash panel sits inside the crush block.
+    ("cbot", "1", "CBOT crush ", "crush"),
+    ("cbot", "1", "CBOT cash panel ", "crush"),
+    ("cbot", "1", "CBOT basis ", "basis"),
     ("cbot", "1b", "ZS · basis ", "basis"),
     ("cbot", "1b", "ZS · crush ", "crush"),
     ("cbot", "5", "", "basis"),

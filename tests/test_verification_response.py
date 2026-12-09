@@ -218,6 +218,14 @@ def test_every_committed_graded_number_has_exactly_one_withholding_route():
         assert response.route_for(key) == (slug, routes[0][3])
 
 
+@pytest.mark.parametrize("series, block", [("CBOT crush oil leg", "crush"), ("CBOT crush legs", "crush"),
+                                           ("CBOT cash panel board close", "crush"),
+                                           ("CBOT basis board leg", "basis")])
+def test_the_human_cme_sittings_series_route_to_the_block_they_read(series, block):
+    # Stratum 1 (AL11 #651): verify/cme_sitting.py reads cbot/crush (with the cash panel) and cbot/basis.
+    assert response.route_for(("markets/cbot.html", "1", series)) == ("cbot", block)
+
+
 def test_a_withholding_with_no_route_is_shown_and_said_as_an_error(tmp_path, capsys):
     landed = ("origins.html", "8", "Landed origin to destination")
     _write(tmp_path / "records", _record(landed, at=T1), _record(landed, at=T2))
