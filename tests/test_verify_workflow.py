@@ -146,6 +146,18 @@ def test_no_deploy_workflow_runs_the_accuracy_response_relay():
             assert "ci_accuracy_discrepancy" not in path.read_text(encoding="utf-8"), path.name
 
 
+def test_the_dead_check_relay_runs_after_the_record_commit_and_never_gates():
+    # AL15 #771: the streak is read from committed records, so the relay runs only
+    # once they are committed; a broken relay never reddens the run.
+    steps = _steps(VERIFY_FLOW)
+    ids = [step.get("id") for step in steps]
+    relay = steps[ids.index("dead_check")]
+    assert ids.index("commit") < ids.index("dead_check") < ids.index("fail_loudly")
+    assert relay["continue-on-error"] is True
+    assert "steps.commit.outcome == 'success'" in relay["if"] and "!cancelled()" in relay["if"]
+    assert "scripts/ci_dead_check.py" in relay["run"] and '--new "$RUNNER_TEMP/verification"' in relay["run"]
+
+
 def test_it_checks_out_main_tip_so_it_sees_the_last_runs_records():
     checkout = next(step for step in _steps(VERIFY_FLOW) if "actions/checkout" in str(step.get("uses", "")))
     assert checkout["with"]["ref"] == "main"
