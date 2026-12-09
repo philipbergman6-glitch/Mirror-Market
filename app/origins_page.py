@@ -540,7 +540,7 @@ def _changes(ranking: OriginRanking, conn, today: date) -> tuple[str, str, dict]
     current = history_mod.ranking_rows(ranking)
     try:
         rows = conn.execute(
-            "SELECT run_date, origin, rank, snapshot_json FROM origin_rankings "
+            "SELECT run_date, origin, rank, snapshot_json, observation_date FROM origin_rankings "
             "WHERE destination = ? AND window_start = ? AND run_date < ? "
             "ORDER BY run_date DESC",
             (
@@ -562,10 +562,17 @@ def _changes(ranking: OriginRanking, conn, today: date) -> tuple[str, str, dict]
         ), {}
     previous_date = rows[0][0]
     previous = [
-        {"origin": origin, "rank": rank, "snapshot_json": snapshot}
-        for run_date, origin, rank, snapshot in rows
+        {"origin": origin, "rank": rank, "snapshot_json": snapshot, "observation_date": observed}
+        for run_date, origin, rank, snapshot, observed in rows
         if run_date == previous_date
     ]
+    behind = _behind_previous(previous, current)
+    if behind:
+        return STATE_EMPTY, (
+            f"withheld: this database's quotes are older than the {str(previous_date)[:10]} run's "
+            f"({'; '.join(behind)}), so a move since that run would read backwards — the run "
+            "archived rows this database does not hold"
+        ), {}
     return STATE_OK, "", {
         "previous_run": str(previous_date)[:10],
         "rank_changes": [change.to_dict() for change in history_mod.rank_changes(previous, current)],
@@ -581,6 +588,23 @@ def _changes(ranking: OriginRanking, conn, today: date) -> tuple[str, str, dict]
             "market."
         ),
     }
+
+
+def _behind_previous(previous: list[dict], current: list[dict]) -> list[str]:
+    """Origins whose quote today is observed before the archived run's quote for them.
+
+    The archive is a committed CSV and most quote tables ride the restored
+    seed, so a run that archived its ranking and then failed smoke leaves the
+    next run's rows older than the archive (#756). Diffing those would report a
+    move "since the previous run" that ran backwards in time: withheld (#775).
+    """
+    before = {row["origin"]: row.get("observation_date") for row in previous}
+    out = []
+    for row in current:
+        was, now = before.get(row["origin"]), row.get("observation_date")
+        if was and now and str(now)[:10] < str(was)[:10]:
+            out.append(f"{row['origin']} observed {str(now)[:10]}, older than {str(was)[:10]}")
+    return out
 
 
 # ---------------------------------------------------------------------------

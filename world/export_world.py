@@ -373,31 +373,27 @@ OBSERVED_AT_NULL = "no data date is recorded for this layer, only when it ran"
 
 
 def freshness() -> list[dict[str, Any]]:
-    """Every public layer's data_freshness row, as stored in the edition DB.
+    """Every public layer's data_freshness row in the edition DB, capped to the rows it holds.
 
     The same table the scan grades (scripts/generate_html._build_freshness_items reads it through
-    `pipeline.query.read_freshness`), opened through the same connection seam. Reading the committed
-    CSV here instead let the two pages grade different rows (QA S5, 1 Dec 2026). Read raw, not
-    through read_freshness: that parser coerces a malformed stamp to NaT, which would ship as
-    "never learned". A missing table raises.
+    `pipeline.query.read_freshness`), opened through the same connection seam and capped by the same
+    rule (`pipeline.layer_rows`, #775): the edition DB is an R2-restored seed under committed CSVs,
+    so a row written by a run whose rows the seed lacks would otherwise ship an observation the
+    edition does not hold. Reading the committed CSV here instead let the two pages grade different
+    rows (QA S5, 1 Dec 2026). Read raw, not through read_freshness: that parser coerces a malformed
+    stamp to NaT, which would ship as "never learned" (`public_view.public_freshness_rows`). A
+    missing table raises.
     """
     from pipeline.connection import get_connection, managed_connection
-    from pipeline.public_view import public_freshness
+    from pipeline.public_view import public_freshness_rows
 
     with managed_connection(get_connection()) as fconn:
-        fconn.row_factory = sqlite3.Row
-        rows = [dict(r) for r in fconn.execute("SELECT * FROM data_freshness ORDER BY layer_name")]
+        rows = public_freshness_rows(fconn)
     if not rows:
-        raise RuntimeError("edition DB has no data_freshness rows: layer health would be invented")
+        raise RuntimeError("edition DB has no public data_freshness rows: layer health would be invented")
     out = []
     for r in rows:
-        r = {k: (v if v != "" else None) for k, v in r.items()}
-        if r["layer_name"] in getattr(config, "PRIVATE_LAYERS", ()):
-            continue
-        pub = public_freshness(r["layer_name"], r)
-        if pub is None:
-            continue
-        pub = plain(pub)
+        pub = plain(r)
         if pub.get("observed_at") is None:
             pub["observed_note"] = OBSERVED_AT_NULL
         out.append(pub)

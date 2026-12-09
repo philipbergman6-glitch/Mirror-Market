@@ -37,6 +37,7 @@ from analysis.loaders import load_prices  # noqa: E402
 from analysis.soy_analytics import relative_value_analysis  # noqa: E402
 from config import CURVE_STEEP_CARRY_ANNUALISED_PCT, FORWARD_CURVE_CONTRACTS, FRED_SERIES  # noqa: E402
 from pipeline.connection import managed_connection  # noqa: E402
+from pipeline.layer_rows import read_stamps  # noqa: E402
 from pipeline.query import get_connection, read_economic  # noqa: E402
 from pipeline.units import to_metric_tons, unit_key_label  # noqa: E402
 from pricing.semantics import quote_kind_label  # noqa: E402
@@ -44,16 +45,20 @@ from pricing.semantics import quote_kind_label  # noqa: E402
 
 def _edition_date() -> date:
     """The edition this export describes: ``--edition YYYY-MM-DD``, else the newest layer
-    ``last_success`` in the edition DB copy, read before this exporter refreshes anything."""
+    ``last_success`` in the edition DB copy, capped to the rows that copy holds
+    (``pipeline.layer_rows.edition_day``, #775), read before this exporter refreshes anything."""
     if "--edition" in sys.argv:
         return date.fromisoformat(sys.argv[sys.argv.index("--edition") + 1])
     import sqlite3
+    from contextlib import closing
 
-    with sqlite3.connect(E.DB) as conn:
-        row = conn.execute("SELECT MAX(substr(last_success, 1, 10)) FROM data_freshness").fetchone()
-    if not row or not row[0]:
+    from pipeline.layer_rows import edition_day
+
+    with closing(sqlite3.connect(E.DB)) as conn:
+        day = edition_day(conn)
+    if day is None:
         raise SystemExit(f"cannot derive the edition date: no last_success in {E.DB}; pass --edition")
-    return date.fromisoformat(row[0])
+    return day
 
 
 EDITION = _edition_date()
@@ -316,11 +321,12 @@ def soy_corn(provider, rv: dict) -> dict:
 
 
 def _freshness(layer: str) -> dict | None:
+    """The layer's freshness row, capped to the rows the edition DB holds (#775)."""
     with managed_connection(get_connection()) as conn:
-        row = conn.execute("SELECT last_success, last_attempt, status, observed_at FROM data_freshness "
-                           "WHERE layer_name = ?", (layer,)).fetchone()
-    return None if row is None else dict(
-        zip(("last_success", "last_attempt", "status", "observed_at"), row, strict=False))
+        stamps = read_stamps(conn, layer)
+    return None if stamps is None else {
+        "last_success": stamps.last_success, "last_attempt": stamps.last_attempt,
+        "status": stamps.status, "observed_at": stamps.observed_at, "freshness_cap": stamps.note}
 
 
 def dollar(refresh: dict) -> dict:

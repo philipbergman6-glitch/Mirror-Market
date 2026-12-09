@@ -92,7 +92,7 @@
     const otherSig = sig.rows.filter(s => s.scope === 'other');
     const sigLine = s => line(go('hedge'),
       `<span class="mod-overnight-what">${esc(s.description)}</span>`,
-      `${chip('technical signal')} ${chip(s.severity)} ${dShort(s.date)} · ${s.standing ? `also in the ${dShort(prior)} edition` : `<b>new since the ${dShort(prior)} edition</b>`}`);
+      `${chip('technical signal')} ${chip(s.severity)} ${dShort(s.date)} · ${s.standing === true ? `also in the ${dShort(prior)} edition` : s.standing === false ? `<b>new since the ${dShort(prior)} edition</b>` : `<span class="reason">n/a: ${tidy(sig.standing_withheld || 'not compared with the prior edition')}</span>`}`);
 
     // ── 3. physical: rivers, storms, weather alert rules ──────────────────
     const regionInfo = {}, alerts = [], seen = new Set(), rivers = [], storms = [];
@@ -173,7 +173,7 @@
       const china = f.id === 'export_sales' && ok(f.china_mt) ? ` · China ${MW.h.f0(f.china_mt / 1000)} kt` : '';
       return line(go(f.id === 'export_sales' ? 'china' : 'flow'),
         `<span class="mod-overnight-what"><b>${esc(f.label)}</b> ${f.new ? chip('new week', 'chip--ok') : ''}</span><span class="mod-overnight-val"><span class="num">${ok(f.mt) ? MW.h.f0(f.mt / 1000) : 'n/a'}</span><span class="unit">kt${f.id === 'export_sales' ? ' net sales' : ''}</span></span>`,
-        `${chip('USDA weekly')} week to ${dShort(f.week_ending)}${china}${f.new ? ` · new since the ${dShort(prior)} edition (was week to ${dShort(f.prior_week_ending)})` : ` · same week as the ${dShort(prior)} edition`}`);
+        `${chip('USDA weekly')} week to ${dShort(f.week_ending)}${china}${f.new ? ` · new since the ${dShort(prior)} edition (was week to ${dShort(f.prior_week_ending)})` : f.withheld ? `<span class="reason">n/a: ${tidy(f.withheld)}</span>` : ` · same week as the ${dShort(prior)} edition`}`);
     };
     const flows = O.flows || [];
     const newFlows = flows.filter(f => f.new);

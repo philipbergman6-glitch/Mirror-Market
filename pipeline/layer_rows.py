@@ -34,8 +34,10 @@ Imports nothing from the pipeline: the store's own write path imports it.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
+from typing import Any
 
 import config
 
@@ -84,6 +86,49 @@ def _in(column: str, values: Iterable[object]) -> str:
 # observation. NULL is observed, the convention main._latest_observation_date
 # and the store share.
 _OBSERVED = "(is_forecast IS NULL OR is_forecast != 1)"
+
+# Layers whose frames also carry rows dated ahead of the run that are not
+# observations: the frame (as the fetcher names it) and table holding them,
+# and the column and values that keep the observed rows. Read on both sides,
+# so the stamp and its cap date the same rows: the cap below (``LAYER_ROWS``)
+# and ``main._latest_observation_date`` (``observed_frame``).
+# anec: the scheduled (line-up) week ends after the article posts, so dating
+# on it stamped an observed_at ahead of the run (#775); the shipped week dates.
+
+
+@dataclass(frozen=True)
+class ObservedOnly:
+    """The rows of one frame/table that date a layer."""
+
+    frame: str
+    column: str
+    values: tuple[str, ...]
+
+
+OBSERVED_ONLY: dict[str, ObservedOnly] = {
+    "anec": ObservedOnly("port_flows", "basis", ("shipped",)),
+}
+
+
+def _observed_where(layer: str) -> str:
+    rule = OBSERVED_ONLY[layer]
+    return _in(rule.column, rule.values)
+
+
+def observed_frame(layer: str | None, name: str, frame: Any) -> Any:
+    """Frame ``name`` of ``layer`` without the rows that do not date the layer.
+
+    Only the frame ``OBSERVED_ONLY`` names is filtered; that frame without
+    the column raises, since passing it whole would date the layer on the
+    rows the entry exists to exclude.
+    """
+    rule = OBSERVED_ONLY.get(layer) if layer is not None else None
+    if rule is None or name != rule.frame:
+        return frame
+    if rule.column not in getattr(frame, "columns", ()):
+        raise LayerRowsError(f"{layer}: frame {name!r} has no {rule.column!r} column to date it by")
+    return frame[frame[rule.column].isin(rule.values)]
+
 
 # Every production layer, with every table its save path writes (the authority
 # split of #756 reads the whole tuple), and the column that dates it where the
@@ -171,9 +216,9 @@ LAYER_ROWS: dict[str, tuple[OwnRows, ...]] = {
     ),
     "afex": (OwnRows("nigeria_spot_prices", "Date"),),
     "matif": (OwnRows("matif_futures", "Date"),),
-    # Both bases: observed_at is dated over scheduled line-up rows too.
+    # Shipped weeks only (OBSERVED_ONLY): a line-up week is dated ahead (#775).
     "anec": (
-        OwnRows("brazil_port_flows", "week_end"),
+        OwnRows("brazil_port_flows", "week_end", _observed_where("anec")),
         OwnRows("brazil_export_projections"),
         OwnRows("brazil_monthly_shipments"),
     ),
@@ -295,6 +340,51 @@ def read_stamps(conn: sqlite3.Connection, layer: str) -> Stamps | None:
     status, last_success, last_attempt, observed_at = row
     capped = cap(observed_at, last_success, rows_held(conn, layer))
     return Stamps(status, capped.last_success, last_attempt, capped.observed_at, capped.note)
+
+
+def cap_row(conn: sqlite3.Connection, row: Mapping[str, Any]) -> dict[str, Any]:
+    """A whole ``data_freshness`` row, as stored, with its two dating stamps capped (#775).
+
+    For readers that ship every column of the row rather than one verdict
+    (the world edition's layer health). Every other column passes as stored;
+    ``freshness_cap`` says what the cap did, as ``read_freshness`` does. The
+    caller's mapping is not changed.
+    """
+    out = dict(row)
+    capped = cap(
+        _text(out.get("observed_at")), _text(out.get("last_success")),
+        rows_held(conn, str(out["layer_name"])),
+    )
+    out["observed_at"], out["last_success"] = capped.observed_at, capped.last_success
+    out["freshness_cap"] = capped.note
+    return out
+
+
+def edition_day(conn: sqlite3.Connection) -> date | None:
+    """The newest capped ``last_success`` day over the layers the cap can check; ``None`` with none.
+
+    The day an edition built from this database describes: a stamp written by
+    a run whose rows this database lacks cannot move it ahead of the rows (#775).
+    A row the cap cannot check (an ``Unknown`` layer, or no ``observed_at``)
+    passes ``cap`` unchanged, so it may be exactly that stamp: it never dates
+    the edition.
+    """
+    newest: str | None = None
+    for layer, observed_at, last_success in conn.execute(
+        "SELECT layer_name, observed_at, last_success FROM data_freshness"
+    ):
+        held = rows_held(conn, str(layer))
+        if isinstance(held, Unknown) or _text(observed_at) is None:
+            continue
+        success = cap(_text(observed_at), _text(last_success), held).last_success
+        if success is not None and (newest is None or _day(success) > newest):
+            newest = _day(success)
+    return None if newest is None else date.fromisoformat(newest)
+
+
+def _text(value: object) -> str | None:
+    """A stored stamp as text; NULL and an empty CSV cell are both never learned."""
+    return None if value is None or value == "" else str(value)
 
 
 def _day(value: object) -> str:

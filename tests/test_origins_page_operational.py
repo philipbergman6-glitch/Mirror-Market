@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 from bs4 import BeautifulSoup
 
+import config
 from analysis.futures.privacy import AUDIENCE_PRIVATE
 from analysis.origins.assumptions import AssumptionSet, load_assumptions
 from app.origins_page import build_view
@@ -359,3 +360,74 @@ def test_the_brazil_row_is_withheld_with_the_missing_port_margin_named(db, compl
     readiness = _section(soup, "readiness")
     assert "--component origin_port_costs" in readiness
     assert "--origin br_paranagua" in readiness
+
+
+# ── #775: the "since the previous run" diff never reads backwards ────────
+
+
+def _archive_previous_run(conn, run_date: date, today: date) -> None:
+    """Archive a ranking struck on run_date, for the window today's page defaults to."""
+    from analysis.origins.comparison import build_ranking
+    from analysis.origins.history import ranking_rows
+    from analysis.origins.sources import offered_windows
+
+    windows = offered_windows(today)
+    ranking = build_ranking(
+        conn, destination_key=next(iter(config.DESTINATION_PORTS)),
+        window=windows[1] if len(windows) > 1 else windows[0],
+        today=run_date, assumptions=AssumptionSet(assumptions=()),
+    )
+    for row in ranking_rows(ranking):
+        row["generated_at"] = f"{run_date.isoformat()}T21:00:00+00:00"
+        conn.execute(
+            f"INSERT INTO origin_rankings ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+            list(row.values()),
+        )
+    conn.commit()
+
+
+def _changes_section(view: dict) -> dict:
+    return next(s for s in view["sections"] if s["id"] == "changes")
+
+
+def test_a_diff_against_a_run_newer_than_todays_rows_is_withheld(db):
+    """Run B (08-18) archived its ranking off the 08-18 Gulf bids, then failed smoke.
+
+    Today's database is the older seed: its bids end 08-17. Before #775 the
+    page diffed 08-17 against 08-18 as a move "since the previous run".
+    """
+    today = date(2026, 8, 19)
+    db.execute(
+        "INSERT INTO gulf_bids (report_date, commodity, location, delivery, average, futures_month) "
+        "VALUES ('2026-08-18', 'Soybeans', 'Gulf Coast Ports', 'Sep¹', 12.9, 11)"
+    )
+    _archive_previous_run(db, date(2026, 8, 18), today)
+    db.execute("DELETE FROM gulf_bids WHERE report_date = '2026-08-18'")
+    db.commit()
+
+    section = _changes_section(build_view(db, today=today, assumptions=AssumptionSet(assumptions=())))
+
+    assert section["state"] == "empty"
+    assert section["data"] == {}
+    assert "us_gulf observed 2026-08-17, older than 2026-08-18" in section["reason"]
+    assert section["reason"].endswith("the run archived rows this database does not hold")  # no ticket refs in public copy
+
+
+def test_a_diff_against_an_older_run_is_still_drawn(db):
+    today = date(2026, 8, 19)
+    db.execute("DELETE FROM gulf_bids")
+    db.execute(
+        "INSERT INTO gulf_bids (report_date, commodity, location, delivery, average, futures_month) "
+        "VALUES ('2026-08-14', 'Soybeans', 'Gulf Coast Ports', 'Sep¹', 12.5, 11)"
+    )
+    _archive_previous_run(db, date(2026, 8, 14), today)
+    db.execute(
+        "INSERT INTO gulf_bids (report_date, commodity, location, delivery, average, futures_month) "
+        "VALUES ('2026-08-17', 'Soybeans', 'Gulf Coast Ports', 'Sep¹', 12.6875, 11)"
+    )
+    db.commit()
+
+    section = _changes_section(build_view(db, today=today, assumptions=AssumptionSet(assumptions=())))
+
+    assert section["state"] == "ok"
+    assert section["data"]["previous_run"] == "2026-08-14"

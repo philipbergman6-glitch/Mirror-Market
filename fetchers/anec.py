@@ -61,7 +61,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 import requests
@@ -648,14 +648,25 @@ def _http_get(url: str) -> bytes:
 
 
 def _report_frames(
-    article: Article, lastmod: str, pdf_url: str, content: bytes,
+    article: Article, lastmod: str, pdf_url: str, content: bytes, today: date,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """One article's PDF → (port-flow, projection, shipped-month rows), each
-    stamped with the article, its lastmod, the PDF URL and its SHA-256."""
+    stamped with the article, its lastmod, the PDF URL and its SHA-256.
+
+    A shipped window ending after ``today`` (the run's UTC date) is refused:
+    "Last Week" is a finished week, and its end dates the layer (#775), so a
+    later one is a misread report, never an observation to clamp.
+    """
     digest = hashlib.sha256(content).hexdigest()
     reports, monthly = _read_pdf(content)
     frames = []
     for report in reports:
+        shipped_end = report.shipped_window[1]
+        if shipped_end > today:
+            raise ScraperShapeError(
+                f"ANEC: {article.title} shipped window ends {shipped_end.isoformat()}, "
+                f"after the run date {today.isoformat()}"
+            )
         for basis, (start, end) in (
             ("shipped", report.shipped_window), ("scheduled", report.scheduled_window),
         ):
@@ -681,6 +692,7 @@ def fetch_anec_port_flows(
     stored: pd.DataFrame | None = None,
     stored_projections: pd.DataFrame | None = None,
     stored_shipments: pd.DataFrame | None = None,
+    today: date | None = None,
 ) -> FetchResult:
     """Resolve the listing, read new or re-issued reports, carry the rest.
 
@@ -696,7 +708,11 @@ def fetch_anec_port_flows(
     the port rows may predate the monthly parser, and only a full read can
     tell which articles carry a monthly page (a PDF without one returns no
     monthly rows, so their absence alone is no reason to re-read).
+
+    ``today`` is the run's date (default: today in UTC), which no read
+    article's shipped window may end after (#775).
     """
+    run_day = today if today is not None else datetime.now(timezone.utc).date()
     stored = stored if stored is not None else pd.DataFrame(columns=COLUMNS)
     stored_projections = (
         stored_projections if stored_projections is not None
@@ -755,7 +771,7 @@ def fetch_anec_port_flows(
                 continue
         try:
             pdf_url = parse_article(get(article.url).decode("utf-8", "replace"), article.url)
-            flows, projected, shipped = _report_frames(article, lastmod, pdf_url, get(pdf_url))
+            flows, projected, shipped = _report_frames(article, lastmod, pdf_url, get(pdf_url), run_day)
             frames.append(flows)
             projection_frames.append(projected)
             shipment_frames.append(shipped)
