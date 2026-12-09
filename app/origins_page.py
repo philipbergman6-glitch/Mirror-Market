@@ -571,7 +571,7 @@ def _changes(ranking: OriginRanking, conn, today: date) -> tuple[str, str, dict]
         return STATE_EMPTY, (
             f"withheld: this database's quotes are older than the {str(previous_date)[:10]} run's "
             f"({'; '.join(behind)}), so a move since that run would read backwards — the run "
-            "archived rows this database does not hold (#775)"
+            "archived rows this database does not hold"
         ), {}
     return STATE_OK, "", {
         "previous_run": str(previous_date)[:10],

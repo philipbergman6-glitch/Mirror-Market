@@ -410,6 +410,7 @@ def test_a_diff_against_a_run_newer_than_todays_rows_is_withheld(db):
     assert section["state"] == "empty"
     assert section["data"] == {}
     assert "us_gulf observed 2026-08-17, older than 2026-08-18" in section["reason"]
+    assert section["reason"].endswith("the run archived rows this database does not hold")  # no ticket refs in public copy
 
 
 def test_a_diff_against_an_older_run_is_still_drawn(db):
