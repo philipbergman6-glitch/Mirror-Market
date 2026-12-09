@@ -30,7 +30,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from verify import ecb, identity, page, record, tolerances
+from verify import ecb, events, identity, page, record, tolerances
 from verify.grade import Impact, grade_exact, within
 
 SCRIPT = "verify/fx_cny.py"
@@ -220,8 +220,9 @@ def _grade_figure(
     if cross is None:
         elsewhere = _matching_days(rates, figure, shown, allowance)
         found = f"; the displayed value matches the ECB fix of {', '.join(elsewhere)}" if elsewhere else ""
+        # AL12 #652: a rate dated a day the ECB fixed nothing is an FX-date boundary.
         return _base(ctx, reading, figure, **graded, result="metadata fail", material=True,
-                     disposition="unexplained",
+                     disposition="unexplained", event_class="fx_boundary",
                      source_vintage=f"no USD/{FOREIGN} cross for {shown} in the document; {ecb.VINTAGE_NOTE}",
                      explanation=f"wrong FX date: the page dates its rate {shown}, but "
                                  f"{_no_fix_reason(rates, shown)}{found}")
@@ -352,8 +353,10 @@ def check(
     except ecb.EcbDocumentError as exc:
         return _not_checked(ctx, reading, figures, f"source unreadable: {exc}")
     confirmed = _date_confirmed(ctx, reading, rates)
-    return [_grade_figure(ctx, reading, figure, rates, legs, date_confirmed=confirmed, unshown=unshown)
+    rows = [_grade_figure(ctx, reading, figure, rates, legs, date_confirmed=confirmed, unshown=unshown)
             for figure in figures]
+    # AL12 #652: a leg struck at this rate as a labelled prior close (A1) makes the session an FX boundary.
+    return events.fx_rate_boundary(rows, html.decode("utf-8"))
 
 
 def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> int:

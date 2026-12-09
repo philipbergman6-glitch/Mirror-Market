@@ -582,3 +582,32 @@ def test_a_sitting_that_read_nothing_is_not_a_sitting(tmp_path):
     row = _stratum_one(_render(tmp_path, records, datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)))
     assert row.select_one(".vpill").get_text(strip=True) == "not checked"
     assert "human step not run): no CME sitting since 8 Dec 2026 17:00 UTC" in _text(row)
+
+
+# ---------------------------------------------------------------------------
+# AL12 #652: per-event-class counts on each stratum row
+# ---------------------------------------------------------------------------
+def test_a_stratum_row_counts_its_events_in_plain_words(tmp_path):
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1410", "7.09")
+    (path,) = records.rglob("*.jsonl")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    path.write_text(json.dumps(json.loads(lines[0]) | {"event_class": "fx_boundary"}) + "\n" + lines[1] + "\n",
+                    encoding="utf-8")
+    page = _render(tmp_path, records, SOON_AFTER)
+    cell = page.select_one('#strata tr[data-stratum="6"] [data-event-classes]')
+    assert _text(cell) == "events: 1 FX boundary"  # the ordinary record is not an event
+    assert page.select_one('#strata tr[data-stratum="1"] [data-event-classes]') is None
+
+    _rewrite(records, event_class="contract_roll")
+    page = _render(tmp_path, records, SOON_AFTER)
+    assert _text(page.select_one('#strata tr[data-stratum="6"] [data-event-classes]')) == "events: 2 contract rolls"
+
+
+def test_a_stratum_with_only_ordinary_records_shows_no_events_line(tmp_path):
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1410", "7.09")
+    page = _render(tmp_path, records, SOON_AFTER)
+    assert " pass · " in _text(page.select_one('#strata tr[data-stratum="6"]'))  # the counts still render
+    assert page.select('[data-event-classes]') == []

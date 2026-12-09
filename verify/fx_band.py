@@ -55,7 +55,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup, Tag
 
-from verify import ecb, identity, page, ptax, record, tolerances
+from verify import ecb, events, identity, page, ptax, record, tolerances
 from verify.grade import Impact, grade_exact, within
 
 SCRIPT = "verify/fx_band.py"
@@ -351,7 +351,8 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
     if cross is None:
         what = (f"no reference rate for {shown}" if shown not in rates.by_date
                 else f"no {pair.foreign} or USD rate on {shown}")
-        return _base(ctx, src, reading, figure, **graded, result="unverifiable",
+        # AL12 #652: a bar dated a day the ECB fixed nothing is an FX-date boundary.
+        return _base(ctx, src, reading, figure, **graded, result="unverifiable", event_class="fx_boundary",
                      source_vintage=f"no USD/{pair.foreign} cross for {shown} in the document; {ecb.VINTAGE_NOTE}",
                      explanation=f"the ECB document carries {what} (a TARGET holiday, or the currency not fixed), "
                                  f"so the {pair.series} rate shown for that session has no fix to compare")
@@ -374,6 +375,7 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
     fix = _fix_usd(rates, shown, pair)
     assert fix is not None  # the cross above exists
     findings: list[str] = []
+    event = "ordinary"
     in_range = bar.low <= fix <= bar.high
     if in_range:
         findings.append(f"the ECB fix ({fix:.8g} USD per {pair.foreign}) lies inside the displayed London-day "
@@ -387,6 +389,7 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
         if neighbours:
             findings.append(f"the ECB fix of {', '.join(neighbours)} lies inside the bar, so a one-day label "
                             "shift (B20) is one explanation to rule out")
+            event = "fx_boundary"  # AL12 #652: the London-day edge
     cap = src.block["band"]["cap_pct"]
     in_cap: bool | None = None
     if cap is not None:
@@ -399,7 +402,7 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
     where = "above" if grade.material else "within"
     lead = ("explained by the definition difference" if explained else "unexplained")
     return _base(ctx, src, reading, figure, **graded, result="discrepancy", material=grade.material,
-                 disposition="explained" if explained else "unexplained",
+                 disposition="explained" if explained else "unexplained", event_class=event,
                  explanation=f"{lead}: " + "; ".join(findings)
                              + f"; {where} the economic threshold on {grade.binding.leg}")
 
@@ -452,7 +455,7 @@ def _grade_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
         elsewhere = _ptax_matching_days(rates, figure, shown, allowance, pair)
         found = f"; the displayed value matches the bulletin of {', '.join(elsewhere)}" if elsewhere else ""
         return _base(ctx, src, reading, figure, **graded, result="metadata fail", material=True,
-                     disposition="unexplained",
+                     disposition="unexplained", event_class="fx_boundary",
                      source_vintage=f"no closing bulletin for {shown} in the document; {ptax.VINTAGE_NOTE}",
                      explanation=f"wrong FX date: the page dates its rate {shown}, but PTAX, BRL's publisher of "
                                  f"record, carries no closing bulletin for {shown}{found}")
@@ -659,7 +662,8 @@ def check(
         rows = [_as_metadata_fail(row, faults) for row in rows]
     if not moved:
         rows = [_no_leg_struck(row, shown) for row in rows]
-    return rows
+    # AL12 #652: a leg struck at this rate as a labelled prior close (A1) makes the session an FX boundary.
+    return events.fx_rate_boundary(rows, text)
 
 
 def _struck_at(when: LegDate, shown: date) -> bool:
