@@ -455,7 +455,8 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
     base = {"stratum": key, "name": name, "who": who}
     if not rows:
         return base | _pill_fields("not_checked") | {"words": None, "reason": NO_RECORD_REASON,
-                       "tier": None, "kind": None, "attribution": None, "counts": None, "tolerance": None,
+                       "tier": None, "kind": None, "attribution": None, "counts": None, "event_classes": None,
+                       "tolerance": None,
                        "threshold": None, "last_checked": None, "bound": None}
 
     newest = max(rows, key=lambda r: _parse_instant(r["verified_at"], "record"))
@@ -501,6 +502,9 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         "kind": newest["kind"],
         "attribution": publishers.attribution(publisher) if publisher else None,
         "counts": counts,
+        # AL12 #652: the same window's records by event class, in the record vocabulary's own order.
+        "event_classes": [{"label": name, "count": n} for name in vrecord.EVENT_CLASSES
+                          if (n := sum(r["event_class"] == name for r in in_window))],
         "tolerance": _say(newest_graded["tolerance"]) if newest_graded else None,
         "threshold": _number(newest_graded["threshold"], 2) if newest_graded else None,
         "last_checked": _instant_label(_parse_instant(newest["verified_at"], "record")),

@@ -15,6 +15,9 @@ name: Verify Census
 #           or `not checked`, until its cap from publication runs out (ECB
 #           24 h; JSE MTM 48 h, #650; MAGyP 72 h, #645). This is the re-run
 #           "inside each source's window": DCE and CEPEA the next morning
+#   event   every revision of a basket print in the committed history
+#           snapshots triggers a check of the edition that displayed the old
+#           print (AL12 #652; scripts/ci_verify_events.py, its own step)
 #   ledger  a ledger week runs Friday 18:00 UTC to Friday 18:00 UTC; the newest
 #           edition of its first census run is the weekly ledger edition,
 #           and its records carry L-YYYY-MM-DD-n
@@ -65,7 +68,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  # write: commits verification/records, verification/runs and
+  # write: commits verification/records, verification/runs, verification/events and
   # verification/sources (AMS transcripts, AL7 #646) to main
   contents: write
   # read: lists the publishers' runs, jobs and Pages artifacts, downloads them
@@ -106,6 +109,32 @@ jobs:
         uses: browser-actions/setup-chrome@v1
         with:
           chrome-version: stable
+
+      # AL12 #652: the event-triggered census. Every revision of a basket
+      # print between two committed history snapshots is an event, and each
+      # triggers a check of the edition that displayed the old print: every
+      # event when it happens, never a weekly quota. The checkout above holds
+      # one commit, and the detector diffs consecutive snapshot commits, so
+      # the clone is deepened past the 3-day lookback first (read-only: git
+      # log/diff/show; ci_verify_events.py refuses a clone too shallow).
+      - name: Deepen the clone for the revision detector
+        id: deepen
+        # A failed fetch must not stop the census below: the event step then
+        # refuses the shallow clone and the run ends red.
+        continue-on-error: true
+        env:
+          HISTORY_DAYS: '5'
+        run: git fetch --shallow-since="$(date -u -d "$HISTORY_DAYS days ago" +%Y-%m-%d)" origin main
+
+      # Before the census, so the census's records of the newest edition are
+      # the newest pass. continue-on-error for the same reason as the census.
+      - name: Check every revised print (event census)
+        id: events
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: python scripts/ci_verify_events.py --repo . --history verification --out "$RUNNER_TEMP/verification"
 
       # continue-on-error so the records of a red census are still committed
       # below; the last step turns the run red.
@@ -151,7 +180,7 @@ jobs:
 
       - name: Fail loudly on unchecked numbers
         id: fail_loudly
-        if: ${{ !cancelled() && steps.census.outcome == 'failure' }}
+        if: ${{ !cancelled() && (steps.census.outcome == 'failure' || steps.events.outcome == 'failure') }}
         run: |
           echo "::error title=Verify census failed::A check crashed, a source was down, or an edition could not be read. Its not-checked records carry the reason (see the census step's summary)."
           exit 1

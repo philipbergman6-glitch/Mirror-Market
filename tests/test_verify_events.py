@@ -17,8 +17,12 @@ import pytest
 
 from tests.test_verify_fx_band import ECB_XML, SAFEX, _check, _leg
 from tests.test_verify_fx_band import _edition as _band_edition
-from tests.test_verify_magyp import _by_series, _edition as _magyp_edition, _run as _magyp_run
-from tests.test_verify_magyp import served  # noqa: F401 — the saved DINEM documents
+from tests.test_verify_magyp import (
+    _by_series,
+    served,  # noqa: F401 — the saved DINEM documents
+)
+from tests.test_verify_magyp import _edition as _magyp_edition
+from tests.test_verify_magyp import _run as _magyp_run
 from tests.test_verify_record import BASE
 from verify import census, ecb, events, fx_band, record
 

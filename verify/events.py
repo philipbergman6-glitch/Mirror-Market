@@ -52,6 +52,8 @@ _CBOT_CONTRACT = re.compile(r"\bZ[SLM][FGHJKMNQUVXZ]\d{2}\b")
 _DCE_CONTRACT = re.compile(r"\b[A-Za-z]{1,2}\d{4}\b")
 _INFERRED = "(inferred)"
 _BAND = re.compile(r"^band (\S+) \(([A-Z][a-z]{2}) loading\)")
+# The card's own caption of a loading-month roll (B39), as verify.magyp quotes it into the explanation.
+_ROLL_CAPTIONED = "session move withheld: loading month rolled"
 _STRUCK = re.compile(r"\bstruck at FX (\d{4}-\d{2}-\d{2}) \((\d+)d prior\)")
 
 
@@ -170,14 +172,14 @@ def _window(row: record.Record, prior: Prior) -> record.Record:
     if was[1] != band[1]:
         what = (f"loading month rolled {was[1]} → {band[1]} since the newest earlier session on record "
                 f"({before['observation_date']})")
-        if row.event_class == "window_change":
+        if row.event_class == "window_change" and _ROLL_CAPTIONED in (row.explanation or ""):
             return tagged(row, "window_change", f"window_change: {what}")
         if row.result in ("pass", "discrepancy", "metadata fail"):
             return dataclasses.replace(
                 tagged(row, "window_change", f"window_change: {what}"), result="metadata fail", material=True,
                 disposition="unexplained",
-                explanation=(f"roll not captioned (B39): {what}, but the card shows no 'session move withheld: "
-                             f"loading month rolled' caption. The value check alone read: {row.result}"
+                explanation=(f"roll not captioned (B39): {what}, but the card shows no '{_ROLL_CAPTIONED}' "
+                             f"caption. The value check alone read: {row.result}"
                              + (f" · {row.explanation}" if row.explanation else "")))
         return tagged(row, "window_change", f"window_change: {what}")
     return tagged(row, "window_change",

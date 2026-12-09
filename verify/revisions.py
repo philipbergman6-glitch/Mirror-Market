@@ -134,7 +134,8 @@ def _git(repo: Path, *args: str) -> str:
     except FileNotFoundError as exc:
         raise HistoryReadError("git is not installed") from exc
     except subprocess.CalledProcessError as exc:
-        raise HistoryReadError(f"git {' '.join(args[:2])} failed: {exc.stderr.decode(errors='replace').strip()}") from exc
+        detail = exc.stderr.decode(errors="replace").strip()
+        raise HistoryReadError(f"git {' '.join(args[:2])} failed: {detail}") from exc
     return done.stdout.decode("utf-8")
 
 

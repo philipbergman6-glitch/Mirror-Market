@@ -5,7 +5,18 @@ from __future__ import annotations
 import sys
 
 from verify import (
-    agrural, ams, census, cepea, cme_sitting, dce_closes, fx_band, fx_cny, fx_replay, jse_mtm, magyp, revisions,
+    agrural,
+    ams,
+    census,
+    cepea,
+    cme_sitting,
+    dce_closes,
+    fx_band,
+    fx_cny,
+    fx_replay,
+    jse_mtm,
+    magyp,
+    revisions,
 )
 
 CHECKS = {
