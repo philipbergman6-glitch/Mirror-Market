@@ -27,6 +27,7 @@ import config  # noqa: E402
 from analysis import hazards  # noqa: E402
 from app import block_builders as BB  # noqa: E402
 from app.markets import load_markets  # noqa: E402
+from pipeline import layer_rows  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from edition_views import ledger_legs, room_ports  # noqa: E402
@@ -86,8 +87,10 @@ def main() -> None:
     status = BB._frame(conn, "SELECT * FROM cyclone_source_status")
     storms = BB._frame(conn, "SELECT * FROM cyclone_storms")
     track = BB._frame(conn, "SELECT * FROM cyclone_track_points")
-    fresh = {r[0]: {"status": r[1], "last_success": r[2], "last_attempt": r[3]} for r in conn.execute(
-        "SELECT layer_name, status, last_success, last_attempt FROM data_freshness WHERE layer_name IN (?,?)", LAYERS)}
+    # Capped to the rows this DB holds (pipeline.layer_rows, #775), the read BB._read_place_hazards makes.
+    stamps = {key: layer_rows.read_stamps(conn, key) for key in LAYERS}
+    fresh = {key: {"status": s.status, "last_success": s.last_success, "last_attempt": s.last_attempt}
+             for key, s in stamps.items() if s is not None}
     layer_states = {k: (fresh.get(k) or {}).get("status") for k in LAYERS}
     current = hazards.current_storms(status, storms, layer_states, config.CYCLONE_BASINS)
     newest = hazards.newest_status(status)

@@ -2852,9 +2852,10 @@ FRESHNESS_WARNING_DAYS_BY_LAYER = {
     "gtr_vessels": 12,
     "us_processor_cash": 12,
     "sea_india": 12,
-    # Dated on the line-up window's last day, which is still ahead when ANEC
-    # posts; two weeks past it is a missed week, warned before the 21-day budget.
-    "anec": 14,
+    # Dated on the shipped week's last day (#775), a week before the line-up
+    # week it used to be dated on: three weeks past it is a missed week, warned
+    # before the 28-day budget (the same real-time tolerance as before).
+    "anec": 21,
     # Monthly publications — allow ~6 weeks.
     "gtr_ocean_freight": 42,
     "comexstat": 42,
@@ -3076,13 +3077,15 @@ LAYER_MAX_DATA_AGE_DAYS = {
     # one missed sheet and fails on two (the 57 sheets from 2025-09 to 2026-10
     # never skipped a week; the widest gap was 8 days).
     "sea_india": 17,
-    # ANEC (Layer 38) dates on the newest window's week_end — the scheduled
-    # (line-up) week, which ends a few days after the article posts. The
+    # ANEC (Layer 38) dates on the newest *shipped* week's week_end (#775).
+    # It used to date on the scheduled (line-up) week, which ends a few days
+    # after the article posts, so observed_at ran ahead of the run date. The
     # cadence is irregular since the 2026 WordPress move: week 45 posted
     # 2026-11-19 after a gap since the 10-30 compilation (weeks 42–44 never
     # posted alone). 21 days past the line-up week (coordinator, #707) lets a
-    # skipped week pass and fails on a three-week silence.
-    "anec": 21,
+    # skipped week pass and fails on a three-week silence; the shipped week
+    # ends 7 days before its line-up week, so that tolerance is 28 here.
+    "anec": 28,
     # GTR ocean freight is monthly and the month is stamped to its first day,
     # so the newest row is ~30 days old the moment it publishes and ~60 the
     # day before the next one. 75 is that worst case plus a little slack, and
