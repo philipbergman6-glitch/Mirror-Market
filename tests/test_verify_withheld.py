@@ -40,7 +40,7 @@ WITHHELD_REASON = ("withheld: SERIES as of 2026-12-08 differed materially from a
 NO_DATA_REASON = "the 2026-12-08 ingest returned no row for this block"
 
 
-def _render_empty(block_id: str, stratum: int, *, withheld: bool) -> str:
+def _render_empty(block_id: str, stratum: int | None, *, withheld: bool) -> str:
     """The block as the product renders it empty: withheld on its record (#653), or with no data."""
     extra = {"withheld": True, "withheld_ledger": ["accuracy.html#x"]} if withheld else {}
     block = make_block(block_id, state=STATE_EMPTY, reason=WITHHELD_REASON if withheld else NO_DATA_REASON,
@@ -57,7 +57,7 @@ def _empty(html: str, block_id: str, *, withheld: bool = True) -> str:
     """The page with ``block_id``'s section replaced by its rendered empty state."""
     soup = BeautifulSoup(html, "html.parser")
     section = _section(soup, block_id)
-    stratum = int(section["data-verify-stratum"])
+    stratum = int(section["data-verify-stratum"]) if section.get("data-verify-stratum") else None
     section.replace_with(BeautifulSoup(_render_empty(block_id, stratum, withheld=withheld), "html.parser"))
     return str(soup)
 

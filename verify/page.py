@@ -136,6 +136,12 @@ class EmptyState:
     def explanation(self) -> str:
         return f"{self.where} shows its own empty state, labelled '{self.label}': {self.reason}"
 
+    def legs_unshown(self, currency: str) -> str:
+        """Why a rate's miss counts material when this block holds the legs it converts (owner 2026-12-09, #792)."""
+        state = "withheld" if self.label == "withheld" else "empty"
+        return (f"materiality could not be derived because {self.where} is {state} ({self.explanation}), "
+                f"so no {currency}/MT leg is shown: counted material")
+
 
 def own_empty_state(section: Tag) -> EmptyState | None:
     """The section's own empty state, or ``None`` when it renders its body.

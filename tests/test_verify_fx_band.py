@@ -411,3 +411,60 @@ def test_a_band_pair_runs_on_an_edition_built_by_the_build_that_registered_it(tm
     rows = [json.loads(line) for line in outcome.path.read_text(encoding="utf-8").splitlines()]
     assert all("London-day range" not in (row["explanation"] or "") or row["result"] != "not checked"
                for row in rows)
+
+
+# ---------------------------------------------------------------------------
+# #792 (owner 2026-12-09): the price block withheld, the rate still shown.
+# Each pair still grades its rate; with no home/MT leg on the page a miss's
+# USD/MT effect cannot be derived, so it counts material (#653's response
+# still fires). A pass stays a pass. The band pairs keep the volatile-day rule:
+# a fix inside the London-day bar still explains the miss.
+# ---------------------------------------------------------------------------
+def _price_withheld(tmp_path: Path, pair: fx_band.Pair, **page: object) -> Path:
+    from tests.test_verify_withheld import _empty
+
+    root = _edition(tmp_path, pair, **page)
+    path = root / pair.page
+    path.write_text(_empty(path.read_text(encoding="utf-8"), "price", withheld=True), encoding="utf-8")
+    return root
+
+
+PASSING = {"ZAR": ("0.05700", "17.54", "0.05690 – 0.05725"), "INR": ("0.01076", "92.92", "0.01070 – 0.01080"),
+           "BRL": ("0.1707", "5.86", None)}
+# Misses whose source value lies outside the displayed bar, so nothing explains them.
+MISSING = {"ZAR": ("0.05712", "USD per ZAR", "0.05710 – 0.05725"), "INR": ("0.01077", "USD per INR",
+                                                                            "0.01077 – 0.01080"),
+           "BRL": ("0.1712", "USD per BRL", None)}
+
+
+@pytest.mark.parametrize("pair", fx_band.PAIRS, ids=lambda p: p.name)
+def test_a_rate_beside_a_withheld_price_block_that_matches_still_passes(tmp_path, pair):
+    usd_per, home_per, rng = PASSING[pair.foreign]
+    rows = _check(_price_withheld(tmp_path, pair, usd_per=usd_per, home_per=home_per, rng=rng), pair)
+    assert len(rows) == 2
+    for row in rows:
+        assert row["result"] == "pass" and row["material"] is False
+        assert row["delta_usd_mt"] is None and row["threshold"] is None  # no leg: no USD/MT effect stated
+
+
+@pytest.mark.parametrize("pair", fx_band.PAIRS, ids=lambda p: p.name)
+def test_a_rate_beside_a_withheld_price_block_that_misses_is_counted_material(tmp_path, pair):
+    usd_per, unit, rng = MISSING[pair.foreign]
+    home_per = PASSING[pair.foreign][1]
+    rows = _check(_price_withheld(tmp_path, pair, usd_per=usd_per, home_per=home_per, rng=rng), pair)
+    usd = _one(rows, unit, pair.publisher)
+    assert usd["result"] == "discrepancy" and usd["material"] is True and usd["disposition"] == "unexplained"
+    assert usd["delta_usd_mt"] is None and usd["threshold"] is None
+    assert ("materiality could not be derived because block-price is withheld" in usd["explanation"]
+            and f"so no {pair.foreign}/MT leg is shown: counted material" in usd["explanation"])
+    assert "labelled 'withheld'" in usd["explanation"]
+
+
+def test_a_band_miss_beside_a_withheld_price_block_is_still_explained_by_the_bar(tmp_path):
+    # The volatile-day rule is unchanged: the ECB fix inside the London-day bar explains it; material all the same.
+    rows = _check(_price_withheld(tmp_path, fx_band.ZAR, usd_per="0.05712", home_per="17.51",
+                                  rng="0.05690 – 0.05725"), fx_band.ZAR)
+    usd = _one(rows, "USD per ZAR")
+    assert usd["result"] == "discrepancy" and usd["material"] is True and usd["disposition"] == "explained"
+    assert "inside the displayed London-day bar" in usd["explanation"]
+    assert "materiality could not be derived because block-price is withheld" in usd["explanation"]

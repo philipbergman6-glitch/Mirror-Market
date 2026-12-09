@@ -238,9 +238,7 @@ def _grade_figure(
         if within(delta, allowance):
             return _base(ctx, reading, figure, **graded, result="pass", material=False)
         material = True
-        state = "withheld" if unshown.label == "withheld" else "empty"
-        why = (f"outside the native tolerance; materiality could not be derived because {unshown.where} is "
-               f"{state} ({unshown.explanation}), so no {FOREIGN}/MT leg is shown: counted material")
+        why = f"outside the native tolerance; {unshown.legs_unshown(FOREIGN)}"
     else:
         shift = _usd_per_foreign(figure, figure.value) - _usd_per_foreign(figure, source)
         impacts = [
