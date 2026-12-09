@@ -182,3 +182,26 @@ def test_the_census_has_a_pinned_headless_chrome_for_the_dce_check():
     assert ids.index("chrome") < ids.index("census")
     census_step = steps[ids.index("census")]
     assert census_step["env"]["VERIFY_CHROME"] == "${{ steps.chrome.outputs.chrome-path }}"
+
+
+# --- AL12 #652: the event-triggered census is its own step ----------------------
+def test_every_history_revision_is_checked_in_its_own_step_before_the_census():
+    steps = _steps(VERIFY_FLOW)
+    ids = [step.get("id") for step in steps]
+    event = steps[ids.index("events")]
+    assert "scripts/ci_verify_events.py" in event["run"] and "scripts/ci_verify.py" not in event["run"]
+    assert event["continue-on-error"] is True  # its not-checked records are still committed
+    assert event["env"]["VERIFY_CHROME"] == "${{ steps.chrome.outputs.chrome-path }}"
+    # Before the census: the census's records of the newest edition are then the newest pass.
+    assert ids.index("chrome") < ids.index("events") < ids.index("census") < ids.index("commit")
+    loud = steps[ids.index("fail_loudly")]
+    assert "steps.events.outcome == 'failure'" in loud["if"]
+
+
+def test_the_event_step_deepens_the_clone_past_the_lookback():
+    # The detector diffs consecutive snapshot commits; a depth-1 checkout holds one.
+    steps = _steps(VERIFY_FLOW)
+    deepen = steps[[step.get("id") for step in steps].index("deepen")]
+    days = int(deepen["env"]["HISTORY_DAYS"])
+    assert days > ci_verify.LOOKBACK.days
+    assert "--shallow-since" in deepen["run"] and "origin main" in deepen["run"]

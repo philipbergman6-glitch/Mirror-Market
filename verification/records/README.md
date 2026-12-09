@@ -17,6 +17,13 @@ never sees it.
   writes `<verified_at>-cme-sitting.jsonl` here; the person opens a reviewed PR
   with it. Every stratum-1 record is a person's (`human (XX)`); a week with
   no sitting reads `not checked (human step not run)` on the ledger.
+- **Event classes (AL12 #652):** every record carries one `event_class`, read
+  from the page and the earlier records (`verify/events.py`); where two apply
+  the stronger stands and each note is kept in `explanation`. A revised print
+  in `data/history/` triggers a check of the edition that displayed the old
+  one: `<verified_at>-event-<check>-run<id>-<new snapshot>.jsonl`, tagged
+  `provider_revision` or `pre_final_capture` with both prints in
+  `explanation`, logged in `../events/`.
 - **Schema:** `verify/record.py` → `Record`, the spec's field list in order, plus
   `publisher`. `null` means not learned or not
   applicable, never zero.

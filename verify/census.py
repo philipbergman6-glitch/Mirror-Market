@@ -27,6 +27,11 @@ A check that needs what a later build added to a block it reads also names
 the blocks the build that registered it first listed (``registered_with``,
 #791), and starts with the edition listing those too.
 
+Every record's ``event_class`` is settled here (AL12 #652, ``verify.events``):
+the check's own tag from the page, then a contract roll, a window change or a
+prior-close FX date read against the series' newest earlier session among the
+records already written (this run's ``out``, then the roots ``run`` is handed).
+
 A ``not yet published`` record is not a failure: the publisher has not posted,
 and the workflow retries it until the check's ``retry_cap`` (counted from the
 edition's publication) runs out; the last record then stands (spec #639).
@@ -63,6 +68,7 @@ from verify import (
     dce_closes,
     dinem,
     ecb,
+    events,
     fx_band,
     fx_cny,
     identity,
@@ -454,6 +460,8 @@ def run(
     ``records``: further records roots, after ``out``, for every check that ``reads_records``.
     """
     outcomes = []
+    # AL12 #652: what each series' newest earlier session displayed, from the records already written.
+    prior = events.Prior((out, *records), now.astimezone(timezone.utc).date())
     for check in checks:
         crashed: str | None = None
         try:
@@ -466,7 +474,7 @@ def run(
                 extra["sources"] = sources
             if check.reads_records:
                 extra["records"] = (out, *records)
-            written = check.run(edition, now, ledger_edition, **extra)
+            written = events.tag(check.run(edition, now, ledger_edition, **extra), prior)
             path = _write(written, check, out=out, now=now, label=label)
         except Exception as exc:  # noqa: BLE001 — any crash becomes a stated record, never a gap
             crashed = "".join(traceback.format_exception_only(type(exc), exc)).strip()
