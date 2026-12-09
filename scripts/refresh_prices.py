@@ -7,7 +7,8 @@ Three steps, and the third is the reason this is a script rather than three
 workflow steps.
 
 1. ``main.run(FAST_REFRESH_LAYERS, FAST_REFRESH_HISTORY_PERIOD)`` — prices,
-   FX and the forward curve over a short window. Same code as the daily
+   FX, the forward curve and the named-contract bars (#795); the first two
+   over a short window. Same code as the daily
    build with two arguments different, so the settlement guard, the cleaners
    and the freshness grading cannot diverge between the two paths.
    ``--layers`` overrides the layer set for schedule-specific runs — the
@@ -21,7 +22,7 @@ workflow steps.
    currently published.
 
 Gate 3 is what makes a fast refresh safe to run unattended. A fast refresh
-fetches three layers; everything else on the site comes from whatever the
+fetches four layers; everything else on the site comes from whatever the
 database already holds. On a fresh CI runner that database is seeded only
 from the committed history CSVs, so a fast refresh with no restored database
 would render a complete, structurally valid, internally consistent site that
