@@ -547,3 +547,31 @@ def test_a_stronger_currency_row_is_labelled_and_scored_on_the_buyer_side(tmp_db
     assert counterparty["value"] == 0.0
     assert counterparty["note"].startswith("no buyer candidate"), counterparty["note"]
     assert "find a buyer" in _card(render(view), row["opportunity_id"])
+
+
+def test_an_archived_detection_today_could_not_recheck_is_not_called_stopped(board_db, monkeypatch):
+    """#775: the archive saw rows this database lacks; "stopped detecting" would be a guess."""
+    from bs4 import BeautifulSoup
+
+    from analysis.opportunities import registry as registry_mod
+
+    def row(opportunity_id: str, reason: str | None) -> dict:
+        return {
+            "identity": opportunity_id, "opportunity_id": opportunity_id, "rule_id": "landed_advantage",
+            "rule_label": "Landed advantage", "product": "beans", "origin": None, "destination": None,
+            "last_detected_on": "2026-08-17", "first_detected_on": "2026-08-10", "last_composite": None,
+            "withheld_reason": reason,
+        }
+
+    reason = ("not re-checked: its gulf_bids evidence was observed 2026-08-17, "
+              "and this database's gulf_bids rows end 2026-08-16")
+    monkeypatch.setattr(registry_mod, "expired_from_archive", lambda conn, **_: [
+        row("OPP-GONE", None), row("OPP-BEHIND", reason)])
+
+    soup = BeautifulSoup(render(build_view(board_db, today=TODAY, archive=False)), "html.parser")
+    subs = {sub.get_text(): sub for sub in soup.select(".sub")}
+
+    stopped = subs["Stopped detecting"].find_next_siblings("div", class_="kv")
+    assert "OPP-GONE" in stopped[0].get_text() and "OPP-BEHIND" not in stopped[0].get_text()
+    behind = subs["Not re-checked"].find_next_sibling("div", class_="kv").get_text(" ", strip=True)
+    assert "OPP-BEHIND" in behind and reason in behind

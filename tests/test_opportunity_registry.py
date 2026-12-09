@@ -257,3 +257,49 @@ def test_a_crush_falling_back_from_gross_to_board_is_the_same_opportunity(
     assert back.opportunity_id == first.opportunity_id
     assert back.first_detected_on == day_one
     assert [row["opportunity_id"] for row in result.stopped_detecting] == []
+
+
+def test_stopped_detecting_is_withheld_when_the_archive_saw_rows_this_db_lacks(patched_db):
+    """#775: run B detected off 08-17 Gulf bids and archived it, then failed smoke.
+
+    Today's database is the older seed (bids through 08-16), so the rule could
+    not re-detect it whatever the market did: "stopped detecting" is not news
+    this run can state. The row stays listed, with the reason instead of a verdict.
+    """
+    observed = TODAY - timedelta(days=1)
+    opportunity = make_opportunity(evidence=(make_evidence(observed_on=observed),))
+    registry_mod.archive([(opportunity, score(opportunity, today=observed))], today=observed)
+    conn = sqlite3.connect(str(patched_db))
+    try:
+        conn.execute(
+            "INSERT INTO gulf_bids (report_date, commodity, location, delivery) "
+            "VALUES ('2026-08-16', 'Soybeans', 'Gulf', 'Sep')"
+        )
+        conn.commit()
+        gone = registry_mod.expired_from_archive(conn, today=TODAY, seen_identities=set())
+    finally:
+        conn.close()
+
+    assert [row["opportunity_id"] for row in gone] == [opportunity.opportunity_id]
+    assert gone[0]["withheld_reason"] == (
+        "not re-checked: its gulf_bids evidence was observed 2026-08-17, "
+        "and this database's gulf_bids rows end 2026-08-16"
+    )
+
+
+def test_stopped_detecting_stands_when_the_db_holds_the_archived_evidence(patched_db):
+    observed = TODAY - timedelta(days=1)
+    opportunity = make_opportunity(evidence=(make_evidence(observed_on=observed),))
+    registry_mod.archive([(opportunity, score(opportunity, today=observed))], today=observed)
+    conn = sqlite3.connect(str(patched_db))
+    try:
+        conn.execute(
+            "INSERT INTO gulf_bids (report_date, commodity, location, delivery) "
+            "VALUES ('2026-08-17', 'Soybeans', 'Gulf', 'Sep')"
+        )
+        conn.commit()
+        gone = registry_mod.expired_from_archive(conn, today=TODAY, seen_identities=set())
+    finally:
+        conn.close()
+
+    assert gone[0]["withheld_reason"] is None

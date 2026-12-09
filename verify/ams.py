@@ -444,6 +444,10 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         reading = ams_page.read_basis(html)
     except PageReadError as exc:
         return _withheld(ctx, [], "not checked", f"page could not be read: {exc}")
+    if isinstance(reading, ams_page.BasisWithheld):
+        # The product struck no basis (e.g. no same-session board, invariant 8):
+        # no number is shown, so none is graded and none is retried (#791).
+        return _withheld(ctx, [], "nothing to verify", f"the basis is withheld: {reading.reason}")
     slot = f"{reading.window} · over {reading.board_contract}" if reading.board_contract else reading.window
     figures = [
         _Figure(SERIES_GULF_LEG, reading.local_native, reading.observation_date, slot),
@@ -543,7 +547,9 @@ def _zs_figures(html: str) -> tuple[list[tuple[_Figure, str]], list[tuple[str, s
     unread: list[tuple[str, str]] = []
     try:
         basis = ams_page.read_basis(html)
-        if basis.board_contract is not None and basis.board_contract.startswith("ZS"):
+        # A withheld basis block shows no board leg (#791): nothing of it to grade.
+        if (isinstance(basis, ams_page.BasisReading) and basis.board_contract is not None
+                and basis.board_contract.startswith("ZS")):
             figures.append((_Figure(SERIES_ZS_BOARD, basis.board, basis.observation_date, basis.board_contract),
                             basis.board_contract))
     except PageReadError as exc:

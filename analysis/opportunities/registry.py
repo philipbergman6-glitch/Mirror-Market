@@ -232,6 +232,14 @@ def expired_from_archive(
     snapshot would be presenting yesterday's numbers as today's. The page shows
     them as a short "stopped detecting" list — which is itself information: a
     landed advantage that vanished overnight is news.
+
+    Unless this database could not have re-detected it (#775): the archive is a
+    committed CSV and most evidence tables ride the restored seed, so a run
+    that archived a detection and then failed smoke leaves the next run's rows
+    older than that detection's evidence. ``withheld_reason`` then says so, and
+    the page shows it in place of the verdict; it is ``None`` when every piece
+    of archived evidence is within the rows this database holds (or cannot be
+    compared: a layer off ``pipeline.layer_rows.LAYER_ROWS``).
     """
     if conn is None:
         return []
@@ -263,8 +271,33 @@ def expired_from_archive(
             "last_detected_on": str(last_run)[:10],
             "first_detected_on": str(first_seen)[:10],
             "last_composite": score,
+            "withheld_reason": _not_rechecked(conn, str(identity), last_run),
         })
     return sorted(out, key=lambda row: row["last_detected_on"], reverse=True)
+
+
+def _not_rechecked(conn: sqlite3.Connection, identity: str, run_date: object) -> str | None:
+    """Why today's rows could not have re-detected an archived detection, or ``None``."""
+    from pipeline.layer_rows import Held, rows_held
+
+    row = conn.execute(
+        "SELECT snapshot_json FROM opportunity_detections WHERE identity = ? AND run_date = ?",
+        (identity, run_date),
+    ).fetchone()
+    if row is None or row[0] is None:
+        return None
+    for item in json.loads(row[0]).get("evidence") or []:
+        layer, observed = item["source"]["layer"], str(item["observed_on"])[:10]
+        held = rows_held(conn, layer)
+        if not isinstance(held, Held):
+            continue
+        if held.through is None:
+            return (f"not re-checked: its {layer} evidence was observed {observed}, "
+                    f"and this database holds no {layer} rows")
+        if str(held.through)[:10] < observed:
+            return (f"not re-checked: its {layer} evidence was observed {observed}, "
+                    f"and this database's {layer} rows end {str(held.through)[:10]}")
+    return None
 
 
 # ---------------------------------------------------------------------------

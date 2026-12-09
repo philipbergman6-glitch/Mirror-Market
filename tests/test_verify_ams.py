@@ -512,3 +512,49 @@ def test_a_census_hands_its_sources_to_the_ams_checks_and_not_to_the_others(tmp_
     outcomes = census.run(_edition(tmp_path), out=tmp_path / "records", now=later, label="run2",
                           checks=ams_checks[:2], sources=_sources(root))
     assert {o.check: set(o.results) for o in outcomes} == {"ams-gulf": {"pass"}, "ams-zs": {"pass"}}
+
+
+# ---------------------------------------------------------------------------
+# #791: a withheld basis block is nothing to verify, never an unreadable page.
+# The fixture is blocks 04 and 03 of refresh-prices run 48240291929 (edition
+# 2026-12-09 06:01 UTC) as deployed: block 04 carries only its empty state,
+# because the 2026-12-08 local leg is quoted over ZSF27 and no ZSF27 close for
+# that session was stored (invariant 8).
+# ---------------------------------------------------------------------------
+WITHHELD_PAGE = (VERIFY / "cbot_basis_withheld_edition.html").read_text(encoding="utf-8")
+WITHHELD_NOW = datetime(2026, 12, 9, 6, 10, tzinfo=timezone.utc)
+
+
+def _withheld_edition(tmp_path: Path, html: str = WITHHELD_PAGE) -> Path:
+    edition = tmp_path / "edition"
+    (edition / "markets").mkdir(parents=True, exist_ok=True)
+    (edition / "markets" / "cbot.html").write_text(html, encoding="utf-8")
+    return edition
+
+
+def test_a_withheld_basis_block_is_nothing_to_verify_with_the_pages_own_reason(tmp_path):
+    (row,) = _gulf(_withheld_edition(tmp_path), now=WITHHELD_NOW)
+    assert row.result == "nothing to verify"
+    assert row.explanation.startswith("the basis is withheld: ")
+    assert "no ZSF27 close is stored for that session (its newest is 2026-12-07)" in row.explanation
+    assert row.displayed_value is None and row.observation_date is None
+
+
+def test_a_withheld_basis_block_gives_the_zs_check_no_board_figure_and_no_unread_record(tmp_path):
+    records = _zs(_withheld_edition(tmp_path), now=WITHHELD_NOW)
+    assert all("could not be read" not in (r.explanation or "") for r in records)
+    assert ams.SERIES_ZS_BOARD not in {r.series for r in records}
+    # The crush's own ZSF27 bean leg (all observed 2026-12-08) is still graded or awaited.
+    (bean,) = records
+    assert bean.series == ams.SERIES_ZS_BEAN and bean.contract_or_window == "ZSF27"
+    assert bean.observation_date == "2026-12-08"
+
+
+def test_a_basis_block_with_an_empty_state_and_figures_is_not_read(tmp_path):
+    # Ambiguous: the block both withholds and shows a basis. Hard-fail, never pick one.
+    page = PAGE.replace('<section class="block" data-verify-stratum="5" id="block-basis">',
+                        '<section class="block" data-verify-stratum="5" id="block-basis">'
+                        '<div class="empty-state state-empty">withheld</div>', 1)
+    assert page != PAGE
+    (row,) = _gulf(_withheld_edition(tmp_path, page))
+    assert row.result == "not checked" and "could not be read" in row.explanation

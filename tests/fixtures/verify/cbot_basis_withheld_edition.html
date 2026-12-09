@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- #791 verifier fixture: blocks 04 and 03 of markets/cbot.html as deployed by refresh-prices.yml run 48240291929 (edition 2026-12-09 06:01 UTC), unedited. Block 04 is withheld: the 2026-12-08 AMS 3147 local leg is quoted over ZSF27 and Layer 11b held no ZSF27 close for that session. -->
+<meta content="2026-12-09T06:01:14.593082+00:00" name="mirror-market-generated-at"/>
+<meta content="argentina/price brazil/currency brazil/price cbot/basis cbot/crush dalian/crush dalian/currency dalian/price india/currency india/price south_africa/currency south_africa/price" name="mirror-market-verify-blocks"/>
+<meta content="0" name="mirror-market-layer-count"/>
+<title>fixture</title>
+</head><body>
+<section class="block" data-verify-stratum="5" id="block-basis">
+<div class="block-head">
+<span class="block-no">04</span>
+<h2>Basis vs the board</h2>
+<span class="why">local minus reference, USD/MT</span>
+</div>
+<div class="empty-state state-empty">
+<span class="es-label">no data</span>
+    US Gulf CIF over CBOT Current (prompt) on 2026-12-08 is quoted over ZSF27, and no ZSF27 close is stored for that session (its newest is 2026-12-07) — basis withheld rather than struck against another session or the front month
+  </div>
+</section>
+<section class="block" data-verify-stratum="7" id="block-crush">
+<div class="block-head">
+<span class="block-no">03</span>
+<h2>Crush margin</h2>
+<span class="kind">board · delayed close</span>
+<span class="why">processor economics — board, physical or administered</span>
+</div>
+<div class="grid grid-4">
+<div class="mc">
+<div class="mc-label">Margin</div>
+<div class="mc-val up"><span class="up">+54.4</span><small class="muted"> USD/MT</small></div>
+<div class="mc-delta muted">Jan 2027 beans / Jan 2027 products</div>
+<div class="caption">as of 2026-12-08</div>
+</div>
+<div class="mc" data-verify-leg="bean">
+<div class="mc-label">bean — ZSF27</div>
+<div class="mc-val">$464.6</div>
+<div class="mc-delta muted">USD/MT</div>
+<div class="mc-delta muted">2027-01 · delayed close · settlement not proven</div>
+</div>
+<div class="mc" data-verify-leg="oil">
+<div class="mc-label">oil — ZLF27</div>
+<div class="mc-val">$1,278.7</div>
+<div class="mc-delta muted">USD/MT · yield 0.183 MT/MT</div>
+<div class="mc-delta muted">2027-01 · delayed close · settlement not proven</div>
+</div>
+<div class="mc" data-verify-leg="meal">
+<div class="mc-label">meal — ZMF27</div>
+<div class="mc-val">$388.1</div>
+<div class="mc-delta muted">USD/MT · yield 0.733 MT/MT</div>
+<div class="mc-delta muted">2027-01 · delayed close · settlement not proven</div>
+</div>
+</div>
+<div class="caption">
+  Crush months: beans against the products' own delivery month, except November beans, which the products do not list — those crush into December.
+  Legs are named contracts, all observed 2026-12-08 — Yahoo Finance (delayed).
+  Three listed months an order can be entered against; this is a paper margin, not advice to place one.
+</div>
+<div class="cash-leg">
+<div class="mc-label">US processor cash — soybean oil and 46.5–48% meal <span class="kind">weekly processor ask</span></div>
+<div class="table-scroll">
+<table class="dtable">
+<thead>
+<tr>
+<th>Product</th>
+<th>Location</th>
+<th>Terms</th>
+<th class="num">Ask avg</th>
+<th class="num">Ask range</th>
+<th class="num">Board</th>
+<th class="num">Premium over board</th>
+</tr>
+</thead>
+<tbody>
+<tr data-verify-figure="cash-ask">
+<td>Crude soybean oil</td>
+<td>Illinois</td>
+<td>FOB · truck/rail</td>
+<td class="num">$1,364.7</td>
+<td class="num">$1,279.1 – $1,450.0</td>
+<td class="num">ZLZ26 $1,317.7</td>
+<td class="num"><span class="down">-38.6</span> to <span class="up">+132.3</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Crude soybean oil</td>
+<td>Indiana-Ohio</td>
+<td>FOB · truck/rail</td>
+<td class="num">$1,311.7</td>
+<td class="num">$1,279.1 – $1,365.8</td>
+<td class="num">ZLZ26 $1,317.7 · ZLF27 $1,321.7</td>
+<td class="num"><span class="down">-38.6</span> to <span class="up">+44.1</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Crude soybean oil</td>
+<td>Iowa</td>
+<td>FOB · truck/rail</td>
+<td class="num">$1,326.3</td>
+<td class="num">$1,290.1 – $1,354.7</td>
+<td class="num">ZLZ26 $1,317.7 · ZLF27 $1,321.7</td>
+<td class="num"><span class="down">-27.6</span> to <span class="up">+33.1</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Crude soybean oil</td>
+<td>Minnesota</td>
+<td>FOB · truck</td>
+<td class="num">$1,344.4</td>
+<td class="num">$1,333.8 – $1,354.7</td>
+<td class="num">ZLF27 $1,321.7</td>
+<td class="num"><span class="up">+12.1</span> to <span class="up">+33.1</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>Illinois</td>
+<td>FOB · rail</td>
+<td class="num">$416.6</td>
+<td class="num">$416.6 – $416.6</td>
+<td class="num">ZMF27 $389.0</td>
+<td class="num"><span class="up">+27.6</span> to <span class="up">+27.6</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>Illinois</td>
+<td>FOB · truck</td>
+<td class="num">$424.1</td>
+<td class="num">$400.0 – $448.5</td>
+<td class="num">ZMF27 $389.0</td>
+<td class="num"><span class="up">+11.0</span> to <span class="up">+59.5</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>Indiana-Ohio</td>
+<td>FOB · rail</td>
+<td class="num">$438.6</td>
+<td class="num">$427.6 – $444.1</td>
+<td class="num">ZMF27 $389.0</td>
+<td class="num"><span class="up">+38.6</span> to <span class="up">+55.1</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>Indiana-Ohio</td>
+<td>FOB · truck</td>
+<td class="num">$437.4</td>
+<td class="num">$427.6 – $444.2</td>
+<td class="num">ZMF27 $389.0</td>
+<td class="num"><span class="up">+38.6</span> to <span class="muted">n/a</span><div class="caption" style="max-width: 26ch; margin-left: auto; font-family: var(--font);">AMS's price less basis does not reproduce the CBOT close on the strike session for this row</div></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>Iowa</td>
+<td>FOB · truck/rail</td>
+<td class="num">$407.9</td>
+<td class="num">$400.0 – $427.7</td>
+<td class="num">ZMF27 $389.0 · ZMZ26 $394.6</td>
+<td class="num"><span class="up">+11.0</span> to <span class="up">+33.1</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>KC Region</td>
+<td>FOB · truck</td>
+<td class="num">$411.1</td>
+<td class="num">$400.0 – $422.1</td>
+<td class="num">ZMF27 $389.0</td>
+<td class="num"><span class="up">+11.0</span> to <span class="up">+33.1</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>Minnesota</td>
+<td>FOB · truck</td>
+<td class="num">$396.8</td>
+<td class="num">$394.5 – $400.1</td>
+<td class="num">ZMZ26 <span class="muted">n/a</span> · ZMF27 <span class="muted">n/a</span></td>
+<td class="num"><span class="muted">n/a</span> to <span class="muted">n/a</span><div class="caption" style="max-width: 26ch; margin-left: auto; font-family: var(--font);">AMS's price less basis does not reproduce the CBOT close on the strike session for this row</div></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>CA-South</td>
+<td>delivered · rail</td>
+<td class="num">$509.0</td>
+<td class="num">$504.9 – $512.8</td>
+<td class="num">ZMZ26 $394.6</td>
+<td class="num"><span class="up">+110.2</span> to <span class="up">+118.2</span></td>
+</tr>
+<tr data-verify-figure="cash-ask">
+<td>Soybean meal 46.5–48%</td>
+<td>Pacific Northwest</td>
+<td>delivered · rail</td>
+<td class="num">$499.3</td>
+<td class="num">$499.3 – $499.3</td>
+<td class="num">ZMZ26 $394.6</td>
+<td class="num"><span class="up">+104.7</span> to <span class="up">+104.7</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="caption">
+    USD/MT. Week 2026-11-30 – 2026-12-04, published 2026-12-07 15:04 UTC — USDA AMS report 3511 (National Grain and Oilseed Processor Feedstuff Report).
+    A range of processor <em>asks</em> a market reporter collected over the week: not a trade, not a settlement, and not firm to us.
+    Board legs are CBOT closes of 2026-12-03, the session AMS struck its basis against (23 of 26 legs reproduce the CBOT closes of Thu 03 Dec 2026 exactly); the premium is ask less board on that one session.
+    
+    This is the processor's cash premium, not a crush margin — no interior processor bean bid is ingested, and the Gulf bean bid is a different location.
+  </div>
+<div class="caption">as of 2026-12-04 · 5d ago</div>
+</div>
+</section>
+</body></html>

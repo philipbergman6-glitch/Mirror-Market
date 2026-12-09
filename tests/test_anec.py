@@ -556,3 +556,47 @@ def test_fetch_rereads_every_article_once_when_no_projection_was_ever_stored():
     again = anec.fetch_anec_port_flows(get=web, stored=first, stored_projections=pd.DataFrame())
     assert COMP_PDF in web.asked and WEEKLY_PDF in web.asked
     assert set(again.data[anec.PROJECTION_FRAME]["report_week"]) == {45, 41, 35}
+
+
+# ---------------------------------------------------------------------------
+# #775: a shipped window cannot end after the run
+# ---------------------------------------------------------------------------
+def test_a_shipped_week_ending_after_the_run_is_refused_and_the_rest_kept():
+    """Week 45's shipped window ends 2026-11-14; read on 11-13 it would be a future observation.
+
+    Refused at the source (ScraperShapeError → the article fails, the run is
+    graded failed with the other article's rows kept), never clamped.
+    """
+    result = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame(), today=date(2026, 11, 13))
+
+    assert result.status == "failed"
+    assert "shipped window ends 2026-11-14, after the run date 2026-11-13" in result.error
+    assert set(result.data["port_flows"]["report_week"]) == {41, 35}
+
+
+def test_the_layer_is_dated_by_its_shipped_weeks_never_the_line_up():
+    """The scheduled (line-up) week ends after the article posts: dating on it stamped an
+    observed_at ahead of the run (2026-11-21 on the 11-19 post). Shipped dates the layer."""
+    import main
+    from pipeline.layer_rows import LayerRowsError, observed_frame
+
+    frame = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame()).data["port_flows"]
+
+    assert frame["week_end"].max() == "2026-11-21"
+    assert main._latest_observation_date({"port_flows": frame}, layer="anec") == pd.Timestamp("2026-11-14")
+    assert set(observed_frame("anec", "port_flows", frame)["basis"]) == {"shipped"}
+    with pytest.raises(LayerRowsError, match="basis"):
+        main._latest_observation_date({"port_flows": frame.drop(columns="basis")}, layer="anec")
+
+
+def test_the_stored_rows_cap_anec_by_its_shipped_weeks(tmp_db):
+    from pipeline.layer_rows import Held, rows_held
+
+    tmp_db.executemany(
+        "INSERT INTO brazil_port_flows (week_start, week_end, basis, port, commodity, mt, "
+        "report_year, report_week, article_url, article_lastmod, pdf_url, pdf_sha256) "
+        "VALUES (?,?,?,'Santos','Soybeans',1,2026,45,'a','l','p','s')",
+        [("2026-11-08", "2026-11-14", "shipped"), ("2026-11-15", "2026-11-21", "scheduled")],
+    )
+
+    assert rows_held(tmp_db, "anec") == Held("2026-11-14")

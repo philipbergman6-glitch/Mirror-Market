@@ -15,20 +15,20 @@ Every number is the repo's own:
   near-roll suppression (`suppress_near_roll_signals`) has already run there.
 - flows and the prior edition: `analysis.briefing.snapshot.build_snapshot` for today, against
   the archived `briefings` row of the previous edition date.
-- data health: the committed `data_freshness.csv` through `pipeline.public_view.public_freshness`
-  (the same record the Arrival ledger shows), graded with the briefing freshness rule
-  (`config.freshness_limit_days`).
+- data health: the edition DB's `data_freshness` through `pipeline.public_view.public_freshness_rows`,
+  capped to the rows the edition holds (#775; the same record the Arrival ledger shows), graded
+  with the briefing freshness rule (`config.freshness_limit_days`).
 - MATIF rapeseed (`--matif`): the pipeline's Layer 37 call (`fetch_matif_trades`, `clean_matif`,
   `save_matif_futures`) into this copy, read back through `analysis.matif_curve.latest_curve`.
 Nothing converts units here. Hard-fails on anything ambiguous.
 """
 from __future__ import annotations
 
-import csv
 import json
 import math
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 
@@ -238,13 +238,21 @@ def crush_moves(moves: list[dict]) -> list[dict]:
 
 
 # ── signals ──────────────────────────────────────────────────────────────────
-def signals(briefing, prior: dict) -> dict:
+def signals(briefing, prior: dict, board: dict) -> dict:
+    """Today's kept signals, each marked standing (also in the prior edition) or new.
+
+    "New since the prior edition" holds only when this edition's board is at or past the prior
+    edition's (``board_session`` located it, or found it the same). Otherwise a signal missing from
+    the prior set may be one this edition's older rows re-derive (#775): its ``standing`` is
+    ``None`` and ``standing_withheld`` carries the board's reason.
+    """
     from analysis.briefing.sections import prices as prices_section
 
     def ident(s):
         return (s.get("commodity"), s.get("signal_type"), iso_d(s.get("date")))
 
     before = {ident(s) for s in prior["signals"]}
+    comparable = board.get("same_as_prior") is not None
     # Raw (pre-suppression) technical list, only to state HOW MANY were suppressed near a roll.
     _, raw, _ = prices_section.format(briefing.price_data)
     kept = briefing.signals
@@ -255,18 +263,36 @@ def signals(briefing, prior: dict) -> dict:
             "commodity": c, "signal_type": s.get("signal_type"), "severity": s.get("severity"),
             "description": s.get("description"), "date": iso_d(s.get("date")),
             "scope": "soy" if c in SOY else "competing" if c in COMPETING else "other",
-            "standing": ident(s) in before,
+            "standing": True if ident(s) in before else (False if comparable else None),
         })
     order = {"alert": 0, "warning": 1, "info": 2}
     rows.sort(key=lambda r: ({"soy": 0, "competing": 1, "other": 2}[r["scope"]], order.get(r["severity"], 3)))
     raw_tech = [s for s in raw if s.get("signal_type")]
     kept_ids = {ident(s) for s in kept}
     suppressed = [s for s in raw_tech if ident(s) not in kept_ids]
-    return {"rows": rows, "suppressed_near_roll": len(suppressed),
-            "suppressed_commodities": sorted({s["commodity"] for s in suppressed})}
+    out = {"rows": rows, "suppressed_near_roll": len(suppressed),
+           "suppressed_commodities": sorted({s["commodity"] for s in suppressed})}
+    if not comparable:
+        out["standing_withheld"] = board.get("reason")
+    return out
 
 
 # ── flows news: a new USDA week since the prior edition? ─────────────────────
+def _week_news(now_week: str, was_week: str | None) -> dict:
+    """``new`` (a later week than the prior edition's), or withheld when this edition's is earlier.
+
+    An earlier week means this edition's rows are behind the run that archived the prior edition
+    (a restored seed under a newer committed briefing, #775): neither "new" nor "same week" is true.
+    """
+    if was_week is None or now_week > was_week:
+        return {"new": True}
+    if now_week < was_week:
+        return {"new": False, "withheld": (
+            f"this edition's week (to {now_week}) is older than the prior edition's (to {was_week}): "
+            "its rows are behind the run that archived the prior edition")}
+    return {"new": False}
+
+
 def flows_news(snap_now: dict, prior: dict) -> list[dict]:
     snap_was = prior["snapshot"]
     out = []
@@ -276,7 +302,7 @@ def flows_news(snap_now: dict, prior: dict) -> list[dict]:
         out.append({"id": "inspections", "label": "US soybean export inspections (USDA)",
                     "week_ending": ins_now["week_ending"], "mt": ins_now["inspections_mt"],
                     "prior_week_ending": ins_was["week_ending"] if ins_was else None,
-                    "new": bool(ins_was is None or ins_now["week_ending"] > ins_was["week_ending"])})
+                    **_week_news(ins_now["week_ending"], ins_was["week_ending"] if ins_was else None)})
     es_now = (snap_now.get("export_sales") or {}).get("Soybeans")
     es_was = (snap_was.get("export_sales") or {}).get("Soybeans")
     if es_now:
@@ -286,36 +312,54 @@ def flows_news(snap_now: dict, prior: dict) -> list[dict]:
                     "outstanding_mt": es_now.get("outstanding_sales_mt"),
                     "marketing_year": es_now.get("marketing_year"),
                     "prior_week_ending": es_was["week_ending"] if es_was else None,
-                    "new": bool(es_was is None or es_now["week_ending"] > es_was["week_ending"])})
+                    **_week_news(es_now["week_ending"], es_was["week_ending"] if es_was else None)})
     return out
 
 
 def board_session(snap_now: dict, prior: dict) -> dict:
-    """Did the prior edition already carry this board session? From the two archived snapshots."""
+    """Did the prior edition already carry this board session? From the two archived snapshots.
+
+    Same close and change: the same session. Otherwise the two snapshots' own dated CBOT soybean
+    curve session (``forward_curve.Soybeans.observation_date``, archived in every briefing) says
+    which is newer. An earlier session today means this edition's rows are behind the run that
+    archived the prior edition (a restored seed, #775): withheld with that reason, never called
+    new. The closes themselves are never matched against today's series: it is ratio-adjusted, so a
+    roll between editions rescales every earlier close.
+    """
     now = (snap_now.get("prices") or {}).get("Soybeans") or {}
     was = (prior["snapshot"].get("prices") or {}).get("Soybeans") or {}
     if now.get("close") is None or was.get("close") is None:
         return {"same_as_prior": None, "reason": "a snapshot has no CBOT soybean close"}
-    same = now.get("close") == was.get("close") and now.get("daily_pct_change") == was.get("daily_pct_change")
-    return {"same_as_prior": same}
+    if now.get("close") == was.get("close") and now.get("daily_pct_change") == was.get("daily_pct_change"):
+        return {"same_as_prior": True}
+
+    def session(snap: dict) -> str | None:
+        return ((snap.get("forward_curve") or {}).get("Soybeans") or {}).get("observation_date")
+
+    now_s, was_s = session(snap_now), session(prior["snapshot"])
+    if now_s is None or was_s is None:
+        return {"same_as_prior": None, "reason": (
+            "withheld: a snapshot has no dated CBOT soybean curve session, so whether this session "
+            "is new cannot be said")}
+    if now_s < was_s:
+        return {"same_as_prior": None, "reason": (
+            f"withheld: this edition's CBOT soybean session ({now_s}) is older than the prior "
+            f"edition's ({was_s}): its rows are behind the run that archived the prior edition")}
+    return {"same_as_prior": False, "prior_session": was_s}
 
 
 # ── data health ──────────────────────────────────────────────────────────────
 def health() -> list[dict]:
-    from pipeline.public_view import public_freshness
+    from pipeline.public_view import public_freshness_rows
 
     now = EDITION.replace(tzinfo=None)
-    with open(E.REPO / "data" / "history" / "data_freshness.csv", newline="") as fh:
-        rows = sorted(csv.DictReader(fh), key=lambda r: r["layer_name"])
+    # The edition DB, not the committed CSV: after a seed restore the CSV can hold a run's row
+    # whose rows the edition lacks (#774 keeps the seed's own row in the DB, #775 caps the rest).
+    with closing(sqlite3.connect(f"file:{E.DB}?mode=ro", uri=True)) as conn:
+        rows = public_freshness_rows(conn)
     out = []
     for r in rows:
-        r = {k: (v if v != "" else None) for k, v in r.items()}
-        if r["layer_name"] in getattr(config, "PRIVATE_LAYERS", ()):
-            continue
-        pub = public_freshness(r["layer_name"], r)
-        if pub is None:
-            continue
-        pub = E.plain(pub)
+        pub = E.plain(r)
         status = pub.get("status") or "success"
         last = pub.get("last_success")
         age = (now - datetime.fromisoformat(last)).days if last else None
@@ -401,15 +445,16 @@ def main() -> None:
 
     briefing = generate_briefing_data(archive=False)
     snap = build_snapshot(briefing)
+    board = board_session(snap, prior)
     payload = {
         "edition": {"date": TODAY.isoformat(), "generated_at": WORLD["generated_at"],
                     "prior_date": prior["date"], "prior_generated_at": prior["generated_at"]},
-        "board_session": board_session(snap, prior),
+        "board_session": board,
         "prices": moves,
         "venues": venues,
         "matif": matif_move(),
         "crush": crush,
-        "signals": signals(briefing, prior),
+        "signals": signals(briefing, prior, board),
         "flows": flows_news(snap, prior),
         "health": health(),
         "failed_snapshot_blocks": snap.get("failed_blocks") or {},
