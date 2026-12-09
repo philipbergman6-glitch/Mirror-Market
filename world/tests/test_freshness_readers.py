@@ -76,3 +76,45 @@ def test_overnight_health_grades_the_capped_edition_row(env):
 
     assert [(h["layer"], h["verdict"], h["last_success"], h["observed_at"]) for h in got] == [
         ("fred", "past_budget", "2026-12-01", "2026-12-01")]
+
+
+# ── export_overnight: "since the prior edition" never reads backwards ──────────────────────────
+OVERNIGHT_CASES = """
+import pandas as pd
+from types import SimpleNamespace
+soy = pd.DataFrame({"Close": [1000.0, 1010.0], "daily_pct_change": [0.1, 1.0]},
+                   index=pd.to_datetime(["2026-12-01", "2026-12-02"]))
+def snap(close, pct):
+    return {"prices": {"Soybeans": {"close": close, "daily_pct_change": pct}}}
+now = snap(1010.0, 1.0)
+behind = M.board_session(now, {"snapshot": snap(1020.0, 0.99)}, soy)
+located = M.board_session(now, {"snapshot": snap(1000.0, 0.1)}, soy)
+flows = M.flows_news(
+    {"inspections": {"Soybeans": {"week_ending": "2026-11-27", "inspections_mt": 1.0}}},
+    {"snapshot": {"inspections": {"Soybeans": {"week_ending": "2026-12-04", "inspections_mt": 2.0}}}})
+briefing = SimpleNamespace(price_data={}, signals=[
+    {"commodity": "Soybeans", "signal_type": "rsi_overbought", "severity": "info", "description": "d",
+     "date": "2026-12-02"}])
+sig = M.signals(briefing, {"signals": []}, behind)
+print(json.dumps({"behind": behind, "located": located, "flows": flows,
+                  "standing": [r["standing"] for r in sig["rows"]], "standing_withheld": sig.get("standing_withheld")}))
+"""
+
+
+def test_overnight_withholds_every_prior_edition_diff_its_rows_are_behind(env):
+    """Run B archived the 12-03 briefing, then failed smoke; this edition's rows end 12-02 (#775).
+
+    Before: 'the 12-02 CBOT session is new since the prior edition', every signal 'new', and the
+    11-27 inspections week read as 'same week as the prior edition'.
+    """
+    got = run("export_overnight", OVERNIGHT_CASES, env)
+
+    assert got["behind"]["same_as_prior"] is None
+    assert "1020.0 is not a session this edition's database holds" in got["behind"]["reason"]
+    assert got["located"] == {"same_as_prior": False, "prior_session": "2026-12-01"}
+    assert got["flows"][0]["new"] is False
+    assert got["flows"][0]["withheld"] == (
+        "this edition's week (to 2026-11-27) is older than the prior edition's (to 2026-12-04): "
+        "its rows are behind the run that archived the prior edition")
+    assert got["standing"] == [None]
+    assert got["standing_withheld"] == got["behind"]["reason"]
