@@ -5307,15 +5307,20 @@ VERIFY_LOCATED_BLOCKS: frozenset[tuple[str, str]] = frozenset({
     # prints are the legs the located INR rate moves, which stratum 6 grades
     # on. south_africa/price above is also the ZAR rate's legs.
     ("india", "price"),
+    # #784: the origins page's landed waterfall (section 03), not a market
+    # block: every total row, computed or not, carries the stratum-8 locator.
+    ("origins", "landed"),
 })
 
 # Located blocks outside the basket that a census check grades as its own
 # stratum. The block renders that stratum (`data-verify-stratum`) like a
 # basket-grade block, but its layer stays out of AVAILABILITY_BASKET, so it
 # moves no availability or trial figure (owner, 2026-12-08). South Africa's
-# soybean card is the stratum-10 JSE MTM (AL10 #650).
+# soybean card is the stratum-10 JSE MTM (AL10 #650). The origins page's
+# landed waterfall is stratum 8 (#784): a derived number, never in the basket.
 VERIFY_OWN_STRATUM_BLOCKS: dict[tuple[str, str], int] = {
     ("south_africa", "price"): 10,
+    ("origins", "landed"): 8,
 }
 
 # The public accuracy ledger page, accuracy.html (AL2 #641, spec #639). Its

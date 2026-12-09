@@ -21,7 +21,8 @@ the census skips the check there, writes no record and stays green, and says
 so. The start is read from the edition itself, so no date is set by hand. An
 edition that lists a block but no longer renders it is graded, and goes red:
 a lost locator is a product regression, never a skip. A check that reads no
-located block (``reads=()``) runs on every edition.
+located block (``reads=()``) runs on every edition. A located block is
+``<market>/<block>``, or a page's own section (``origins/landed``, #784).
 
 A ``not yet published`` record is not a failure: the publisher has not posted,
 and the workflow retries it until the check's ``retry_cap`` (counted from the
@@ -95,9 +96,8 @@ class Check:
     retry_cap: timedelta
     run: RunCheck
     # The located blocks the check reads, "<market>/<block>": its start (#778).
-    # Every check but the three below lists them (tests/test_verify_census.py);
-    # fx-cny predates the manifest, agrural reads no number, and landed reads
-    # the origins page, which locates no landed number while it shows none.
+    # Every check but the two below lists them (tests/test_verify_census.py):
+    # fx-cny predates the manifest and agrural reads no number.
     reads: tuple[str, ...] = ()
     # AL7 #646: a check whose publisher serves only its newest issue keeps
     # transcripts (verify/ams_archive.py); the census hands it their roots as
@@ -305,8 +305,8 @@ CHECKS: tuple[Check, ...] = (
         # Nothing to wait for: the page shows a landed total or it does not.
         retry_cap=timedelta(0),
         run=_landed,
-        # The origins page is no market block and locates nothing yet: while it
-        # is fail-closed there is no landed number to locate (verify/landed.py).
+        # The origins page's own located block, its landed waterfall (#784).
+        reads=(landed.BLOCK,),
     ),
     Check(
         name="jse-mtm",

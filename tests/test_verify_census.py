@@ -296,12 +296,11 @@ def test_every_new_check_names_the_located_blocks_it_reads_and_the_product_locat
     located = {f"{slug}/{block}" for slug, block in config.VERIFY_LOCATED_BLOCKS}
     # fx-cny predates the manifest (it ran on editions that carry none, so a
     # start would abandon their pending retries); agrural reads no number;
-    # landed reads the origins page, no market block, whose landed row shows
-    # no number to locate while it is fail-closed (AL9 #648).
     # Every other check must say which located blocks it reads, or an edition
-    # built before it would be graded and go red (#778).
+    # built before it would be graded and go red (#778). landed reads the
+    # origins page's own located block since #784.
     for check in census.CHECKS:
-        if check.name in {"fx-cny", "agrural", "landed"}:
+        if check.name in {"fx-cny", "agrural"}:
             assert check.reads == ()
         else:
             assert check.reads, f"{check.name} names no located block, so it has no start"
@@ -415,3 +414,31 @@ def test_a_jse_mtm_edition_without_its_page_is_not_checked_with_the_stratum_iden
     assert row["result"] == "not checked" and "markets/south_africa.html" in row["explanation"]
     assert (row["stratum"], row["series"], row["publisher"]) == ("10", "SAFEX soybean (JSE MTM)", "jse_mtm")
     assert row["tier"] == "1" and row["kind"] == "exact"
+
+
+# ---------------------------------------------------------------------------
+# #784: stratum 8 starts with the first edition that locates origins/landed
+# ---------------------------------------------------------------------------
+def _origins_edition(tmp_path: Path, fixture: str) -> Path:
+    edition = tmp_path / fixture.removesuffix(".html")
+    edition.mkdir()
+    (edition / "origins.html").write_bytes((FIXTURES / fixture).read_bytes())
+    return edition
+
+
+def test_landed_is_skipped_on_an_edition_built_before_the_landed_block_was_located(tmp_path):
+    # The 2026-12-08 publication carries no manifest: built before #784, so no record and green.
+    (outcome,) = census.run(_origins_edition(tmp_path, "origins_edition.html"), checks=census.by_name(["landed"]),
+                            out=tmp_path / "records", now=NOW, label="t")
+    assert outcome.path is None and outcome.results == () and "origins/landed" in outcome.skipped
+    assert census.failed([outcome]) is False
+
+
+def test_landed_grades_every_displayed_total_on_an_edition_that_locates_it(tmp_path):
+    (outcome,) = census.run(_origins_edition(tmp_path, "origins_costed_edition.html"),
+                            checks=census.by_name(["landed"]), out=tmp_path / "records",
+                            now=datetime(2026, 8, 18, 22, 0, tzinfo=timezone.utc), label="t")
+    assert outcome.skipped is None and outcome.crashed is None
+    assert set(outcome.results) == {record.RECOMPUTED} and len(outcome.results) == 21
+    # Recomputed with legs not yet verified is a stated result, never red and never a pass.
+    assert census.failed([outcome]) is False
