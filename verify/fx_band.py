@@ -19,7 +19,11 @@ left would be a cap, and a cap explains nothing by itself.
 
 Material and explained are separate fields (spec #639). Materiality is taken
 on the leg the rate moves: every located price leg whose visible home print is
-in the rate's currency, against that leg's economic threshold.
+in the rate's currency, against that leg's economic threshold. When the price
+block shows only its own empty state (withheld, #653) no such leg is shown:
+the rate is still graded, a pass stays a pass, and a miss counts material
+because its USD/MT effect cannot be derived (owner 2026-12-09, #792); the
+volatile-day rule still decides whether a band miss is explained.
 
 **The FX date (A1).** Each leg the rate moves must be struck at the rate of its
 own price date, or at a prior close at most ``fx_date_max_prior_days`` old
@@ -70,6 +74,9 @@ _RANGE = re.compile(r"\bLondon-day range (\S+) – (\S+)")
 _AS_OF = re.compile(r"\bas of (\d{4}-\d{2}-\d{2})\b")
 _STRUCK = re.compile(r"\bstruck at FX (\d{4}-\d{2}-\d{2}) \((\d+)d prior\)")
 _WITHHELD = "USD/MT withheld"
+CURRENCY_BLOCK = "currency"
+# The block whose home/MT legs the rate converts; withheld, the rate is still graded (#792).
+LEG_BLOCK = "price"
 
 
 @dataclass(frozen=True)
@@ -89,7 +96,7 @@ class Pair:
     @property
     def reads(self) -> tuple[str, ...]:
         """The located blocks the check reads: the rate, and the legs it moves (its start, #778)."""
-        return (f"{self.market}/currency", f"{self.market}/price")
+        return (f"{self.market}/{CURRENCY_BLOCK}", f"{self.market}/price")
 
     @property
     def registered_with(self) -> tuple[str, ...]:
@@ -299,6 +306,28 @@ def _conversion(pair: Pair, legs_text: str, binding: str) -> str:
             f"of {binding} (the leg it moves furthest against its threshold)")
 
 
+def _materiality(ctx: _Context, src: _Source, figure: page.Figure, source: float, delta: float, allowance: float,
+                 legs: list[tuple[page.Leg, str]], legs_text: str, unshown: page.EmptyState | None,
+                 graded: dict[str, Any]) -> tuple[bool, str] | None:
+    """Fill ``graded``'s USD/MT fields; ``None`` for a pass, else (material, the materiality clause).
+
+    ``unshown``: the legs' block showing only its own empty state, so no leg: a
+    miss counts material, its USD/MT effect underivable (owner 2026-12-09, #792).
+    """
+    pair = ctx.pair
+    if unshown is not None:
+        graded["conversion"] = f"{legs_text}; no USD/MT effect: the page shows no {pair.foreign}/MT leg"
+        return None if within(delta, allowance) else (True, unshown.legs_unshown(pair.foreign))
+    shift = _usd_per_foreign(figure, pair, figure.value) - _usd_per_foreign(figure, pair, source)
+    grade = grade_exact(delta, allowance, _impacts(ctx, src, legs, shift))
+    graded.update(conversion=_conversion(pair, legs_text, grade.binding.leg),
+                  delta_usd_mt=round(grade.binding.delta_usd_mt, 4), threshold=grade.binding.threshold_usd_mt)
+    if grade.result == "pass":
+        return None
+    where = "above" if grade.material else "within"
+    return grade.material, f"{where} the economic threshold on {grade.binding.leg}"
+
+
 # ---------------------------------------------------------------------------
 # ECB: the band
 # ---------------------------------------------------------------------------
@@ -326,7 +355,8 @@ def _fix_usd(rates: ecb.ReferenceRates, day: date, pair: Pair) -> float | None:
 
 
 def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figure: page.Figure,
-                rates: ecb.ReferenceRates, legs: list[tuple[page.Leg, str]], bar: Bar) -> record.Record:
+                rates: ecb.ReferenceRates, legs: list[tuple[page.Leg, str]], bar: Bar,
+                unshown: page.EmptyState | None = None) -> record.Record:
     pair = ctx.pair
     shown = date.fromisoformat(reading.observation_date)
     allowance, tolerance_text = _tolerance_text(ctx, src, figure)
@@ -358,18 +388,12 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
 
     source, legs_text = cross
     delta = figure.value - source
-    shift = _usd_per_foreign(figure, pair, figure.value) - _usd_per_foreign(figure, pair, source)
-    grade = grade_exact(delta, allowance, _impacts(ctx, src, legs, shift))
-    graded.update(
-        source_value=round(source, 8),
-        source_vintage=f"reference date {shown}; {ecb.VINTAGE_NOTE}",
-        conversion=_conversion(pair, legs_text, grade.binding.leg),
-        delta_native=round(delta, 10),
-        delta_usd_mt=round(grade.binding.delta_usd_mt, 4),
-        threshold=grade.binding.threshold_usd_mt,
-    )
-    if grade.result == "pass":
+    graded.update(source_value=round(source, 8), source_vintage=f"reference date {shown}; {ecb.VINTAGE_NOTE}",
+                  delta_native=round(delta, 10))
+    missed = _materiality(ctx, src, figure, source, delta, allowance, legs, legs_text, unshown, graded)
+    if missed is None:
         return _base(ctx, src, reading, figure, **graded, result="pass", material=False)
+    material, materiality = missed
 
     fix = _fix_usd(rates, shown, pair)
     assert fix is not None  # the cross above exists
@@ -398,12 +422,10 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
     explained = in_range and in_cap is not False
     if not in_range and in_cap:
         findings.append("the cap bounds the band and explains nothing by itself")
-    where = "above" if grade.material else "within"
     lead = ("explained by the definition difference" if explained else "unexplained")
-    return _base(ctx, src, reading, figure, **graded, result="discrepancy", material=grade.material,
+    return _base(ctx, src, reading, figure, **graded, result="discrepancy", material=material,
                  disposition="explained" if explained else "unexplained", event_class=event,
-                 explanation=f"{lead}: " + "; ".join(findings)
-                             + f"; {where} the economic threshold on {grade.binding.leg}")
+                 explanation=f"{lead}: " + "; ".join(findings) + f"; {materiality}")
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +452,8 @@ def _ptax_matching_days(rates: ptax.PtaxRates, figure: page.Figure, around: date
 
 
 def _grade_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, figure: page.Figure,
-                rates: ptax.PtaxRates, legs: list[tuple[page.Leg, str]], *, date_confirmed: bool) -> record.Record:
+                rates: ptax.PtaxRates, legs: list[tuple[page.Leg, str]], *, date_confirmed: bool,
+                unshown: page.EmptyState | None = None) -> record.Record:
     pair = ctx.pair
     shown = date.fromisoformat(reading.observation_date)
     allowance, tolerance_text = _tolerance_text(ctx, src, figure)
@@ -461,28 +484,21 @@ def _grade_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
 
     source, legs_text = value
     delta = figure.value - source
-    shift = _usd_per_foreign(figure, pair, figure.value) - _usd_per_foreign(figure, pair, source)
-    grade = grade_exact(delta, allowance, _impacts(ctx, src, legs, shift))
-    graded.update(
-        source_value=round(source, 8),
-        source_vintage=f"bulletin date {shown}; {ptax.VINTAGE_NOTE}",
-        conversion=_conversion(pair, legs_text, grade.binding.leg),
-        delta_native=round(delta, 10),
-        delta_usd_mt=round(grade.binding.delta_usd_mt, 4),
-        threshold=grade.binding.threshold_usd_mt,
-    )
-    if grade.result == "pass":
+    graded.update(source_value=round(source, 8), source_vintage=f"bulletin date {shown}; {ptax.VINTAGE_NOTE}",
+                  delta_native=round(delta, 10))
+    missed = _materiality(ctx, src, figure, source, delta, allowance, legs, legs_text, unshown, graded)
+    if missed is None:
         return _base(ctx, src, reading, figure, **graded, result="pass", material=False)
+    material, materiality = missed
     elsewhere = [] if date_confirmed else _ptax_matching_days(rates, figure, shown, allowance, pair)
     if elsewhere:
         return _base(ctx, src, reading, figure, **graded, result="metadata fail", material=True,
                      disposition="unexplained",
                      explanation=f"wrong FX date: the displayed value misses the PTAX bulletin of {shown}, the "
                                  f"date the page shows, and matches the bulletin of {', '.join(elsewhere)}")
-    where = "above" if grade.material else "within"
-    return _base(ctx, src, reading, figure, **graded, result="discrepancy", material=grade.material,
+    return _base(ctx, src, reading, figure, **graded, result="discrepancy", material=material,
                  disposition="unexplained",
-                 explanation=f"outside the native tolerance; {where} the economic threshold on {grade.binding.leg}"
+                 explanation=f"outside the native tolerance; {materiality}"
                              + ("; another figure on the block matches the bulletin of its date, so this is not "
                                 "a wrong FX date" if date_confirmed else ""))
 
@@ -610,6 +626,11 @@ def check(
 
     try:
         text = html.decode("utf-8")
+        # The rate's own block, withheld (#653) or empty, shows no rate: nothing to verify (#792).
+        if (empty := page.empty_block(text, CURRENCY_BLOCK)) is not None:
+            stamp, state = empty
+            return [_base(ctx, src, None, None, site_edition=stamp, result="nothing to verify",
+                          explanation=state.explanation)]
         reading = page.read_fx_block(text, series=pair.series)
         soup = BeautifulSoup(text, "html.parser")
         figures = list(reading.figures)
@@ -626,9 +647,17 @@ def check(
                                           f"{reading.stratum}, not {STRATUM}")
 
     home_legs = [leg for leg in reading.legs if leg.home_unit == f"{pair.foreign}/MT"]
+    unshown: page.EmptyState | None = None
     if not home_legs:
-        return everyone(reading, figures, f"no located leg on the page shows a {pair.foreign}/MT print, so the "
-                                          "USD/MT effect of a delta cannot be computed")
+        # The legs' own block showing only its empty state (withheld, #653) still lets the rate be graded (#792).
+        try:
+            legs_block = page.empty_block(text, LEG_BLOCK)
+        except page.PageReadError as exc:
+            return everyone(reading, figures, f"page could not be read: {exc}")
+        if legs_block is None:
+            return everyone(reading, figures, f"no located leg on the page shows a {pair.foreign}/MT print, so "
+                                              "the USD/MT effect of a delta cannot be computed")
+        unshown = legs_block[1]
     try:
         legs = [(leg, tol.product_of(leg.label)) for leg in home_legs]
     except tolerances.UnknownProductError as exc:
@@ -645,16 +674,16 @@ def check(
     if moved:
         legs = moved
     if pair.publisher == "bcb_ptax":
-        rows = _run_ptax(ctx, src, reading, legs, ptax_document, shown)
+        rows = _run_ptax(ctx, src, reading, legs, ptax_document, shown, unshown)
     elif bar is None:
         rows = _not_checked(ctx, src, reading, figures,
                             f"the page shows no London-day range for the {pair.series} bar, so the volatile-day "
                             "rule cannot run (the cap alone never explains a band pair)")
     else:
-        rows = _run_ecb(ctx, src, reading, legs, ecb_document, bar)
+        rows = _run_ecb(ctx, src, reading, legs, ecb_document, bar, unshown)
     if faults:
         rows = [_as_metadata_fail(row, faults) for row in rows]
-    if not moved:
+    if not moved and unshown is None:
         rows = [_no_leg_struck(row, shown) for row in rows]
     # AL12 #652: a leg struck at this rate as a labelled prior close (A1) makes the session an FX boundary.
     return events.fx_rate_boundary(rows, text)
@@ -676,18 +705,18 @@ def _no_leg_struck(row: record.Record, shown: date) -> record.Record:
 
 
 def _run_ecb(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: list[tuple[page.Leg, str]],
-             document: bytes | None, bar: Bar) -> list[record.Record]:
+             document: bytes | None, bar: Bar, unshown: page.EmptyState | None = None) -> list[record.Record]:
     try:
         rates = ecb.parse(document if document is not None else ecb.fetch(src.url or ecb.HIST_90D_URL))
     except ecb.SourceUnavailable as exc:
         return _not_checked(ctx, src, reading, reading.figures, f"source down: {exc}")
     except ecb.EcbDocumentError as exc:
         return _not_checked(ctx, src, reading, reading.figures, f"source unreadable: {exc}")
-    return [_grade_band(ctx, src, reading, figure, rates, legs, bar) for figure in reading.figures]
+    return [_grade_band(ctx, src, reading, figure, rates, legs, bar, unshown) for figure in reading.figures]
 
 
 def _run_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: list[tuple[page.Leg, str]],
-              document: bytes | None, shown: date) -> list[record.Record]:
+              document: bytes | None, shown: date, unshown: page.EmptyState | None = None) -> list[record.Record]:
     live_url = ptax.url_for(*ptax.window(shown))
     if document is None:
         src = dataclasses.replace(src, url=live_url)
@@ -698,7 +727,7 @@ def _run_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: l
     except ptax.PtaxDocumentError as exc:
         return _not_checked(ctx, src, reading, reading.figures, f"source unreadable: {exc}")
     confirmed = _ptax_date_confirmed(ctx, src, reading, rates)
-    return [_grade_ptax(ctx, src, reading, figure, rates, legs, date_confirmed=confirmed)
+    return [_grade_ptax(ctx, src, reading, figure, rates, legs, date_confirmed=confirmed, unshown=unshown)
             for figure in reading.figures]
 
 

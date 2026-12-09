@@ -359,3 +359,39 @@ def test_a_fix_not_yet_due_is_still_not_yet_published(tmp_path):
     )
     assert {row["result"] for row in rows} == {"not yet published"}
     assert code == 0
+
+
+# ---------------------------------------------------------------------------
+# #792 (owner 2026-12-09): the price block withheld, the rate still shown.
+# The rate is graded against the ECB all the same; with no CNY/MT leg on the
+# page its USD/MT effect cannot be derived, so a miss counts material
+# (conservative: #653's response still fires). A pass stays a pass.
+# ---------------------------------------------------------------------------
+def _price_withheld(edition: Path) -> Path:
+    from tests.test_verify_withheld import _empty
+
+    path = edition / "markets" / "dalian.html"
+    path.write_text(_empty(path.read_text(encoding="utf-8"), "price", withheld=True), encoding="utf-8")
+    return edition
+
+
+def test_a_rate_beside_a_withheld_price_block_that_matches_still_passes(tmp_path):
+    code, rows = _run(tmp_path, _price_withheld(_edition(tmp_path, "0.1500", "6.66", "2026-11-24")))
+    assert code == 0
+    for row in rows:
+        assert row["result"] == "pass" and row["material"] is False
+        assert row["delta_usd_mt"] is None and row["threshold"] is None  # no leg: no USD/MT effect stated
+    assert _by_unit(rows)["USD per CNY"]["delta_native"] == pytest.approx(-0.0000486, abs=1e-7)
+
+
+def test_a_rate_beside_a_withheld_price_block_that_misses_is_counted_material(tmp_path):
+    # 0.1501 is an immaterial miss beside the legs (0.195 USD/MT on 3,800 CNY/MT, see above);
+    # with the legs withheld, materiality cannot be derived, so it counts material.
+    code, rows = _run(tmp_path, _price_withheld(_edition(tmp_path, "0.1501", "6.66", "2026-11-24")))
+    assert code == 0
+    usd = _by_unit(rows)["USD per CNY"]
+    assert usd["result"] == "discrepancy" and usd["material"] is True and usd["disposition"] == "unexplained"
+    assert usd["delta_usd_mt"] is None and usd["threshold"] is None
+    assert "materiality could not be derived because block-price is withheld" in usd["explanation"]
+    assert "labelled 'withheld'" in usd["explanation"]
+    assert _by_unit(rows)["CNY per USD"]["result"] == "pass"

@@ -112,6 +112,85 @@ def located_blocks(soup: BeautifulSoup) -> frozenset[str] | None:
     return frozenset(entries)
 
 
+# -- a block's own empty state (#792) --------------------------------------------
+
+# What shows a number: a located figure or leg, or a value card the locators missed.
+_SHOWS_A_NUMBER = "[data-verify-figure], [data-verify-leg], .mc-val"
+
+
+@dataclass(frozen=True)
+class EmptyState:
+    """A block (or page section) that shows its own empty state, so no number: nothing to verify.
+
+    The label tells the two kinds apart, as the page shows it: ``withheld`` is
+    a number withheld on its accuracy record (#653); any other (``no data``,
+    ``no source``) is the product's own empty state. Read from the visible
+    label alone: the verifier imports no product code (invariant 7).
+    """
+
+    where: str   # the section's id, e.g. "block-currency"
+    label: str   # its label, as shown
+    reason: str  # the rest of its visible text, as shown
+
+    @property
+    def explanation(self) -> str:
+        return f"{self.where} shows its own empty state, labelled '{self.label}': {self.reason}"
+
+    def legs_unshown(self, currency: str) -> str:
+        """Why a rate's miss counts material when this block holds the legs it converts (owner 2026-12-09, #792)."""
+        state = "withheld" if self.label == "withheld" else "empty"
+        return (f"materiality could not be derived because {self.where} is {state} ({self.explanation}), "
+                f"so no {currency}/MT leg is shown: counted material")
+
+
+def own_empty_state(section: Tag) -> EmptyState | None:
+    """The section's own empty state, or ``None`` when it renders its body.
+
+    Only a direct child is the section's own (``blocks/_block.html.j2``); one
+    nested in a cash sub-panel or a leg's row withholds nothing (#785). A
+    section that shows its own empty state and a number says two things at
+    once: refused, never one picked (#793).
+    """
+    empties = section.find_all(class_="empty-state", recursive=False)
+    if not empties:
+        return None
+    where = str(section.get("id") or "the section")
+    numbers = section.select(_SHOWS_A_NUMBER)
+    if len(empties) != 1 or numbers:
+        raise PageReadError(f"{where} shows {len(empties)} empty states of its own and {len(numbers)} numbers, "
+                            "expected one empty state and no number")
+    labels = empties[0].select(".es-label")
+    if len(labels) != 1:
+        raise PageReadError(f"{where}'s empty state shows {len(labels)} labels, expected one")
+    label = visible_text(labels[0])
+    clone = BeautifulSoup(str(empties[0]), "html.parser")
+    for node in clone.select(".es-label"):
+        node.decompose()
+    reason = visible_text(clone)
+    if not label or not reason:
+        raise PageReadError(f"{where}'s empty state reads {visible_text(empties[0])!r}, not a label and a reason")
+    return EmptyState(where=where, label=label, reason=reason)
+
+
+def block_empty_state(soup: BeautifulSoup, block_id: str) -> EmptyState | None:
+    """Block ``block_id``'s own empty state (``own_empty_state``); the page must render the block once."""
+    sections = soup.select(f"section#block-{block_id}")
+    if len(sections) != 1:
+        raise PageReadError(f"the page carries {len(sections)} block-{block_id} sections, expected one")
+    return own_empty_state(sections[0])
+
+
+def empty_block(html: str, block_id: str) -> tuple[str, EmptyState] | None:
+    """The page's edition stamp and block ``block_id``'s own empty state, or ``None`` when it renders its body.
+
+    A check calls it before its own reader: a block that shows only its empty
+    state is ``nothing to verify``, with its ``EmptyState.explanation``.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    empty = block_empty_state(soup, block_id)
+    return None if empty is None else (site_edition(soup), empty)
+
+
 def read_fx_block(html: str, *, series: str) -> FxBlockReading:
     """The FX rate cards for ``series`` (e.g. "CNY/USD"), their date, and the legs on the page."""
     soup = BeautifulSoup(html, "html.parser")
@@ -306,12 +385,12 @@ def _read_dce_block(soup: BeautifulSoup, block_id: str, series: str) -> DceBlock
     section = soup.select_one(f"section#block-{block_id}")
     if section is None:
         return unreadable(f"the page has no block-{block_id} section")
-    # Only the block's own empty state (a direct child, blocks/_block.html.j2)
-    # withholds it; one nested in a cash sub-panel or a leg's row does not (#785).
-    empty = section.find(class_="empty-state", recursive=False)
-    if isinstance(empty, Tag):
-        return DceBlockReading(block=block_id, series=series, legs=(),
-                               withheld=f"the block is withheld: {visible_text(empty)}", unreadable=None)
+    try:
+        empty = own_empty_state(section)
+    except PageReadError as exc:
+        return unreadable(str(exc))
+    if empty is not None:
+        return DceBlockReading(block=block_id, series=series, legs=(), withheld=empty.explanation, unreadable=None)
     cards = section.select("[data-verify-leg]")
     # A leg card the locators miss would drop out of the census unseen: every
     # card that looks like a leg (a CNY/MT home print in block 01, a

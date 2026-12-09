@@ -170,9 +170,10 @@ def _section(soup: BeautifulSoup, section_id: str) -> Tag:
 
 
 def _withheld(section: Tag) -> str:
-    """The section's own empty state, as a reason, or '' when it renders its windows."""
-    empty = section.find(class_="empty-state", recursive=False)
-    return page.visible_text(empty) if isinstance(empty, Tag) else ""
+    """The section's own empty state, as an explanation (``page.own_empty_state``), or '' when it renders its
+    windows. One beside a number is refused there (#792)."""
+    empty = page.own_empty_state(section)
+    return empty.explanation if empty is not None else ""
 
 
 def _windows(section: Tag) -> list[tuple[str, Tag]]:
@@ -315,7 +316,7 @@ class Assumption:
 def _read_stack(section: Tag) -> dict[str, Assumption]:
     """Section 08's entered assumptions, by id. No table: nothing is entered."""
     if why := _withheld(section):
-        raise page.PageReadError(f"section-inputs is withheld: {why}")
+        raise page.PageReadError(why)
     tables = [t for t in section.select("table.dtable")
               if [page.visible_text(th) for th in t.select("thead th")][:1] == _STACK_HEADERS[:1]]
     drifted = [h for t in tables if (h := [page.visible_text(th) for th in t.select("thead th")]) != _STACK_HEADERS]
@@ -634,7 +635,7 @@ def check(
     if not shown and not cells and not verdicts:
         said = [f"{decision.count() if decision else 0} landed cells read n/a",
                 f"{len(routes)} waterfall totals read '{NOT_COMPUTED}'"]
-        said += [f"section {name} withheld: {why}" for name, why in empty.items()]
+        said += list(empty.values())
         distinct = list(dict.fromkeys(decision.reasons if decision else []))
         reason = f"; decision: Not comparable — {' | '.join(distinct)}" if distinct else ""
         return [record.Record(**fields | {"result": "nothing to verify", "explanation": (

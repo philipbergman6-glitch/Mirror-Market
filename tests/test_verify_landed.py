@@ -288,11 +288,42 @@ def test_an_unparseable_decision_cell_leaves_the_route_not_checked(tmp_path):
     assert got.result == "not checked" and "about 570" in got.explanation
 
 
+# The origins page's own empty state (app/templates/origins.html.j2), as a section renders it with no data.
+EMPTY = ('<div class="empty-state state-empty">\n    <span class="es-label">no data</span>\n'
+         '    the landed ingest returned nothing\n  </div>')
+
+
+def _emptied(html: str, section_id: str) -> str:
+    """The page with ``section_id`` rendering only its head and its own empty state."""
+    start = html.index(f'id="{section_id}">') + len(f'id="{section_id}">')
+    head_end = html.index("</div>", html.index('<div class="block-head">', start)) + len("</div>")
+    return html[:head_end] + EMPTY + html[html.index("</section>", head_end):]
+
+
 def test_a_withheld_section_01_is_said_in_the_record(tmp_path):
     rows = _costed(tmp_path, ('<section class="block" id="section-decision">',
-                              '<section class="block" id="section-decision"><div class="empty-state">held</div>'))
+                              f'<section class="block" id="section-decision">{EMPTY}'))
     got = _route(rows, ARGENTINA)
     assert got.result == record.RECOMPUTED and "section 01 is withheld" in got.explanation
+
+
+def test_sections_showing_only_their_own_empty_state_are_nothing_to_verify_with_label_and_reason(tmp_path):
+    # #792: no landed number is shown; the record quotes the page's own label and reason.
+    html = _emptied(_emptied(PAGE.read_text(encoding="utf-8"), "section-decision"), "section-waterfall")
+    edition = tmp_path / "edition"
+    edition.mkdir()
+    (edition / "origins.html").write_text(html, encoding="utf-8")
+    (got,) = landed.check(edition, now=NOW)
+    assert got.result == "nothing to verify"
+    assert ("section-waterfall shows its own empty state, labelled 'no data': the landed ingest returned nothing"
+            in got.explanation)
+
+
+def test_a_waterfall_with_its_empty_state_and_a_landed_total_is_refused(tmp_path):
+    # #792 (as #793): an empty state beside a number says two things at once; never pick one.
+    (got, *_) = _costed(tmp_path, ('<section class="block" data-verify-stratum="8" id="section-waterfall">',
+                                   f'<section class="block" data-verify-stratum="8" id="section-waterfall">{EMPTY}'))
+    assert got.result == "not checked" and "empty state" in got.explanation
 
 
 def test_a_barge_route_missing_its_elevation_bridge_is_a_metadata_fail(tmp_path):
