@@ -25,7 +25,9 @@ band. Identity checks (spec #639):
 
 A circular DINEM has not posted yet is ``not yet published``: republication
 lag is an availability fact, never a discrepancy. The census retries it for
-72 h from the edition's publication; the last record then stands.
+72 h from the edition's publication; the last record then stands. Past
+``due_by`` its date the circular is overdue, so the record is ``not checked``
+(#796): a DINEM that stops posting is a dead source, never pending forever.
 
 Run it::
 
@@ -41,9 +43,10 @@ import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup, Tag
 
@@ -61,6 +64,24 @@ TRANSPORT = "independent document"
 SOURCE_IDENTITY = (
     f"{dinem.IDENTITY} (the product's fetcher reads MAGyP's JSON web service, a different document)"
 )
+# MAGyP states no posting time. Its JSON service carries a date's circular
+# after ~15:05 UTC (12:05 Buenos Aires) that day, bounded by observation
+# (research/2026-08-10-issue-146-print-latency.md); DINEM's HTML lags it by
+# 40 h or more (V1 #474), and spec #639 caps that wait at 72 h. A circular
+# still missing past both is overdue (#796).
+POSTED_AFTER = time(12, 5)
+PUBLICATION_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
+OVERDUE_AFTER = timedelta(hours=72)
+
+
+def due_by(day: date) -> datetime:
+    """When the circular dated ``day`` is overdue on DINEM, in UTC."""
+    local = datetime.combine(day, POSTED_AFTER, tzinfo=PUBLICATION_TZ) + OVERDUE_AFTER
+    return local.astimezone(timezone.utc)
+
+
+def _utc(moment: datetime) -> str:
+    return moment.isoformat(timespec="minutes").replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)
@@ -124,11 +145,13 @@ class _Unavailable:
     explanation: str
 
 
+_LAG = "Republication lag is an availability fact, never a discrepancy"
+
+
 def _unavailable(exc: Exception) -> _Unavailable:
     """One mapping from a DINEM failure to a result, for the index and every circular."""
     if isinstance(exc, dinem.NotPosted):
-        return _Unavailable("not yet published", f"{exc}. Republication lag is an availability fact, "
-                                                 "never a discrepancy")
+        return _Unavailable("not yet published", f"{exc}. {_LAG}")
     if isinstance(exc, dinem.SourceUnavailable):
         return _Unavailable("not checked", f"source down: {exc}")
     return _Unavailable("not checked", f"source unreadable: {exc}")
@@ -143,6 +166,7 @@ class _Context:
     block: dict[str, Any]
     verifier: str
     verified_at: str
+    checked_at: datetime
     ledger_edition: str | None
     fetch: Callable[[str], bytes]
     # url → circular, or why it could not be graded; filled as circulars are read (the one mutable part)
@@ -300,6 +324,16 @@ def _base(ctx: _Context, leg: Leg | None, product: str | None, **fields: Any) ->
         "publisher": PUBLISHER,
     }
     defaults.update(fields)
+    if defaults["result"] == "not yet published" and leg is not None:
+        # Every path to a pending circular (index ends, numbering gap, empty shell) meets its due time here.
+        due = due_by(date.fromisoformat(leg.as_of))
+        lag = f". {_LAG}"
+        if ctx.checked_at >= due:
+            defaults["result"] = "not checked"
+            defaults["explanation"] = (f"source stale: the circular dated {leg.as_of} was due by {_utc(due)}; "
+                                       f"{defaults['explanation'].removesuffix(lag)}")
+        else:
+            defaults["explanation"] += f" (due by {_utc(due)})"
     return record.Record(**defaults)
 
 
@@ -327,9 +361,6 @@ class _Undated:
     """A displayed date the index cannot grade, with the record's result and fields."""
 
     fields: dict[str, Any]
-
-
-_LAG = "Republication lag is an availability fact, never a discrepancy"
 
 
 def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undated:
@@ -517,7 +548,7 @@ def check(
         page=page_name, page_sha256=hashlib.sha256(html).hexdigest(), site_edition=site_edition, tolerances=tol,
         block=block, verifier=verifier_identity(),
         verified_at=now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        ledger_edition=ledger_edition, fetch=dinem.fetch,
+        checked_at=now, ledger_edition=ledger_edition, fetch=dinem.fetch,
     )
     if unread is not None:
         return [_base(ctx, None, None, explanation=unread)]

@@ -275,7 +275,8 @@ CHECKS: tuple[Check, ...] = (
         source_url=dinem.INDEX_URL,
         transport=magyp.TRANSPORT,
         # DINEM's HTML circular lags MAGyP's JSON by 40 h or more (V1 #474):
-        # retried until it posts, capped at 72 h, then `not yet published` stands.
+        # retried until it posts, capped at 72 h; past the circular's own due time
+        # (magyp.due_by, #796) the last record reads `not checked`, never pending.
         retry_cap=timedelta(hours=72),
         run=_magyp,
         reads=("argentina/price",),

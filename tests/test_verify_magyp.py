@@ -14,7 +14,7 @@ circular 2114 prints soybeans granel 488 for Dic/2026–Abr/2027.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -264,6 +264,48 @@ def test_a_listed_circular_served_as_the_empty_shell_is_not_yet_published(tmp_pa
     assert code == 0  # the census retries it until its 72 h cap
     assert {row["result"] for row in rows} == {"not yet published"}
     assert "no rows" in rows[0]["explanation"] and "never a discrepancy" in rows[0]["explanation"]
+
+
+# #796: MAGyP's circular for a date posts after ~15:05 UTC that day (its JSON
+# service); DINEM's HTML may lag it, for up to spec #639's 72 h. Past that, the
+# circular is overdue: "not checked", never pending forever.
+DUE_2026_12_08 = datetime(2026, 12, 11, 15, 5, tzinfo=timezone.utc)
+
+
+def test_an_unposted_circular_just_before_its_due_time_is_not_yet_published(tmp_path, served):
+    code, rows = _run(tmp_path, _dated(tmp_path, "2026-12-08"), now=DUE_2026_12_08 - timedelta(minutes=1))
+    assert code == 0
+    assert {row["result"] for row in rows} == {"not yet published"}
+    assert "due by 2026-12-11T15:05Z" in rows[0]["explanation"]
+
+
+def test_an_unposted_circular_past_its_due_time_is_not_checked_with_the_due_time(tmp_path, served):
+    code, rows = _run(tmp_path, _dated(tmp_path, "2026-12-08"), now=DUE_2026_12_08)
+    assert code == 1
+    assert {row["result"] for row in rows} == {"not checked"}
+    bean = _by_series(rows)["Argentina FOB · Soybeans"]
+    assert bean["explanation"].startswith("source stale: the circular dated 2026-12-08 was due by 2026-12-11T15:05Z")
+    assert "DINEM's index ends at circular 2115 of 2026-12-07" in bean["explanation"]
+
+
+def test_a_numbering_gap_past_its_due_time_is_not_checked(tmp_path, served):
+    documents, _ = served
+    gapped = tmp_path / "index_gap.html"
+    gapped.write_bytes(INDEX.read_bytes().replace(b'"04/12/2026","2114"', b'"04/12/2026","2113"'))
+    documents[dinem.INDEX_URL] = gapped
+    _, rows = _run(tmp_path, _dated(tmp_path, "2026-12-05"), now=datetime(2026, 12, 8, 15, 5, tzinfo=timezone.utc))
+    assert {row["result"] for row in rows} == {"not checked"}
+    assert "due by 2026-12-08T15:05Z" in rows[0]["explanation"]
+
+
+def test_a_listed_circular_still_an_empty_shell_past_its_due_time_is_not_checked(tmp_path, served):
+    shell = tmp_path / "shell.html"
+    shell.write_bytes(SHELL.read_bytes().replace(b"2026/12/08", b"2026/12/07").replace(b"2116", b"2115"))
+    documents, _ = served
+    documents[dinem.circular_url("20261207", 2115, 227, 1)] = shell
+    _, rows = _run(tmp_path, _edition(tmp_path), now=datetime(2026, 12, 10, 15, 5, tzinfo=timezone.utc))
+    assert {row["result"] for row in rows} == {"not checked"}
+    assert "due by 2026-12-10T15:05Z" in rows[0]["explanation"] and "no rows" in rows[0]["explanation"]
 
 
 def test_an_unreachable_dinem_is_not_checked_with_the_reason(tmp_path, monkeypatch):
