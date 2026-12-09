@@ -23,6 +23,10 @@ is 2026-02-14, after two of them; Pages artifacts are kept 4 days), and
 The record then reads ``not checked`` and says exactly this: the facts above
 are stated, the caption is not graded, and nothing is invented (invariant 2).
 
+Owner decision 2026-12-09 (#652): no replay record is committed and no workflow
+runs this. The live census tags and checks the next boundary (2026-12-25)
+when it happens; this stays a tool to run by hand.
+
 Run it::
 
     python -m verify fx-replay                       # the three sessions, live ECB history

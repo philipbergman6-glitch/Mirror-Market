@@ -484,6 +484,18 @@ def _current(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [row for row in rows if recency(row) == newest[(row["page"], row["stratum"], row["series"])]]
 
 
+# The ledger's words for each event class (singular, plural), in the record vocabulary's order.
+EVENT_WORDS = {
+    "contract_roll": ("contract roll", "contract rolls"),
+    "window_change": ("window change", "window changes"),
+    "fx_boundary": ("FX boundary", "FX boundaries"),
+    "pre_final_capture": ("pre-final capture", "pre-final captures"),
+    "provider_revision": ("provider revision", "provider revisions"),
+}
+if set(EVENT_WORDS) | {"ordinary"} != set(vrecord.EVENT_CLASSES):
+    raise RuntimeError("EVENT_WORDS no longer names every event class of verify/record.py")
+
+
 def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], current: list[dict[str, Any]],
                  *, window_start: date, today: date, confidence: float, window: str) -> dict[str, Any]:
     base = {"stratum": key, "name": name, "who": who}
@@ -536,8 +548,10 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         "kind": newest["kind"],
         "attribution": publishers.attribution(publisher) if publisher else None,
         "counts": counts,
-        # AL12 #652: the same window's records by event class, in the record vocabulary's own order.
-        "event_classes": [{"label": event, "count": n} for event in vrecord.EVENT_CLASSES
+        # AL12 #652: the same window's records by event class, in plain words
+        # (owner 2026-12-09); ordinary records are not events and are not counted.
+        "event_classes": [{"label": plural if n > 1 else singular, "count": n}
+                          for event, (singular, plural) in EVENT_WORDS.items()
                           if (n := sum(r["event_class"] == event for r in in_window))],
         "tolerance": _say(newest_graded["tolerance"]) if newest_graded else None,
         "threshold": _number(newest_graded["threshold"], 2) if newest_graded else None,
