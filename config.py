@@ -5339,6 +5339,48 @@ ACCURACY_LAPSE_CADENCES = 2
 ACCURACY_BOUND_WINDOW_DAYS = 91
 ACCURACY_BOUND_CONFIDENCE = 0.95
 
+# What a failed check triggers (AL13 #653, spec #639 "What a failure
+# triggers"), decided from the committed records alone
+# (app/verification_response.py). A printed number material-unexplained on
+# this many consecutive passes is withheld until it re-verifies; a metadata
+# fail withholds it on the next edition.
+ACCURACY_WITHHOLD_AFTER_PASSES = 2
+# The owner has this many business days (Mon-Fri; public holidays are not
+# counted) to explain or fix an auto-filed accuracy-discrepancy issue.
+ACCURACY_ISSUE_DEADLINE_BUSINESS_DAYS = 5
+# The repository the auto-filed issues live in; the ledger links them from here.
+GITHUB_REPO_URL = "https://github.com/philipbergman6-glitch/Mirror-Market"
+# Where a withheld number lives: (market slug, stratum, series prefix, block id).
+# A record's series is the verifier's visible label, so a stratum whose numbers
+# ride in two blocks on one page is split by series prefix; "" matches every
+# series. The first matching route wins. A withholding with no route (the
+# origins page's strata 3u and 8 are not market blocks) is not applied and the
+# site build says so as an ::error, never a blocked deploy.
+# tests/test_verification_response.py pins every committed record's number to
+# exactly one route.
+VERIFY_WITHHOLD_ROUTES: tuple[tuple[str, str, str, str], ...] = (
+    ("dalian", "2", "DCE crush ", "crush"),
+    ("dalian", "2", "DCE Soybean ", "price"),
+    ("dalian", "6", "", "currency"),
+    ("dalian", "7", "", "crush"),
+    ("brazil", "3", "", "price"),
+    ("brazil", "6", "", "currency"),
+    ("argentina", "4", "", "price"),
+    # Stratum 1 (AL11 #651, the weekly human CME sitting): verify/cme_sitting.py's
+    # series; the AMS 3511 cash panel sits inside the crush block.
+    ("cbot", "1", "CBOT crush ", "crush"),
+    ("cbot", "1", "CBOT cash panel ", "crush"),
+    ("cbot", "1", "CBOT basis ", "basis"),
+    ("cbot", "1b", "ZS · basis ", "basis"),
+    ("cbot", "1b", "ZS · crush ", "crush"),
+    ("cbot", "5", "", "basis"),
+    ("cbot", "7", "", "crush"),
+    ("cbot", "9", "", "crush"),
+    ("india", "6", "", "currency"),
+    ("south_africa", "6", "", "currency"),
+    ("south_africa", "10", "", "price"),
+)
+
 # Scheduled-workflow inactivity clock (#6). GitHub disables a public repo's
 # scheduled workflows after this many days with "no repository activity" — the
 # July 2026 outage. Its docs never say whether the deploy's daily

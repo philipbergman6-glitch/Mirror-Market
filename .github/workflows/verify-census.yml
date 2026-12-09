@@ -70,7 +70,8 @@ permissions:
   contents: write
   # read: lists the publishers' runs, jobs and Pages artifacts, downloads them
   actions: read
-  # write: the dead-check relay's rolling ci-dead-check issue (AL15 #771)
+  # write: the accuracy-discrepancy relay's issues and label (AL13 #653) and the
+  # dead-check relay's rolling ci-dead-check issue (AL15 #771)
   issues: write
 
 concurrency:
@@ -150,6 +151,20 @@ jobs:
           done
           echo "::error::verification records push failed after 3 attempts"
           exit 1
+
+      # AL13 #653: a number material-unexplained on its newest pass opens (or
+      # comments on, or closes on re-verify) its accuracy-discrepancy issue,
+      # assigned to the owner; an immaterial delta on an exact dataset opens a
+      # backlog:integrity defect. Read from the committed records plus this
+      # run's, only once they are committed. A relay, not a gate:
+      # continue-on-error, so it never reddens the run, and no deploy reads it.
+      - name: File accuracy discrepancies
+        id: discrepancies
+        if: ${{ !cancelled() && steps.commit.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_accuracy_discrepancy.py --records verification/records --records "$RUNNER_TEMP/verification/records"
 
       # AL15 #771: a check `not checked` on 3 consecutive sessions opens (or
       # comments on, or closes) the rolling ci-dead-check issue, read from the

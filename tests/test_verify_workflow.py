@@ -124,6 +124,28 @@ def test_a_failed_census_fails_the_run_after_its_records_are_committed():
     assert "steps.census.outcome == 'failure'" in loud["if"] and "exit 1" in loud["run"]
 
 
+def test_the_discrepancy_relay_runs_after_the_record_commit_and_never_gates():
+    # AL13 #653: issues are filed from committed records, so the relay runs only
+    # once they are committed; a broken relay never reddens the run.
+    steps = _steps(VERIFY_FLOW)
+    ids = [step.get("id") for step in steps]
+    relay = steps[ids.index("discrepancies")]
+    assert ids.index("commit") < ids.index("discrepancies") < ids.index("fail_loudly")
+    assert relay["continue-on-error"] is True
+    assert "steps.commit.outcome == 'success'" in relay["if"] and "!cancelled()" in relay["if"]
+    assert "scripts/ci_accuracy_discrepancy.py" in relay["run"]
+    assert '--records "$RUNNER_TEMP/verification/records"' in relay["run"]
+
+
+def test_no_deploy_workflow_runs_the_accuracy_response_relay():
+    # AL13 #653: no path from a verification result to a deploy failure. The
+    # deploys read the records only through the site build and the briefing,
+    # which never raise on them (tests/test_verification_response.py).
+    for path in WORKFLOWS.glob("*.yml"):
+        if path != VERIFY:
+            assert "ci_accuracy_discrepancy" not in path.read_text(encoding="utf-8"), path.name
+
+
 def test_the_dead_check_relay_runs_after_the_record_commit_and_never_gates():
     # AL15 #771: the streak is read from committed records, so the relay runs only
     # once they are committed; a broken relay never reddens the run.
