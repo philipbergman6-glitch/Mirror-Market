@@ -697,6 +697,13 @@ def build_view(
         "default_window": views[default_index]["key"],
         "method_version": config.LANDED_COST_METHOD_VERSION,
         "assumption_set_id": assumptions.set_id,
+        # #784: the verifier's locator on the landed waterfall (section 03),
+        # the stratum it renders, or None when config does not locate it. A
+        # locator finds the total rows and asserts nothing about their values.
+        "verify_landed_stratum": (
+            config.VERIFY_OWN_STRATUM_BLOCKS[_LANDED_BLOCK]
+            if _LANDED_BLOCK in config.VERIFY_LOCATED_BLOCKS else None
+        ),
         # The lapsed-input display (#410): the dead value, its dates, its owner
         # and the renewal command. PRIVATE EDITION ONLY, decided here rather
         # than in the template, so a public context never holds it at all —
@@ -719,6 +726,9 @@ def build_view(
             "config.DESTINATION_PORTS entry and a freight assumption, not code."
         ) if len(config.DESTINATION_PORTS) == 1 else None,
     }
+
+
+_LANDED_BLOCK = ("origins", "landed")
 
 
 def private_origins_target(directory: str | os.PathLike[str] | None = None) -> Path:

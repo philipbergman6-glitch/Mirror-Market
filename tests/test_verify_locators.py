@@ -27,12 +27,15 @@ from app.block_builders import build_blocks
 from app.templating import site_environment
 from pipeline import schema
 from tests.test_market_blocks import _OPEN_BAND, _day, registry, seeded  # noqa: F401 — fixtures
+from tests.test_origins_page_operational import _render as render_origins
+from tests.test_origins_page_operational import complete, db  # noqa: F401 — fixtures
 from tests.test_processor_cash import _bars, cash_db  # noqa: F401 — fixtures
 from verify import ams_page
 from verify import census as verify_census
 from verify import cepea as verify_cepea
 from verify import fx_band as verify_fx_band
 from verify import jse_mtm as verify_jse_mtm
+from verify import landed as verify_landed
 from verify import magyp as verify_magyp
 from verify import page as verify_page
 from verify import tolerances as verify_tolerances
@@ -43,7 +46,13 @@ _FIGURE_SELECTOR = {
     "price": "[data-verify-leg]",
     "basis": "[data-verify-figure]",
     "crush": "[data-verify-leg]",
+    # The origins page's landed waterfall (stratum 8, #784): every total row,
+    # computed or "not computed", so a lost locator is seen on a fail-closed page too.
+    "landed": "[data-verify-figure='landed-total']",
 }
+
+# Located blocks that are a page's own section, not a market block.
+_PAGE_BLOCKS = {("origins", "landed")}
 
 
 def _seed_every_basket_source(ctx) -> None:
@@ -109,7 +118,7 @@ def test_the_cny_block_is_located():
     assert ("dalian", "currency") in config.VERIFY_LOCATED_BLOCKS
 
 
-@pytest.mark.parametrize("slug, block_id", sorted(config.VERIFY_LOCATED_BLOCKS))
+@pytest.mark.parametrize("slug, block_id", sorted(config.VERIFY_LOCATED_BLOCKS - _PAGE_BLOCKS))
 def test_a_located_block_renders_its_locators(seeded, registry, slug, block_id):  # noqa: F811
     _seed_every_basket_source(seeded)
     (block,) = build_blocks(registry[slug], None, seeded, markets=registry, block_ids=(block_id,))
@@ -383,3 +392,54 @@ def test_a_reference_fix_shows_no_range(seeded, registry):  # noqa: F811
     (block,) = build_blocks(registry["brazil"], None, seeded, markets=registry, block_ids=("currency",))
     assert block.state == "ok", block.reason
     assert "London-day range" not in _render(block).get_text(" ")
+
+
+# ---------------------------------------------------------------------------
+# #784: stratum 8, the origins page's landed waterfall
+# ---------------------------------------------------------------------------
+def test_the_located_page_blocks_are_known_pages_never_markets():
+    for slug, block_id in _PAGE_BLOCKS:
+        assert slug not in config.MARKETS
+        assert (slug, block_id) in config.VERIFY_LOCATED_BLOCKS
+    assert config.VERIFY_OWN_STRATUM_BLOCKS[("origins", "landed")] == 8
+
+
+def test_the_origins_waterfall_locates_every_total_and_names_its_stratum(db, complete):  # noqa: F811
+    from app.origins_page import build_view
+    from tests.test_origins_page_operational import TODAY
+
+    soup = render_origins(build_view(db, today=TODAY, assumptions=complete))
+    section = soup.select_one("section#section-waterfall")
+    assert section.get("data-verify-stratum") == "8"
+    totals = section.select(".wf-row.total")
+    assert totals and len(section.select("[data-verify-figure='landed-total']")) == len(totals)
+    assert "origins/landed" in verify_page.located_blocks(soup)
+    # No other section of the page claims a stratum.
+    assert len(soup.select("[data-verify-stratum]")) == 1
+
+
+def test_the_origins_waterfall_is_unlocated_when_the_set_says_so(db, complete, monkeypatch):  # noqa: F811
+    from app.origins_page import build_view
+    from tests.test_origins_page_operational import TODAY
+
+    monkeypatch.setattr(config, "VERIFY_LOCATED_BLOCKS", config.VERIFY_LOCATED_BLOCKS - {("origins", "landed")})
+    soup = render_origins(build_view(db, today=TODAY, assumptions=complete))
+    assert not soup.select("[data-verify-stratum]") and not soup.select("[data-verify-figure]")
+
+
+def test_the_verifier_recomputes_every_product_rendered_landed_total(db, complete, tmp_path):  # noqa: F811
+    """#784 end to end: the costed waterfall the product renders (invented
+    fixture assumptions) recomputes inside the propagated rounding on every
+    route and window, and is never a pass: its rungs are desk assumptions with
+    no publisher, and the origin leg has no record of its own on this page."""
+    from app.origins_page import build_view
+    from tests.test_origins_page_operational import TODAY
+
+    edition = tmp_path / "edition"
+    edition.mkdir()
+    (edition / "origins.html").write_text(str(render_origins(build_view(db, today=TODAY, assumptions=complete))),
+                                          encoding="utf-8")
+    rows = verify_landed.check(edition, now=datetime(2026, 8, 18, 22, 0, tzinfo=timezone.utc))
+    assert rows and {row.result for row in rows} == {"recomputed; legs not yet verified"}, [
+        (row.contract_or_window, row.explanation) for row in rows if row.result != "recomputed; legs not yet verified"]
+    assert {"668.21", "606.32", "569.88"} <= {row.displayed_value for row in rows}
