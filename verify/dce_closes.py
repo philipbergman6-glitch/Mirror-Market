@@ -21,8 +21,9 @@ Two kinds of leg:
 DCE's value is committed with its attribution (owner rule 2026-12-01:
 licensing never gates data; this overrides #643's "withheld" box). DCE states
 no publication time (``source_vintage``). A date after DCE's last published
-trade date is "not yet published"; a date DCE held no session is a metadata
-fail, as is a named contract DCE does not list.
+trade date is "not yet published" until ``due_by`` that date, then "not
+checked" (#796); a date DCE held no session is a metadata fail, as is a named
+contract DCE does not list.
 """
 
 from __future__ import annotations
@@ -32,9 +33,10 @@ import hashlib
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from verify import dce, ecb, identity, page, record, tolerances
 from verify.grade import Impact, grade_exact, within
@@ -47,6 +49,25 @@ DEFAULT_PAGE = "markets/dalian.html"
 DEFAULT_OUT = Path("verification/records")
 TRANSPORT = "independent document"
 CRUSH_IDENTITY = f"{dce.IDENTITY}; converted at the {ecb.IDENTITY} USD/CNY cross of the FX date the block states"
+# DCE's day session closes 15:00 Beijing (LATENCY.md, "DCE"); it states no
+# publication time, and a session's quotes were seen at 08:23 UTC the same day
+# (research/2026-08-10-issue-146-print-latency.md). A date still missing a day
+# after its own close is overdue (as CEPEA and the JSE): the clock starts at the
+# shown date, so closed days before it (Golden Week, Spring Festival) never
+# count, and the verifier needs no DCE calendar (#796).
+CLOSES_AT = time(15, 0)
+PUBLICATION_TZ = ZoneInfo("Asia/Shanghai")
+OVERDUE_AFTER = timedelta(hours=24)
+
+
+def due_by(day: date) -> datetime:
+    """When ``day``'s quotes are overdue at DCE, in UTC."""
+    local = datetime.combine(day, CLOSES_AT, tzinfo=PUBLICATION_TZ) + OVERDUE_AFTER
+    return local.astimezone(timezone.utc)
+
+
+def _utc(moment: datetime) -> str:
+    return moment.isoformat(timespec="minutes").replace("+00:00", "Z")
 
 
 class SetupError(RuntimeError):
@@ -67,6 +88,7 @@ class _Context:
     block: dict[str, Any]
     verifier: str
     verified_at: str
+    checked_at: datetime
     ledger_edition: str | None
     source: dce.Source | None
     ecb_document: bytes | None
@@ -161,9 +183,15 @@ def _session(ctx: _Context, leg: page.PriceLeg, variety: str, last: date, fields
     day = date.fromisoformat(leg.observation_date)
     fields = {**fields, "source_url": ctx.source.url_for(variety, day) if ctx.source else None,
               "source_vintage": f"trade date {day}; {dce.VINTAGE_NOTE}"}
+    if day > last and ctx.checked_at >= due_by(day):
+        return _base(ctx, leg.series, **fields, result="not checked",
+                     explanation=f"source stale: DCE's last published trade date is {last}, but {day}, the date "
+                                 f"the page shows, was due by {_utc(due_by(day))}; a frozen source, or DCE held "
+                                 f"no session on {day}, which a last trade date before it cannot show")
     if day > last:
         return _base(ctx, leg.series, **fields, result="not yet published",
-                     explanation=f"DCE's last published trade date is {last}; the page shows {day}")
+                     explanation=f"DCE's last published trade date is {last}; the page shows {day} "
+                                 f"(due by {_utc(due_by(day))})")
     try:
         quotes = _quotes(ctx, variety, day)
     except (dce.SourceUnavailable, dce.DceDocumentError) as exc:
@@ -365,7 +393,7 @@ def check(
         page=page_name, page_sha256=hashlib.sha256(html).hexdigest(), site_edition=None, tolerances=tol,
         block=block, verifier=verifier,
         verified_at=now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        ledger_edition=ledger_edition, source=source, ecb_document=ecb_document, ecb_url=ecb_url,
+        checked_at=now, ledger_edition=ledger_edition, source=source, ecb_document=ecb_document, ecb_url=ecb_url,
     )
     try:
         reading = page.read_dce_legs(html.decode("utf-8"))
