@@ -458,7 +458,17 @@
   </div>
   {% endfor %}
   {% endif %}
-  {% if not s.data.expired and not s.data.stopped_detecting %}
+  {% if s.data.not_rechecked %}
+  <div class="sub">Not re-checked</div>
+  <div class="caption">{{ s.data.not_rechecked_note }}</div>
+  {% for r in s.data.not_rechecked %}
+  <div class="kv">
+    <span class="k">{{ r.opportunity_id }} · {{ r.rule_label }} · {{ r.product }}</span>
+    <span class="v">last seen {{ r.last_detected_on }} · {{ r.withheld_reason }}</span>
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% if not s.data.expired and not s.data.stopped_detecting and not s.data.not_rechecked %}
   <div class="caption">Nothing has expired or withdrawn inside the grace window.</div>
   {% endif %}
 
