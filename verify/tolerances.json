@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "since": "2026-12-08",
+  "version": 3,
+  "since": "2026-12-09",
   "source": "Spec #639 'Basket v1' and 'Materiality and grading'; owner decisions 2026-11-25 on #477 (Q1 thresholds, Q3 CBOT exact) and #479 (tolerances live here); per-stratum values from research/2026-11-25-accuracy-v4-v6-proposals.md section 1.2 and 1.4 (PR #619).",
   "rules": [
     "A delta is material when it exceeds the native tolerance AND the economic threshold. A metadata fail (date, contract, window, grade, incoterm, unit, FX date) is material at any delta.",
@@ -162,12 +162,12 @@
       "kind": "recompute",
       "verifier": "script",
       "verifying_publisher": null,
-      "native_tolerance": {"value": 0.05, "unit": "USD/MT per summed leg"},
+      "native_tolerance": {"rule": "propagated rounding of the legs as displayed", "unit": "USD/MT"},
       "threshold_usd_mt": 0.5,
       "band": null,
       "identity_checks": ["route", "window", "assumption vintage"],
       "since": "2026-11-25",
-      "notes": "Today nothing is displayed (fail-closed): recorded as 'nothing to verify', neither a pass nor unverifiable."
+      "notes": "Fail-closed (nothing displayed): 'nothing to verify', neither a pass nor unverifiable. v3 (#784, 2026-12-09) tightens the draft's ±0.05 USD/MT per summed leg to the propagated display rounding (the origin print's ±0.005 through each proportional rung, plus the total's ±0.005: about ±0.011 on a nine-rung route), as stratum 7: the recompute reads section 08's values as entered, so no rung adds rounding of its own. Route identity is checked only as consistency (one origin and one destination key across a route's rungs) and window identity only as an assumption window ended before the requested one: the page prints the route's own keys as product keys. Never a pass while no leg has a record of its own: 'recomputed; legs not yet verified'."
     },
     "9": {
       "name": "AMS 3511 cash oil / meal",

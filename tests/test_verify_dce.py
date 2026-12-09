@@ -354,6 +354,21 @@ def test_a_withheld_crush_block_has_nothing_to_verify(tmp_path):
     assert crush.result == "nothing to verify" and "legs not on one session" in crush.explanation
 
 
+@pytest.mark.parametrize("block", ["price", "crush"])
+def test_an_empty_state_nested_inside_a_block_does_not_withhold_it(tmp_path, block):
+    # #785: only the block's own empty state (a direct child, blocks/_block.html.j2)
+    # withholds it; one in a cash sub-panel or a leg's row leaves its legs graded.
+    def nest(html: str) -> str:
+        start = html.index(f'<section class="block" id="block-{block}"')
+        end = html.index("</section>", start)
+        cash = '<div class="cash-leg"><div class="empty-state">no cash</div></div>'
+        return html[:end] + cash + html[end:]
+
+    records = _check(tmp_path, edit=nest)
+    assert [r.series for r in records] == BLOCK_01 + CRUSH
+    assert {r.result for r in records} == {"pass"}
+
+
 def test_a_rendered_crush_without_locators_is_not_checked(tmp_path):
     records = _check(tmp_path, edit=lambda h: h.replace('data-verify-leg="bean"', ""))
     assert records[-1].result == "not checked"
