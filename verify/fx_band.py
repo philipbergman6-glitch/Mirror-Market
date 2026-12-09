@@ -91,6 +91,18 @@ class Pair:
         """The located blocks the check reads: the rate, and the legs it moves (its start, #778)."""
         return (f"{self.market}/currency", f"{self.market}/price")
 
+    @property
+    def registered_with(self) -> tuple[str, ...]:
+        """Blocks first listed by the build that printed the London-day range an ECB pair reads (#791).
+
+        That build (#781, commit 23849b59) is the first whose manifest lists
+        india/price. The range is no located block of its own, and
+        south_africa's blocks were located before it (#782), so an ECB pair
+        also waits for india/price: an edition between the two would be graded
+        on a range it never printed. BRL is graded on PTAX, never the range.
+        """
+        return ("india/price",) if self.publisher == "ecb" else ()
+
 
 BRL = Pair("fx-brl", "brazil", "BRL/USD", "BRL", publisher="bcb_ptax")
 ZAR = Pair("fx-zar", "south_africa", "ZAR/USD", "ZAR", publisher="ecb")

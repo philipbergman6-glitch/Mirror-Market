@@ -16,6 +16,7 @@ CEPEA 2,651.00 BRL/MT.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -349,6 +350,9 @@ def test_the_census_registers_the_three_pairs_with_their_start(tmp_path):
         assert (check.stratum, check.series, check.page) == ("6", pair.series, pair.page)
         assert check.reads == (f"{pair.market}/currency", f"{pair.market}/price")
     assert checks["fx-brl"].publisher == "bcb_ptax" and checks["fx-brl"].source_url == ptax.SERVICE_URL
+    # #791: the ECB pairs read the London-day range, first printed by the build that listed india/price.
+    assert {name: checks[name].registered_with for name in ("fx-brl", "fx-zar", "fx-inr")} == {
+        "fx-brl": (), "fx-zar": ("india/price",), "fx-inr": ("india/price",)}
     assert {checks["fx-zar"].publisher, checks["fx-inr"].publisher} == {"ecb"}
 
 
@@ -372,3 +376,38 @@ def test_the_cli_writes_records_and_exits_green_when_every_number_was_graded(tmp
     assert code == 0
     (path,) = out.rglob("*.jsonl")
     assert {row["result"] for row in record.read(path)} == {"discrepancy"}
+
+
+# ---------------------------------------------------------------------------
+# #791: a band pair starts with the build that registered it (#781), not with
+# the first build that located its blocks. Both fixtures are the deployed
+# south_africa page, trimmed to blocks 01 and 05: deploy-dashboard run
+# 48066434311 (built before #781: south_africa/* located by #782, but no
+# London-day range) and refresh-prices run 48240291929 (after #781).
+# ---------------------------------------------------------------------------
+def _deployed_south_africa(tmp_path: Path, fixture: str) -> Path:
+    edition = tmp_path / fixture
+    (edition / "markets").mkdir(parents=True)
+    html = (FIXTURES / fixture).read_text(encoding="utf-8")
+    (edition / "markets" / "south_africa.html").write_text(html, encoding="utf-8")
+    return edition
+
+
+def test_a_band_pair_skips_an_edition_built_before_the_build_that_registered_it(tmp_path):
+    edition = _deployed_south_africa(tmp_path, "south_africa_pre781_edition.html")
+    (outcome,) = census.run(edition, checks=census.by_name(["fx-zar"]), out=tmp_path / "records",
+                            now=datetime(2026, 12, 9, 6, 10, tzinfo=timezone.utc), label="run48066434311")
+    assert outcome.skipped is not None and "india/price" in outcome.skipped
+    assert outcome.path is None and outcome.results == () and census.failed([outcome]) is False
+
+
+def test_a_band_pair_runs_on_an_edition_built_by_the_build_that_registered_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: (FIXTURES / "ecb_eurofxref_2026-12-01_07.xml")
+                        .read_bytes())
+    edition = _deployed_south_africa(tmp_path, "south_africa_post781_edition.html")
+    (outcome,) = census.run(edition, checks=census.by_name(["fx-zar"]), out=tmp_path / "records",
+                            now=datetime(2026, 12, 9, 6, 10, tzinfo=timezone.utc), label="run48240291929")
+    assert outcome.skipped is None and outcome.crashed is None
+    rows = [json.loads(line) for line in outcome.path.read_text(encoding="utf-8").splitlines()]
+    assert all("London-day range" not in (row["explanation"] or "") or row["result"] != "not checked"
+               for row in rows)
