@@ -92,12 +92,18 @@ def test_three_consecutive_not_checked_sessions_make_a_dead_check(tmp_path):
     assert streak.reason == "CEPEA answered 503" and not streak.opens_at_record_start
 
 
-def test_not_yet_published_never_counts_and_breaks_the_streak(tmp_path):
-    # The check reached its publisher, which had not posted: the check is alive.
-    sessions(tmp_path, ["not checked", "not checked", "not yet published", "not checked", "not checked"])
-    assert streaks(tmp_path) == {}
+def test_not_yet_published_never_counts_neither_extending_nor_breaking(tmp_path):
+    # #771: "`not yet published` inside its retry cap is not `not checked` and
+    # never counts" — neutral, like a session with no edition.
+    sessions(tmp_path, ["not checked", "not yet published", "not checked", "not yet published"])
+    assert streaks(tmp_path) == {}  # 2 not-checked sessions
+    sessions(tmp_path, [None, None, None, None, "not checked"])
+    streak = streaks(tmp_path)[("cepea", *CEPEA)]
+    assert (streak.sessions, streak.first_session, streak.last_session) == (3, _session(0), _session(4))
     sessions(tmp_path / "b", ["not yet published"] * 5)
     assert streaks(tmp_path / "b") == {}
+    sessions(tmp_path / "c", ["not checked", "not checked", "not yet published", "pass", "not checked"])
+    assert streaks(tmp_path / "c") == {}  # the pass still breaks it
 
 
 @pytest.mark.parametrize("result", ["pass", "discrepancy", "metadata fail", "unverifiable", "nothing to verify",

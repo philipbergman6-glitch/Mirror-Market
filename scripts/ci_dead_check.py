@@ -27,11 +27,15 @@ last retry wins, as in ``ci_verify.read_history``):
 - ``not checked`` → extends the streak;
 - a crashed check, or an edition that could not be read → every number of
   the check is unchecked: extends every one of its streaks;
+- ``not yet published`` never counts (#771): it neither extends nor breaks,
+  like a session with no edition. CEPEA, AMS, JSE MTM and the ECB/PTAX FX
+  checks turn an overdue publication into ``not checked`` themselves, so a
+  publisher gone for good escalates; ``dce`` (page date past DCE's last trade
+  date) and ``magyp`` (no DINEM circular yet) have no due time and can stay
+  ``not yet published`` forever, which this relay never sees;
 - any other result breaks it. ``pass``, ``discrepancy``, ``metadata fail``
   and ``recomputed; legs not yet verified`` were graded; ``unverifiable`` and
-  ``nothing to verify`` are the check working as designed; ``not yet
-  published`` means the check reached its publisher, which had not posted
-  yet — inside its retry cap or past it, it never counts as ``not checked``;
+  ``nothing to verify`` are the check working as designed;
 - a number the check did not write on an edition it ran on breaks it (the
   check works; the number is not displayed, or a crash record's check-level
   series is no longer needed);
@@ -68,6 +72,7 @@ from verify import record  # noqa: E402
 DEAD_LABEL = "ci-dead-check"
 DEAD_TITLE = "CI: dead check — verification not checked for consecutive sessions"
 NOT_CHECKED = "not checked"
+NOT_YET_PUBLISHED = "not yet published"
 
 Key = tuple[str, str, str]  # (check, stratum, series)
 
@@ -185,20 +190,23 @@ def dead_checks(outcomes: Sequence[Outcome], *, threshold: int | None = None) ->
         ordered = [days[d] for d in sorted(days)]
         keys = sorted({k for o in newest.values() if o.check == check for k in o.numbers})
         for stratum, series in keys:
-            reasons: list[str | None] = []  # newest session first
+            unchecked: list[tuple[date, str | None]] = []  # (session, reason), newest first
+            broken = False
             for o in reversed(ordered):
                 if o.unchecked_whole is not None:
-                    reasons.append(o.unchecked_whole)
+                    unchecked.append((o.published_at.date(), o.unchecked_whole))
                     continue
                 result, why = o.numbers.get((stratum, series), (None, None))
+                if result == NOT_YET_PUBLISHED:
+                    continue  # never counts: neither extends nor breaks (#771)
                 if result != NOT_CHECKED:
+                    broken = True
                     break
-                reasons.append(why)
-            length = len(reasons)
-            if length >= threshold:
+                unchecked.append((o.published_at.date(), why))
+            if len(unchecked) >= threshold:
                 out[(check, stratum, series)] = Streak(
-                    check, stratum, series, length, ordered[-length].published_at.date(),
-                    ordered[-1].published_at.date(), reasons[0], opens_at_record_start=length == len(ordered),
+                    check, stratum, series, len(unchecked), unchecked[-1][0], unchecked[0][0], unchecked[0][1],
+                    opens_at_record_start=not broken,
                 )
     return out
 
