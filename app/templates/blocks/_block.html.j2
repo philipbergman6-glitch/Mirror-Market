@@ -22,6 +22,8 @@
   <div class="empty-state state-{{ block.state }}">
     <span class="es-label">{% if block.state == 'absent' %}no source{% else %}no data{% endif %}</span>
     {{ block.reason }}
+    {#- AL13 #653: a number withheld on its accuracy record links the ledger row that withheld it. -#}
+    {%- for href in block.extra.withheld_ledger or [] %} <a href="{{ root|default('') }}{{ href }}">accuracy ledger row</a>{% endfor %}
   </div>
   {% endif %}
 </section>

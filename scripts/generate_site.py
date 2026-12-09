@@ -559,7 +559,47 @@ def _write_private_workstation(ctx, now, render) -> None:
         log.warning("could not write the private workstation edition", exc_info=True)
 
 
-def _render_market(output_dir: Path, nav: list[dict], *, slug: str, markets, tiers, ctx, now) -> Path:
+def verification_withholdings(
+    records_dir: str | Path | None = None, *, now: datetime | None = None,
+) -> tuple[tuple, frozenset[str]]:
+    """The prints the committed accuracy records withhold (AL13 #653), read once per site build,
+    and the ledger-row anchors ``accuracy.html`` will render (a withheld block links only those).
+
+    Never fails the build: records that cannot be read withhold nothing and
+    say so loudly (an error in the build log and an annotation on the run),
+    as the accuracy ledger's own refusal does. A withholding no block route
+    covers is shown, and said the same way.
+    """
+    import config
+    from app import accuracy_ledger, verification_response
+
+    directory = Path(records_dir) if records_dir is not None else config.VERIFICATION_RECORDS_DIR
+    try:
+        assessment = verification_response.assess_directory(directory)
+        ledger = accuracy_ledger.ledger_from(directory, now=now or datetime.now(timezone.utc))
+    except Exception as exc:  # noqa: BLE001 — a verification result never fails the build (spec #639)
+        detail = " ".join(f"{type(exc).__name__}: {exc}".split())  # one line: an annotation ends at a newline
+        log.error("ACCURACY WITHHOLDING NOT APPLIED: %s", detail, exc_info=True)
+        print(f"::error title=Accuracy withholding not applied::{detail}", flush=True)
+        return (), frozenset()
+    anchors = frozenset(row["anchor"] for row in ledger["data"]["discrepancies"] if row.get("anchor")) \
+        if ledger["state"] == "ok" else frozenset()
+    for each in assessment.unroutable():
+        page, stratum, series = each.key
+        detail = (f"{series} on {page} (stratum {stratum}, as of {each.observation_date}) is due to be "
+                  "withheld but no block route covers it (config.VERIFY_WITHHOLD_ROUTES): it is still shown")
+        log.error("ACCURACY WITHHOLDING NOT APPLIED: %s", detail)
+        print(f"::error title=Accuracy withholding not applied::{detail}", flush=True)
+    for each in assessment.withholdings:
+        if each.route is not None:
+            log.warning("accuracy withholding due: %s", each.reason)
+    return assessment.withholdings, anchors
+
+
+def _render_market(output_dir: Path, nav: list[dict], *, slug: str, markets, tiers, ctx, now,
+                   withholdings: tuple = (), ledger_anchors: frozenset[str] = frozenset()) -> Path:
+    from app.verification_response import withhold_blocks
+
     market = markets[slug]
     tier = tiers[slug]
     relpath = market.url
@@ -567,6 +607,9 @@ def _render_market(output_dir: Path, nav: list[dict], *, slug: str, markets, tie
 
     block_ids = BLOCK_IDS if tier.tier == TIER_PAGE else BRIEF_BLOCK_IDS
     blocks = build_blocks(market, tier, ctx, markets=markets, block_ids=block_ids)
+    # AL13 #653: a print the accuracy records withhold renders its block's
+    # labelled empty state, with the reason and the ledger row it rests on.
+    blocks = withhold_blocks(blocks, slug, withholdings, ledger_anchors=ledger_anchors)
 
     html = _env().get_template(TEMPLATE_BY_TIER[tier.tier]).render(
         market=market,
@@ -648,12 +691,14 @@ def generate_site(
         ("workstation", "workstation.html", _render_workstation, {"ctx": ctx, "now": now}),
         ("opportunities", "opportunities.html", _render_opportunities, {"ctx": ctx, "now": now}),
     ]
+    withholdings, ledger_anchors = verification_withholdings(now=now)
     for slug, market in markets.items():
         pages.append((
             f"market:{slug}",
             market.url,
             _render_market,
-            {"slug": slug, "markets": markets, "tiers": tiers, "ctx": ctx, "now": now},
+            {"slug": slug, "markets": markets, "tiers": tiers, "ctx": ctx, "now": now,
+             "withholdings": withholdings, "ledger_anchors": ledger_anchors},
         ))
 
     # The ledger links a record's page only while the edition publishes it.

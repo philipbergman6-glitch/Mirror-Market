@@ -60,6 +60,7 @@ from dataclasses import fields
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import config
 from pricing.policy import scan
@@ -123,6 +124,23 @@ _GRADED = ("pass", "discrepancy", "metadata fail")
 # not all verified is not a pass either (AL9 #648, owner rule). Worst first.
 WORDS = (vrecord.RECOMPUTED, "nothing to verify")
 _DISCREPANT = ("discrepancy", "metadata fail")
+
+
+# AL13 #653: the label the verify workflow's relay files an unexplained material
+# discrepancy under (scripts/ci_accuracy_discrepancy.py), beside backlog:integrity.
+DISCREPANCY_LABEL = "accuracy-discrepancy"
+
+
+def ledger_anchor(page: str, stratum: str, series: str) -> str:
+    """The id of a number's newest discrepancy row (section 03). Stable across passes, so a
+    withheld block, a briefing signal and the auto-filed issue can all link the same row."""
+    digest = hashlib.sha256(f"{page}\n{stratum}\n{series}".encode()).hexdigest()
+    return f"d-{digest[:12]}"
+
+
+def issue_search_url(anchor: str) -> str:
+    """The auto-filed issue for a number, found by the anchor its title carries."""
+    return f"{config.GITHUB_REPO_URL}/issues?q=" + quote(f'is:issue label:{DISCREPANCY_LABEL} "{anchor}"')
 
 
 def _material_unexplained(row: dict[str, Any]) -> bool:
@@ -424,6 +442,22 @@ def _sample(row: dict[str, Any], pass_of: dict[str, dict[str, Any]],
     }
 
 
+def _discrepancy_rows(rows: list[dict[str, Any]], pass_of: dict[str, dict[str, Any]],
+                      known_pages: frozenset[str]) -> list[dict[str, Any]]:
+    """Section 03's rows, newest first. A number's newest row carries its anchor; an unexplained
+    material row with no issue named on the record links the issue the verify workflow filed."""
+    out, anchored = [], set()
+    for row in rows:
+        key = (row["page"], row["stratum"], row["series"])
+        sample = _sample(row, pass_of, known_pages)
+        sample["anchor"] = None if key in anchored else ledger_anchor(*key)
+        anchored.add(key)
+        sample["issue_search"] = (issue_search_url(ledger_anchor(*key))
+                                  if _material_unexplained(row) and not row["issue"] else None)
+        out.append(sample)
+    return out
+
+
 def _current(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The newest result for each checked series on each page.
 
@@ -619,7 +653,7 @@ def build_ledger(
             "unexplained_material": unexplained_material,
         },
         "lapsed": lapsed,
-        "discrepancies": [_sample(r, pass_of, known_pages) for r in discrepancies],
+        "discrepancies": _discrepancy_rows(discrepancies, pass_of, known_pages),
         "samples": [_sample(r, pass_of, known_pages) for r in samples],
         "tolerance_versions": tolerance_versions,
     }
