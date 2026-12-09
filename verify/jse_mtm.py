@@ -73,6 +73,7 @@ STRATUM = "10"
 SERIES = "SAFEX soybean (JSE MTM)"
 PUBLISHER = "jse_mtm"
 DEFAULT_PAGE = "markets/south_africa.html"
+BLOCK = "price"  # the located block the card renders in
 DEFAULT_OUT = Path("verification/records")
 UNIT = "ZAR/MT"
 TRANSPORT = "independent document"
@@ -660,7 +661,12 @@ def check(
         ledger_edition=ledger_edition, checked_at=now.astimezone(timezone.utc),
     )
     try:
-        reading = read_block(html.decode("utf-8"))
+        text = html.decode("utf-8")
+        # The price block, withheld (#653) or empty, shows no card: nothing to verify (#792).
+        if (empty := page.empty_block(text, BLOCK)) is not None:
+            ctx.site_edition = empty[0]
+            return [_base(ctx, None, result="nothing to verify", explanation=empty[1].explanation)]
+        reading = read_block(text)
     except (page.PageReadError, UnicodeDecodeError) as exc:
         return [_base(ctx, None, explanation=f"page could not be read: {exc}")]
     ctx.site_edition = reading.site_edition

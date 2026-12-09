@@ -55,6 +55,7 @@ STRATUM = "4"
 SERIES = "Argentina FOB"
 PUBLISHER = "magyp"
 DEFAULT_PAGE = "markets/argentina.html"
+BLOCK = "price"  # the located block the legs render in
 DEFAULT_OUT = Path("verification/records")
 UNIT = "USD/MT"
 TRANSPORT = "independent document"
@@ -509,8 +510,14 @@ def check(
     unread: str | None = None
     site_edition: str | None = None
     legs: list[Leg | Unreadable] = []
+    empty: page.EmptyState | None = None
     try:
-        site_edition, legs = read_block(html.decode("utf-8"))
+        text = html.decode("utf-8")
+        # The price block, withheld (#653) or empty, shows no leg: nothing to verify (#792).
+        if (shown := page.empty_block(text, BLOCK)) is not None:
+            site_edition, empty = shown
+        else:
+            site_edition, legs = read_block(text)
     except (page.PageReadError, UnicodeDecodeError) as exc:
         unread = f"page could not be read: {exc}"
     ctx = _Context(
@@ -521,6 +528,8 @@ def check(
     )
     if unread is not None:
         return [_base(ctx, None, None, explanation=unread)]
+    if empty is not None:
+        return [_base(ctx, None, None, result="nothing to verify", explanation=empty.explanation)]
 
     out: list[record.Record | None] = [None] * len(legs)
     readable: list[tuple[int, Leg, str]] = []

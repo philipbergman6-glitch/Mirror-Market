@@ -437,12 +437,13 @@ def _grade(ctx: _Context, venue: Venue, edition: Path, roots: Sequence[Path]) ->
     section = soup.select_one("section#block-crush")
     if section is None:
         return say(site_edition, explanation="page unreadable: the page has no block-crush section")
-    # The block's own empty state is a direct child (blocks/_block.html.j2); a
-    # nested one (the cash panel's) never withholds the crush.
-    empty = section.find(class_="empty-state", recursive=False)
-    if isinstance(empty, Tag):
-        return say(site_edition, result="nothing to verify",
-                   explanation=f"the crush is withheld: {page.visible_text(empty)}")
+    # The block's own empty state (verify/page.py, #792); the cash panel's nested one never withholds the crush.
+    try:
+        empty = page.own_empty_state(section)
+    except page.PageReadError as exc:
+        return say(site_edition, explanation=f"page unreadable: {exc}")
+    if empty is not None:
+        return say(site_edition, result="nothing to verify", explanation=empty.explanation)
     try:
         block = read_block(section)
         problems = _identity_problems(venue, block)

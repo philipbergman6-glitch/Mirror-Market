@@ -70,6 +70,7 @@ _RANGE = re.compile(r"\bLondon-day range (\S+) – (\S+)")
 _AS_OF = re.compile(r"\bas of (\d{4}-\d{2}-\d{2})\b")
 _STRUCK = re.compile(r"\bstruck at FX (\d{4}-\d{2}-\d{2}) \((\d+)d prior\)")
 _WITHHELD = "USD/MT withheld"
+CURRENCY_BLOCK = "currency"
 
 
 @dataclass(frozen=True)
@@ -89,7 +90,7 @@ class Pair:
     @property
     def reads(self) -> tuple[str, ...]:
         """The located blocks the check reads: the rate, and the legs it moves (its start, #778)."""
-        return (f"{self.market}/currency", f"{self.market}/price")
+        return (f"{self.market}/{CURRENCY_BLOCK}", f"{self.market}/price")
 
     @property
     def registered_with(self) -> tuple[str, ...]:
@@ -607,6 +608,11 @@ def check(
 
     try:
         text = html.decode("utf-8")
+        # The rate's own block, withheld (#653) or empty, shows no rate: nothing to verify (#792).
+        if (empty := page.empty_block(text, CURRENCY_BLOCK)) is not None:
+            stamp, state = empty
+            return [_base(ctx, src, None, None, site_edition=stamp, result="nothing to verify",
+                          explanation=state.explanation)]
         reading = page.read_fx_block(text, series=pair.series)
         soup = BeautifulSoup(text, "html.parser")
         figures = list(reading.figures)

@@ -16,7 +16,7 @@ from datetime import date, datetime, timezone
 
 from bs4 import BeautifulSoup, Tag
 
-from verify.page import PageReadError, site_edition, visible_text
+from verify.page import EmptyState, PageReadError, own_empty_state, site_edition, visible_text
 
 DEFAULT_PAGE = "markets/cbot.html"
 
@@ -93,11 +93,11 @@ class BasisReading:
 
 @dataclass(frozen=True)
 class BasisWithheld:
-    """Block 04 shows its own empty state: the product struck no basis (#791)."""
+    """Block 04 shows its own empty state: withheld (#653), or the product struck no basis (#791)."""
 
     site_edition: str
     stratum: str
-    reason: str          # the empty state's visible text, as shown
+    empty: EmptyState
 
 
 _LOCAL_LEG = re.compile(r"local leg: [A-Z][a-z]{2} loading \((?:band )?(.+?)\)(?: · over (" + _CONTRACT + r"))?$")
@@ -113,17 +113,9 @@ def read_basis(html: str) -> BasisReading | BasisWithheld:
     soup = BeautifulSoup(html, "html.parser")
     edition = site_edition(soup)
     section = _section(soup, "basis")
-    # The block's own empty state is a direct child (blocks/_block.html.j2),
-    # as the crush check reads it (verify/crush.py). A block that withholds and
-    # still locates a figure says two things: refuse it, never pick one.
-    empty = section.find_all(class_="empty-state", recursive=False)
-    if empty:
-        figures = section.select("[data-verify-figure]")
-        if len(empty) != 1 or figures:
-            raise PageReadError(f"the basis block shows {len(empty)} empty states and {len(figures)} located "
-                                "figures, expected one empty state and no figure")
-        return BasisWithheld(site_edition=edition, stratum=str(section["data-verify-stratum"]),
-                             reason=visible_text(empty[0]))
+    # The block's own empty state (verify/page.py, #792): one beside a figure is refused there.
+    if (empty := own_empty_state(section)) is not None:
+        return BasisWithheld(site_edition=edition, stratum=str(section["data-verify-stratum"]), empty=empty)
     dates = sorted(set(_AS_OF.findall(visible_text(section))))
     if len(dates) != 1:
         raise PageReadError(f"the basis block shows {len(dates)} 'as of' dates {dates}, expected exactly one")
@@ -200,6 +192,7 @@ class CrushReading:
     observation_date: str | None     # "all observed YYYY-MM-DD"; None when the legs are not named
     legs: tuple[CrushLeg, ...]
     cash: CashPanel | None           # None when the page renders no cash table
+    empty: EmptyState | None = None  # the block's own empty state: no leg, no cash row (#792)
 
 
 _LEG_LABEL = re.compile(r"^(bean|oil|meal) — (" + _CONTRACT + r")$")
@@ -269,6 +262,9 @@ def read_crush(html: str) -> CrushReading:
     soup = BeautifulSoup(html, "html.parser")
     edition = site_edition(soup)
     section = _section(soup, "crush")
+    if (empty := own_empty_state(section)) is not None:
+        return CrushReading(site_edition=edition, stratum=str(section["data-verify-stratum"]),
+                            observation_date=None, legs=(), cash=None, empty=empty)
     legs = []
     for card in section.select("[data-verify-leg]"):
         labels = card.select(".mc-label")

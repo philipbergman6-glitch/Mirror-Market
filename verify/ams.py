@@ -447,7 +447,7 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     if isinstance(reading, ams_page.BasisWithheld):
         # The product struck no basis (e.g. no same-session board, invariant 8):
         # no number is shown, so none is graded and none is retried (#791).
-        return _withheld(ctx, [], "nothing to verify", f"the basis is withheld: {reading.reason}")
+        return _withheld(ctx, [], "nothing to verify", reading.empty.explanation)
     slot = f"{reading.window} · over {reading.board_contract}" if reading.board_contract else reading.window
     figures = [
         _Figure(SERIES_GULF_LEG, reading.local_native, reading.observation_date, slot),
@@ -541,21 +541,26 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
 # ---------------------------------------------------------------------------
 # ams-zs — stratum 1b
 # ---------------------------------------------------------------------------
-def _zs_figures(html: str) -> tuple[list[tuple[_Figure, str]], list[tuple[str, str]]]:
-    """Every named ZS close on the page with its contract, and (series, why) for each block unread."""
+def _zs_figures(html: str) -> tuple[list[tuple[_Figure, str]], list[tuple[str, str]], list[str]]:
+    """Every named ZS close on the page with its contract, (series, why) for each block unread, and each
+    block's own empty state (its explanation)."""
     figures: list[tuple[_Figure, str]] = []
     unread: list[tuple[str, str]] = []
+    empty: list[str] = []
     try:
         basis = ams_page.read_basis(html)
         # A withheld basis block shows no board leg (#791): nothing of it to grade.
-        if (isinstance(basis, ams_page.BasisReading) and basis.board_contract is not None
-                and basis.board_contract.startswith("ZS")):
+        if isinstance(basis, ams_page.BasisWithheld):
+            empty.append(basis.empty.explanation)
+        elif basis.board_contract is not None and basis.board_contract.startswith("ZS"):
             figures.append((_Figure(SERIES_ZS_BOARD, basis.board, basis.observation_date, basis.board_contract),
                             basis.board_contract))
     except PageReadError as exc:
         unread.append((SERIES_ZS_BOARD, f"basis block: {exc}"))
     try:
         crush = ams_page.read_crush(html)
+        if crush.empty is not None:
+            empty.append(crush.empty.explanation)
         for leg in crush.legs:
             # Owner, #478: AMS's table is never used for ZL or ZM.
             if leg.contract.startswith("ZS"):
@@ -563,7 +568,7 @@ def _zs_figures(html: str) -> tuple[list[tuple[_Figure, str]], list[tuple[str, s
                                 leg.contract))
     except PageReadError as exc:
         unread.append((SERIES_ZS_BEAN, f"crush block: {exc}"))
-    return figures, unread
+    return figures, unread, empty
 
 
 def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | None, url: str,
@@ -573,13 +578,13 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
     ctx, html = _context(edition, page_name, STRATUM_ZS, SERIES_ZS_BOARD, source_identity=SOURCE_IDENTITY_ZS,
                          source_url=url, transport=INDEPENDENT, tolerances_path=tolerances_path, now=now,
                          ledger_edition=ledger_edition)
-    figures, unread = _zs_figures(html)
+    figures, unread, empty = _zs_figures(html)
     records = [ctx.record(series=series, result="not checked", explanation=f"page could not be read: {why}")
                for series, why in unread]
     if not figures:
         if not records:
             records.append(ctx.record(result="nothing to verify",
-                                      explanation="the page shows no named ZS close"))
+                                      explanation="; ".join(["the page shows no named ZS close", *empty])))
         return records
     reports = _reports_3147(document, url, sources, ctx.checked_at)
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, "bean")
@@ -666,6 +671,8 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         crush = ams_page.read_crush(html)
     except PageReadError as exc:
         return _withheld(ctx, [], "not checked", f"page could not be read: {exc}")
+    if crush.empty is not None:
+        return _withheld(ctx, [], "nothing to verify", crush.empty.explanation)
     panel = crush.cash
     if panel is None:
         return _withheld(ctx, [], "nothing to verify", "the page shows no AMS report 3511 cash rows")

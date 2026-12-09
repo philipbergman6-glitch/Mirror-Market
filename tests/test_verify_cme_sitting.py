@@ -219,7 +219,7 @@ def test_a_friday_session_is_final_on_monday():
 def test_a_withheld_basis_block_asks_nothing_for_it():
     start = PAGE.index('<section class="block" data-verify-stratum="5" id="block-basis">')
     end = PAGE.index("</section>", start) + len("</section>")
-    withheld = ('<section id="block-basis" data-verify-stratum="5"><div class="empty-state">no data</div>'
+    withheld = ('<section id="block-basis" data-verify-stratum="5"><div class="empty-state"><span class="es-label">no data</span>none</div>'
                 "</section>")
     records = _sit(SETTLED, raw=_page((PAGE[start:end], withheld)))
     assert ("CBOT basis board leg", "ZSF27") not in _by(records)
@@ -342,7 +342,7 @@ def test_a_page_with_no_named_close_names_no_bulletin_session():
     basis_end = PAGE.index("</section>", basis) + len("</section>")
     raw = _page((PAGE[start:end], '<section id="block-crush" data-verify-stratum="7"></section>'),
                 (PAGE[basis:basis_end], '<section id="block-basis" data-verify-stratum="5">'
-                                        '<div class="empty-state">no data</div></section>'))
+                                        '<div class="empty-state"><span class="es-label">no data</span>none</div></section>'))
     (only,) = _sit({}, raw=raw)
     assert only.result == "nothing to verify"
     assert "None" not in only.source_identity and only.source_vintage is None

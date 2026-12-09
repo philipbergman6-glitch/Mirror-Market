@@ -51,6 +51,7 @@ SCRIPT = "verify/cepea.py"
 STRATUM = "3"
 PUBLISHER = "cepea"
 DEFAULT_PAGE = "markets/brazil.html"
+BLOCK = "price"  # the located block the indicators render in
 DEFAULT_OUT = Path("verification/records")
 TRANSPORT = "independent document"
 SERIES_URL = "https://www.cepea.org.br/br/indicador/series/soja.aspx?id={id}"
@@ -495,7 +496,12 @@ def check(
         ledger_edition=ledger_edition, checked_at=now.astimezone(timezone.utc),
     )
     try:
-        reading = read_cards(html.decode("utf-8"))
+        text = html.decode("utf-8")
+        # The price block, withheld (#653) or empty, shows no indicator: nothing to verify (#792).
+        if (empty := page.empty_block(text, BLOCK)) is not None:
+            return [_base(replace(ctx, site_edition=empty[0]), None, None, result="nothing to verify",
+                          explanation=empty[1].explanation)]
+        reading = read_cards(text)
     except (page.PageReadError, UnicodeDecodeError) as exc:
         return [_base(ctx, None, None, explanation=f"page could not be read: {exc}")]
     ctx = replace(ctx, site_edition=reading.site_edition)

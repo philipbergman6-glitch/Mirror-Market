@@ -34,6 +34,8 @@ SCRIPT = "verify/fx_cny.py"
 STRATUM = "6"
 SERIES = "CNY/USD"
 FOREIGN = "CNY"
+# The located block the rate renders in: withheld (#653) or empty, it shows no rate (#792).
+BLOCK = "currency"
 PUBLISHER = "ecb"
 DEFAULT_PAGE = "markets/dalian.html"
 DEFAULT_OUT = Path("verification/records")
@@ -291,7 +293,12 @@ def check(
     )
 
     try:
-        reading = page.read_fx_block(html.decode("utf-8"), series=SERIES)
+        text = html.decode("utf-8")
+        if (empty := page.empty_block(text, BLOCK)) is not None:
+            stamp, state = empty
+            return [_base(ctx, None, None, site_edition=stamp, result="nothing to verify",
+                          explanation=state.explanation)]
+        reading = page.read_fx_block(text, series=SERIES)
     except (page.PageReadError, UnicodeDecodeError) as exc:
         return _not_checked(ctx, None, [], f"page could not be read: {exc}")
     figures = list(reading.figures)

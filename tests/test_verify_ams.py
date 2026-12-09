@@ -535,7 +535,8 @@ def _withheld_edition(tmp_path: Path, html: str = WITHHELD_PAGE) -> Path:
 def test_a_withheld_basis_block_is_nothing_to_verify_with_the_pages_own_reason(tmp_path):
     (row,) = _gulf(_withheld_edition(tmp_path), now=WITHHELD_NOW)
     assert row.result == "nothing to verify"
-    assert row.explanation.startswith("the basis is withheld: ")
+    # The deployed page labels it 'no data' (the product struck none), not 'withheld' (#653): the record says which.
+    assert row.explanation.startswith("block-basis shows its own empty state, labelled 'no data': ")
     assert "no ZSF27 close is stored for that session (its newest is 2026-12-07)" in row.explanation
     assert row.displayed_value is None and row.observation_date is None
 
@@ -554,7 +555,7 @@ def test_a_basis_block_with_an_empty_state_and_figures_is_not_read(tmp_path):
     # Ambiguous: the block both withholds and shows a basis. Hard-fail, never pick one.
     page = PAGE.replace('<section class="block" data-verify-stratum="5" id="block-basis">',
                         '<section class="block" data-verify-stratum="5" id="block-basis">'
-                        '<div class="empty-state state-empty">withheld</div>', 1)
+                        '<div class="empty-state state-empty"><span class="es-label">withheld</span>held</div>', 1)
     assert page != PAGE
     (row,) = _gulf(_withheld_edition(tmp_path, page))
     assert row.result == "not checked" and "could not be read" in row.explanation
