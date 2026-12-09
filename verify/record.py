@@ -94,6 +94,10 @@ def _validate(record: Record) -> None:
     require(bool(record.tolerance_version), "no tolerance_version")
     require(record.publisher is None or record.publisher in publishers.PUBLISHER_ATTRIBUTION,
             f"no attribution recorded for verifying publisher {record.publisher!r}: refusing to guess")
+    if record.stratum == "1":
+        # AL11 #651: stratum 1 is the weekly human CME read; a script never
+        # fills it, so a week with no sitting stays "not checked".
+        require(record.verifier.startswith("human ("), "a stratum-1 record is a person's CME read (human (XX))")
     if record.result in ("discrepancy", "metadata fail"):
         require(record.material is not None, "a discrepancy must say whether it is material")
         require(record.disposition is not None, "a discrepancy must say explained or unexplained")

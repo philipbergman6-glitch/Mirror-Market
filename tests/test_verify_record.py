@@ -59,7 +59,9 @@ FORMERLY_WITHHELD_STRATA = ["1", "1b", "2", "3", "3u", "10"]
 
 @pytest.mark.parametrize("stratum", FORMERLY_WITHHELD_STRATA)
 def test_every_displayed_series_value_is_committed(stratum):
-    out = record.committed(replace(BASE, stratum=stratum, publisher="usda_ams"))
+    # Stratum 1 is a person's CME read (AL11 #651): its records carry a human verifier.
+    verifier = "human (PB)" if stratum == "1" else BASE.verifier
+    out = record.committed(replace(BASE, stratum=stratum, publisher="usda_ams", verifier=verifier))
     assert out["displayed_value"] == "3,081.00"
 
 
