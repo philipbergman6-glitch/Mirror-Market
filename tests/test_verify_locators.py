@@ -263,7 +263,7 @@ def test_the_cme_sitting_reads_the_product_rendered_cash_panels_board_closes(cas
     html = ('<html><head><meta name="mirror-market-generated-at" content="2026-10-05T19:24:28+00:00"></head>'
             f'<body><section id="block-crush" data-verify-stratum="7">{inner}</section></body></html>')
     closes, unread = cme_sitting.read_closes(html)
-    assert unread == [("CBOT basis board leg", "the page has no block-basis section")]  # the crush alone
+    assert [series for series, _ in unread] == ["CBOT basis board leg"]  # the page is the crush alone
     shown = {(b["contract"], round(b["usd_mt"], 1)) for r in panel["data"]["rows"] for b in r["board"]
              if b["usd_mt"] is not None}
     assert shown and {(c.contract, c.shown.value) for c in closes} == shown

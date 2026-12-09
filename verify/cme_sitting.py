@@ -234,18 +234,12 @@ def _cash_board(html: str) -> list[Close]:
 
 
 def _board_leg(html: str) -> tuple[list[Close], list[tuple[str, str]]]:
-    soup = BeautifulSoup(html, "html.parser")
-    section = soup.select_one("section#block-basis")
-    if section is None:
-        return [], [(SERIES_BOARD_LEG, "the page has no block-basis section")]
-    if section.select_one('[data-verify-figure="board-leg"]') is None:
-        if isinstance(section.find(class_="empty-state", recursive=False), Tag):
-            return [], []  # nothing displayed: the block is withheld on this edition
-        return [], [(SERIES_BOARD_LEG, "the basis block shows neither a located board leg nor its empty state")]
     try:
         basis = ams_page.read_basis(html)
     except PageReadError as exc:
         return [], [(SERIES_BOARD_LEG, f"basis block: {exc}")]
+    if isinstance(basis, ams_page.BasisWithheld):
+        return [], []  # nothing displayed: the block shows its own empty state (#791)
     if basis.board_contract is None:
         return [], []  # a continuous board leg is no named-contract close
     return [Close(SERIES_BOARD_LEG, basis.board_contract, basis.board, basis.observation_date)], []
