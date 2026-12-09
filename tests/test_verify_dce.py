@@ -262,6 +262,45 @@ def test_a_date_after_dce_last_trade_date_is_not_yet_published(tmp_path):
     assert rows["DCE Soybean No.2"].result == "pass"  # 12-07 is out
 
 
+# #796: DCE closes at 15:00 Beijing (07:00 UTC) and posts the session's quotes the
+# same day; a date still missing a day after its close is overdue, never pending forever.
+
+def test_a_date_still_unpublished_just_before_its_due_time_is_not_yet_published(tmp_path):
+    copy = _saved_copy(tmp_path, max_trade_date="20261207")
+    just_before = datetime(2026, 12, 9, 6, 59, tzinfo=timezone.utc)  # 12-08 15:00 Beijing + 24 h = 12-09 07:00 UTC
+    oil = _by_series(_check(tmp_path, source=dce.SavedDce(copy), now=just_before))["DCE Soybean Oil"]
+    assert oil.result == "not yet published"
+    assert "due by 2026-12-09T07:00Z" in oil.explanation
+
+
+def test_a_date_still_unpublished_past_its_due_time_is_not_checked_with_the_due_time(tmp_path):
+    copy = _saved_copy(tmp_path, max_trade_date="20261207")
+    due = datetime(2026, 12, 9, 7, 0, tzinfo=timezone.utc)
+    rows = _by_series(_check(tmp_path, source=dce.SavedDce(copy), now=due))
+    for series in ("DCE Soybean Oil", "DCE crush bean leg"):
+        assert rows[series].result == "not checked"
+        assert rows[series].explanation.startswith("source stale: DCE's last published trade date is 2026-12-07")
+        assert "2026-12-08, the date the page shows, was due by 2026-12-09T07:00Z" in rows[series].explanation
+    assert rows["DCE Soybean No.2"].result == "pass"  # 12-07 is published: graded as before
+
+
+def test_a_holiday_between_dce_last_date_and_the_shown_date_does_not_make_it_overdue(tmp_path):
+    # Golden Week 2026 closed DCE 1-7 Oct (DCE notice 2025-12-17): its last trade date
+    # before is 30 Sep. The first session after, 8 Oct, is due a day after its own
+    # close, however many closed days lie between, so no DCE calendar is needed.
+    copy = _saved_copy(tmp_path, max_trade_date="20260930")
+
+    def after_golden_week(html: str) -> str:
+        return html.replace("as of 2026-12-07", "as of 2026-10-08").replace("as of 2026-12-08", "as of 2026-10-08")
+
+    pending = _by_series(_check(tmp_path, edit=after_golden_week, source=dce.SavedDce(copy),
+                                now=datetime(2026, 10, 8, 12, 0, tzinfo=timezone.utc)))
+    assert {r.result for r in pending.values()} == {"not yet published"}
+    late = _by_series(_check(tmp_path, edit=after_golden_week, source=dce.SavedDce(copy),
+                             now=datetime(2026, 10, 9, 7, 0, tzinfo=timezone.utc)))
+    assert {r.result for r in late.values()} == {"not checked"}
+
+
 class _Down:
     def max_trade_date(self) -> date:
         raise dce.SourceUnavailable("DCE's anti-bot check refused the headless browser (HTTP 400)")
