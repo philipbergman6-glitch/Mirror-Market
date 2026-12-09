@@ -609,7 +609,12 @@ def _render_market(output_dir: Path, nav: list[dict], *, slug: str, markets, tie
     blocks = build_blocks(market, tier, ctx, markets=markets, block_ids=block_ids)
     # AL13 #653: a print the accuracy records withhold renders its block's
     # labelled empty state, with the reason and the ledger row it rests on.
-    blocks = withhold_blocks(blocks, slug, withholdings, ledger_anchors=ledger_anchors)
+    try:
+        blocks = withhold_blocks(blocks, slug, withholdings, ledger_anchors=ledger_anchors)
+    except Exception as exc:  # noqa: BLE001 — a verification result never fails the build (spec #639)
+        detail = " ".join(f"{slug}: {type(exc).__name__}: {exc}".split())
+        log.error("ACCURACY WITHHOLDING NOT APPLIED: %s", detail, exc_info=True)
+        print(f"::error title=Accuracy withholding not applied::{detail}", flush=True)
 
     html = _env().get_template(TEMPLATE_BY_TIER[tier.tier]).render(
         market=market,

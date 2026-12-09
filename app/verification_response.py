@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 import config
-from app.accuracy_ledger import LedgerRecordError, ledger_anchor, load_records
+from app.accuracy_ledger import LedgerRecordError, ledger_anchor, load_records, material_unexplained
 from app.blocks import STATE_EMPTY, Block
 from verify import publishers
 
@@ -71,11 +71,6 @@ _DATE_KEYS = ("as_of", "week_end")
 
 class AssessmentRefused(ValueError):
     """The committed records cannot be read: nothing is withheld on them, and the caller says so."""
-
-
-def material_unexplained(row: dict[str, Any]) -> bool:
-    return row["result"] in ("discrepancy", "metadata fail") and row["material"] is True \
-        and row["disposition"] == "unexplained"
 
 
 def immaterial_exact(row: dict[str, Any]) -> bool:

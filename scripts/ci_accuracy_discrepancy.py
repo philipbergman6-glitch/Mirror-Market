@@ -114,10 +114,15 @@ def _markers(text: str) -> list[tuple[str, response.SeriesKey, str]]:
             payload = json.loads(raw)
             key = tuple(str(part) for part in payload["key"])
             state = str(payload["state"])
-        except (json.JSONDecodeError, KeyError, TypeError):
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            print(f"::warning title=Unreadable accuracy issue marker::{type(exc).__name__}: {exc} — "
+                  "the marker is ignored, so its issue may be duplicated or left as it is")
             continue
-        if len(key) == 3:
-            out.append((kind, (key[0], key[1], key[2]), state))
+        if len(key) != 3:
+            print(f"::warning title=Unreadable accuracy issue marker::key {list(key)} is not page, stratum, "
+                  "series — ignored")
+            continue
+        out.append((kind, (key[0], key[1], key[2]), state))
     return out
 
 

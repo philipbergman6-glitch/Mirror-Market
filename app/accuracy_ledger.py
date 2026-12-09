@@ -143,7 +143,7 @@ def issue_search_url(anchor: str) -> str:
     return f"{config.GITHUB_REPO_URL}/issues?q=" + quote(f'is:issue label:{DISCREPANCY_LABEL} "{anchor}"')
 
 
-def _material_unexplained(row: dict[str, Any]) -> bool:
+def material_unexplained(row: dict[str, Any]) -> bool:
     return row["result"] in _DISCREPANT and row["material"] is True and row["disposition"] == "unexplained"
 
 
@@ -453,7 +453,7 @@ def _discrepancy_rows(rows: list[dict[str, Any]], pass_of: dict[str, dict[str, A
         sample["anchor"] = None if key in anchored else ledger_anchor(*key)
         anchored.add(key)
         sample["issue_search"] = (issue_search_url(ledger_anchor(*key))
-                                  if _material_unexplained(row) and not row["issue"] else None)
+                                  if material_unexplained(row) and not row["issue"] else None)
         out.append(sample)
     return out
 
@@ -499,7 +499,7 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         "immaterial": sum(r["result"] in _DISCREPANT and r["material"] is False for r in in_window),
         "material_explained": sum(r["result"] in _DISCREPANT and r["material"] is True
                                   and r["disposition"] == "explained" for r in in_window),
-        "material_unexplained": sum(_material_unexplained(r) for r in in_window),
+        "material_unexplained": sum(material_unexplained(r) for r in in_window),
         "unverifiable": sum(r["result"] == "unverifiable" for r in in_window),
         "not_yet_published": sum(r["result"] == "not yet published" for r in in_window),
         "not_checked": sum(r["result"] == "not checked" for r in in_window),
@@ -607,13 +607,13 @@ def build_ledger(
             word_counts[row["result"]] += 1
         else:
             pill_counts[pill] += 1
-    unexplained_material = sum(_material_unexplained(row) for row in current)
+    unexplained_material = sum(material_unexplained(row) for row in current)
     checked_editions = sorted({row["site_edition"] for row in current if row["site_edition"]})
 
     discrepancies = [
         row for row in rows
         if row["result"] in _DISCREPANT and (
-            window_start <= _window_day(row) <= today or _material_unexplained(row))
+            window_start <= _window_day(row) <= today or material_unexplained(row))
     ]
     discrepancies.sort(key=lambda r: (_parse_instant(r["verified_at"], "record"), r["stratum"], r["series"]),
                        reverse=True)
