@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -123,3 +124,27 @@ def public_freshness(layer: str, row: Mapping[str, Any] | None) -> dict[str, Any
     # convention every freshness surface already applies to it.
     status = row.get("status")
     return {"layer_name": layer, "status": status if isinstance(status, str) and status else "success"}
+
+
+def public_freshness_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Every public layer's ``data_freshness`` row in ``conn``, capped to the rows it holds (#775).
+
+    For a surface that ships the whole table rather than one layer — the world
+    edition's layer health (``world/export_world.freshness``,
+    ``world/mods/export_overnight.health``). Read raw, not through
+    ``pipeline.query.read_freshness``, whose parser coerces a malformed stamp to
+    NaT ("never learned"); a malformed stamp here raises in the cap instead
+    (``pipeline.layer_rows.LayerRowsError``). An empty cell (a CSV import's
+    blank) is NULL. Private layers are left out whole. Ordered by layer name.
+    """
+    from pipeline import layer_rows
+
+    cursor = conn.execute("SELECT * FROM data_freshness ORDER BY layer_name")
+    names = [column[0] for column in cursor.description]
+    out: list[dict[str, Any]] = []
+    for values in cursor.fetchall():
+        row = {name: (None if value == "" else value) for name, value in zip(names, values, strict=True)}
+        if is_private(str(row["layer_name"])):
+            continue
+        out.append(layer_rows.cap_row(conn, row))
+    return out

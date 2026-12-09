@@ -34,8 +34,10 @@ Imports nothing from the pipeline: the store's own write path imports it.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
+from typing import Any
 
 import config
 
@@ -295,6 +297,45 @@ def read_stamps(conn: sqlite3.Connection, layer: str) -> Stamps | None:
     status, last_success, last_attempt, observed_at = row
     capped = cap(observed_at, last_success, rows_held(conn, layer))
     return Stamps(status, capped.last_success, last_attempt, capped.observed_at, capped.note)
+
+
+def cap_row(conn: sqlite3.Connection, row: Mapping[str, Any]) -> dict[str, Any]:
+    """A whole ``data_freshness`` row, as stored, with its two dating stamps capped (#775).
+
+    For readers that ship every column of the row rather than one verdict
+    (the world edition's layer health). Every other column passes as stored;
+    ``freshness_cap`` says what the cap did, as ``read_freshness`` does. The
+    caller's mapping is not changed.
+    """
+    out = dict(row)
+    capped = cap(
+        _text(out.get("observed_at")), _text(out.get("last_success")),
+        rows_held(conn, str(out["layer_name"])),
+    )
+    out["observed_at"], out["last_success"] = capped.observed_at, capped.last_success
+    out["freshness_cap"] = capped.note
+    return out
+
+
+def edition_day(conn: sqlite3.Connection) -> date | None:
+    """The newest capped ``last_success`` day over every layer; ``None`` with none.
+
+    The day an edition built from this database describes: a stamp written by
+    a run whose rows this database lacks cannot move it ahead of the rows (#775).
+    """
+    newest: str | None = None
+    for layer, observed_at, last_success in conn.execute(
+        "SELECT layer_name, observed_at, last_success FROM data_freshness"
+    ):
+        success = cap(_text(observed_at), _text(last_success), rows_held(conn, str(layer))).last_success
+        if success is not None and (newest is None or _day(success) > newest):
+            newest = _day(success)
+    return None if newest is None else date.fromisoformat(newest)
+
+
+def _text(value: object) -> str | None:
+    """A stored stamp as text; NULL and an empty CSV cell are both never learned."""
+    return None if value is None or value == "" else str(value)
 
 
 def _day(value: object) -> str:

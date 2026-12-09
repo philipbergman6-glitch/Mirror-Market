@@ -15,20 +15,20 @@ Every number is the repo's own:
   near-roll suppression (`suppress_near_roll_signals`) has already run there.
 - flows and the prior edition: `analysis.briefing.snapshot.build_snapshot` for today, against
   the archived `briefings` row of the previous edition date.
-- data health: the committed `data_freshness.csv` through `pipeline.public_view.public_freshness`
-  (the same record the Arrival ledger shows), graded with the briefing freshness rule
-  (`config.freshness_limit_days`).
+- data health: the edition DB's `data_freshness` through `pipeline.public_view.public_freshness_rows`,
+  capped to the rows the edition holds (#775; the same record the Arrival ledger shows), graded
+  with the briefing freshness rule (`config.freshness_limit_days`).
 - MATIF rapeseed (`--matif`): the pipeline's Layer 37 call (`fetch_matif_trades`, `clean_matif`,
   `save_matif_futures`) into this copy, read back through `analysis.matif_curve.latest_curve`.
 Nothing converts units here. Hard-fails on anything ambiguous.
 """
 from __future__ import annotations
 
-import csv
 import json
 import math
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 
@@ -302,20 +302,16 @@ def board_session(snap_now: dict, prior: dict) -> dict:
 
 # ── data health ──────────────────────────────────────────────────────────────
 def health() -> list[dict]:
-    from pipeline.public_view import public_freshness
+    from pipeline.public_view import public_freshness_rows
 
     now = EDITION.replace(tzinfo=None)
-    with open(E.REPO / "data" / "history" / "data_freshness.csv", newline="") as fh:
-        rows = sorted(csv.DictReader(fh), key=lambda r: r["layer_name"])
+    # The edition DB, not the committed CSV: after a seed restore the CSV can hold a run's row
+    # whose rows the edition lacks (#774 keeps the seed's own row in the DB, #775 caps the rest).
+    with closing(sqlite3.connect(f"file:{E.DB}?mode=ro", uri=True)) as conn:
+        rows = public_freshness_rows(conn)
     out = []
     for r in rows:
-        r = {k: (v if v != "" else None) for k, v in r.items()}
-        if r["layer_name"] in getattr(config, "PRIVATE_LAYERS", ()):
-            continue
-        pub = public_freshness(r["layer_name"], r)
-        if pub is None:
-            continue
-        pub = E.plain(pub)
+        pub = E.plain(r)
         status = pub.get("status") or "success"
         last = pub.get("last_success")
         age = (now - datetime.fromisoformat(last)).days if last else None

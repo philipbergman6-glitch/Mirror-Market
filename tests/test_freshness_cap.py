@@ -211,3 +211,85 @@ def test_a_row_that_never_succeeded_is_not_given_a_success() -> None:
     capped = cap("2026-12-08", None, Held("2026-12-01"))
 
     assert (capped.observed_at, capped.last_success) == ("2026-12-01", None)
+
+
+# ── #775: whole-row and edition-date readers ─────────────────────────
+
+
+def _skewed_cot(conn: sqlite3.Connection) -> None:
+    """Run B's cot row (observed and succeeded 12-08) over seed A's rows (through 12-01)."""
+    conn.execute(
+        "INSERT INTO cot (Date, commodity, commercial_net) VALUES ('2026-12-01', 'Soybeans', 1.0)"
+    )
+    conn.execute(
+        "INSERT INTO data_freshness (layer_name, last_success, last_attempt, rows_fetched, "
+        "status, observed_at) VALUES ('cot', '2026-12-08 21:00:00', '2026-12-08 21:00:00', 3, "
+        "'success', '2026-12-08')"
+    )
+    conn.commit()
+
+
+def test_a_whole_freshness_row_is_capped_and_says_so(tmp_db: sqlite3.Connection) -> None:
+    """export_world ships every column of the row: the two dating stamps are capped, the rest kept."""
+    from pipeline.layer_rows import cap_row
+
+    _skewed_cot(tmp_db)
+    tmp_db.row_factory = sqlite3.Row
+    row = dict(tmp_db.execute("SELECT * FROM data_freshness").fetchone())
+
+    capped = cap_row(tmp_db, row)
+
+    assert (capped["observed_at"], capped["last_success"]) == ("2026-12-01", "2026-12-01")
+    assert (capped["rows_fetched"], capped["status"]) == (3, "success")
+    assert capped["last_attempt"] == "2026-12-08 21:00:00"
+    assert capped["freshness_cap"] == "clipped: observed 2026-12-08 but the rows held end 2026-12-01"
+    assert row["observed_at"] == "2026-12-08"  # the caller's row is not mutated
+
+
+def test_the_edition_day_is_the_newest_capped_success(tmp_db: sqlite3.Connection) -> None:
+    """Before #775 the world edition date was MAX(last_success) raw: run B's 12-08."""
+    from pipeline.layer_rows import edition_day
+
+    _skewed_cot(tmp_db)
+    tmp_db.execute("INSERT INTO prices (Date, commodity, Close) VALUES ('2026-12-04', 'Soybeans', 1.0)")
+    tmp_db.execute(
+        "INSERT INTO data_freshness (layer_name, last_success, status, observed_at) "
+        "VALUES ('prices', '2026-12-05 03:00:00', 'success', '2026-12-04')"
+    )
+    tmp_db.commit()
+
+    assert edition_day(tmp_db) == date(2026, 12, 5)
+
+
+def test_no_success_anywhere_has_no_edition_day(tmp_db: sqlite3.Connection) -> None:
+    from pipeline.layer_rows import edition_day
+
+    tmp_db.execute(
+        "INSERT INTO data_freshness (layer_name, last_attempt, status) "
+        "VALUES ('cot', '2026-12-08 21:00:00', 'failed')"
+    )
+    tmp_db.commit()
+
+    assert edition_day(tmp_db) is None
+
+
+def test_every_public_row_is_capped_and_private_rows_are_left_out(
+    tmp_db: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The world edition's layer health (export_world, export_overnight) shipped run B's cot row."""
+    import config
+    from pipeline.public_view import public_freshness_rows
+
+    _skewed_cot(tmp_db)
+    tmp_db.execute(
+        "INSERT INTO data_freshness (layer_name, last_success, status, observed_at, keys_returned) "
+        "VALUES ('desk_book', '2026-12-08 21:00:00', 'success', '2026-12-08', '')"
+    )
+    tmp_db.commit()
+    monkeypatch.setattr(config, "PRIVATE_LAYERS", ("desk_book",))
+
+    rows = public_freshness_rows(tmp_db)
+
+    assert [r["layer_name"] for r in rows] == ["cot"]
+    assert (rows[0]["observed_at"], rows[0]["last_success"]) == ("2026-12-01", "2026-12-01")
+    assert rows[0]["freshness_cap"].startswith("clipped:")
