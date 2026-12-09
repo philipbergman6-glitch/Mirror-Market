@@ -13,7 +13,7 @@
 #                    owner's checkout is never pulled, written or switched.
 #   3. seed          CI's verified DB from R2 via the repo's own `scripts/db_snapshot.py pull
 #                    --require-fresh` (history tables cleared; the committed CSVs refill them)
-#  3b. board         main.run(): the repo's fast-refresh layers + contract_bars into that seed
+#  3b. board         main.run(): the repo's fast-refresh layers (contract_bars among them) into that seed
 #   4. archive       the outgoing edition (data/*.json, landed freight files, edition DB) to
 #                    .cache/editions/<stamp>/, for rollback and the before/after report
 #   5. world         export_world.py (copies the seed, imports history CSVs, refreshes the
@@ -207,14 +207,14 @@ pull_seed() {
 step seed pull_seed || die "R2 seed"
 
 # ── 3b. the board on top of the seed ────────────────────────────────────────
-# The repo's own fast refresh (config.FAST_REFRESH_LAYERS: prices, currencies, forward_curve) plus
-# Layer 11b contract_bars, run by main.run() into the clone's seed DB, over the short window the seed
-# allows. The seed can lag the board by a session (the CI board slot may not have run or advanced
-# it); contract_bars is what the briefing's named series, contracts.json and spreads read, and the
-# fast refresh does not carry it. export_world.py then copies this DB.
+# The repo's own fast refresh (config.FAST_REFRESH_LAYERS: prices, currencies, forward_curve and,
+# since #795, Layer 11b contract_bars), run by main.run() into the clone's seed DB, over the short
+# window the seed allows. The seed can lag the board by a session (the CI board slot may not have
+# run or advanced it); contract_bars is what the briefing's named series, contracts.json and
+# spreads read. export_world.py then copies this DB.
 board() {
   in_repo --timeout 900 "$PY" -c 'import sys, main, config
-sys.exit(main.run(layer_keys=tuple(config.FAST_REFRESH_LAYERS) + ("contract_bars",), history_period=main.FAST_REFRESH_HISTORY_PERIOD))' || return 1
+sys.exit(main.run(layer_keys=tuple(config.FAST_REFRESH_LAYERS), history_period=main.FAST_REFRESH_HISTORY_PERIOD))' || return 1
   sqlite3 "$CLONE/data/storage/mirror_market.db" \
     "SELECT 'board: prices to ' || (SELECT MAX(Date) FROM prices WHERE commodity='Soybeans') || ', contract_bars to ' || (SELECT MAX(Date) FROM contract_bars WHERE commodity='Soybeans')"
 }

@@ -112,8 +112,9 @@ jobs:
           fi
 
       # The board on top of the seed, as world/refresh.sh step 3b: the
-      # fast-refresh layers plus Layer 11b contract_bars (the named series
-      # the briefing, contracts and spreads read), over the short window.
+      # fast-refresh layers, which carry Layer 11b contract_bars since #795
+      # (the named series the briefing, contracts and spreads read), over
+      # the short window.
       - name: Refresh the board into the seed
         timeout-minutes: 15
         env:
@@ -121,7 +122,7 @@ jobs:
           OPENMETEO_PROXY_TOKEN: ${{ secrets.OPENMETEO_PROXY_TOKEN }}
         run: >-
           python -c 'import sys, config, main;
-          sys.exit(main.run(layer_keys=tuple(config.FAST_REFRESH_LAYERS) + ("contract_bars",),
+          sys.exit(main.run(layer_keys=tuple(config.FAST_REFRESH_LAYERS),
           history_period=config.FAST_REFRESH_HISTORY_PERIOD))'
 
       # Into $WORLD_BOOKS/sessions/<session>/, the layout world.build's

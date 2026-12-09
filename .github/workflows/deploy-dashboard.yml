@@ -553,8 +553,8 @@ jobs:
       # The *verified seed* (#453), kept in R2: a dated archive
       # (daily/YYYY-MM-DD/run-<id>.db.gz, never overwritten) and then
       # verified/latest.db.gz, which the next daily build and the next fast
-      # refresh both restore. refresh-prices.yml fetches three layers and
-      # reads the other twenty-six from whatever the database already holds,
+      # refresh both restore. refresh-prices.yml fetches four layers and
+      # reads the rest from whatever the database already holds,
       # so without a seed a fast refresh would render a site missing PSD,
       # weather, COT and crop progress — refused by its regression gate
       # either way; the seed is what makes the fast path *useful* rather

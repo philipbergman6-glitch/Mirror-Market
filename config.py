@@ -231,8 +231,15 @@ PRIVATE_LAYERS: tuple[str, ...] = ()
 #                   blackout is the standing example).
 #   india_domestic— shares that hazard, and re-reads a month per call.
 #
+# contract_bars (Layer 11b) is here by owner decision 2026-12-09 (#795): the
+# Gulf basis strikes on the named contract's own close, so a fast edition
+# without it showed the crush on session D and withheld the basis for want of
+# the same contract's D close. It re-reads each listed contract in full
+# (period="max", not the short window): that is how the layer self-heals, and
+# its cost on this path is measured in LATENCY.md §4.
+#
 # So: what moves, and only what moves.
-FAST_REFRESH_LAYERS = ("prices", "currencies", "forward_curve")
+FAST_REFRESH_LAYERS = ("prices", "currencies", "forward_curve", "contract_bars")
 
 # History is already stored and re-downloading it is the entire cost above. A
 # month covers any weekend-plus-holiday gap the fast path could need to backfill
