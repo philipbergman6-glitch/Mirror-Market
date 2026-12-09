@@ -503,8 +503,8 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         "attribution": publishers.attribution(publisher) if publisher else None,
         "counts": counts,
         # AL12 #652: the same window's records by event class, in the record vocabulary's own order.
-        "event_classes": [{"label": name, "count": n} for name in vrecord.EVENT_CLASSES
-                          if (n := sum(r["event_class"] == name for r in in_window))],
+        "event_classes": [{"label": event, "count": n} for event in vrecord.EVENT_CLASSES
+                          if (n := sum(r["event_class"] == event for r in in_window))],
         "tolerance": _say(newest_graded["tolerance"]) if newest_graded else None,
         "threshold": _number(newest_graded["threshold"], 2) if newest_graded else None,
         "last_checked": _instant_label(_parse_instant(newest["verified_at"], "record")),

@@ -12,16 +12,18 @@ print: every event when it happens, never a weekly quota.
    session between one pair of snapshots are one event.
 2. **What has been done.** The event logs already committed under
    ``verification/events/`` (``--history``). An event whose check left a
-   ``not checked`` record is retried while it is inside the lookback.
+   ``not checked`` or ``not yet published`` record is retried while it is
+   inside the lookback.
 3. **Which edition displayed the old print.** A deploy commits its snapshot
    before it publishes, so the edition that displayed the old print is the
-   first one published from the old snapshot's commit up to the new one's.
+   first one published from the table's last commit holding it up to the
+   commit of the new one.
    Where none was published in between, the log says so and no record is
    written: nothing displayed the old print.
 4. **The check.** Every scripted check of the table's strata runs on that
-   edition's own Pages artifact. Its records dated the revised session are
-   kept, tagged ``provider_revision`` or ``pre_final_capture`` with both
-   prints in the explanation. A ``pre_final_capture`` is never a pass (as the
+   edition's own Pages artifact. Its records dated the revised session (and,
+   for a CBOT bar, naming the revised contract) are kept, tagged
+   ``provider_revision`` or ``pre_final_capture`` with both prints in the explanation. A ``pre_final_capture`` is never a pass (as the
    CME sitting grades it, #651): a pass becomes ``discrepancy``, immaterial,
    explained. A stratum with no scripted check (stratum 1: the weekly human
    CME sitting) is named in the log.
@@ -83,6 +85,28 @@ class Event:
     def note(self) -> str:
         """Both prints of every revision, for the record's explanation."""
         return "; ".join(r.both_prints for r in self.revisions)
+
+
+    @property
+    def contracts(self) -> frozenset[str]:
+        return frozenset(r.contract for r in self.revisions if r.contract)
+
+    @property
+    def what(self) -> str:
+        named = f"for {' / '.join(sorted(self.contracts))} " if self.contracts else ""
+        return f"{named}dated {self.first.session}"
+
+    @property
+    def slug(self) -> str:
+        """Unique per event in one run: the new snapshot, the table and the session."""
+        return f"{self.first.after.sha[:12]}-{self.first.table}-{self.first.session}"
+
+    def is_about(self, row: record.Record) -> bool:
+        """Whether a record is of this event's print: its session, and its contract where the table names one."""
+        if row.observation_date != self.first.session:
+            return False
+        shown = events.contracts_named(f"{row.series} {row.contract_or_window or ''}")
+        return not self.contracts or bool(self.contracts.intersection(shown))
 
 
 def group(found: Sequence[revisions.Revision]) -> list[Event]:
@@ -147,15 +171,15 @@ def execute(event: Event, edition: ci_verify.Edition, gh: ci_verify.GitHub, *, o
                 continue
             rows = [record.Record(**row) for row in record.read(outcome.path)]
             # The check graded the whole page; the event is about one session's print.
-            kept = [_retag(row, event) for row in rows
-                    if row.observation_date == event.first.session or row.result == "not checked"]
+            kept = [_retag(row, event) for row in rows if event.is_about(row) or row.result == "not checked"]
             if not kept:
                 written[outcome.check] = {
                     "records": None, "results": [],
-                    "skipped": f"the edition displays no {outcome.check} number dated {event.first.session}"}
+                    "skipped": (f"the edition displays no {outcome.check} number {event.what}; earlier "
+                                "editions were not searched")}
                 continue
             path = record.write(kept, out / "records" / stamp.strftime("%Y-%m-%d"),
-                                f"{stamp:%Y%m%dT%H%M%S%fZ}-event-{outcome.check}-{label}-{event.first.after.sha[:12]}")
+                                f"{stamp:%Y%m%dT%H%M%S%fZ}-event-{outcome.check}-{label}-{event.slug}")
             written[outcome.check] = {"records": path.relative_to(out).as_posix(),
                                       "results": [row.result for row in kept], "skipped": None}
     return written
@@ -236,9 +260,10 @@ def main(argv: Sequence[str] | None = None, *, gh: ci_verify.GitHub | None = Non
             where = f"{edition.workflow} run {edition.run_id}"
         if edition is not None and mine:
             entry["checks"] = execute(event, edition, gh, out=args.out, now=now, history=args.history, checks=mine)
-            unchecked = any("not checked" in done_["results"] for done_ in entry["checks"].values())
-            entry["closed"] = not unchecked  # retried by the next run while inside the lookback
-            failed = failed or unchecked
+            results = {result for written in entry["checks"].values() for result in written["results"]}
+            # Retried by the next run while inside the lookback, as the census retries (not yet published too).
+            entry["closed"] = not ci_verify.RETRY_RESULTS.intersection(results)
+            failed = failed or "not checked" in results
         entries.append(entry)
         shown = entry["checks"] or {"—": {"results": [], "skipped": entry["note"]}}
         for name, outcome in shown.items():

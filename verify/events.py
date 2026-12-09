@@ -158,6 +158,19 @@ def _roll(row: record.Record, prior: Prior) -> record.Record:
                   f"session on record ({before['observation_date']}) displayed {was}")
 
 
+def _adjacent(earlier: str, row: record.Record) -> bool:
+    """Whether ``earlier`` is the weekday right before the record's session.
+
+    Only then is the record's session known to be the roll session itself: a
+    caption is owed on the roll day, and a day with no record in between
+    could have carried it.
+    """
+    assert row.observation_date is not None
+    day = date.fromisoformat(row.observation_date)
+    back = 3 if day.weekday() == 0 else 1
+    return date.fromisoformat(earlier) == day - timedelta(days=back)
+
+
 def _window(row: record.Record, prior: Prior) -> record.Record:
     band = _band_of(row.contract_or_window)
     if band is None:
@@ -174,7 +187,7 @@ def _window(row: record.Record, prior: Prior) -> record.Record:
                 f"({before['observation_date']})")
         if row.event_class == "window_change" and _ROLL_CAPTIONED in (row.explanation or ""):
             return tagged(row, "window_change", f"window_change: {what}")
-        if row.result in ("pass", "discrepancy", "metadata fail"):
+        if row.result in ("pass", "discrepancy", "metadata fail") and _adjacent(before["observation_date"], row):
             return dataclasses.replace(
                 tagged(row, "window_change", f"window_change: {what}"), result="metadata fail", material=True,
                 disposition="unexplained",

@@ -259,3 +259,11 @@ def test_a_roll_on_an_fx_boundary_session_is_a_contract_roll_and_keeps_both_note
                                             ("provider_revision", "pre_final_capture")])
 def test_the_stronger_class_stands(weaker, strong):
     assert events.stronger(weaker, strong) == events.stronger(strong, weaker) == strong
+
+
+def test_an_uncaptioned_month_change_against_a_non_adjacent_session_is_tagged_never_failed(tmp_path):
+    """The roll session itself may have carried the caption: with no record of it, nothing is convicted."""
+    prior = _prior(tmp_path, _rec(**FOB, observation_date="2026-11-27",
+                                  contract_or_window="band 2026-11..2027-04 (Nov loading), as displayed"))
+    (row,) = events.tag([_rec(**FOB, observation_date="2026-12-02", contract_or_window=DEC_WIDE)], prior)
+    assert (row.event_class, row.result) == ("window_change", "pass")

@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import csv
 import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -60,12 +61,13 @@ class Table:
     row_values: frozenset[str]  # … is one of these
     strata: tuple[str, ...]   # the basket strata that display these rows
     finality: str | None = None  # "cbot", or None where no rule says when a print is final
+    contract: str | None = None  # the key column naming the contract ("ZSF27.CBT"), where rows are contracts
 
 
 _SOY = frozenset({"Soybeans", "Soybean Oil", "Soybean Meal"})
 BASKET_TABLES: tuple[Table, ...] = (
     Table("contract_bars", ("ticker", "Date"), ("Close",), "Date", "commodity", _SOY, ("1", "1b", "7"),
-          finality="cbot"),
+          finality="cbot", contract="ticker"),
     Table("brazil_spot_prices", ("Date", "commodity"), ("price_brl",), "Date", "commodity",
           frozenset({"Soybean (CEPEA)", "Soybean (ESALQ/B3 Paranaguá)", "Soybean (AgRural Paranaguá FOB)"}),
           ("3", "3u")),
@@ -96,9 +98,12 @@ class Revision:
     column: str
     old: str
     new: str | None                   # None: the row, or its print, is gone
-    before: Snapshot                  # the last snapshot holding ``old``
+    before: Snapshot                  # the last commit that wrote the table while it held ``old``
     after: Snapshot                   # the first holding ``new``
     event_class: str
+    contract: str | None = None       # the named contract the print is of ("ZSF27"), where the table has one
+    captured: Snapshot | None = None  # the first snapshot holding ``old``, where the class turned on finding it
+    capture_unknown: bool = False     # the history read does not reach back to the first capture
 
     @property
     def id(self) -> str:
@@ -110,8 +115,13 @@ class Revision:
     def both_prints(self) -> str:
         key = ", ".join(f"{column} {value}" for column, value in self.key)
         new = self.new if self.new is not None else "row removed"
+        first = ""
+        if self.captured is not None and self.captured.sha != self.before.sha:
+            first = f", first captured in {self.captured.sha[:8]} ({_iso(self.captured.committed_at)})"
+        if self.capture_unknown:
+            first = ", its first capture older than the history read, so a pre-final capture is not ruled out"
         return (f"history revision ({self.event_class}): {self.table} [{key}] {self.column} {self.old} → {new}; "
-                f"old print in snapshot {self.before.sha[:8]} ({_iso(self.before.committed_at)}), "
+                f"old print in snapshot {self.before.sha[:8]} ({_iso(self.before.committed_at)}){first}, "
                 f"new in {self.after.sha[:8]} ({_iso(self.after.committed_at)})")
 
 
@@ -202,9 +212,43 @@ def final_at(table: Table, session: str) -> datetime | None:
     raise HistoryReadError(f"{table.name}: no finality rule {table.finality!r}")
 
 
-def _classify(table: Table, session: str, held_at: datetime) -> str:
+def _writers(repo: Path, at: str, path: str) -> list[Snapshot]:
+    """The commits that wrote ``path``, newest first, from ``at`` back."""
+    out = _git(repo, "log", "--first-parent", "--format=%H %cI", at, "--", path)
+    return [Snapshot(sha, datetime.fromisoformat(stamp).astimezone(timezone.utc))
+            for sha, stamp in (line.split(" ", 1) for line in out.splitlines())]
+
+
+def _held(repo: Path, table: Table, sha: str, path: str, key: tuple[str, ...], column: str, value: str) -> bool:
+    """Whether ``path`` at ``sha`` holds ``value`` in ``column`` of the row ``key``."""
+    for row in csv.DictReader(_git(repo, "show", f"{sha}:{path}").splitlines()):
+        if tuple(row.get(name, "") for name in table.key) == key:
+            return column in row and row[column] != "" and _same(row[column], value)
+    return False
+
+
+def _capture(repo: Path, table: Table, path: str, key: tuple[str, ...], column: str, value: str, session: str,
+             writers: list[Snapshot]) -> tuple[str, Snapshot | None, bool]:
+    """The class of a revised print, from when a snapshot first held it: (class, first holder found, unknown).
+
+    A print a snapshot held before it was final is ours to answer for however
+    long later snapshots kept it, so the table's writers are walked back from
+    the last one holding it until one is before the finality instant, one does
+    not hold it, or the history read ends.
+    """
     final = final_at(table, session)
-    return "pre_final_capture" if final is not None and held_at < final else "provider_revision"
+    if final is None:
+        return "provider_revision", None, False
+    holder: Snapshot | None = None
+    for writer in writers:
+        if holder is not None and not _held(repo, table, writer.sha, path, key, column, value):
+            return "provider_revision", holder, False  # first captured after it was final
+        holder = writer
+        if writer.committed_at < final:
+            return "pre_final_capture", holder, False
+    shallow = _git(repo, "rev-parse", "--is-shallow-repository").strip() == "true"
+    # A full history that ends while the print is held: this writer added it.
+    return "provider_revision", holder, shallow
 
 
 def _index(table: Table, rows: list[dict[str, str]], where: str) -> dict[tuple[str, ...], dict[str, str]]:
@@ -240,7 +284,15 @@ def _diff_table(repo: Path, table: Table, before: Snapshot, after: Snapshot, his
     removed, added = _changed_rows(repo, before.sha, after.sha, path, new_header)
     where = f"{path} {before.sha[:8]}..{after.sha[:8]}"
     old_rows, new_rows = _index(table, removed, where), _index(table, added, where)
-    found = []
+    found: list[Revision] = []
+    if not old_rows:
+        return found, None
+    # ``before`` may be a commit that wrote another file of the directory (the
+    # layer-run record): the table's own last writer is when the old print was
+    # last committed, and the edition built with it was published after that.
+    writers = _writers(repo, before.sha, path)
+    if not writers:
+        raise HistoryReadError(f"{path}: no commit up to {before.sha[:8]} wrote it, yet it is there")
     for key, old in old_rows.items():
         new = new_rows.get(key)
         session = old[table.session]
@@ -251,10 +303,12 @@ def _diff_table(repo: Path, table: Table, before: Snapshot, after: Snapshot, his
             now = None if new is None or new[column] == "" else new[column]
             if now is not None and _same(was, now):
                 continue
+            event_class, captured, unknown = _capture(repo, table, path, key, column, was, session, writers)
             found.append(Revision(
                 table=table.name, strata=table.strata, key=tuple(zip(table.key, key, strict=True)),
-                session=session, column=column, old=was, new=now, before=before, after=after,
-                event_class=_classify(table, session, before.committed_at),
+                session=session, column=column, old=was, new=now, before=writers[0], after=after,
+                event_class=event_class, captured=captured, capture_unknown=unknown,
+                contract=old[table.contract].split(".")[0] if table.contract else None,
             ))
     return found, None
 
@@ -287,7 +341,7 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
     try:
         scan = detect(args.repo, since=now - timedelta(days=args.days))
     except HistoryReadError as exc:
-        print(f"verify revisions: {exc}")
+        print(f"verify revisions: {exc}", file=sys.stderr)
         return 2
     print(f"{len(scan.revisions)} revision(s) on basket keys in {scan.pairs} snapshot pair(s) "
           f"over the last {args.days} days (dry run: nothing written)")

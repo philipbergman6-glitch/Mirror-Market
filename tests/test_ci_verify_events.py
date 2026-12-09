@@ -96,9 +96,11 @@ def test_a_pre_final_capture_is_never_a_pass(tmp_path, repo):  # noqa: F811
     _snapshot(repo, "2026-12-04T20:00:00Z", contract_bars=BARS + _bar("1113.5"))
     gh = FakeGitHub()
     gh.add("deploy-dashboard.yml", 8, datetime(2026, 12, 3, 23, 30, tzinfo=timezone.utc))
-    crush = dataclasses.replace(PASS, stratum="7", observation_date="2026-12-03")
+    crush = dataclasses.replace(PASS, stratum="7", observation_date="2026-12-03",
+                                contract_or_window="ZSF27 / ZLF27 / ZMF27")
+    other = dataclasses.replace(crush, contract_or_window="ZSH27 / ZLH27 / ZMH27")  # another contract, same session
 
-    assert _main(tmp_path, repo, gh, [_check("7", crush)]) == 0
+    assert _main(tmp_path, repo, gh, [_check("7", crush, other)]) == 0
 
     (row,) = _records(tmp_path)
     assert (row["event_class"], row["result"], row["material"], row["disposition"]) == \
@@ -155,7 +157,7 @@ def test_an_edition_that_shows_another_session_writes_no_record(tmp_path, repo):
                                                                      observation_date="2026-12-02"))]) == 0
     assert _records(tmp_path) == []
     assert _log(tmp_path)["events"][0]["checks"]["stub"]["skipped"] == \
-        "the edition displays no stub number dated 2026-12-03"
+        "the edition displays no stub number dated 2026-12-03; earlier editions were not searched"
 
 
 def test_no_revision_is_a_green_no_op_that_writes_nothing(tmp_path, repo):  # noqa: F811
@@ -172,3 +174,36 @@ def test_a_clone_too_shallow_for_the_lookback_is_refused(tmp_path, repo, capsys)
     _git(tmp_path, "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow))
     assert _main(tmp_path, shallow, FakeGitHub(), [_check("5", PASS)]) == 2
     assert "the clone is shallow from 2026-12-05T08:00:00Z" in capsys.readouterr().err
+
+
+def test_the_edition_is_found_past_a_commit_that_wrote_another_history_file(tmp_path, repo):  # noqa: F811
+    """The deploy commits its layer-run record after it publishes: that commit is not the old print's."""
+    _snapshot(repo, "2026-12-04T08:02:00Z", gulf_bids=GULF + _gulf("85"))
+    _snapshot(repo, "2026-12-04T08:05:00Z", layer_runs="run,layer\n1,gulf\n")
+    _snapshot(repo, "2026-12-04T20:00:00Z", gulf_bids=GULF + _gulf("90"))
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 8, datetime(2026, 12, 4, 8, 4, tzinfo=timezone.utc))  # between the two commits
+    checks = [_check("5", dataclasses.replace(PASS, stratum="5", observation_date="2026-12-03"))]
+    assert _main(tmp_path, repo, gh, checks) == 0
+    assert _log(tmp_path)["events"][0]["edition"]["run_id"] == 8 and len(_records(tmp_path)) == 1
+
+
+def test_two_sessions_revised_in_one_snapshot_pair_are_two_events_with_their_own_records(tmp_path, repo):  # noqa: F811
+    _snapshot(repo, "2026-12-04T08:00:00Z", gulf_bids=GULF + _gulf("85") + _gulf("70", day="2026-12-02"))
+    _snapshot(repo, "2026-12-04T20:00:00Z", gulf_bids=GULF + _gulf("90") + _gulf("75", day="2026-12-02"))
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 8, datetime(2026, 12, 4, 8, 30, tzinfo=timezone.utc))
+    rows = [dataclasses.replace(PASS, stratum="5", observation_date=day) for day in ("2026-12-03", "2026-12-02")]
+    assert _main(tmp_path, repo, gh, [_check("5", *rows)]) == 0
+    assert sorted(r["observation_date"] for r in _records(tmp_path)) == ["2026-12-02", "2026-12-03"]
+    assert len(list((tmp_path / "out" / "records").rglob("*.jsonl"))) == 2
+
+
+def test_an_event_whose_source_is_not_yet_published_stays_open_without_going_red(tmp_path, repo):  # noqa: F811
+    _gulf_revision(repo)
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 8, datetime(2026, 12, 4, 8, 30, tzinfo=timezone.utc))
+    waiting = dataclasses.replace(PASS, stratum="5", observation_date="2026-12-03", result="not yet published",
+                                  material=None, explanation="the report is not out")
+    assert _main(tmp_path, repo, gh, [_check("5", waiting)]) == 0
+    assert _log(tmp_path)["events"][0]["closed"] is False

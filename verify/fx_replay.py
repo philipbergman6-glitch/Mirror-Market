@@ -10,7 +10,7 @@ Three such sessions are known in the 12 months before the regime started
 
 * the session really is a boundary: the document carries no USD/CNY fix for it;
 * which fix A1 must fall back to, how many days prior, and that it is inside
-  the cap. That fixes the caption the page must show, to the character.
+  the cap. That fixes the date and the day count the page's caption must state.
 
 **What it checks from a page** (only when handed an edition that displays a
 DCE print dated the session, ``--edition``): each such leg's caption against
@@ -190,8 +190,8 @@ def check(
                       f"{rates.by_date[prior_day][FOREIGN]:g} per EUR ({prior_day})",
     }
     if html is None:
-        return [say(**known, explanation=f"{facts}. Not checked: the caption itself, because "
-                                         f"{NO_EDITION.format(day=session)}")]
+        why = NO_EDITION.format(day=session) if session in SESSIONS else "no edition was handed to the replay"
+        return [say(**known, explanation=f"{facts}. Not checked: the caption itself, because {why}")]
     try:
         legs = _session_legs(html.decode("utf-8"), day)
     except (page.PageReadError, UnicodeDecodeError, ValueError) as exc:

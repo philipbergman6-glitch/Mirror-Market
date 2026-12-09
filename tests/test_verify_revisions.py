@@ -184,3 +184,22 @@ def test_the_cli_reports_a_dry_run_and_writes_nothing(repo, capsys, tmp_path):
     assert code == 0
     assert "1 revision(s) on basket keys in 1 snapshot pair(s)" in out
     assert "contract_bars" in out and "1112.25 → 1113.5" in out
+
+
+def test_a_pre_final_print_later_snapshots_kept_is_still_a_pre_final_capture(repo):
+    """Cause ours however long it stood: the class turns on the first snapshot that held the print."""
+    first = _snapshot(repo, "2026-12-03T23:00:00Z", contract_bars=BARS + _bar("1112.25"))  # before 00:00 NY D+1
+    _snapshot(repo, "2026-12-04T12:00:00Z", contract_bars=BARS + _bar("1112.25", fetched="2026-12-05"))
+    _snapshot(repo, "2026-12-05T08:00:00Z", contract_bars=BARS + _bar("1113.5", fetched="2026-12-05"))
+    (found,) = revisions.detect(repo, since=SINCE).revisions
+    assert found.event_class == "pre_final_capture" and found.captured.sha == first
+    assert found.contract == "ZSF27"
+    assert f"first captured in {first[:8]}" in found.both_prints
+
+
+def test_the_old_print_is_dated_by_the_tables_own_last_commit(repo):
+    table = _snapshot(repo, "2026-12-05T08:00:00Z", contract_bars=BARS + _bar("1112.25"))
+    _snapshot(repo, "2026-12-05T08:05:00Z", layer_runs="run,layer\n1,cbot\n")
+    _snapshot(repo, "2026-12-06T08:00:00Z", contract_bars=BARS + _bar("1113.5"))
+    (found,) = revisions.detect(repo, since=SINCE).revisions
+    assert found.before.sha == table and found.event_class == "provider_revision"
