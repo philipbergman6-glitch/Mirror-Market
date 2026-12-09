@@ -106,6 +106,9 @@ def _site_pages() -> dict[str, str]:
     zar = page_html(fx_band.ZAR, usd_per="0.05747", home_per="17.40", fx_as_of="2026-12-07", rng="0.05735 – 0.05770")
     currency = zar[zar.index('<section class="block" data-verify-stratum="6"'):zar.index("</body>")]
     south_africa = south_africa.replace("</body>", currency + "</body>")
+    # #791: a ZAR card with its London-day range is a build that lists india/price (#781).
+    south_africa = south_africa.replace("india/currency south_africa/", "india/currency india/price south_africa/", 1)
+    assert "india/price" in south_africa
     return {"./markets/dalian.html": dalian, "./markets/brazil.html": brazil, "./markets/argentina.html": argentina,
             "./markets/cbot.html": cbot,
             "./markets/south_africa.html": south_africa,
@@ -234,6 +237,7 @@ def test_a_published_edition_is_censused_from_the_artifact_the_deploy_published(
         assert page is not None
         page_hash = hashlib.sha256(page.read()).hexdigest()
     assert {r["page_sha256"] for r in rows} == {page_hash}
+    assert log["checks"]["fx-zar"]["skipped"] is None and log["checks"]["fx-zar"]["results"]
 
 
 def test_an_edition_already_censused_is_not_censused_again(tmp_path):
