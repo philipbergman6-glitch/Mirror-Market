@@ -1,0 +1,29 @@
+{
+ "verified_at": "2026-12-09T09:10:21Z",
+ "verify_run": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48267875168",
+ "task": "retry",
+ "ledger_edition": null,
+ "edition": {
+  "workflow": "refresh-prices.yml",
+  "run_id": 48254991399,
+  "run_attempt": 1,
+  "run_url": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48254991399",
+  "published_at": "2026-12-09T08:08:13Z",
+  "artifact_id": 16260564818,
+  "artifact_name": "github-pages-1",
+  "artifact_digest": "sha256:f9e8da04df7c7a6975f04128a2b9f9b49c3df729f353f10bec593aedb5ba9c92",
+  "artifact_tar_sha256": "7b7837de65594b160cde2a39280438cb2830a00446ad7135e4e34851901afb9d"
+ },
+ "unavailable": null,
+ "checks": {
+  "crush": {
+   "records": "records/2026-12-09/20261209T091021360507Z-crush-run48254991399.jsonl",
+   "results": [
+    "recomputed; legs not yet verified",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  }
+ }
+}

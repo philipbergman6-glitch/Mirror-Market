@@ -1,10 +1,20 @@
 name: Refresh Prices
 
-# The fast path. It fetches three layers — prices, currencies, forward_curve —
-# and republishes the site from them plus whatever the restored database
-# already holds. Everything else about it is the daily build's code: same
-# settlement guard, same cleaners, same freshness grading, same promotion
-# contract. See LATENCY.md.
+# The fast path. It fetches four layers — prices, currencies, forward_curve,
+# contract_bars — and republishes the site from them plus whatever the
+# restored database already holds. Everything else about it is the daily
+# build's code: same settlement guard, same cleaners, same freshness grading,
+# same promotion contract. See LATENCY.md.
+#
+# contract_bars (Layer 11b, owner decision 2026-12-09 on #795) is the
+# named-contract close the Gulf basis strikes on. Without it a fast edition
+# showed the crush on session D (forward_curve) and withheld the basis for
+# want of the same contract's D close, until the next daily build. It adds
+# about 28 s (measured 2026-12-09, LATENCY.md §4) and runs under the same
+# guard: before New York midnight it stores D-1, like the board. Its rows are
+# a history table, so they reach data/history/ only through the daily build's
+# commit; a refresh run holds them because it fetched them, never because an
+# earlier refresh did (ARCHITECTURE.md → "Durable DB seed").
 #
 # WHY A SECOND SCHEDULED BUILD AT ALL
 #
@@ -81,7 +91,8 @@ name: Refresh Prices
 #               it later. It is also the BOARD BACKSTOP: on a day the
 #               board was due (Tue-Fri here; the 10:30 job does not run
 #               Saturday) and no `board` dispatch delivered since 00:00 New
-#               York, it fetches prices,forward_curve as well, and its own
+#               York, it fetches prices,forward_curve,contract_bars as
+#               well, and its own
 #               "Gate the board backstop" step goes red — the board trigger
 #               did not fire. That step is separate so the dce half still
 #               reads as delivered to the 08:00 backstop.
@@ -90,9 +101,11 @@ name: Refresh Prices
 #               America/New_York, Tue-Sat. The job MUST be scheduled in the
 #               America/New_York timezone, not UTC: the bar is final at New
 #               York midnight, so the trigger has to follow New York's DST
-#               (05:00 UTC in EDT, 06:00 UTC in EST). Fetches and gates
+#               (05:00 UTC in EDT, 06:00 UTC in EST). Fetches
+#               prices,forward_curve,contract_bars and gates
 #               prices,forward_curve against the twelve-hour board
-#               objective (~10h50m on time). Not currencies: FX day D landed
+#               objective (~10h50m on time). contract_bars rides along
+#               ungated so the basis reads the session the crush does (#795). Not currencies: FX day D landed
 #               on the 23:30 slot, and refetching it hours later would
 #               re-stamp it later. 01:00, not 00:15: the midnight finality is
 #               inferred from thin captures near the boundary, and
@@ -145,13 +158,13 @@ on:
       layers:
         description: >-
           Comma-separated layer keys to fetch (empty = the default
-          prices,currencies,forward_curve set)
+          config.FAST_REFRESH_LAYERS set)
         required: false
         default: ''
       slot:
         description: >-
           A named slot instead of a layer list. 'board' = the CBOT board
-          (prices,forward_curve), fired by cron-job.org at 01:00
+          (prices,forward_curve + contract_bars), fired by cron-job.org at 01:00
           America/New_York Tue-Sat (owner decision on #622). Empty = none.
         required: false
         default: ''
@@ -165,7 +178,7 @@ permissions:
 # Same group as the daily build: two runs must never call deploy-pages at
 # once. cancel-in-progress is FALSE here — a fast refresh that is superseded
 # has nothing to hand over, and cancelling the daily build for a price
-# refresh would trade twenty-six layers for three.
+# refresh would trade the whole roster for four layers.
 concurrency:
   group: pages
   cancel-in-progress: false

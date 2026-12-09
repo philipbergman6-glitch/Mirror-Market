@@ -9,7 +9,8 @@ repo. It was bash inside the YAML until the board slot (owner decision on
 Slots, by trigger:
 
   workflow_dispatch slot=board   the CBOT board, fired by cron-job.org at
-                                 01:00 America/New_York Tue-Sat: fetches and
+                                 01:00 America/New_York Tue-Sat: fetches
+                                 `prices,forward_curve,contract_bars` and
                                  gates `prices,forward_curve`.
   workflow_dispatch layers=dce   DCE, fired by cron-job.org at 10:30 UTC
                                  weekdays; gated on dce. Also the **board
@@ -52,6 +53,10 @@ WORKFLOW = "refresh-prices.yml"
 # Restated from latency.domain.CBOT_BOARD_LAYERS: this job runs before the
 # repo's dependencies are installed. tests/test_refresh_slot.py pins them equal.
 BOARD_LAYERS: tuple[str, ...] = ("prices", "forward_curve")
+# What a board run fetches: the board, plus the named-contract closes (Layer
+# 11b) the Gulf basis strikes on. Fetched with the board so the basis and the
+# crush read one session (#795); not gated, the board objective is the board's.
+BOARD_FETCH_LAYERS: tuple[str, ...] = (*BOARD_LAYERS, "contract_bars")
 DCE_LAYERS: tuple[str, ...] = ("dce",)
 
 SCHEDULE_DCE_BACKSTOP = "0 8 * * 1-5"
@@ -164,10 +169,10 @@ def plan(
         if slot_input == BOARD_SLOT:
             if layers_input:
                 raise SlotError(
-                    f"slot={BOARD_SLOT} fetches {_csv(BOARD_LAYERS)} by definition; "
+                    f"slot={BOARD_SLOT} fetches {_csv(BOARD_FETCH_LAYERS)} by definition; "
                     f"layers={layers_input!r} as well is ambiguous"
                 )
-            return SlotPlan(layers=_csv(BOARD_LAYERS), gate=_csv(BOARD_LAYERS))
+            return SlotPlan(layers=_csv(BOARD_FETCH_LAYERS), gate=_csv(BOARD_LAYERS))
         if slot_input:
             raise SlotError(f"unknown slot {slot_input!r}; the only named slot is {BOARD_SLOT!r}")
         if layers_input == _csv(DCE_LAYERS):
@@ -226,7 +231,7 @@ def _dce_dispatch(now: datetime, delivered: Delivered) -> SlotPlan:
         )
     board = _csv(BOARD_LAYERS)
     return SlotPlan(
-        layers=_csv((*DCE_LAYERS, *BOARD_LAYERS)), gate=dce,
+        layers=_csv((*DCE_LAYERS, *BOARD_FETCH_LAYERS)), gate=dce,
         board_backstop=True, board_gate=board,
         notices=("warning::no dispatched board refresh delivered today — the board trigger "
                  "did not fire or its run failed its gate; fetching the board late",),
@@ -309,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
             for key, value in outputs.items():
                 fh.write(f"{key}={value}\n")
     print(
-        f"fetching: {result.layers or 'default (prices,currencies,forward_curve)'} | "
+        f"fetching: {result.layers or 'default (config.FAST_REFRESH_LAYERS)'} | "
         f"gating on: {result.gate or '-'} | skip: {_flag(result.skip)} | "
         f"board backstop: {_flag(result.board_backstop)}"
     )

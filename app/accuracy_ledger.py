@@ -60,6 +60,7 @@ from dataclasses import fields
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import config
 from pricing.policy import scan
@@ -132,7 +133,24 @@ WORDS = (vrecord.RECOMPUTED, "nothing to verify")
 _DISCREPANT = ("discrepancy", "metadata fail")
 
 
-def _material_unexplained(row: dict[str, Any]) -> bool:
+# AL13 #653: the label the verify workflow's relay files an unexplained material
+# discrepancy under (scripts/ci_accuracy_discrepancy.py), beside backlog:integrity.
+DISCREPANCY_LABEL = "accuracy-discrepancy"
+
+
+def ledger_anchor(page: str, stratum: str, series: str) -> str:
+    """The id of a number's newest discrepancy row (section 03). Stable across passes, so a
+    withheld block, a briefing signal and the auto-filed issue can all link the same row."""
+    digest = hashlib.sha256(f"{page}\n{stratum}\n{series}".encode()).hexdigest()
+    return f"d-{digest[:12]}"
+
+
+def issue_search_url(anchor: str) -> str:
+    """The auto-filed issue for a number, found by the anchor its title carries."""
+    return f"{config.GITHUB_REPO_URL}/issues?q=" + quote(f'is:issue label:{DISCREPANCY_LABEL} "{anchor}"')
+
+
+def material_unexplained(row: dict[str, Any]) -> bool:
     return row["result"] in _DISCREPANT and row["material"] is True and row["disposition"] == "unexplained"
 
 
@@ -431,6 +449,22 @@ def _sample(row: dict[str, Any], pass_of: dict[str, dict[str, Any]],
     }
 
 
+def _discrepancy_rows(rows: list[dict[str, Any]], pass_of: dict[str, dict[str, Any]],
+                      known_pages: frozenset[str]) -> list[dict[str, Any]]:
+    """Section 03's rows, newest first. A number's newest row carries its anchor; an unexplained
+    material row with no issue named on the record links the issue the verify workflow filed."""
+    out, anchored = [], set()
+    for row in rows:
+        key = (row["page"], row["stratum"], row["series"])
+        sample = _sample(row, pass_of, known_pages)
+        sample["anchor"] = None if key in anchored else ledger_anchor(*key)
+        anchored.add(key)
+        sample["issue_search"] = (issue_search_url(ledger_anchor(*key))
+                                  if material_unexplained(row) and not row["issue"] else None)
+        out.append(sample)
+    return out
+
+
 def _current(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The newest result for each checked series on each page.
 
@@ -473,7 +507,7 @@ def _stratum_row(key: str, name: str, who: str, rows: list[dict[str, Any]], curr
         "immaterial": sum(r["result"] in _DISCREPANT and r["material"] is False for r in in_window),
         "material_explained": sum(r["result"] in _DISCREPANT and r["material"] is True
                                   and r["disposition"] == "explained" for r in in_window),
-        "material_unexplained": sum(_material_unexplained(r) for r in in_window),
+        "material_unexplained": sum(material_unexplained(r) for r in in_window),
         "unverifiable": sum(r["result"] == "unverifiable" for r in in_window),
         "not_yet_published": sum(r["result"] == "not yet published" for r in in_window),
         "not_checked": sum(r["result"] == "not checked" for r in in_window),
@@ -605,13 +639,13 @@ def build_ledger(
             word_counts[row["result"]] += 1
         else:
             pill_counts[pill] += 1
-    unexplained_material = sum(_material_unexplained(row) for row in current)
+    unexplained_material = sum(material_unexplained(row) for row in current)
     checked_editions = sorted({row["site_edition"] for row in current if row["site_edition"]})
 
     discrepancies = [
         row for row in rows
         if row["result"] in _DISCREPANT and (
-            window_start <= _window_day(row) <= today or _material_unexplained(row))
+            window_start <= _window_day(row) <= today or material_unexplained(row))
     ]
     discrepancies.sort(key=lambda r: (_parse_instant(r["verified_at"], "record"), r["stratum"], r["series"]),
                        reverse=True)
@@ -651,7 +685,7 @@ def build_ledger(
             "unexplained_material": unexplained_material,
         },
         "lapsed": lapsed,
-        "discrepancies": [_sample(r, pass_of, known_pages) for r in discrepancies],
+        "discrepancies": _discrepancy_rows(discrepancies, pass_of, known_pages),
         "samples": [_sample(r, pass_of, known_pages) for r in samples],
         "tolerance_versions": tolerance_versions,
     }

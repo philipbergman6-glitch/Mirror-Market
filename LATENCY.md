@@ -219,18 +219,26 @@ holiday schedule.
 ## 4. The fast refresh
 
 `python main.py --fast` — `config.FAST_REFRESH_LAYERS` (`prices`, `currencies`,
-`forward_curve`) over `FAST_REFRESH_HISTORY_PERIOD` (`1mo`) instead of all 44
-layers over `15y`.
+`forward_curve`, `contract_bars`) over `FAST_REFRESH_HISTORY_PERIOD` (`1mo`)
+instead of all 44 layers over `15y`.
 
 It is the **same code** as the daily build with two arguments different, not a
 second pipeline. The settlement guard, the cleaners, the `LAYER_MIN_KEYS`
 floor, the recency gate and the freshness grading are all unchanged and
 unbypassable on this route.
 
-**What is in it, and what is not.** The three layers that move intraday and
+**What is in it, and what is not.** The layers that move every session and
 that everything else prices off — FX is in because every `home_per_mt` leg on
 the site converts through it, so a stale rate is a stale landed cost on every
-physical origin, not merely a stale FX cell. Deliberately excluded:
+physical origin, not merely a stale FX cell. `contract_bars` (Layer 11b) is
+in since 2026-12-09 (owner decision on #795): the Gulf basis strikes on the
+named contract's own close, and without it the board edition of 2026-12-09
+06:01 UTC showed the crush on ZSF27's 12-08 session and withheld the basis
+because the newest stored ZSF27 close was 12-07. Same guard, so before New
+York midnight it stores D-1 like the board. Cost, measured on one desk run
+2026-12-09 from the same database copy: 39.1 s → 67.9 s for the pipeline
+step, Layer 11b itself 28 s (54 listed contracts at `period="max"`).
+Deliberately excluded:
 
 - **DCE** — closes 15:00 CST = 07:00 UTC, hours before either evening slot,
   so it gets its own morning run instead, which passes `--layers dce` and
@@ -276,8 +284,10 @@ Saturday** (Monday's bar finishes on Tuesday, Friday's on Saturday). **The
 cron-job.org job must be scheduled in the `America/New_York` timezone**, not
 UTC: the bar finishes at New York midnight, so the trigger follows New York's
 clock changes, landing at 05:00 UTC in EDT and 06:00 UTC in EST. The run is
-titled `Refresh Prices (board)`, fetches `prices,forward_curve` only and gates
-on exactly those against the 12 h objective (§3). It does not refetch
+titled `Refresh Prices (board)`, fetches `prices,forward_curve,contract_bars`
+and gates on `prices,forward_curve` against the 12 h objective (§3);
+`contract_bars` rides along ungated, so the basis reads the session the crush
+does (#795). It does not refetch
 `currencies`: FX day D already arrived on the 23:30 slot, and a second fetch
 hours later would re-stamp an on-time number as a later one. The routing is
 `scripts/refresh_slot.py`, tested in `tests/test_refresh_slot.py`.
@@ -285,7 +295,7 @@ hours later would re-stamp an on-time number as a later one. The routing is
 - **Backstop.** The 10:30 UTC dce dispatch is also the board's backstop, the
   same pattern the 08:00 cron is for DCE. On a New York Tue–Sat at least one
   hour past 01:00, if no `Refresh Prices (board)` run *delivered* since 00:00
-  New York, it fetches `dce,prices,forward_curve`, gates dce as usual, and a
+  New York, it fetches `dce,prices,forward_curve,contract_bars`, gates dce as usual, and a
   separate final step, **Gate the board backstop**, prints the board report and
   goes red with `CBOT board not delivered on time` — the trigger did not
   fire, or its run failed its own gate. "Delivered" means the run's
@@ -404,7 +414,7 @@ daily build.
 
 ## 5. Why a failed fast refresh cannot replace the last trusted edition
 
-A fast refresh fetches three layers and inherits the other twenty-six from
+A fast refresh fetches four layers and inherits the rest from
 whatever database it is sitting on. On a fresh CI runner that database is
 seeded only from `data/history/*.csv`, which carries the snapshot-only tables
 and nothing else — so an unseeded fast refresh would render a **complete,

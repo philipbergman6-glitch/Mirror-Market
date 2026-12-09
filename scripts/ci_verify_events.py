@@ -23,10 +23,11 @@ print: every event when it happens, never a weekly quota.
 4. **The check.** Every scripted check of the table's strata runs on that
    edition's own Pages artifact. Its records dated the revised session (and,
    for a CBOT bar, naming the revised contract) are kept, tagged
-   ``provider_revision`` or ``pre_final_capture`` with both prints in the explanation. A ``pre_final_capture`` is never a pass (as the
-   CME sitting grades it, #651): a pass becomes ``discrepancy``, immaterial,
-   explained. A stratum with no scripted check (stratum 1: the weekly human
-   CME sitting) is named in the log.
+   ``provider_revision`` or ``pre_final_capture`` with both prints in the
+   explanation. A ``pre_final_capture`` is never a pass (as the CME sitting
+   grades it, #651): a pass becomes ``discrepancy``, immaterial, explained.
+   A stratum with no scripted check (stratum 1: the weekly human CME
+   sitting) is named in the log.
 
 Writes, under ``--out``: ``records/<date>/<stamp>-event-<check>-run<id>.jsonl``
 and ``events/<date>/<stamp>-events.json``.

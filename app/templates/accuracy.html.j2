@@ -145,12 +145,12 @@
     <thead><tr><th>Number</th><th>Shown</th><th>Verifying value</th><th>Difference</th><th>Grade</th><th>{% if full %}Identity{% else %}Why{% endif %}</th><th>Checked</th></tr></thead>
     <tbody>
     {% for r in rows %}
-    <tr data-result="{{ r.result }}" data-stratum="{{ r.stratum }}">
+    <tr{% if r.anchor %} id="{{ r.anchor }}"{% endif %} data-result="{{ r.result }}" data-stratum="{{ r.stratum }}">
       <td><span class="num">{{ r.stratum }}</span> {{ r.series }}<div class="caption">{{ page_link(r.page) }}{% if r.observation_date %} · as of <span class="num">{{ r.observation_date }}</span>{% endif %}</div></td>
       <td>{{ value(r.displayed) }}</td>
       <td>{{ value(r.source, r.attribution) }}<div class="caption">{{ say(r.source_vintage) }}</div></td>
       <td>{% if r.delta_native %}<span class="num">{{ r.delta_native }}</span> native{% endif %}{% if r.delta_usd_mt %}<div><span class="num">{{ r.delta_usd_mt }}</span> USD/MT</div>{% endif %}{% if not r.delta_native and not r.delta_usd_mt %}<span class="muted">—</span><div class="caption">no difference was computed</div>{% endif %}{% if r.threshold %}<div class="caption">material above <span class="num">{{ r.threshold }}</span> USD/MT</div>{% endif %}</td>
-      <td>{{ grade(r) }}{% if full and r.explanation %}<div class="caption">{{ say(r.explanation) }}</div>{% endif %}{% if r.issue %}<div class="caption">issue {{ r.issue }}</div>{% endif %}</td>
+      <td>{{ grade(r) }}{% if full and r.explanation %}<div class="caption">{{ say(r.explanation) }}</div>{% endif %}{% if r.issue %}<div class="caption">issue {{ r.issue }}</div>{% elif r.issue_search %}<div class="caption"><a href="{{ r.issue_search }}" target="_blank" rel="noopener">the issue filed for it</a></div>{% endif %}</td>
       <td>{% if full %}<div class="caption">{% if r.tier == "unverifiable" %}no tier: nothing independent to check against{% else %}Tier {{ r.tier }}{% endif %}{% if r.kind %} · {{ r.kind }}{% endif %} · {{ r.event_class }}{% if r.transport %} · {{ r.transport }}{% endif %}</div>
         <div class="caption">source: {{ say(r.source_identity) }}{% if r.source_url %} · {{ r.source_url }}{% endif %}</div>
         {% if r.contract_or_window %}<div class="caption">contract or window: {{ say(r.contract_or_window) }}</div>{% endif %}
