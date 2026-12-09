@@ -73,7 +73,8 @@ permissions:
   contents: write
   # read: lists the publishers' runs, jobs and Pages artifacts, downloads them
   actions: read
-  # write: the accuracy-discrepancy relay's issues and label (AL13 #653)
+  # write: the accuracy-discrepancy relay's issues and label (AL13 #653) and the
+  # dead-check relay's rolling ci-dead-check issue (AL15 #771)
   issues: write
 
 concurrency:
@@ -193,6 +194,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci_accuracy_discrepancy.py --records verification/records --records "$RUNNER_TEMP/verification/records"
+
+      # AL15 #771: a check `not checked` on 3 consecutive sessions opens (or
+      # comments on, or closes) the rolling ci-dead-check issue, read from the
+      # committed verification/ tree alone. Only once the records it reads are
+      # committed. A relay, not a gate: continue-on-error, so a broken relay
+      # never reddens the run; one that cannot decide says so as ::error.
+      - name: Escalate a check not checked for consecutive sessions
+        id: dead_check
+        if: ${{ !cancelled() && steps.commit.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/ci_dead_check.py --history verification --new "$RUNNER_TEMP/verification"
 
       - name: Fail loudly on unchecked numbers
         id: fail_loudly
