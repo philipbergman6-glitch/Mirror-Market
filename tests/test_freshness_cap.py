@@ -293,3 +293,27 @@ def test_every_public_row_is_capped_and_private_rows_are_left_out(
     assert [r["layer_name"] for r in rows] == ["cot"]
     assert (rows[0]["observed_at"], rows[0]["last_success"]) == ("2026-12-01", "2026-12-01")
     assert rows[0]["freshness_cap"].startswith("clipped:")
+
+
+def test_cyclone_hazards_name_the_capped_last_success(tmp_db: sqlite3.Connection) -> None:
+    """The ledger/origins storm chip said 'last success' off run B's stamp (#775).
+
+    Run B checked NHC on 10-12 and stamped it; the seed's cyclone_source_status
+    ends 10-07. A failed NHC grade names the last success this database holds.
+    """
+    from app import block_builders as bb
+    from tests.cyclone_fixtures import seed_quiet
+    from tests.test_hazards import _utc
+
+    now = _utc("2026-10-07T20:00:00Z")
+    seed_quiet(tmp_db, now)
+    tmp_db.execute(
+        "UPDATE data_freshness SET status = 'failed', last_success = '2026-10-12 19:05:00', "
+        "observed_at = '2026-10-12' WHERE layer_name = 'cyclones_nhc'"
+    )
+    tmp_db.commit()
+
+    graded, _ = bb._read_place_hazards(tmp_db, date(2026, 10, 13), _utc("2026-10-13T20:00:00Z"))
+
+    gulf = next(h for h in graded.values() if h.short == "New Orleans")
+    assert gulf.reason.endswith("last success 2026-10-07")

@@ -63,6 +63,7 @@ from app.contract_roll import (
     session_move,
 )
 from app.markets import Market, Source, TierResult, _ingest_status
+from pipeline import layer_rows
 from pipeline.units import kg_to_metric_tons, kg_to_million_metric_tons
 from pricing.fx_alignment import FxResolution, align_fx
 from pricing.semantics import quote_kind_label
@@ -684,20 +685,19 @@ def _read_place_hazards(
         status = _frame(conn, "SELECT * FROM cyclone_source_status")
         storms = _frame(conn, "SELECT * FROM cyclone_storms")
         track = _frame(conn, "SELECT * FROM cyclone_track_points")
-        placeholders = ",".join("?" for _ in _CYCLONE_LAYERS)
-        freshness = conn.execute(
-            f"SELECT layer_name, status, last_success FROM data_freshness "  # noqa: S608 — placeholders
-            f"WHERE layer_name IN ({placeholders})",
-            _CYCLONE_LAYERS,
-        ).fetchall()
+        # Capped to the rows held (#775): a stamp from a run whose cyclone rows
+        # this database lacks would name a "last success" it cannot show.
+        freshness = [(layer, layer_rows.read_stamps(conn, layer)) for layer in _CYCLONE_LAYERS]
     except Exception as exc:  # noqa: BLE001 — a missing table is "no database", not a crash
         log.warning("cyclone hazards: tables unavailable, nothing assessed (%s)", exc)
         return {}, none_checked
     layer_states: dict[str, str | None] = dict.fromkeys(_CYCLONE_LAYERS)
     last_success: dict[str, str | None] = dict.fromkeys(_CYCLONE_LAYERS)
-    for layer, state, last in freshness:
-        layer_states[str(layer)] = None if state is None else str(state)
-        last_success[str(layer)] = None if last is None else str(last)
+    for layer, stamps in freshness:
+        if stamps is None:
+            continue
+        layer_states[layer] = None if stamps.status is None else str(stamps.status)
+        last_success[layer] = stamps.last_success
     graded = hazards.assess_places(
         hazards.active_places(config.PLACES, today),
         config.CYCLONE_BASINS,
