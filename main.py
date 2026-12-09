@@ -93,7 +93,7 @@ from fetchers.worldbank import fetch_worldbank_prices
 from fetchers.yfinance import fetch_all as fetch_prices
 from fetchers.yfinance import fetch_currencies
 from latency import clock as run_clock
-from pipeline import layer_runs, quarantine
+from pipeline import layer_rows, layer_runs, quarantine
 from pipeline.clean import (
     clean_brazil_exports,
     clean_brazil_spot,
@@ -336,7 +336,7 @@ _DATE_COLUMNS = (
 )
 
 
-def _latest_observation_date(data: dict) -> pd.Timestamp | None:
+def _latest_observation_date(data: dict, layer: str | None = None) -> pd.Timestamp | None:
     """Newest observation date across a layer's frames, or None if undatable.
 
     Handles every shape the layers actually produce:
@@ -354,11 +354,18 @@ def _latest_observation_date(data: dict) -> pd.Timestamp | None:
     let a dead upstream pass recency on forecast rows alone. NULL/NaN is
     treated as observed — the same convention the store writes ("legacy
     callers: NULL = observed").
+
+    ``layer`` drops the rows ``pipeline.layer_rows.OBSERVED_ONLY`` says do not
+    date it (anec's scheduled line-up weeks, #775), the same rows the
+    read-side cap leaves out.
     """
     candidates: list[pd.Timestamp] = []
 
     for frame in data.values():
         if frame is None or frame.empty:
+            continue
+        frame = layer_rows.observed_frame(layer, frame)
+        if frame.empty:
             continue
 
         columns = getattr(frame, "columns", None)
@@ -417,7 +424,7 @@ def _check_layer_recency(
         logger.debug("[%s] no recency budget and no exemption — not a production layer", layer)
         return True
 
-    latest = _latest_observation_date(data)
+    latest = _latest_observation_date(data, layer)
     if latest is None:
         # The layer is configured for a recency check but produced nothing
         # datable. That is a shape change, not a clean bill of health, so it
@@ -605,7 +612,7 @@ def _finalize_layer(layer: str, data: dict, empty_fails: bool | None = None) -> 
     """
     clock = run_clock.get(layer)
     if clock is not None:
-        latest = _latest_observation_date(data)
+        latest = _latest_observation_date(data, layer)
         clock.observed(latest.date() if latest is not None else None)
 
     non_empty = sum(1 for v in data.values() if not v.empty)
@@ -786,7 +793,7 @@ def _run_scraper_layer(
             # Same reasoning as _finalize_layer: stamp the observation date
             # off the cleaned frames, so the latency surfaces and the recency
             # verdict below read one number.
-            latest = _latest_observation_date(cleaned)
+            latest = _latest_observation_date(cleaned, key)
             clock.observed(latest.date() if latest is not None else None)
 
             # A partial result (FetchResult.partial) reaches here with rows

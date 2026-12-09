@@ -87,6 +87,37 @@ def _in(column: str, values: Iterable[object]) -> str:
 # and the store share.
 _OBSERVED = "(is_forecast IS NULL OR is_forecast != 1)"
 
+# Layers whose frames also carry rows dated ahead of the run that are not
+# observations, by the column and values that keep the observed rows. Read on
+# both sides, so the stamp and its cap date the same rows: the cap below
+# (``LAYER_ROWS``) and ``main._latest_observation_date`` (``observed_frame``).
+# anec: the scheduled (line-up) week ends after the article posts, so dating
+# on it stamped an observed_at ahead of the run (#775); the shipped week dates.
+OBSERVED_ONLY: dict[str, tuple[str, tuple[str, ...]]] = {
+    "anec": ("basis", ("shipped",)),
+}
+
+
+def _observed_where(layer: str) -> str:
+    column, values = OBSERVED_ONLY[layer]
+    return _in(column, values)
+
+
+def observed_frame(layer: str | None, frame: Any) -> Any:
+    """``frame`` without the rows ``OBSERVED_ONLY`` says do not date ``layer``.
+
+    A frame that lacks the column is returned whole: of anec's three frames
+    only the port flows carry ``basis``, and the other two carry no dating
+    column at all.
+    """
+    if layer not in OBSERVED_ONLY:
+        return frame
+    column, values = OBSERVED_ONLY[layer]
+    columns = getattr(frame, "columns", None)
+    if columns is None or column not in columns:
+        return frame
+    return frame[frame[column].isin(values)]
+
 # Every production layer, with every table its save path writes (the authority
 # split of #756 reads the whole tuple), and the column that dates it where the
 # layer stamps an observed_at. Read off main.py's layer definitions and the
@@ -173,9 +204,9 @@ LAYER_ROWS: dict[str, tuple[OwnRows, ...]] = {
     ),
     "afex": (OwnRows("nigeria_spot_prices", "Date"),),
     "matif": (OwnRows("matif_futures", "Date"),),
-    # Both bases: observed_at is dated over scheduled line-up rows too.
+    # Shipped weeks only (OBSERVED_ONLY): a line-up week is dated ahead (#775).
     "anec": (
-        OwnRows("brazil_port_flows", "week_end"),
+        OwnRows("brazil_port_flows", "week_end", _observed_where("anec")),
         OwnRows("brazil_export_projections"),
         OwnRows("brazil_monthly_shipments"),
     ),
