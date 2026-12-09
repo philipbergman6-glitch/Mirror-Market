@@ -9,7 +9,10 @@ any), and the test/coverage impact.
 - **What.** `verify/landed.py` now recomputes every displayed landed total on `origins.html`: from the route's
   displayed origin price, each rung is re-derived from the section-08 assumption its basis cites, in the
   verifier's own order (flat USD/MT; fraction of the running value; rate × days / 365), and graded on the total
-  and on each rung. A fail-closed page is still `nothing to verify`.
+  and on each rung. A fail-closed page is still `nothing to verify`. Identity is a metadata fail: rung order,
+  the landed stack and the bridge rungs the printed delivery term owes, component and unit, entered on or before
+  the edition and unexpired, one origin and destination key per route, no assumption window ended before the
+  requested one, and section 01's cell and verdict against the total.
 - **Tolerance.** `verify/tolerances.json` v3: stratum 8 moves from the draft's ±0.05 USD/MT per summed leg to
   the propagated display rounding (≈ ±0.011 on a nine-rung route), as stratum 7. Tightening only.
 - **Never a pass.** No leg has a record of its own, so a recompute inside the rounding reads

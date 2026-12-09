@@ -229,6 +229,12 @@ def test_the_verifiers_own_stack_matches_the_products(tmp_path):
     assert dict(landed.RUNGS) == {c.value: landed_cost.COMPONENT_LABELS[c] for c in COMPONENT_ORDER}
     assert tuple(config.LANDED_STACK) == landed.LANDED_STACK
     assert landed.DAYS_PER_YEAR == landed_cost.DAYS_PER_YEAR
+    assert {bridge: tuple(rungs) for bridge, rungs in config.INCOTERM_BRIDGE_TO_FOB_VESSEL.items()} == {
+        tuple(term.split()): rungs for term, rungs in landed.BRIDGES.items()}
+    from analysis.origins import assumptions as product_assumptions
+
+    assert (landed.UNIT_FLAT, landed.UNIT_FRACTION, landed.UNIT_RATE) == (
+        product_assumptions.UNIT_USD_MT, product_assumptions.UNIT_FRACTION, product_assumptions.UNIT_RATE_PER_ANNUM)
     assert frozenset(c.value for c in AD_VALOREM_COMPONENTS) == landed.FRACTION_RUNGS
     assert frozenset(c.value for c in RATE_TIME_COMPONENTS) & {c for c, _ in landed.RUNGS} == landed.RATE_TIME_RUNGS
 
@@ -262,3 +268,51 @@ def test_a_window_with_no_row_and_no_reason_is_unreadable(tmp_path):
     (edition / "origins.html").write_text(html, encoding="utf-8")
     (got,) = landed.check(edition, now=NOW)
     assert got.result == "not checked" and "no decision row" in got.explanation
+
+
+# --- review fixes: hard fails, bridge, route, window, vintage ------------------------------
+
+def test_a_rate_rung_with_no_day_count_is_unreadable_never_zero_financing(tmp_path):
+    got = _route(_costed(tmp_path, ("0.065 rate_per_annum × 45d", "0.065 rate_per_annum")), ARGENTINA)
+    assert got.result == "not checked" and "day count" in got.explanation
+
+
+def test_a_stack_table_whose_headers_drift_is_unreadable_never_an_empty_stack(tmp_path):
+    (got,) = _costed(tmp_path, ("<th>Expires</th>", "<th>Lapses</th>"))
+    assert got.result == "not checked" and "section 08" in got.explanation
+
+
+def test_an_unparseable_decision_cell_leaves_the_route_not_checked(tmp_path):
+    got = _route(_costed(tmp_path, ('<td class="num strong">$569.9</td>', '<td class="num strong">about 570</td>')),
+                 ARGENTINA)
+    assert got.result == "not checked" and "about 570" in got.explanation
+
+
+def test_a_withheld_section_01_is_said_in_the_record(tmp_path):
+    rows = _costed(tmp_path, ('<section class="block" id="section-decision">',
+                              '<section class="block" id="section-decision"><div class="empty-state">held</div>'))
+    got = _route(rows, ARGENTINA)
+    assert got.result == record.RECOMPUTED and "section 01 is withheld" in got.explanation
+
+
+def test_a_barge_route_missing_its_elevation_bridge_is_a_metadata_fail(tmp_path):
+    got = _route(_costed(tmp_path, _drop_rung("Elevation (barge → vessel)")), US_GULF)
+    assert got.result == "metadata fail" and "CIF barge" in got.explanation and "Elevation" in got.explanation
+
+
+def test_a_rung_scoped_to_another_origin_is_a_metadata_fail(tmp_path):
+    # Argentina's freight rung cites the US Gulf freight entry (route us_gulf → cn_north).
+    got = _route(_costed(tmp_path, ("(fixture.ocean_freight.ar_up_river)", "(fixture.ocean_freight.us_gulf)")),
+                 ARGENTINA)
+    assert got.result == "metadata fail" and "us_gulf" in got.explanation and "ar_up_river" in got.explanation
+
+
+def test_an_assumption_window_ended_before_the_requested_window_is_a_metadata_fail(tmp_path):
+    # The CN import duty entry, scoped to January 2026 only: no 2026 shipment window from August on overlaps it.
+    got = _route(_costed(tmp_path, ("<td>any</td>", "<td>2026-01-01..2026-01-31</td>")), ARGENTINA)
+    assert got.result == "metadata fail" and "2026-01-31" in got.explanation
+
+
+def test_an_assumption_entered_after_the_edition_is_a_metadata_fail(tmp_path):
+    got = _route(_costed(tmp_path, ("entered by fixture on 2026-08-01", "entered by fixture on 2026-09-01")), US_GULF)
+    assert got.result == "metadata fail" and "entered 2026-09-01" in got.explanation

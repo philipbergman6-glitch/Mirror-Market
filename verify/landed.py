@@ -32,12 +32,18 @@ unit at its own places.
 **Identity** (a metadata fail, material at any delta): the first rung is the
 origin price; the rungs run in the verifier's order with none repeated; a
 "duty paid" total carries every rung of the landed stack (a missing rung is a
-different number); each rung's assumption is of that rung's component and unit,
-was live on the edition's date and carries the expiry section 08 prints
-(assumption vintage); section 01's landed cell for the route, and the verdict
-line for the rank-1 route, show the same total. The route and window an
-assumption is scoped to are not checked: the page prints them as product keys
-the verifier cannot map to the displayed names without product code.
+different number); the bridge rungs are exactly the ones the route's printed
+delivery term owes to reach FOB vessel (:data:`BRIDGES`); each rung's assumption
+is of that rung's component and unit, was entered on or before the edition and
+live on its date, and carries the expiry section 08 prints (assumption vintage);
+the rungs of one route cite no two different origin (or destination) keys, and
+no assumption whose shipment window ended before the requested one; section
+01's landed cell for the route, and the verdict line for the rank-1 route, show
+the same total. Which key is *this* route's origin is not checked: the page
+prints it as a product key the verifier cannot map to the displayed name
+without product code. A rate per annum with no day count, or a section 01 cell
+that does not read as dollars, leaves the route ``not checked``; a withheld
+section 01 is said in each record.
 
 **Never a pass today.** No leg of a landed total has a record of its own: the
 origin price is graded on its market page (strata 3, 4, 5), not this one, and
@@ -100,23 +106,38 @@ RUNGS: tuple[tuple[str, str], ...] = (
     ("financing", "Financing / carry"),
     ("quality_adjustment", "Quality adjustment"),
 )
-# Every rung a "duty paid" landed total carries after FOB vessel. The bridge
-# rungs before it (inland, origin port, elevation) depend on the origin's own
-# delivery term, so their absence is not checked.
+# Every rung a "duty paid" landed total carries after FOB vessel.
 LANDED_STACK = ("ocean_freight", "marine_insurance", "import_duty", "import_vat", "destination_port_costs",
                 "financing", "quality_adjustment")
+# The rungs a route owes to reach FOB vessel, by the delivery term the waterfall
+# prints beside it ("CIF barge"): a barge bid read as FOB would be the elevation
+# cheaper, every day, in one direction. A term not here has no costed bridge.
+BRIDGES: dict[str, tuple[str, ...]] = {
+    "FOB vessel": (),
+    "CIF barge": ("elevation",),
+    "DAP truck": ("origin_port_costs",),
+    "FCA truck": ("inland_transport", "origin_port_costs"),
+    "FCA rail": ("inland_transport", "origin_port_costs"),
+    "EXW gate": ("inland_transport", "origin_port_costs"),
+}
+_BRIDGE_RUNGS = frozenset({"inland_transport", "origin_port_costs", "elevation"})
 FRACTION_RUNGS = frozenset({"marine_insurance", "import_duty", "import_vat"})
 RATE_TIME_RUNGS = frozenset({"financing"})
 # Financing is rate × days / 365, as the page's own basis line states it.
 DAYS_PER_YEAR = 365.0
 UNIT_FLAT, UNIT_FRACTION, UNIT_RATE = "usd_per_mt", "fraction", "rate_per_annum"
+_UNIT_OF = {component: UNIT_FRACTION if component in FRACTION_RUNGS else UNIT_RATE if component in RATE_TIME_RUNGS
+            else UNIT_FLAT for component, _ in RUNGS}
 
 _ORDER = {component: index for index, (component, _) in enumerate(RUNGS)}
 _COMPONENT_OF = {label: component for component, label in RUNGS}
 _LABEL_OF = dict(RUNGS)
 _USD = re.compile(r"^\$(-?\d[\d,]*(?:\.(\d+))?)$")
 _TOTAL_LABEL = re.compile(r"^Landed (.+), duty paid$")
-_CITES = re.compile(r"· entered by .+ on \d{4}-\d{2}-\d{2}, expires (\d{4}-\d{2}-\d{2}) \(([^()\s]+)\)$")
+_CITES = re.compile(r"· entered by .+ on (\d{4}-\d{2}-\d{2}), expires (\d{4}-\d{2}-\d{2}) \(([^()\s]+)\)$")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SCOPE = re.compile(r"^(\S+) → (\S+)$")
+_SPAN = re.compile(r"^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$")
 _OBSERVED = re.compile(r"\bobserved (\d{4}-\d{2}-\d{2})\b")
 _CONVERTED = re.compile(r"\bconverted at \S+ \S+ \((\d{4}-\d{2}-\d{2})\)")
 _STACK_VALUE = re.compile(r"^(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?) (usd_per_mt|fraction|rate_per_annum)(?: × (\d+)d)?$")
@@ -126,10 +147,6 @@ _STACK_HEADERS = ["Id", "Component", "Value", "Route", "Window", "Entered by", "
 
 class SetupError(RuntimeError):
     """Nothing can be graded: the run itself is misconfigured."""
-
-
-def _unit_of(component: str) -> str:
-    return UNIT_FRACTION if component in FRACTION_RUNGS else UNIT_RATE if component in RATE_TIME_RUNGS else UNIT_FLAT
 
 
 def _usd(text: str, what: str) -> tuple[float, int]:
@@ -235,6 +252,7 @@ class Row:
 class Route:
     window: str
     label: str
+    incoterm: str        # the delivery term printed beside the route: "CIF barge"
     total_label: str
     total_text: str
     rows: tuple[Row, ...]
@@ -252,9 +270,9 @@ def _read_waterfall(section: Tag, *, located: bool) -> list[Route]:
     routes = []
     for window, scope in _windows(section):
         for wf in scope.find_all(class_="wf", recursive=False):
-            head = wf.select_one(".wf-head h3")
-            if head is None:
-                raise page.PageReadError(f"a waterfall in window {window} names no route")
+            head, kinds = wf.select_one(".wf-head h3"), wf.select(".wf-head .kind")
+            if head is None or len(kinds) != 1:
+                raise page.PageReadError(f"a waterfall in window {window} names no route or not one delivery term")
             totals = wf.select(".wf-row.total")
             if len(totals) != 1:
                 raise page.PageReadError(f"route {page.visible_text(head)!r} in window {window} shows "
@@ -274,7 +292,8 @@ def _read_waterfall(section: Tag, *, located: bool) -> list[Route]:
                 if any(part is None for part in parts):
                     raise page.PageReadError(f"a rung of {page.visible_text(head)!r} shows no label, amount or basis")
                 rows.append(Row(*(page.visible_text(part) for part in parts if part is not None)))
-            routes.append(Route(window=window, label=page.visible_text(head), total_label=page.visible_text(label),
+            routes.append(Route(window=window, label=page.visible_text(head), incoterm=page.visible_text(kinds[0]),
+                                total_label=page.visible_text(label),
                                 total_text=page.visible_text(amount), rows=tuple(rows)))
     return routes
 
@@ -288,6 +307,9 @@ class Assumption:
     unit: str
     days: int | None
     expires: str
+    origin: str          # a scope key as printed, "*" for any
+    destination: str
+    window_end: str | None  # None: any window
 
 
 def _read_stack(section: Tag) -> dict[str, Assumption]:
@@ -295,7 +317,11 @@ def _read_stack(section: Tag) -> dict[str, Assumption]:
     if why := _withheld(section):
         raise page.PageReadError(f"section-inputs is withheld: {why}")
     tables = [t for t in section.select("table.dtable")
-              if [page.visible_text(th) for th in t.select("thead th")] == _STACK_HEADERS]
+              if [page.visible_text(th) for th in t.select("thead th")][:1] == _STACK_HEADERS[:1]]
+    drifted = [h for t in tables if (h := [page.visible_text(th) for th in t.select("thead th")]) != _STACK_HEADERS]
+    if drifted:
+        raise page.PageReadError(f"section 08's entered-assumption table reads headers {drifted[0]}, "
+                                 f"expected {_STACK_HEADERS}")
     if len(tables) > 1:
         raise page.PageReadError(f"section 08 shows {len(tables)} tables of entered assumptions, expected one")
     stack: dict[str, Assumption] = {}
@@ -313,10 +339,17 @@ def _read_stack(section: Tag) -> dict[str, Assumption]:
             raise page.PageReadError(f"entered assumption {ident!r} reads {value_text!r}, not '<value> <unit>[ × Nd]'")
         if ident in stack:
             raise page.PageReadError(f"section 08 lists assumption {ident} twice")
+        scope, span, expires = (page.visible_text(tds[i]) for i in (3, 4, 6))
+        route, window = _SCOPE.match(scope), _SPAN.match(span)
+        if route is None or (span != "any" and window is None) or not _DATE.match(expires):
+            raise page.PageReadError(f"entered assumption {ident} reads route {scope!r}, window {span!r}, "
+                                     f"expires {expires!r}: not '<origin> → <destination>', 'any' or "
+                                     "'<date>..<date>', and a date")
         stack[ident] = Assumption(id=ident, component=page.visible_text(tds[1]), value=float(value.group(1)),
                                   value_text=value_text, unit=value.group(2),
-                                  days=int(value.group(3)) if value.group(3) else None,
-                                  expires=page.visible_text(tds[6]))
+                                  days=int(value.group(3)) if value.group(3) else None, expires=expires,
+                                  origin=route.group(1), destination=route.group(2),
+                                  window_end=window.group(2) if window else None)
     return stack
 
 
@@ -329,6 +362,7 @@ class Rung:
     text: str
     value: float
     decimals: int
+    entered: str | None
     expires: str | None
     assumption_id: str | None
 
@@ -340,7 +374,8 @@ def _rung(row: Row) -> Rung:
     value, decimals = _usd(row.amount, f"rung {row.label!r}")
     cites = _CITES.search(row.basis)
     return Rung(component=component, label=row.label, text=row.amount, value=value, decimals=decimals,
-                expires=cites.group(1) if cites else None, assumption_id=cites.group(2) if cites else None)
+                entered=cites.group(1) if cites else None, expires=cites.group(2) if cites else None,
+                assumption_id=cites.group(3) if cites else None)
 
 
 @dataclass(frozen=True)
@@ -365,9 +400,11 @@ def _recompute(origin: Rung, rungs: list[Rung], stack: dict[str, Assumption]) ->
         elif held.unit == UNIT_FRACTION:
             factor = held.value
             amount = running * factor
-        else:
-            factor = held.value * (held.days or 0) / DAYS_PER_YEAR
+        elif held.days is not None:
+            factor = held.value * held.days / DAYS_PER_YEAR
             amount = running * factor
+        else:  # _grade refuses a rate with no day count before any recompute
+            raise AssertionError(f"{held.id} states no day count")
         share = carried * abs(factor)
         delta = rung.value - amount
         if not within(delta, share + _half(rung.decimals)):
@@ -377,12 +414,12 @@ def _recompute(origin: Rung, rungs: list[Rung], stack: dict[str, Assumption]) ->
         steps.append(f"{rung.label} {held.value_text} ({held.id}) {amount:+.4f}")
         running += amount
         carried += share
-        multiplier *= 1 + factor
+        multiplier *= 1 + abs(factor)
     return Recompute(total=running, carried=carried, multiplier=multiplier, off=off,
                      worst_rung_delta=worst, walk=" → ".join(steps) + f" = {running:.4f} USD/MT")
 
 
-def _identity_problems(origin_row: Row | None, rungs: list[Rung], stack: dict[str, Assumption],
+def _identity_problems(route: Route, origin_row: Row | None, rungs: list[Rung], stack: dict[str, Assumption],
                        edition_date: str) -> list[str]:
     problems = []
     if origin_row is None or origin_row.label != _LABEL_OF["origin_price"]:
@@ -394,14 +431,33 @@ def _identity_problems(origin_row: Row | None, rungs: list[Rung], stack: dict[st
     missing = [_LABEL_OF[c] for c in LANDED_STACK if c not in seen]
     if missing:
         problems.append(f"missing rung: a duty-paid total shows no {', '.join(missing)} rung")
+    bridge = BRIDGES.get(route.incoterm)
+    if bridge is None:
+        problems.append(f"the route is {route.incoterm!r}, a delivery term with no costed bridge to FOB vessel")
+    elif sorted(c for c in seen if c in _BRIDGE_RUNGS) != sorted(bridge):
+        problems.append(f"missing rung: a {route.incoterm} route reaches FOB vessel through "
+                        f"{', '.join(_LABEL_OF[c] for c in bridge) or 'no rung'}; the waterfall shows "
+                        f"{', '.join(_LABEL_OF[c] for c in seen if c in _BRIDGE_RUNGS) or 'none'}")
+    used = [held for rung in rungs if (held := stack.get(rung.assumption_id or "")) is not None]
+    for side in ("origin", "destination"):
+        keys = sorted({getattr(held, side) for held in used} - {"*"})
+        if len(keys) > 1:
+            problems.append(f"wrong route: the rungs cite assumptions scoped to {side}s {', '.join(keys)} "
+                            f"({', '.join(h.id for h in used if getattr(h, side) != '*')})")
     for rung in rungs:
         held = stack.get(rung.assumption_id or "")
         if held is None:
             continue
         if held.component != rung.component:
             problems.append(f"{rung.label} cites {held.id}, a {held.component} assumption")
-        if held.unit != _unit_of(rung.component):
-            problems.append(f"{rung.label} cites {held.id} in {held.unit}; the rung is {_unit_of(rung.component)}")
+        if held.unit != _UNIT_OF[rung.component]:
+            problems.append(f"{rung.label} cites {held.id} in {held.unit}; the rung is {_UNIT_OF[rung.component]}")
+        if held.window_end is not None and held.window_end < route.window:
+            problems.append(f"wrong window: {rung.label} uses {held.id}, scoped to shipment ending "
+                            f"{held.window_end}, before the requested window starting {route.window}")
+        if rung.entered is not None and rung.entered > edition_date:
+            problems.append(f"{rung.label} says {held.id} was entered {rung.entered}, after the edition's "
+                            f"{edition_date} (assumption vintage)")
         if held.expires < edition_date:
             problems.append(f"{rung.label} uses {held.id}, which section 08 says expired {held.expires}, before the "
                             f"edition's {edition_date} (assumption vintage)")
@@ -411,19 +467,15 @@ def _identity_problems(origin_row: Row | None, rungs: list[Rung], stack: dict[st
     return problems
 
 
-def _decision_problems(route: Route, total: float, total_decimals: int, decision: Decision | None) -> list[str]:
-    if decision is None:
-        return []
+def _decision_problems(route: Route, total: float, total_decimals: int, decision: Decision) -> list[str]:
+    """Section 01 against this route's waterfall total. Raises when the cell cannot be read."""
     cells = [c for c in decision.cells.get(route.window, []) if c.label == route.label]
     if len(cells) != 1:
         return [f"section 01 lists {len(cells)} rows for this route in window {route.window}, expected one"]
     cell = cells[0]
     if cell.text in NOT_SHOWN:
         return [f"section 01 shows {cell.text} for this route while its waterfall totals {route.total_text}"]
-    try:
-        shown, places = _usd(cell.text, "a section 01 landed cell")
-    except page.PageReadError as exc:
-        return [str(exc)]
+    shown, places = _usd(cell.text, "a section 01 landed cell")
     problems = []
     if not within(shown - total, _half(places) + _half(total_decimals)):
         problems.append(f"section 01 shows {cell.text} for this route; its waterfall totals {route.total_text}")
@@ -438,19 +490,17 @@ def _decision_problems(route: Route, total: float, total_decimals: int, decision
 
 @dataclass
 class _Context:
-    tolerances: tolerances.Tolerances
-    block: dict[str, Any]
     threshold: float
     fields: dict[str, Any]
-    stack: dict[str, Assumption] | None
-    decision: Decision | None
+    stack: dict[str, Assumption]
+    decision: Decision | None    # None: section 01 is withheld, so it is not cross-checked
     edition_date: str
 
 
 def _grade(ctx: _Context, route: Route) -> record.Record:
     destination = _TOTAL_LABEL.match(route.total_label)
-    fields = ctx.fields | {"contract_or_window": f"{route.label} → {destination.group(1) if destination else '?'}, "
-                                                 f"window {route.window}",
+    named = f"{route.label} → {destination.group(1)}" if destination else route.label
+    fields = ctx.fields | {"contract_or_window": f"{named}, window {route.window}",
                            "displayed_unit": "USD/MT", "threshold": ctx.threshold}
 
     def say(**more: Any) -> record.Record:
@@ -474,12 +524,12 @@ def _grade(ctx: _Context, route: Route) -> record.Record:
                 raise page.PageReadError(f"the origin rung states {len(observed)} observation dates and "
                                          f"{len(converted)} FX dates, expected one and at most one")
             fields["observation_date"], fields["fx_date"] = observed[0], (converted[0] if converted else None)
+        problems = _identity_problems(route, origin_row if origin is not None else None, rungs, ctx.stack,
+                                      ctx.edition_date)
+        if ctx.decision is not None:
+            problems += _decision_problems(route, total, total_decimals, ctx.decision)
     except page.PageReadError as exc:
         return say(explanation=f"route unreadable: {exc}")
-    if ctx.stack is None:
-        raise AssertionError("a displayed total is graded only with section 08 read")  # check() guarantees it
-    problems = _identity_problems(origin_row if origin is not None else None, rungs, ctx.stack, ctx.edition_date)
-    problems += _decision_problems(route, total, total_decimals, ctx.decision)
     if problems or origin is None:
         return say(result="metadata fail", material=True, disposition="unexplained", explanation="; ".join(problems))
     unlisted = [f"{r.label} cites {r.assumption_id or 'no assumption'}" for r in rungs
@@ -487,6 +537,11 @@ def _grade(ctx: _Context, route: Route) -> record.Record:
     if unlisted:
         return say(explanation=(f"cannot recompute from the public stack: {'; '.join(unlisted)}, which section 08 "
                                 "does not list among the entered assumptions"))
+    undated = [f"{r.label} cites {held.id} ({held.value_text})" for r in rungs
+               if (held := ctx.stack[r.assumption_id or ""]).unit == UNIT_RATE and held.days is None]
+    if undated:
+        return say(explanation=f"cannot recompute: {'; '.join(undated)}, a rate per annum with no day count")
+    unchecked = "; section 01 is withheld, so its landed cells are not cross-checked" if ctx.decision is None else ""
 
     done = _recompute(origin, rungs, ctx.stack)
     delta = total - done.total
@@ -506,12 +561,13 @@ def _grade(ctx: _Context, route: Route) -> record.Record:
         said = [f"the displayed total is {delta:+.4f} USD/MT off the recompute"
                 + ("" if grade.result != "pass" else ", inside the propagated rounding")] + done.off
         return say(result="discrepancy", material=material, disposition="unexplained",
-                   explanation=f"{'; '.join(said)}; {'above' if material else 'within'} the economic threshold")
+                   explanation=f"{'; '.join(said)}; {'above' if material else 'within'} the economic threshold"
+                               f"{unchecked}")
     ids = [r.assumption_id for r in rungs]
     return say(result=record.RECOMPUTED, material=False, explanation=(
         f"recompute inside the propagated rounding, but no leg is verified: the origin price {origin.text} "
         f"(observed {fields['observation_date']}) has no record of its own on this page, and the {len(rungs)} rungs "
-        f"are entered assumptions with no publisher to verify them ({', '.join(str(i) for i in ids)})"))
+        f"are entered assumptions with no publisher to verify them ({', '.join(str(i) for i in ids)}){unchecked}"))
 
 
 # --- the check --------------------------------------------------------------------------
@@ -528,6 +584,8 @@ def check(
     try:
         tol = tolerances.load(tolerances_path)
         block = tol.stratum(STRATUM)
+        # Stratum 8's threshold is one number for every derived number (owner #477 Q1,
+        # bean-scale); the file's API keys it by product, so ask as beans (as stratum 7).
         threshold = tol.threshold_usd_mt(block, "bean")
     except (OSError, tolerances.ToleranceFileError) as exc:
         raise SetupError(f"tolerance file: {exc}") from exc
@@ -590,7 +648,7 @@ def check(
             f"a landed total is displayed ({'; '.join(what[:3])}{' …' if len(what) > 3 else ''}) but the assumption "
             f"stack it is recomputed against cannot be read: {exc}")})]
 
-    ctx = _Context(tolerances=tol, block=block, threshold=threshold, fields=fields, stack=stack, decision=decision,
+    ctx = _Context(threshold=threshold, fields=fields, stack=stack, decision=decision,
                    edition_date=str(fields["site_edition"])[:10])
     out = [_grade(ctx, route) for route in shown]
     totals = {(r.window, r.label) for r in shown}
