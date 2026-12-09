@@ -66,7 +66,7 @@ def test_the_verify_workflow_cannot_be_called_and_never_deploys():
     for step in _steps(VERIFY_FLOW):
         uses = str(step.get("uses", ""))
         assert "deploy-pages" not in uses and "upload-pages-artifact" not in uses
-    assert VERIFY_FLOW["permissions"] == {"contents": "write", "actions": "read"}
+    assert VERIFY_FLOW["permissions"] == {"contents": "write", "actions": "read", "issues": "write"}
 
 
 def test_the_verify_workflow_is_outside_the_pages_concurrency_group():
@@ -122,6 +122,18 @@ def test_a_failed_census_fails_the_run_after_its_records_are_committed():
     loud = steps[ids.index("fail_loudly")]
     assert ids.index("commit") < ids.index("fail_loudly")
     assert "steps.census.outcome == 'failure'" in loud["if"] and "exit 1" in loud["run"]
+
+
+def test_the_dead_check_relay_runs_after_the_record_commit_and_never_gates():
+    # AL15 #771: the streak is read from committed records, so the relay runs only
+    # once they are committed; a broken relay never reddens the run.
+    steps = _steps(VERIFY_FLOW)
+    ids = [step.get("id") for step in steps]
+    relay = steps[ids.index("dead_check")]
+    assert ids.index("commit") < ids.index("dead_check") < ids.index("fail_loudly")
+    assert relay["continue-on-error"] is True
+    assert "steps.commit.outcome == 'success'" in relay["if"] and "!cancelled()" in relay["if"]
+    assert "scripts/ci_dead_check.py" in relay["run"] and '--new "$RUNNER_TEMP/verification"' in relay["run"]
 
 
 def test_it_checks_out_main_tip_so_it_sees_the_last_runs_records():
