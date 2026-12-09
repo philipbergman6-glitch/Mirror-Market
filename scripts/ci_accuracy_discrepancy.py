@@ -4,13 +4,15 @@ Runs in the verify workflow after the records are committed, and reads them
 alone (``app.verification_response``, the same decision the site and the
 briefing make). One issue per *number* (``page`` + ``stratum`` + ``series``):
 
-- **material · unexplained** on the number's newest graded pass: opens a
+- **a material · unexplained print open** on the number: opens a
   ``backlog:integrity`` + ``accuracy-discrepancy`` issue, assigned to the
   repository owner with a ``config.ACCURACY_ISSUE_DEADLINE_BUSINESS_DAYS``
   business-day deadline, linking the ledger row (``accuracy.html#<anchor>``);
   the label is created if missing. It is commented **only when the number's
-  state changes** (a new failing pass, a new print, withheld, released) and
-  closed by a pass that grades it anything but material · unexplained.
+  state changes** (a print failing or cleared, a new failing pass, withheld)
+  and closed only when every failing print is re-graded ``pass`` or marked
+  ``explained`` — a later session's print passing closes nothing (owner
+  2026-12-09).
 - **an immaterial delta on an exact dataset**: opens a ``backlog:integrity``
   defect for the number (it does not count against V7). A defect is a person's
   to close: it is never commented or closed here.
@@ -177,11 +179,13 @@ def _value(value: Any, unit: Any) -> str:
 
 def _facts(state: response.SeriesState, row: dict[str, Any] | None = None) -> list[str]:
     row = state.record if row is None else row
+    open_dates = ", ".join(obs or "(no date)" for obs, _ in state.open)
     delta = "—" if row["delta_usd_mt"] is None else f"{row['delta_usd_mt']:+.4f} USD/MT"
     threshold = "—" if row["threshold"] is None else f"{row['threshold']} USD/MT"
     return [
         f"- **Number:** {row['series']} on `{row['page']}`, stratum {row['stratum']}, "
-        f"as of {state.latest.observation_date or '(no observation date recorded)'}",
+        f"as of {row['observation_date'] or '(no observation date recorded)'}"
+        + (f" · **failing prints open:** {open_dates}" if open_dates else ""),
         f"- **Shown:** {_value(row['displayed_value'], row['displayed_unit'])} · "
         f"**verifying value:** {_value(row['source_value'], row['source_unit'])} "
         f"({response.publisher_line(row)})",
@@ -193,16 +197,20 @@ def _facts(state: response.SeriesState, row: dict[str, Any] | None = None) -> li
     ]
 
 
+_RELEASE = ("a person's record in `verification/records` (verifier `human (XX)`) re-grading the failing "
+            "print `pass` or marking it `explained`")
+
+
 def _site_line(state: response.SeriesState) -> str:
-    run = state.latest.failing_run
-    if state.withheld == response.WHY_PASSES:
-        return (f"**On the site:** withheld after {run} consecutive failing passes on this print, "
-                "until it re-verifies; the next briefing carries an `alert`.")
-    if state.withheld == response.WHY_METADATA:
-        return ("**On the site:** a metadata fail, so withheld from the next edition until it re-verifies; "
-                "the next briefing carries a `warning`.")
-    return (f"**On the site:** still shown ({run} failing pass{'es' if run != 1 else ''} on this print; "
-            f"withheld at {config.ACCURACY_WITHHOLD_AFTER_PASSES}); the next briefing carries a `warning`.")
+    run = state.run
+    if state.held == response.WHY_PASSES:
+        return (f"**On the site:** withheld after {state.held_run} consecutive failing passes, whatever session "
+                f"it shows, until {_RELEASE}; the briefing carries an `alert`.")
+    if state.held == response.WHY_METADATA:
+        return (f"**On the site:** a metadata fail, so withheld from the next edition, whatever session it shows, "
+                f"until {_RELEASE}; the briefing carries a `warning`.")
+    return (f"**On the site:** still shown ({run} consecutive failing pass{'es' if run != 1 else ''}; "
+            f"withheld at {config.ACCURACY_WITHHOLD_AFTER_PASSES}); the briefing carries a `warning`.")
 
 
 def title(state: response.SeriesState, kind: str) -> str:
@@ -224,7 +232,8 @@ def open_body(state: response.SeriesState) -> str:
         "",
         f"**Owner:** explain or fix within {config.ACCURACY_ISSUE_DEADLINE_BUSINESS_DAYS} business days, "
         f"**by {deadline.isoformat()}** (weekends skipped; public holidays not counted). The issue closes "
-        "itself when a later pass grades the number anything but material · unexplained.",
+        "itself only when every failing print is re-graded `pass` or marked `explained` in "
+        "`verification/records`; a later session's print passing does not close it.",
         "",
         "Filed by the verify workflow from the committed records (`scripts/ci_accuracy_discrepancy.py`, "
         "AL13 #653, spec #639). Deploys are never blocked by it.",
@@ -240,14 +249,13 @@ def change_body(state: response.SeriesState) -> str:
     ])
 
 
-def close_body(state: response.SeriesState) -> str:
-    row = state.record
-    graded = row["result"] if row["result"] == "pass" else (
-        f"{row['result']}, {'material' if row['material'] else 'immaterial'}, {row['disposition']}")
+def close_body(state: response.SeriesState, row: dict[str, Any]) -> str:
+    graded = "`pass`" if row["result"] == "pass" else f"`{row['result']}`, explained ({row['explanation']})"
+    word = "Re-verified" if row["result"] == "pass" else "Explained"
     return "\n".join([
-        f"**Re-verified:** the pass at {row['verified_at']} graded {row['series']} "
-        f"(as of {state.latest.observation_date}) `{graded}` — no longer material · unexplained, "
-        "so nothing is withheld on it. Closing.",
+        f"**{word}:** the record at {row['verified_at']} by `{row['verifier']}` graded {row['series']} "
+        f"(as of {row['observation_date']}) {graded}. No failing print is open, so nothing is withheld "
+        "on it. Closing.",
         "", f"Ledger row: {ledger_url(state)}", f"Run: {_run_url()}",
         marker(DISCREPANCY, state.key, state.signature),
     ])
@@ -274,7 +282,7 @@ def defect_body(state: response.SeriesState) -> str:
 class Plan:
     open: list[response.SeriesState]
     comment: list[tuple[int, response.SeriesState]]
-    close: list[tuple[int, response.SeriesState]]
+    close: list[tuple[int, response.SeriesState, dict[str, Any]]]
     defects: list[response.SeriesState]
 
 
@@ -295,11 +303,11 @@ def plan(assessment: response.Assessment, gh: GitHub | None) -> Plan:
         if key in wanted:
             continue
         graded = assessment.series.get(key)
-        if graded is None:
+        if graded is None or graded.cleared_by is None:
             print(f"::warning title=Accuracy issue left open::#{number} names {key[2]} on {key[0]}, which no "
-                  "graded record covers: left as it is")
+                  "record clears: left as it is")
             continue
-        to_close.append((number, graded))
+        to_close.append((number, graded, graded.cleared_by))
     open_defects = open_by_key(gh, INTEGRITY_LABEL, DEFECT)
     return Plan(to_open, to_comment, to_close, [s for key, s in defects.items() if key not in open_defects])
 
@@ -344,7 +352,7 @@ def _relay(argv: Sequence[str] | None, gh: GitHub | None) -> int:
     if args.dry_run:
         dry = plan(assessment, None)
         print(f"Dry run over {', '.join(map(str, directories))}: {len(assessment.series)} graded number(s), "
-              f"{len(assessment.withholdings)} print(s) withheld.")
+              f"{len(assessment.withholdings)} series withheld.")
         for state in dry.open:
             print(f"WOULD OPEN  [{DISCREPANCY_LABEL}, {INTEGRITY_LABEL}] {title(state, DISCREPANCY)}")
         for state in dry.defects:
@@ -368,9 +376,9 @@ def _relay(argv: Sequence[str] | None, gh: GitHub | None) -> int:
     for number, state in todo.comment:
         print(f"State changed on #{number} ({state.signature}) — commenting")
         gh.comment(number, change_body(state))
-    for number, state in todo.close:
-        print(f"Re-verified — closing #{number}")
-        gh.close(number, close_body(state))
+    for number, state, row in todo.close:
+        print(f"Re-verified or explained — closing #{number}")
+        gh.close(number, close_body(state, row))
     for state in todo.defects:
         print(f"Opening defect: {title(state, DEFECT)}")
         gh.create(title(state, DEFECT), (INTEGRITY_LABEL,), defect_body(state), args.owner)

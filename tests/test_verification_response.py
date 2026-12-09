@@ -33,7 +33,8 @@ DCE = ("markets/dalian.html", "2", "DCE Soybean No.2")
 
 def _record(key=INR, *, at: str, observed: str = "2026-12-08", result: str = "discrepancy",
             material: bool | None = True, disposition: str | None = "unexplained", kind: str = "exact",
-            explanation: str | None = "the fix lies outside the displayed bar", delta: float = -2.0) -> vrecord.Record:
+            explanation: str | None = "the fix lies outside the displayed bar", delta: float = -2.0,
+            verifier: str = "verify/fx_band.py@abcdef1") -> vrecord.Record:
     page, stratum, series = key
     graded = result in ("pass", "discrepancy", "metadata fail")
     return vrecord.Record(
@@ -46,12 +47,22 @@ def _record(key=INR, *, at: str, observed: str = "2026-12-08", result: str = "di
         delta_native=0.00002 if graded else None, delta_usd_mt=delta if graded and result != "pass" else None,
         tolerance="±5e-06", threshold=0.5, band=None, tolerance_version="v2 sha256:x", result=result,
         material=material, disposition=disposition, explanation=explanation, owner=None, issue=None,
-        verifier="verify/fx_band.py@abcdef1", verified_at=at, publisher="ecb",
+        verifier=verifier, verified_at=at, publisher="ecb",
     )
 
 
-def _ok(key=INR, *, at: str, observed: str = "2026-12-08") -> vrecord.Record:
-    return _record(key, at=at, observed=observed, result="pass", material=False, disposition=None, explanation=None)
+def _ok(key=INR, *, at: str, observed: str = "2026-12-08", verifier: str = "verify/fx_band.py@abcdef1"
+        ) -> vrecord.Record:
+    return _record(key, at=at, observed=observed, result="pass", material=False, disposition=None, explanation=None,
+                   verifier=verifier)
+
+
+PERSON = "human (PB)"
+
+
+def _explained(key=INR, *, at: str, observed: str = "2026-12-08", result: str = "discrepancy") -> vrecord.Record:
+    return _record(key, at=at, observed=observed, result=result, disposition="explained",
+                   explanation="the publisher revised the print after we read it", verifier=PERSON)
 
 
 def _write(directory: Path, *records: vrecord.Record) -> Path:
@@ -82,6 +93,8 @@ def _withheld(assessment, slug="india", block=None):
 
 NOW = datetime(2026, 12, 9, 18, tzinfo=timezone.utc)
 T1, T2, T3, T4 = "2026-12-09T06:00:00Z", "2026-12-09T09:00:00Z", "2026-12-09T12:00:00Z", "2026-12-09T15:00:00Z"
+T5 = "2026-12-09T17:00:00Z"
+UNTIL = "until it is re-verified or explained"
 
 
 # --- withholding -------------------------------------------------------------------
@@ -101,11 +114,18 @@ def test_two_consecutive_failing_passes_withhold_it_with_its_reason_and_alert(tm
     assert block.state == "empty" and block.data is None  # nothing invented, nothing left behind
     assert block.reason == ("withheld: INR/USD as of 2026-12-08 differed materially from Source: ECB · derived "
                             "cross on 2 consecutive verification passes, and nobody has explained why. It stays "
-                            "withheld until it re-verifies")
-    link = _render(block).select_one(".empty-state a")
-    assert link["href"] == f"../accuracy.html#{ledger_anchor(*INR)}"
+                            "withheld until it is re-verified or explained")
+    html = _render(block)
+    assert html.select_one(".es-label").get_text() == "withheld"
+    assert html.select_one(".empty-state a")["href"] == f"../accuracy.html#{ledger_anchor(*INR)}"
     (signal,) = response.briefing_signals(assessment)
-    assert signal["severity"] == "alert" and "withheld from the site until it re-verifies" in signal["description"]
+    assert signal["severity"] == "alert" and f"withheld from the site {UNTIL}" in signal["description"]
+
+
+def test_consecutive_failing_passes_count_across_sessions_prints(tmp_path):
+    # The series is the number: a fault that recurs on each new session is withheld all the same.
+    assessment = _assess(tmp_path, _record(at=T1, observed="2026-12-08"), _record(at=T2, observed="2026-12-09"))
+    assert _withheld(assessment).state == "empty"
 
 
 def test_a_pass_that_could_not_grade_the_number_neither_extends_nor_breaks_the_run(tmp_path):
@@ -115,38 +135,67 @@ def test_a_pass_that_could_not_grade_the_number_neither_extends_nor_breaks_the_r
 
 def test_an_explained_discrepancy_never_counts(tmp_path):
     explained = _record(at=T2, disposition="explained", explanation="explained by the definition difference")
-    assessment = _assess(tmp_path, _record(at=T1), explained)
+    assessment = _assess(tmp_path, _record(at=T1), explained)  # the census's own explanation clears it
     assert _withheld(assessment).state == "ok"
     assert response.briefing_signals(assessment) == []
 
 
 def test_a_metadata_fail_withholds_it_on_the_next_edition_with_a_warning(tmp_path):
-    meta = _record(at=T1, result="metadata fail", disposition="explained",
-                   explanation="the page's FX date 2026-12-05 is not the price date")
+    meta = _record(at=T1, result="metadata fail", explanation="the page's FX date 2026-12-05 is not the price date")
     assessment = _assess(tmp_path, meta)
     block = _withheld(assessment)
     assert block.state == "empty"
     assert "failed its metadata check (the page's FX date 2026-12-05 is not the price date)" in block.reason
     (signal,) = response.briefing_signals(assessment)
-    assert signal["severity"] == "warning" and "withheld from the next edition" in signal["description"]
+    assert signal["severity"] == "warning"
+    assert f"withheld from the next edition {UNTIL}" in signal["description"]
 
 
-def test_a_re_verify_restores_it(tmp_path):
-    assessment = _assess(tmp_path, _record(at=T1), _record(at=T2), _ok(at=T3))
+def test_a_census_re_grade_of_the_same_print_clears_it_before_it_is_withheld(tmp_path):
+    assessment = _assess(tmp_path, _record(at=T1), _ok(at=T2))
     assert _withheld(assessment).state == "ok"
     assert response.briefing_signals(assessment) == []
+    assert not assessment.series[INR].unexplained
 
 
-def test_a_new_sessions_print_is_shown_and_checked_afresh(tmp_path):
-    # The withheld print is 8 Dec; the block has moved on to 9 Dec, which no pass has failed.
-    assessment = _assess(tmp_path, _record(at=T1), _record(at=T2))
-    assert _withheld(assessment, block=_fx_block("2026-12-09")).state == "ok"
+def test_a_later_sessions_pass_clears_nothing(tmp_path):
+    # Owner 2026-12-09: only the failing print, re-graded pass or explained, clears it.
+    assessment = _assess(tmp_path, _record(at=T1), _ok(at=T2, observed="2026-12-09"))
+    assert _withheld(assessment).state == "ok"  # shown: one failing pass, the run broken
+    (signal,) = response.briefing_signals(assessment)
+    assert signal["severity"] == "warning" and "as of 2026-12-08" in signal["description"]
 
 
-def test_a_block_showing_no_date_is_withheld_rather_than_risk_the_wrong_number(tmp_path):
-    assessment = _assess(tmp_path, _record(at=T1), _record(at=T2))
-    undated = make_block("currency", state="ok", data={"pair": "INR/USD", "rate": 0.01078})
-    assert _withheld(assessment, block=undated).state == "empty"
+def test_a_new_sessions_print_never_lifts_a_withholding(tmp_path):
+    held = (_record(at=T1), _record(at=T2))
+    assert _withheld(_assess(tmp_path / "a", *held), block=_fx_block("2026-12-09")).state == "empty"
+    assessment = _assess(tmp_path / "b", *held, _ok(at=T3, observed="2026-12-09"))
+    assert _withheld(assessment).state == "empty"
+
+
+def test_only_a_persons_record_releases_a_withholding(tmp_path):
+    held = (_record(at=T1), _record(at=T2))
+    census = _assess(tmp_path / "census", *held, _ok(at=T3))
+    assert _withheld(census).state == "empty"  # the census reading a stale edition is no release
+    assert _withheld(_assess(tmp_path / "pass", *held, _ok(at=T3, verifier=PERSON))).state == "ok"
+    released = _assess(tmp_path / "explained", *held, _explained(at=T3))
+    assert _withheld(released).state == "ok"
+    assert response.briefing_signals(released) == []
+
+
+def test_a_person_explaining_a_metadata_fail_releases_it(tmp_path):
+    meta = _record(at=T1, result="metadata fail", explanation="wrong FX date")
+    assert _withheld(_assess(tmp_path, meta, _explained(at=T2, result="metadata fail"))).state == "ok"
+
+
+def test_every_failing_print_must_clear_before_it_is_released(tmp_path):
+    two = (_record(at=T1, observed="2026-12-08"), _record(at=T2, observed="2026-12-09"))
+    partly = _assess(tmp_path / "a", *two, _explained(at=T3, observed="2026-12-08"))
+    block = _withheld(partly)
+    assert block.state == "empty" and "as of 2026-12-09" in block.reason
+    cleared = _assess(tmp_path / "b", *two, _explained(at=T3, observed="2026-12-08"),
+                      _ok(at=T4, observed="2026-12-09", verifier=PERSON))
+    assert _withheld(cleared).state == "ok"
 
 
 def test_only_the_routed_block_of_the_routed_market_is_withheld(tmp_path):
@@ -312,7 +361,7 @@ def test_the_relay_opens_comments_on_change_only_and_closes_on_re_verify(tmp_pat
     body = issue["thread"][0]
     assert f"{config.SITE_URL}accuracy.html#{ledger_anchor(*INR)}" in body
     assert "**by 2026-12-16**" in body  # Wed 9 Dec + 5 business days
-    assert "still shown (1 failing pass on this print; withheld at 2)" in body
+    assert "still shown (1 consecutive failing pass; withheld at 2)" in body
 
     gh.calls.clear()
     assert _relay(records, gh) == 0
@@ -324,10 +373,28 @@ def test_the_relay_opens_comments_on_change_only_and_closes_on_re_verify(tmp_pat
     assert "withheld after 2 consecutive failing passes" in gh.issues[number]["thread"][-1]
 
     gh.calls.clear()
-    _write(records, _ok(at=T3))
+    _write(records, _ok(at=T3, observed="2026-12-09"), _ok(at=T4))  # a later session; the census re-reading
+    assert _relay(records, gh) == 0
+    assert gh.calls == [("comment", number)]  # the run broke, but the failing print stays open: no close
+    assert gh.issues[number]["open"]
+
+    gh.calls.clear()
+    _write(records, _ok(at=T5, verifier=PERSON))
     assert _relay(records, gh) == 0
     assert gh.calls == [("close", number)]
     assert "**Re-verified:**" in gh.issues[number]["thread"][-1]
+    assert "`human (PB)`" in gh.issues[number]["thread"][-1]
+
+
+def test_the_relay_closes_an_issue_whose_print_is_explained(tmp_path):
+    records, gh = tmp_path / "records", FakeGitHub()
+    _write(records, _record(at=T1))
+    assert _relay(records, gh) == 0
+    ((number, _),) = gh.issues.items()
+    _write(records, _explained(at=T2))
+    assert _relay(records, gh) == 0
+    assert not gh.issues[number]["open"]
+    assert gh.issues[number]["thread"][-1].startswith("**Explained:**")
 
 
 def test_an_immaterial_delta_on_an_exact_dataset_opens_one_integrity_defect(tmp_path):

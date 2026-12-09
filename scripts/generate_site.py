@@ -562,7 +562,7 @@ def _write_private_workstation(ctx, now, render) -> None:
 def verification_withholdings(
     records_dir: str | Path | None = None, *, now: datetime | None = None,
 ) -> tuple[tuple, frozenset[str]]:
-    """The prints the committed accuracy records withhold (AL13 #653), read once per site build,
+    """The series the committed accuracy records withhold (AL13 #653), read once per site build,
     and the ledger-row anchors ``accuracy.html`` will render (a withheld block links only those).
 
     Never fails the build: records that cannot be read withhold nothing and
@@ -607,8 +607,8 @@ def _render_market(output_dir: Path, nav: list[dict], *, slug: str, markets, tie
 
     block_ids = BLOCK_IDS if tier.tier == TIER_PAGE else BRIEF_BLOCK_IDS
     blocks = build_blocks(market, tier, ctx, markets=markets, block_ids=block_ids)
-    # AL13 #653: a print the accuracy records withhold renders its block's
-    # labelled empty state, with the reason and the ledger row it rests on.
+    # AL13 #653: a series the accuracy records withhold renders its block's
+    # empty state, labelled withheld, with the reason and the ledger row it rests on.
     try:
         blocks = withhold_blocks(blocks, slug, withholdings, ledger_anchors=ledger_anchors)
     except Exception as exc:  # noqa: BLE001 — a verification result never fails the build (spec #639)

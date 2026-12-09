@@ -5,40 +5,41 @@ validated by ``app.accuracy_ledger.load_records``). The product never calls the
 verifier, and nothing here can fail a deploy: a caller that cannot read the
 records says so loudly and withholds nothing (``AssessmentRefused``).
 
-The owner's response table, as decided here:
+The owner's response table (decided 2026-12-09):
 
-* **material · unexplained** (a ``discrepancy`` or ``metadata fail`` that is
-  material with disposition ``unexplained``): the number stays shown, the
-  next briefing carries a ``warning`` signal, and the verify workflow files a
-  ``backlog:integrity`` + ``accuracy-discrepancy`` issue
-  (``scripts/ci_accuracy_discrepancy.py``).
-* **the same number material-unexplained on**
-  ``config.ACCURACY_WITHHOLD_AFTER_PASSES`` **consecutive passes**: the product
-  withholds it and the signal becomes ``alert``.
-* **metadata fail**: withheld on the next edition (signal ``warning``).
+* **material · unexplained** (a ``discrepancy`` that is material with
+  disposition ``unexplained``): the number stays shown, the briefing carries a
+  ``warning`` signal, and the verify workflow files a ``backlog:integrity`` +
+  ``accuracy-discrepancy`` issue (``scripts/ci_accuracy_discrepancy.py``).
+* **the series material · unexplained on**
+  ``config.ACCURACY_WITHHOLD_AFTER_PASSES`` **consecutive graded passes**
+  (whichever sessions' prints they graded): the series is withheld and the
+  signal becomes ``alert``.
+* **metadata fail** (``unexplained``): withheld from the next edition (signal
+  ``warning``).
 * **immaterial delta on an exact dataset**: a ``backlog:integrity`` defect
   (the relay's job); nothing on the site changes.
 
-**What "the same number" is.** A *printed number*: one series on one page
-(``page``, ``stratum``, ``series``) at one ``observation_date``. A pass is the
-records sharing one ``verified_at`` (one census run, as on the ledger). Only
-graded results count (``pass``, ``discrepancy``, ``metadata fail``): a pass
-that could not grade the number neither extends nor breaks its run.
+**The number** is a *series*: one ``(page, stratum, series)``. A *print* is
+that series at one ``observation_date``. A pass is the records sharing one
+``verified_at`` (one census run, as on the ledger). Only graded results count
+(``pass``, ``discrepancy``, ``metadata fail``): a pass that could not grade the
+series neither extends nor breaks its run.
 
-**Why the print, not the series, is withheld.** The verifier reads the
-rendered page, so a withheld block can never be graded again: a withholding
-keyed on the series alone could never lift. Keyed on the print, it holds while
-the block still shows that session's number and lifts when either a later pass
-grades the same print as not material-unexplained (it re-verified) or the
-block moves on to a new session's print, which is shown and checked afresh.
+**What clears it.** Every print that failed stays *open* until a later record
+grades **that print** ``pass`` or marks it ``explained``: a later session's
+print passing clears nothing (owner 2026-12-09). The issue closes when no
+failing print is open. **What releases a withholding**: the same, by a
+**person** (a record whose ``verifier`` is ``human (XX)``, committed to
+``verification/records`` by review) — the verifier reads the rendered page, so
+it cannot grade a withheld block, and a new session's print never lifts a
+withholding (invariant 11: a wrong number is worse than a gap).
 
 **How it is withheld.** Through the block envelope (``app.blocks``): the block
-that renders the number becomes ``empty`` with a reason naming the number and
-a link to its ledger row (``accuracy.html#<anchor>``). No new state word, no
-number invented, nothing removed silently. The block is found by
-``config.VERIFY_WITHHOLD_ROUTES``; it is withheld when it shows the print's
-date (``as_of`` / ``week_end`` in its data) or shows no date at all (a wrong
-number is worse than a gap, invariant 11).
+that renders the series (``config.VERIFY_WITHHOLD_ROUTES``) becomes ``empty``
+with a reason naming the number and a link to its ledger row
+(``accuracy.html#<anchor>``), labelled ``withheld``. No number invented,
+nothing removed silently.
 """
 
 from __future__ import annotations
@@ -59,14 +60,13 @@ from verify import publishers
 SeriesKey = tuple[str, str, str]  # (page, stratum, series)
 
 GRADED = ("pass", "discrepancy", "metadata fail")
-# A verdict: one pass's judgement of one printed number.
+# A verdict: one pass's judgement of one print.
 OK, UNEXPLAINED, METADATA = "ok", "unexplained", "metadata"
-# Why a print is withheld.
+# Why a series is withheld.
 WHY_PASSES, WHY_METADATA = "consecutive", "metadata"
 SIGNAL_TYPE = "accuracy_discrepancy"
+UNTIL = "It stays withheld until it is re-verified or explained"
 _MARKET_PAGE = re.compile(r"^markets/([a-z_]+)\.html$")
-# Block data keys that carry the date a block shows (ISO strings).
-_DATE_KEYS = ("as_of", "week_end")
 
 
 class AssessmentRefused(ValueError):
@@ -82,63 +82,53 @@ def instant(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-@dataclass(frozen=True)
-class Verdict:
-    verified_at: datetime
-    verdict: str                 # OK | UNEXPLAINED | METADATA
-    record: dict[str, Any]       # the record the verdict rests on (the worst of the pass)
+def by_person(row: dict[str, Any]) -> bool:
+    """A record a person committed (``verify/record.py``: verifier ``human (XX)``)."""
+    return str(row["verifier"]).startswith("human (")
 
 
-@dataclass(frozen=True)
-class Print:
-    """One printed number's graded history, oldest pass first."""
-
-    key: SeriesKey
-    observation_date: str | None
-    verdicts: tuple[Verdict, ...]
-
-    @property
-    def failing_run(self) -> int:
-        """Consecutive failing passes ending at the newest one."""
-        run = 0
-        for v in reversed(self.verdicts):
-            if v.verdict == OK:
-                break
-            run += 1
-        return run
-
-    @property
-    def withheld(self) -> str | None:
-        """WHY_METADATA / WHY_PASSES when the print is withheld, else None."""
-        if not self.verdicts:
-            return None
-        if self.verdicts[-1].verdict == METADATA:
-            return WHY_METADATA
-        if self.failing_run >= config.ACCURACY_WITHHOLD_AFTER_PASSES:
-            return WHY_PASSES
-        return None
+def clears(row: dict[str, Any]) -> bool:
+    """A record that clears its print: graded ``pass``, or a failure marked ``explained``."""
+    return row["result"] == "pass" or (row["result"] in GRADED and row["disposition"] == "explained")
 
 
 @dataclass(frozen=True)
 class SeriesState:
-    """A number's state as of its newest graded pass: what the briefing and the relay read."""
+    """A series' state after its newest graded pass: what the site, the briefing and the relay read."""
 
     key: SeriesKey
-    latest: Print                # the print the newest graded pass checked
-    record: dict[str, Any]       # that pass's worst record
-    unexplained: bool            # material · unexplained on the newest pass
-    withheld: str | None         # WHY_* when that print is withheld
-    defect: dict[str, Any] | None  # an immaterial exact delta on the newest pass
+    open: tuple[tuple[str | None, dict[str, Any]], ...]  # failing prints not yet cleared, oldest first
+    failing: dict[str, Any] | None   # the newest failing record still open
+    run: int                         # consecutive failing graded passes ending at the newest
+    held: str | None                 # WHY_* while withheld
+    held_by: dict[str, Any] | None   # the record the withholding rests on
+    held_run: int                    # the run when it was withheld
+    cleared_by: dict[str, Any] | None  # the record that cleared the last open print (nothing open)
+    defect: dict[str, Any] | None    # an immaterial exact delta on the newest pass
 
     @property
     def anchor(self) -> str:
         return ledger_anchor(*self.key)
 
     @property
+    def unexplained(self) -> bool:
+        return bool(self.open)
+
+    @property
+    def record(self) -> dict[str, Any]:
+        """The record the state is told by: the one it is withheld on, else the newest open failure."""
+        row = self.held_by or self.failing
+        if row is None:
+            raise ValueError(f"{self.key}: no failing record to describe")
+        return row
+
+    @property
     def signature(self) -> str:
-        """What changed, for the relay: a new print, a new failing pass, withholding or re-verify."""
-        return (f"{'unexplained' if self.unexplained else 'clear'}|{self.withheld or 'shown'}|"
-                f"{self.latest.observation_date}|{self.latest.failing_run}")
+        """What changed, for the relay: a print opened or cleared, a new failing pass, withheld."""
+        if not self.open:
+            return "clear"
+        dates = ",".join(obs or "-" for obs, _ in self.open)
+        return f"open {dates}|{self.held or 'shown'}|run {self.run}"
 
 
 @dataclass(frozen=True)
@@ -156,14 +146,14 @@ class Withholding:
 
     @property
     def reason(self) -> str:
-        page, _, series = self.key
+        _, _, series = self.key
         when = f" as of {self.observation_date}" if self.observation_date else ""
         if self.why == WHY_METADATA:
             cause = f"failed its metadata check ({self.record['explanation']})"
         else:
             cause = (f"differed materially from {publisher_line(self.record)} on {self.passes} consecutive "
                      "verification passes, and nobody has explained why")
-        return f"withheld: {series}{when} {cause}. It stays withheld until it re-verifies"
+        return f"withheld: {series}{when} {cause}. {UNTIL}"
 
 
 @dataclass(frozen=True)
@@ -181,7 +171,7 @@ def publisher_line(row: dict[str, Any]) -> str:
 
 def _verdict(rows: Sequence[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
     for row in rows:
-        if row["result"] == "metadata fail":
+        if row["result"] == "metadata fail" and row["disposition"] == "unexplained":
             return METADATA, row
     for row in rows:
         if material_unexplained(row):
@@ -200,47 +190,58 @@ def route_for(key: SeriesKey) -> tuple[str, str] | None:
     return None
 
 
-def assess(rows: Iterable[dict[str, Any]]) -> Assessment:
-    """Every number's state and every print withheld, from validated records."""
-    groups: dict[tuple[SeriesKey, str | None], dict[str, list[dict[str, Any]]]] = defaultdict(
-        lambda: defaultdict(list))
-    for row in rows:
-        if row["result"] not in GRADED:
+def _walk(key: SeriesKey, passes: dict[str, list[dict[str, Any]]]) -> SeriesState:
+    """Replay one series' graded passes, oldest first."""
+    open_prints: dict[str | None, dict[str, Any]] = {}
+    run, held_run = 0, 0
+    held: str | None = None
+    held_by: dict[str, Any] | None = None
+    cleared_by: dict[str, Any] | None = None
+    newest: list[dict[str, Any]] = []
+    for at in sorted(passes, key=instant):
+        newest = passes[at]
+        prints: dict[str | None, list[dict[str, Any]]] = defaultdict(list)
+        for row in newest:
+            prints[row["observation_date"]].append(row)
+        failed_now: dict[str, Any] | None = None
+        for observed, rows in sorted(prints.items(), key=lambda item: item[0] or ""):
+            verdict, row = _verdict(rows)
+            if verdict != OK:
+                failed_now = open_prints[observed] = row
+                if verdict == METADATA and held is None:
+                    held, held_by, held_run = WHY_METADATA, row, 0
+                continue
+            clearing = [r for r in rows if clears(r) and (held is None or by_person(r))]
+            if observed in open_prints and clearing:
+                del open_prints[observed]
+                cleared_by = clearing[0]
+        run = run + 1 if failed_now is not None else 0
+        if failed_now is not None and held is None and run >= config.ACCURACY_WITHHOLD_AFTER_PASSES:
+            held, held_by, held_run = WHY_PASSES, failed_now, run
+        if not open_prints:  # released: every failing print re-verified or explained
+            held, held_by, held_run = None, None, 0
             continue
-        key = (row["page"], row["stratum"], row["series"])
-        groups[(key, row["observation_date"])][row["verified_at"]].append(row)
+        cleared_by = None
+        if held_by is not None and held_by["observation_date"] not in open_prints:
+            held_by = max(open_prints.values(), key=lambda r: instant(r["verified_at"]))  # still held on the rest
+    failing = max(open_prints.values(), key=lambda r: instant(r["verified_at"])) if open_prints else None
+    defects = [r for r in newest if immaterial_exact(r)]
+    return SeriesState(key=key, open=tuple(open_prints.items()), failing=failing, run=run, held=held,
+                       held_by=held_by, held_run=held_run, cleared_by=cleared_by,
+                       defect=defects[0] if defects else None)
 
-    prints: dict[tuple[SeriesKey, str | None], Print] = {}
-    for (key, observed), passes in groups.items():
-        verdicts = []
-        for at in sorted(passes, key=instant):
-            verdict, record = _verdict(passes[at])
-            verdicts.append(Verdict(instant(at), verdict, record))
-        prints[(key, observed)] = Print(key, observed, tuple(verdicts))
 
-    newest: dict[SeriesKey, Print] = {}
-    for (key, _), each in prints.items():
-        known = newest.get(key)
-        if known is None or (each.verdicts[-1].verified_at, each.observation_date or "") > (
-                known.verdicts[-1].verified_at, known.observation_date or ""):
-            newest[key] = each
-
-    series = {}
-    for key, latest in sorted(newest.items()):
-        last = latest.verdicts[-1]
-        same_pass = groups[(key, latest.observation_date)][last.record["verified_at"]]
-        defects = [r for r in same_pass if immaterial_exact(r)]
-        series[key] = SeriesState(
-            key=key, latest=latest, record=last.record,
-            unexplained=any(material_unexplained(r) for r in same_pass),
-            withheld=latest.withheld, defect=defects[0] if defects else None,
-        )
-
+def assess(rows: Iterable[dict[str, Any]]) -> Assessment:
+    """Every series' state and every series withheld, from validated records."""
+    groups: dict[SeriesKey, dict[str, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        if row["result"] in GRADED:
+            groups[(row["page"], row["stratum"], row["series"])][row["verified_at"]].append(row)
+    series = {key: _walk(key, groups[key]) for key in sorted(groups)}
     withholdings = tuple(
-        Withholding(key=each.key, observation_date=each.observation_date, why=why,
-                    record=each.verdicts[-1].record, passes=each.failing_run, route=route_for(each.key))
-        for (_, _), each in sorted(prints.items(), key=lambda item: (item[0][0], item[0][1] or ""))
-        if (why := each.withheld) is not None
+        Withholding(key=key, observation_date=state.held_by["observation_date"], why=state.held,
+                    record=state.held_by, passes=state.held_run, route=route_for(key))
+        for key, state in series.items() if state.held is not None and state.held_by is not None
     )
     return Assessment(series=series, withholdings=withholdings)
 
@@ -255,32 +256,11 @@ def assess_directory(directory: Path) -> Assessment:
 # ---------------------------------------------------------------------------
 # The product's answer: withheld blocks
 # ---------------------------------------------------------------------------
-def _shown_dates(data: Any) -> set[str]:
-    found: set[str] = set()
-    if isinstance(data, dict):
-        for key, value in data.items():
-            if key in _DATE_KEYS and isinstance(value, str):
-                found.add(value[:10])
-            else:
-                found |= _shown_dates(value)
-    elif isinstance(data, list | tuple):
-        for value in data:
-            found |= _shown_dates(value)
-    return found
-
-
-def _shows(block: Block, withholding: Withholding) -> bool:
-    """The block shows the withheld print: its date, or no date at all (fail closed)."""
-    if withholding.observation_date is None:
-        return True
-    shown = _shown_dates(block.data)
-    return not shown or withholding.observation_date in shown
-
-
 def withhold_blocks(blocks: Sequence[Block], slug: str, withholdings: Iterable[Withholding], *,
                     ledger_anchors: frozenset[str]) -> list[Block]:
-    """The market's blocks with every withheld print's block in the empty state.
+    """The market's blocks with every withheld series' block in the empty state, labelled ``withheld``.
 
+    Whatever session the block now shows: a new print never lifts a withholding.
     The reason links the ledger row only when ``ledger_anchors`` (the ids the
     built ``accuracy.html`` renders) holds it: the promotion contract fails a
     dead anchor, and a verification result must never block a deploy. A row
@@ -293,14 +273,14 @@ def withhold_blocks(blocks: Sequence[Block], slug: str, withholdings: Iterable[W
             due[each.route[1]].append(each)
     out = []
     for block in blocks:
-        hits = [w for w in due.get(block.id, []) if block.is_ok and _shows(block, w)]
+        hits = due.get(block.id, []) if block.is_ok else []
         if not hits:
             out.append(block)
             continue
         out.append(replace(
             block, state=STATE_EMPTY, reason="; ".join(w.reason for w in hits), data=None,
-            extra={**block.extra, "withheld_ledger": [f"accuracy.html#{w.anchor}" for w in hits
-                                                       if w.anchor in ledger_anchors]},
+            extra={**block.extra, "withheld": True,
+                   "withheld_ledger": [f"accuracy.html#{w.anchor}" for w in hits if w.anchor in ledger_anchors]},
         ))
     return out
 
@@ -309,26 +289,26 @@ def withhold_blocks(blocks: Sequence[Block], slug: str, withholdings: Iterable[W
 # The briefing signal
 # ---------------------------------------------------------------------------
 def briefing_signals(assessment: Assessment) -> list[dict[str, Any]]:
-    """``alert`` for a print withheld after consecutive failing passes; ``warning`` for an
-    unexplained material discrepancy still shown, or a metadata fail."""
+    """``alert`` for a series withheld after consecutive failing passes; ``warning`` for one withheld on a
+    metadata fail, or with a material discrepancy open and still shown."""
     signals = []
     for key, state in assessment.series.items():
-        if not (state.unexplained or state.withheld):
+        if not state.unexplained:
             continue
         page, _, series = key
-        observed = state.latest.observation_date or ""
         row = state.record
+        observed = row["observation_date"] or ""
         when = f" as of {observed}" if observed else ""
         ledger = f"ledger: accuracy.html#{state.anchor}"
-        if state.withheld == WHY_PASSES:
+        if state.held == WHY_PASSES:
             severity = "alert"
             text = (f"Accuracy: {series} ({page}){when} differed materially from {publisher_line(row)} on "
-                    f"{state.latest.failing_run} consecutive verification passes, unexplained — withheld "
-                    f"from the site until it re-verifies; {ledger}")
-        elif state.withheld == WHY_METADATA:
+                    f"{state.held_run} consecutive verification passes, unexplained — withheld "
+                    f"from the site until it is re-verified or explained; {ledger}")
+        elif state.held == WHY_METADATA:
             severity = "warning"
             text = (f"Accuracy: {series} ({page}){when} failed its metadata check ({row['explanation']}) — "
-                    f"withheld from the next edition until it re-verifies; {ledger}")
+                    f"withheld from the next edition until it is re-verified or explained; {ledger}")
         else:
             severity = "warning"
             delta = f" by {row['delta_usd_mt']:+.2f} USD/MT" if row["delta_usd_mt"] is not None else ""
