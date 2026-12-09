@@ -1,6 +1,6 @@
 """Tests for the price-only refresh path and the gate that makes it safe.
 
-The gate is the interesting half. A fast refresh fetches three layers and
+The gate is the interesting half. A fast refresh fetches four layers and
 inherits the rest from whatever database it happens to be sitting on, so its
 failure mode is not a crash — it is a beautifully rendered, structurally
 valid site that knows less than the one it replaces. These tests pin that
@@ -32,14 +32,56 @@ def test_fast_refresh_layers_are_real_layers():
         assert layer in PRODUCTION_LAYER_KEYS
 
 
-def test_fast_refresh_covers_the_board_the_curve_and_fx():
-    """The three things that move intraday and that everything else prices off.
+def test_fast_refresh_covers_the_board_the_curve_the_named_bars_and_fx():
+    """The things that move every session and that everything else prices off.
 
     FX is in here because every `home_per_mt` leg on the site converts
     through it: a stale rate is a stale landed cost on every physical origin,
-    not merely a stale FX cell.
+    not merely a stale FX cell. `contract_bars` (Layer 11b) is in here because
+    the Gulf basis strikes on the named contract's own close: without it a
+    fast edition shows the crush on session D and withholds the basis for
+    want of the same contract's D close (#795).
     """
-    assert set(FAST_REFRESH_LAYERS) == {"prices", "currencies", "forward_curve"}
+    assert set(FAST_REFRESH_LAYERS) == {"prices", "currencies", "forward_curve", "contract_bars"}
+
+
+def test_fast_refresh_fetches_the_named_bars_after_the_curve():
+    """Order is main.py's layer table order; the roster names what runs."""
+    ran = [layer.key for layer in main._build_dict_layers(FAST_REFRESH_HISTORY_PERIOD)
+           if layer.key in FAST_REFRESH_LAYERS]
+    assert ran == ["prices", "currencies", "forward_curve", "contract_bars"]
+
+
+def test_the_fast_named_bars_never_carry_an_unfinished_bar(monkeypatch):
+    """Invariant 11 on the fast route: Layer 11b goes through the same guard.
+
+    Yahoo is stubbed at the download; the bar labelled the day after
+    tomorrow is unfinished on any clock, the one from last month is final.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    import pandas as pd
+
+    import fetchers.yfinance as yf_mod
+
+    today = datetime.now(timezone.utc).date()
+    final_day, open_day = today - timedelta(days=30), today + timedelta(days=2)
+
+    def fake_download(ticker, period=None, max_retries=None):
+        idx = pd.DatetimeIndex(pd.to_datetime([final_day, open_day]), name="Date")
+        return pd.DataFrame({"Open": [1.0, 2.0], "High": [1.0, 2.0], "Low": [1.0, 2.0],
+                             "Close": [1.0, 2.0], "Volume": [10.0, 20.0]}, index=idx)
+
+    monkeypatch.setattr(yf_mod, "download_bars", fake_download)
+    monkeypatch.setattr(main, "captured_contract_tickers", lambda: frozenset())
+    layers = {layer.key: layer for layer in main._build_dict_layers(FAST_REFRESH_HISTORY_PERIOD)
+              if layer.key in FAST_REFRESH_LAYERS}
+
+    frames = layers["contract_bars"].fetch()
+
+    assert frames, "the stub answered every ticker"
+    for frame in frames.values():
+        assert set(frame["Date"]) == {final_day.isoformat()}
 
 
 def test_fast_refresh_excludes_the_scraped_physical_legs():

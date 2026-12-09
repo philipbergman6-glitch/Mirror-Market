@@ -55,9 +55,11 @@ def _scheduled(schedule: str, *, now: datetime = WED_1030, lookup=None):
 # ---------------------------------------------------------------------------
 
 
-def test_the_board_slot_fetches_and_gates_only_the_cbot_board():
+def test_the_board_slot_fetches_the_board_and_its_named_bars_and_gates_the_board():
+    """The named-contract closes the Gulf basis strikes on arrive with the
+    board they belong to (#795); the latency gate stays the board's own."""
     p = _dispatch(slot="board", now=datetime(2026, 11, 25, 6, 1, tzinfo=UTC))
-    assert p.layers == "prices,forward_curve"
+    assert p.layers == "prices,forward_curve,contract_bars"
     assert p.gate == "prices,forward_curve"
     assert not (p.skip or p.dce_backstop or p.board_backstop or p.late_start_ok)
 
@@ -66,6 +68,7 @@ def test_the_board_slot_layers_are_the_latency_vocabularys_board():
     from latency.domain import CBOT_BOARD_LAYERS, LAYER_LATENCY_BY_KEY, LatencyClass
 
     assert rs.BOARD_LAYERS == CBOT_BOARD_LAYERS
+    assert (*CBOT_BOARD_LAYERS, "contract_bars") == rs.BOARD_FETCH_LAYERS
     for layer in CBOT_BOARD_LAYERS:
         assert LAYER_LATENCY_BY_KEY[layer].latency_class is LatencyClass.BOARD_PRICE
 
@@ -126,7 +129,7 @@ def test_the_dce_backstop_fetches_dce_when_nothing_delivered():
 def test_the_dce_dispatch_backstops_the_board_when_no_board_run_delivered():
     lookup = Lookup()
     p = _dispatch(layers="dce", lookup=lookup)
-    assert p.layers == "dce,prices,forward_curve"
+    assert p.layers == "dce,prices,forward_curve,contract_bars"
     assert p.gate == "dce"                      # the own gate stays dce's
     assert p.board_backstop is True
     assert p.board_gate == "prices,forward_curve"
@@ -244,7 +247,7 @@ def test_main_writes_every_output_the_workflow_reads(tmp_path, monkeypatch):
     declared = {k for k, v in jobs["slot"]["outputs"].items() if "steps.slot." in v}
     assert declared and set(jobs["slot"]["outputs"]) - declared == {"build_sha"}
     assert set(written) == declared
-    assert written["layers"] == "prices,forward_curve"
+    assert written["layers"] == "prices,forward_curve,contract_bars"
 
 
 def test_main_reports_an_unroutable_run_as_an_error():
