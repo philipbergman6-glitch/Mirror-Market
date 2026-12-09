@@ -578,13 +578,15 @@ def test_the_layer_is_dated_by_its_shipped_weeks_never_the_line_up():
     """The scheduled (line-up) week ends after the article posts: dating on it stamped an
     observed_at ahead of the run (2026-11-21 on the 11-19 post). Shipped dates the layer."""
     import main
-    from pipeline.layer_rows import observed_frame
+    from pipeline.layer_rows import LayerRowsError, observed_frame
 
     frame = anec.fetch_anec_port_flows(get=_Web(), stored=pd.DataFrame()).data["port_flows"]
 
     assert frame["week_end"].max() == "2026-11-21"
     assert main._latest_observation_date({"port_flows": frame}, layer="anec") == pd.Timestamp("2026-11-14")
-    assert set(observed_frame("anec", frame)["basis"]) == {"shipped"}
+    assert set(observed_frame("anec", "port_flows", frame)["basis"]) == {"shipped"}
+    with pytest.raises(LayerRowsError, match="basis"):
+        main._latest_observation_date({"port_flows": frame.drop(columns="basis")}, layer="anec")
 
 
 def test_the_stored_rows_cap_anec_by_its_shipped_weeks(tmp_db):

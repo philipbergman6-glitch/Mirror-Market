@@ -3926,7 +3926,8 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
     # Aged from the shipped week, the window that dates the layer
     # (pipeline.layer_rows.OBSERVED_ONLY, #775): a line-up week ends after the
     # report posts, so it is no observation to age from.
-    dated = next((w for w in windows if w["basis"] == "shipped"), None)
+    dating = layer_rows.OBSERVED_ONLY[layer]
+    dated = next((w for w in windows if w[dating.column] in dating.values), None)
     if dated is None:
         return {
             "state": STATE_EMPTY,

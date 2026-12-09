@@ -261,6 +261,28 @@ def test_the_edition_day_is_the_newest_capped_success(tmp_db: sqlite3.Connection
     assert edition_day(tmp_db) == date(2026, 12, 5)
 
 
+def test_a_stamp_no_rows_can_bound_never_dates_the_edition(tmp_db: sqlite3.Connection) -> None:
+    """An uncappable row (no LAYER_ROWS entry, or no observed_at) is run B's stamp unchecked (#775).
+
+    Before: a 12-08 stamp on a layer with no registry entry moved the edition to 12-08.
+    """
+    from pipeline.layer_rows import edition_day
+
+    _skewed_cot(tmp_db)
+    tmp_db.execute(
+        "INSERT INTO data_freshness (layer_name, last_success, status, observed_at) "
+        "VALUES ('no_such_layer', '2026-12-08 21:00:00', 'success', '2026-12-08')"
+    )
+    tmp_db.execute("INSERT INTO prices (Date, commodity, Close) VALUES ('2026-12-04', 'Soybeans', 1.0)")
+    tmp_db.execute(
+        "INSERT INTO data_freshness (layer_name, last_success, status) "
+        "VALUES ('prices', '2026-12-08 21:00:00', 'success')"
+    )
+    tmp_db.commit()
+
+    assert edition_day(tmp_db) == date(2026, 12, 1)
+
+
 def test_no_success_anywhere_has_no_edition_day(tmp_db: sqlite3.Connection) -> None:
     from pipeline.layer_rows import edition_day
 

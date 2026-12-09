@@ -88,35 +88,47 @@ def _in(column: str, values: Iterable[object]) -> str:
 _OBSERVED = "(is_forecast IS NULL OR is_forecast != 1)"
 
 # Layers whose frames also carry rows dated ahead of the run that are not
-# observations, by the column and values that keep the observed rows. Read on
-# both sides, so the stamp and its cap date the same rows: the cap below
-# (``LAYER_ROWS``) and ``main._latest_observation_date`` (``observed_frame``).
+# observations: the frame (as the fetcher names it) and table holding them,
+# and the column and values that keep the observed rows. Read on both sides,
+# so the stamp and its cap date the same rows: the cap below (``LAYER_ROWS``)
+# and ``main._latest_observation_date`` (``observed_frame``).
 # anec: the scheduled (line-up) week ends after the article posts, so dating
 # on it stamped an observed_at ahead of the run (#775); the shipped week dates.
-OBSERVED_ONLY: dict[str, tuple[str, tuple[str, ...]]] = {
-    "anec": ("basis", ("shipped",)),
+
+
+@dataclass(frozen=True)
+class ObservedOnly:
+    """The rows of one frame/table that date a layer."""
+
+    frame: str
+    column: str
+    values: tuple[str, ...]
+
+
+OBSERVED_ONLY: dict[str, ObservedOnly] = {
+    "anec": ObservedOnly("port_flows", "basis", ("shipped",)),
 }
 
 
 def _observed_where(layer: str) -> str:
-    column, values = OBSERVED_ONLY[layer]
-    return _in(column, values)
+    rule = OBSERVED_ONLY[layer]
+    return _in(rule.column, rule.values)
 
 
-def observed_frame(layer: str | None, frame: Any) -> Any:
-    """``frame`` without the rows ``OBSERVED_ONLY`` says do not date ``layer``.
+def observed_frame(layer: str | None, name: str, frame: Any) -> Any:
+    """Frame ``name`` of ``layer`` without the rows that do not date the layer.
 
-    A frame that lacks the column is returned whole: of anec's three frames
-    only the port flows carry ``basis``, and the other two carry no dating
-    column at all.
+    Only the frame ``OBSERVED_ONLY`` names is filtered; that frame without
+    the column raises, since passing it whole would date the layer on the
+    rows the entry exists to exclude.
     """
-    if layer not in OBSERVED_ONLY:
+    rule = OBSERVED_ONLY.get(layer) if layer is not None else None
+    if rule is None or name != rule.frame:
         return frame
-    column, values = OBSERVED_ONLY[layer]
-    columns = getattr(frame, "columns", None)
-    if columns is None or column not in columns:
-        return frame
-    return frame[frame[column].isin(values)]
+    if rule.column not in getattr(frame, "columns", ()):
+        raise LayerRowsError(f"{layer}: frame {name!r} has no {rule.column!r} column to date it by")
+    return frame[frame[rule.column].isin(rule.values)]
+
 
 # Every production layer, with every table its save path writes (the authority
 # split of #756 reads the whole tuple), and the column that dates it where the
@@ -349,16 +361,22 @@ def cap_row(conn: sqlite3.Connection, row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def edition_day(conn: sqlite3.Connection) -> date | None:
-    """The newest capped ``last_success`` day over every layer; ``None`` with none.
+    """The newest capped ``last_success`` day over the layers the cap can check; ``None`` with none.
 
     The day an edition built from this database describes: a stamp written by
     a run whose rows this database lacks cannot move it ahead of the rows (#775).
+    A row the cap cannot check (an ``Unknown`` layer, or no ``observed_at``)
+    passes ``cap`` unchanged, so it may be exactly that stamp: it never dates
+    the edition.
     """
     newest: str | None = None
     for layer, observed_at, last_success in conn.execute(
         "SELECT layer_name, observed_at, last_success FROM data_freshness"
     ):
-        success = cap(_text(observed_at), _text(last_success), rows_held(conn, str(layer))).last_success
+        held = rows_held(conn, str(layer))
+        if isinstance(held, Unknown) or _text(observed_at) is None:
+            continue
+        success = cap(_text(observed_at), _text(last_success), held).last_success
         if success is not None and (newest is None or _day(success) > newest):
             newest = _day(success)
     return None if newest is None else date.fromisoformat(newest)

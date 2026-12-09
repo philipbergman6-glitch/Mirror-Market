@@ -316,14 +316,15 @@ def flows_news(snap_now: dict, prior: dict) -> list[dict]:
     return out
 
 
-def board_session(snap_now: dict, prior: dict, soy) -> dict:
+def board_session(snap_now: dict, prior: dict) -> dict:
     """Did the prior edition already carry this board session? From the two archived snapshots.
 
-    The snapshots carry no session date, so a different close proves a newer session only once the
-    prior edition's close is found among this edition's own stored sessions (``soy``: the briefing's
-    enriched CBOT soybean frame), earlier than its newest. A prior close this database does not hold
-    means its rows may be behind the run that archived the prior edition (a restored seed, #775):
-    withheld with that reason, never called new.
+    Same close and change: the same session. Otherwise the two snapshots' own dated CBOT soybean
+    curve session (``forward_curve.Soybeans.observation_date``, archived in every briefing) says
+    which is newer. An earlier session today means this edition's rows are behind the run that
+    archived the prior edition (a restored seed, #775): withheld with that reason, never called
+    new. The closes themselves are never matched against today's series: it is ratio-adjusted, so a
+    roll between editions rescales every earlier close.
     """
     now = (snap_now.get("prices") or {}).get("Soybeans") or {}
     was = (prior["snapshot"].get("prices") or {}).get("Soybeans") or {}
@@ -331,16 +332,20 @@ def board_session(snap_now: dict, prior: dict, soy) -> dict:
         return {"same_as_prior": None, "reason": "a snapshot has no CBOT soybean close"}
     if now.get("close") == was.get("close") and now.get("daily_pct_change") == was.get("daily_pct_change"):
         return {"same_as_prior": True}
-    held = [] if soy is None or soy.empty else [
-        ts for ts, close, pct in zip(soy.index, soy["Close"], soy["daily_pct_change"], strict=True)
-        if float(close) == was["close"] and (None if pct != pct else float(pct)) == was.get("daily_pct_change")
-        and ts < soy.index.max()]
-    if not held:
+
+    def session(snap: dict) -> str | None:
+        return ((snap.get("forward_curve") or {}).get("Soybeans") or {}).get("observation_date")
+
+    now_s, was_s = session(snap_now), session(prior["snapshot"])
+    if now_s is None or was_s is None:
         return {"same_as_prior": None, "reason": (
-            f"withheld: the prior edition's CBOT soybean close {was['close']} is not a session this "
-            "edition's database holds before its newest, so whether this session is new cannot be "
-            "said; its rows may be behind the run that archived the prior edition")}
-    return {"same_as_prior": False, "prior_session": iso_d(max(held))}
+            "withheld: a snapshot has no dated CBOT soybean curve session, so whether this session "
+            "is new cannot be said")}
+    if now_s < was_s:
+        return {"same_as_prior": None, "reason": (
+            f"withheld: this edition's CBOT soybean session ({now_s}) is older than the prior "
+            f"edition's ({was_s}): its rows are behind the run that archived the prior edition")}
+    return {"same_as_prior": False, "prior_session": was_s}
 
 
 # ── data health ──────────────────────────────────────────────────────────────
@@ -440,7 +445,7 @@ def main() -> None:
 
     briefing = generate_briefing_data(archive=False)
     snap = build_snapshot(briefing)
-    board = board_session(snap, prior, briefing.enriched.get("Soybeans"))
+    board = board_session(snap, prior)
     payload = {
         "edition": {"date": TODAY.isoformat(), "generated_at": WORLD["generated_at"],
                     "prior_date": prior["date"], "prior_generated_at": prior["generated_at"]},

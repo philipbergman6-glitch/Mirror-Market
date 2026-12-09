@@ -135,7 +135,11 @@ def public_freshness_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     ``pipeline.query.read_freshness``, whose parser coerces a malformed stamp to
     NaT ("never learned"); a malformed stamp here raises in the cap instead
     (``pipeline.layer_rows.LayerRowsError``). An empty cell (a CSV import's
-    blank) is NULL. Private layers are left out whole. Ordered by layer name.
+    blank) is NULL. Ordered by layer name.
+
+    Private layers are left out whole rather than reduced by
+    ``public_freshness`` to their status: the world edition never listed them
+    (its layer health counts the public roster only, as it did before #775).
     """
     from pipeline import layer_rows
 

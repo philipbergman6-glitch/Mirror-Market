@@ -80,15 +80,13 @@ def test_overnight_health_grades_the_capped_edition_row(env):
 
 # ── export_overnight: "since the prior edition" never reads backwards ──────────────────────────
 OVERNIGHT_CASES = """
-import pandas as pd
 from types import SimpleNamespace
-soy = pd.DataFrame({"Close": [1000.0, 1010.0], "daily_pct_change": [0.1, 1.0]},
-                   index=pd.to_datetime(["2026-12-01", "2026-12-02"]))
-def snap(close, pct):
-    return {"prices": {"Soybeans": {"close": close, "daily_pct_change": pct}}}
-now = snap(1010.0, 1.0)
-behind = M.board_session(now, {"snapshot": snap(1020.0, 0.99)}, soy)
-located = M.board_session(now, {"snapshot": snap(1000.0, 0.1)}, soy)
+def snap(close, pct, session):
+    return {"prices": {"Soybeans": {"close": close, "daily_pct_change": pct}},
+            "forward_curve": {"Soybeans": {"observation_date": session}}}
+now = snap(1010.0, 1.0, "2026-12-02")
+behind = M.board_session(now, {"snapshot": snap(1020.0, 0.99, "2026-12-03")})
+located = M.board_session(now, {"snapshot": snap(1000.0, 0.1, "2026-12-01")})
 flows = M.flows_news(
     {"inspections": {"Soybeans": {"week_ending": "2026-11-27", "inspections_mt": 1.0}}},
     {"snapshot": {"inspections": {"Soybeans": {"week_ending": "2026-12-04", "inspections_mt": 2.0}}}})
@@ -110,7 +108,9 @@ def test_overnight_withholds_every_prior_edition_diff_its_rows_are_behind(env):
     got = run("export_overnight", OVERNIGHT_CASES, env)
 
     assert got["behind"]["same_as_prior"] is None
-    assert "1020.0 is not a session this edition's database holds" in got["behind"]["reason"]
+    assert got["behind"]["reason"] == (
+        "withheld: this edition's CBOT soybean session (2026-12-02) is older than the prior "
+        "edition's (2026-12-03): its rows are behind the run that archived the prior edition")
     assert got["located"] == {"same_as_prior": False, "prior_session": "2026-12-01"}
     assert got["flows"][0]["new"] is False
     assert got["flows"][0]["withheld"] == (

@@ -361,10 +361,10 @@ def _latest_observation_date(data: dict, layer: str | None = None) -> pd.Timesta
     """
     candidates: list[pd.Timestamp] = []
 
-    for frame in data.values():
+    for name, frame in data.items():
         if frame is None or frame.empty:
             continue
-        frame = layer_rows.observed_frame(layer, frame)
+        frame = layer_rows.observed_frame(layer, name, frame)
         if frame.empty:
             continue
 
