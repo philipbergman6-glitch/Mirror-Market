@@ -306,8 +306,10 @@ def _read_dce_block(soup: BeautifulSoup, block_id: str, series: str) -> DceBlock
     section = soup.select_one(f"section#block-{block_id}")
     if section is None:
         return unreadable(f"the page has no block-{block_id} section")
-    empty = section.select_one(".empty-state")
-    if empty is not None:
+    # Only the block's own empty state (a direct child, blocks/_block.html.j2)
+    # withholds it; one nested in a cash sub-panel or a leg's row does not (#785).
+    empty = section.find(class_="empty-state", recursive=False)
+    if isinstance(empty, Tag):
         return DceBlockReading(block=block_id, series=series, legs=(),
                                withheld=f"the block is withheld: {visible_text(empty)}", unreadable=None)
     cards = section.select("[data-verify-leg]")
