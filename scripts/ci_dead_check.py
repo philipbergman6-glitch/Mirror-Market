@@ -89,7 +89,8 @@ class Outcome:
     # Set when no number of the check was graded: the check crashed, or the
     # edition could not be read.
     unchecked_whole: str | None
-    # (stratum, series) -> (result, explanation) of the newest record in the file.
+    # (stratum, series) -> (result, explanation): the series' first not-checked
+    # record in the file, else its first record (one file = one run of the check).
     numbers: dict[tuple[str, str], tuple[str, str | None]]
 
 
@@ -100,14 +101,18 @@ def _parse(stamp: str) -> datetime:
 def _numbers(path: Path) -> dict[tuple[str, str], tuple[str, str | None]]:
     if not path.is_file():
         raise VerificationUnreadable(f"{path}: named by a run log but missing")
-    numbers = {}
+    numbers: dict[tuple[str, str], tuple[str, str | None]] = {}
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         row = json.loads(line)
         if row["result"] not in record.RESULTS:
             raise VerificationUnreadable(f"{path}:{n}: result {row['result']!r} is not one of {record.RESULTS}")
-        numbers[(str(row["stratum"]), str(row["series"]))] = (row["result"], row.get("explanation"))
+        key = (str(row["stratum"]), str(row["series"]))
+        # Several records can share a series (one per displayed contract, fx-zar):
+        # one of them not checked leaves the series not checked.
+        if key not in numbers or (row["result"] == NOT_CHECKED and numbers[key][0] != NOT_CHECKED):
+            numbers[key] = (row["result"], row.get("explanation"))
     if not numbers:
         raise VerificationUnreadable(f"{path}: a records file with no record")
     return numbers
@@ -158,6 +163,8 @@ class Streak:
 def dead_checks(outcomes: Sequence[Outcome], *, threshold: int | None = None) -> dict[Key, Streak]:
     """Numbers of checks ``not checked`` on the last ``threshold``+ sessions (default 3)."""
     threshold = config.DEAD_SOURCE_SESSIONS if threshold is None else threshold
+    if threshold < 1:
+        raise ValueError(f"threshold {threshold}: a streak is at least 1 session")
     # The newest outcome per (edition, check): a retry supersedes the census.
     newest: dict[tuple[int, str], Outcome] = {}
     for o in outcomes:
@@ -188,7 +195,7 @@ def dead_checks(outcomes: Sequence[Outcome], *, threshold: int | None = None) ->
                     break
                 reasons.append(why)
             length = len(reasons)
-            if length >= max(threshold, 1):
+            if length >= threshold:
                 out[(check, stratum, series)] = Streak(
                     check, stratum, series, length, ordered[-length].published_at.date(),
                     ordered[-1].published_at.date(), reasons[0], opens_at_record_start=length == len(ordered),
@@ -219,7 +226,11 @@ class GhCli:
             return int(issues[0]["number"])
         listed = json.loads(_gh("api", "repos/{owner}/{repo}/issues?state=open&per_page=100"))
         titled = sorted(int(i["number"]) for i in listed if i.get("title") == DEAD_TITLE)
-        return titled[0] if titled else None
+        if titled:
+            print(f"::warning::the label listing shows no open {DEAD_LABEL} issue but #{titled[0]} "
+                  "carries its title — using it")
+            return titled[0]
+        return None
 
     def create(self, title: str, label: str, body: str) -> None:
         _gh("label", "create", label, "--force", "--description",

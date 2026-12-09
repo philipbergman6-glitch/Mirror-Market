@@ -311,3 +311,35 @@ def test_a_dry_run_prints_every_open_streak_and_touches_nothing(tmp_path, capsys
     out = capsys.readouterr().out
     assert "DEAD  `cepea` · stratum 3 · CEPEA/ESALQ Paranaguá: 3 sessions" in out
     assert "open  `fx-cny` · stratum 6 · CNY/USD: 1 session" in out
+
+
+def test_a_series_with_one_record_not_checked_among_several_is_not_checked(tmp_path):
+    # fx-zar writes one record per displayed contract under one series: one of
+    # them unchecked leaves that series unchecked, whatever order the file holds.
+    for i in range(3):
+        edition(tmp_path, _session(i), {"fx-zar": [("6", "ZAR/USD", "not checked", "ECB down"), ("6", "ZAR/USD", "pass")]})
+    streak = streaks(tmp_path)[("fx-zar", "6", "ZAR/USD")]
+    assert streak.sessions == 3 and streak.reason == "ECB down"
+
+
+def test_a_threshold_below_one_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="threshold"):
+        relay.dead_checks([], threshold=0)
+
+
+def test_the_relay_reads_what_ci_verify_writes(tmp_path):
+    # The format contract: three sessions of an unreadable edition, written by
+    # ci_verify's own execute(), are a dead check for every check it logged.
+    from scripts import ci_verify
+    from verify import census
+
+    checks = tuple(census.by_name(["fx-cny"]))
+    for i in range(3):
+        published = datetime(2026, 12, 7 + i, 6, tzinfo=timezone.utc)
+        ed = ci_verify.Edition("refresh-prices.yml", 48_100_000_000 + i, 1, None, published, None,
+                               "the Pages artifact expired")
+        ci_verify.execute(ci_verify.Task(ed, "census", checks), gh=None,  # type: ignore[arg-type]
+                          out=tmp_path, now=published + timedelta(hours=1), verify_run=None)
+    [(key, streak)] = streaks(tmp_path).items()
+    assert key[0] == "fx-cny" and streak.sessions == 3
+    assert streak.reason == "edition unavailable: the Pages artifact expired"
