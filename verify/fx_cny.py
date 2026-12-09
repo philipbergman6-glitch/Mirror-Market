@@ -5,7 +5,10 @@ displayed rate and the ECB cross for the displayed date share one definition.
 The only allowance is our display rounding (half a unit in the last place
 shown). A delta outside it is graded on the legs the rate moves — every price
 on the page whose visible home print is in CNY/MT — against each leg's
-economic threshold (0.5 USD/MT, oil 1.5).
+economic threshold (0.5 USD/MT, oil 1.5). When the price block shows only its
+own empty state (withheld, #653) no CNY/MT leg is shown: the rate is still
+graded, and a miss counts material because its USD/MT effect cannot be derived
+(owner 2026-12-09, #792); a pass stays a pass.
 
 A displayed value that misses its own date's fix but matches another day's is a
 **metadata fail** (wrong FX date), material at any delta, and so is a date the
@@ -36,6 +39,8 @@ SERIES = "CNY/USD"
 FOREIGN = "CNY"
 # The located block the rate renders in: withheld (#653) or empty, it shows no rate (#792).
 BLOCK = "currency"
+# The block whose CNY/MT legs the rate converts; withheld, the rate is still graded (#792).
+LEG_BLOCK = "price"
 PUBLISHER = "ecb"
 DEFAULT_PAGE = "markets/dalian.html"
 DEFAULT_OUT = Path("verification/records")
@@ -184,8 +189,9 @@ def _date_confirmed(
 
 def _grade_figure(
     ctx: _Context, reading: page.FxBlockReading, figure: page.Figure, rates: ecb.ReferenceRates,
-    legs: list[tuple[page.Leg, str]], *, date_confirmed: bool,
+    legs: list[tuple[page.Leg, str]], *, date_confirmed: bool, unshown: page.EmptyState | None = None,
 ) -> record.Record:
+    """``unshown``: the legs' block, when it shows its own empty state and so no leg (``legs`` is empty)."""
     shown = date.fromisoformat(reading.observation_date)
     allowance = ctx.tolerances.native_allowance(ctx.block, figure.decimals)
     native = ctx.block["native_tolerance"]
@@ -222,24 +228,37 @@ def _grade_figure(
 
     source, legs_text = cross
     delta = figure.value - source
-    shift = _usd_per_foreign(figure, figure.value) - _usd_per_foreign(figure, source)
-    impacts = [
-        Impact(leg=leg.label, delta_usd_mt=leg.home_value * shift,
-               threshold_usd_mt=ctx.tolerances.threshold_usd_mt(ctx.block, product))
-        for leg, product in legs
-    ]
-    grade = grade_exact(delta, allowance, impacts)
-    graded.update(
-        source_value=round(source, 8),
-        source_vintage=f"reference date {shown}; {ecb.VINTAGE_NOTE}",
-        conversion=(f"{legs_text}; USD/MT effect = Δ USD per {FOREIGN} × the displayed {FOREIGN}/MT print of "
-                    f"{grade.binding.leg} (the leg it moves furthest against its threshold)"),
-        delta_native=round(delta, 10),
-        delta_usd_mt=round(grade.binding.delta_usd_mt, 4),
-        threshold=grade.binding.threshold_usd_mt,
-    )
-    if grade.result == "pass":
-        return _base(ctx, reading, figure, **graded, result="pass", material=False)
+    graded.update(source_value=round(source, 8), source_vintage=f"reference date {shown}; {ecb.VINTAGE_NOTE}",
+                  delta_native=round(delta, 10))
+    if unshown is not None:
+        # Owner 2026-12-09 (#792): no leg is shown, so no USD/MT effect can be derived. A miss counts
+        # material, conservatively, so #653's response still fires; a pass stays a pass.
+        graded["conversion"] = f"{legs_text}; no USD/MT effect: the page shows no {FOREIGN}/MT leg"
+        if within(delta, allowance):
+            return _base(ctx, reading, figure, **graded, result="pass", material=False)
+        material = True
+        state = "withheld" if unshown.label == "withheld" else "empty"
+        why = (f"outside the native tolerance; materiality could not be derived because {unshown.where} is "
+               f"{state} ({unshown.explanation}), so no {FOREIGN}/MT leg is shown: counted material")
+    else:
+        shift = _usd_per_foreign(figure, figure.value) - _usd_per_foreign(figure, source)
+        impacts = [
+            Impact(leg=leg.label, delta_usd_mt=leg.home_value * shift,
+                   threshold_usd_mt=ctx.tolerances.threshold_usd_mt(ctx.block, product))
+            for leg, product in legs
+        ]
+        grade = grade_exact(delta, allowance, impacts)
+        graded.update(
+            conversion=(f"{legs_text}; USD/MT effect = Δ USD per {FOREIGN} × the displayed {FOREIGN}/MT print of "
+                        f"{grade.binding.leg} (the leg it moves furthest against its threshold)"),
+            delta_usd_mt=round(grade.binding.delta_usd_mt, 4),
+            threshold=grade.binding.threshold_usd_mt,
+        )
+        if grade.result == "pass":
+            return _base(ctx, reading, figure, **graded, result="pass", material=False)
+        material = grade.material
+        where = "above" if grade.material else "within"
+        why = f"outside the native tolerance; {where} the economic threshold on {grade.binding.leg}"
 
     elsewhere = [] if date_confirmed else _matching_days(rates, figure, shown, allowance)
     if elsewhere:
@@ -247,10 +266,9 @@ def _grade_figure(
                      disposition="unexplained",
                      explanation=f"wrong FX date: the displayed value misses the ECB fix of {shown}, the date "
                                  f"the page shows, and matches the fix of {', '.join(elsewhere)}")
-    where = "above" if grade.material else "within"
-    return _base(ctx, reading, figure, **graded, result="discrepancy", material=grade.material,
+    return _base(ctx, reading, figure, **graded, result="discrepancy", material=material,
                  disposition="unexplained",
-                 explanation=f"outside the native tolerance; {where} the economic threshold on {grade.binding.leg}"
+                 explanation=why
                              + ("; another figure on the block matches the fix of its date, so this is not a "
                                 "wrong FX date" if date_confirmed else ""))
 
@@ -310,10 +328,18 @@ def check(
         return _not_checked(ctx, reading, figures, f"the {SERIES} block states units {bad_units}, not CNY/USD")
 
     home_legs = [leg for leg in reading.legs if leg.home_unit == f"{FOREIGN}/MT"]
+    unshown: page.EmptyState | None = None
     if not home_legs:
-        return _not_checked(ctx, reading, figures,
-                            f"no leg on the page shows a {FOREIGN}/MT print, so the USD/MT effect of a delta "
-                            "cannot be computed")
+        # The legs' own block showing only its empty state (withheld, #653) still lets the rate be graded (#792).
+        try:
+            legs_block = page.empty_block(text, LEG_BLOCK)
+        except page.PageReadError as exc:
+            return _not_checked(ctx, reading, figures, f"page could not be read: {exc}")
+        if legs_block is None:
+            return _not_checked(ctx, reading, figures,
+                                f"no leg on the page shows a {FOREIGN}/MT print, so the USD/MT effect of a delta "
+                                "cannot be computed")
+        unshown = legs_block[1]
     try:
         legs = [(leg, tol.product_of(leg.label)) for leg in home_legs]
     except tolerances.UnknownProductError as exc:
@@ -326,7 +352,8 @@ def check(
     except ecb.EcbDocumentError as exc:
         return _not_checked(ctx, reading, figures, f"source unreadable: {exc}")
     confirmed = _date_confirmed(ctx, reading, rates)
-    return [_grade_figure(ctx, reading, figure, rates, legs, date_confirmed=confirmed) for figure in figures]
+    return [_grade_figure(ctx, reading, figure, rates, legs, date_confirmed=confirmed, unshown=unshown)
+            for figure in figures]
 
 
 def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> int:
