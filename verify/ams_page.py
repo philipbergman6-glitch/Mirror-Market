@@ -91,6 +91,15 @@ class BasisReading:
     board: Shown         # USD/MT
 
 
+@dataclass(frozen=True)
+class BasisWithheld:
+    """Block 04 shows its own empty state: the product struck no basis (#791)."""
+
+    site_edition: str
+    stratum: str
+    reason: str          # the empty state's visible text, as shown
+
+
 _LOCAL_LEG = re.compile(r"local leg: [A-Z][a-z]{2} loading \((?:band )?(.+?)\)(?: · over (" + _CONTRACT + r"))?$")
 _AS_PRINTED = re.compile(r"^(-?[\d,]+(?:\.\d+)?) (\S+) as printed(?: · mean of (\d+) quotes)?$")
 _BOARD_CONTRACT = re.compile(r"\b(" + _CONTRACT + r") close\b")
@@ -100,10 +109,21 @@ def _captions(card: Tag) -> list[str]:
     return [visible_text(node) for node in card.select(".caption")]
 
 
-def read_basis(html: str) -> BasisReading:
+def read_basis(html: str) -> BasisReading | BasisWithheld:
     soup = BeautifulSoup(html, "html.parser")
     edition = site_edition(soup)
     section = _section(soup, "basis")
+    # The block's own empty state is a direct child (blocks/_block.html.j2),
+    # as the crush check reads it (verify/crush.py). A block that withholds and
+    # still locates a figure says two things: refuse it, never pick one.
+    empty = section.find_all(class_="empty-state", recursive=False)
+    if empty:
+        figures = section.select("[data-verify-figure]")
+        if len(empty) != 1 or figures:
+            raise PageReadError(f"the basis block shows {len(empty)} empty states and {len(figures)} located "
+                                "figures, expected one empty state and no figure")
+        return BasisWithheld(site_edition=edition, stratum=str(section["data-verify-stratum"]),
+                             reason=visible_text(empty[0]))
     dates = sorted(set(_AS_OF.findall(visible_text(section))))
     if len(dates) != 1:
         raise PageReadError(f"the basis block shows {len(dates)} 'as of' dates {dates}, expected exactly one")

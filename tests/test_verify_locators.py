@@ -199,6 +199,7 @@ def test_the_verifier_reads_the_product_rendered_gulf_basis_and_crush_legs(seede
         assert block.state == "ok", (block.id, block.reason)
     html = _page(*blocks)
     basis = ams_page.read_basis(html)
+    assert isinstance(basis, ams_page.BasisReading)
     data = next(b for b in blocks if b.id == "basis").data
     chosen = next(row for row in data["window_rows"] if row["is_chosen"])
     assert (basis.stratum, basis.observation_date) == ("5", data["as_of"])
