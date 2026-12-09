@@ -295,7 +295,10 @@ def _coverage(result: engine_mod.EngineResult) -> dict:
 def _lifecycle(result: engine_mod.EngineResult, *, audience: str, today: date) -> dict:
     return {
         "expired": [_row(item, audience=audience, today=today) for item in result.expired],
-        "stopped_detecting": list(result.stopped_detecting),
+        # An archived detection today's rows could not have re-detected (#775)
+        # is not "stopped": it is listed apart, with its reason.
+        "stopped_detecting": [r for r in result.stopped_detecting if not r["withheld_reason"]],
+        "not_rechecked": [r for r in result.stopped_detecting if r["withheld_reason"]],
         "grace_days": config.OPPORTUNITY_EXPIRY_GRACE_DAYS,
         "note": (
             "An opportunity expires when the shortest of its evidence budgets runs out — not "
@@ -307,6 +310,11 @@ def _lifecycle(result: engine_mod.EngineResult, *, audience: str, today: date) -
             "These identities are in the archive but did not detect today. Their numbers are "
             "deliberately not shown — they were never recomputed, and rendering yesterday's "
             "figures as today's is the substitution this whole phase avoids."
+        ),
+        "not_rechecked_note": (
+            "These identities are in the archive, but the run that detected them held newer "
+            "rows than this edition's database, so today could not re-detect them either way. "
+            "Whether they stopped is withheld, not guessed."
         ),
     }
 

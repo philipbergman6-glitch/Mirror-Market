@@ -9,7 +9,8 @@ What these pin:
 1. **Shipped and scheduled are kept apart and named**: "scheduled (line-up)",
    never shipments; a shipped figure for a window supersedes its line-up.
 2. **Printed cells only** — a port with no cell renders a dash, not a 0.
-3. **Stale says so with the last window's dates**, past the 21-day budget.
+3. **Stale says so with the last shipped week's dates**, past the 28-day budget,
+   aged from the shipped week that dates the layer (#775), never the line-up.
 4. **Attribution travels into the markup.**
 5. **Writes are revision-safe**: a re-issued window replaces the old one
    whole, a cell the re-issue no longer prints included.
@@ -136,18 +137,18 @@ def test_markup_names_the_line_up_and_carries_attribution(ctx):
 
 def test_stale_withholds_and_names_the_last_window(ctx):
     _seed(ctx.conn)
-    late = SiteContext(conn=ctx.conn, today=SCHEDULED[1] + timedelta(days=22))
+    late = SiteContext(conn=ctx.conn, today=SHIPPED[1] + timedelta(days=29))
     _, flows = _flows(late)
     assert flows["state"] == "empty"
-    assert "2026-11-15" in flows["reason"] and "2026-11-21" in flows["reason"]
-    assert "21-day" in flows["reason"]
+    assert "2026-11-08" in flows["reason"] and "2026-11-14" in flows["reason"]
+    assert "28-day" in flows["reason"]
     sd, _ = _flows(late)
-    assert "15–21 Nov 2026" in _html(sd) or "2026-11-21" in _html(sd)
+    assert "08–14 Nov 2026" in _html(sd) or "2026-11-14" in _html(sd)
 
 
 def test_inside_the_budget_on_its_last_day(ctx):
     _seed(ctx.conn)
-    edge = SiteContext(conn=ctx.conn, today=SCHEDULED[1] + timedelta(days=21))
+    edge = SiteContext(conn=ctx.conn, today=SHIPPED[1] + timedelta(days=28))
     _, flows = _flows(edge)
     assert flows["state"] == "ok"
 

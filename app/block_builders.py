@@ -63,6 +63,7 @@ from app.contract_roll import (
     session_move,
 )
 from app.markets import Market, Source, TierResult, _ingest_status
+from pipeline import layer_rows
 from pipeline.units import kg_to_metric_tons, kg_to_million_metric_tons
 from pricing.fx_alignment import FxResolution, align_fx
 from pricing.semantics import quote_kind_label
@@ -684,20 +685,19 @@ def _read_place_hazards(
         status = _frame(conn, "SELECT * FROM cyclone_source_status")
         storms = _frame(conn, "SELECT * FROM cyclone_storms")
         track = _frame(conn, "SELECT * FROM cyclone_track_points")
-        placeholders = ",".join("?" for _ in _CYCLONE_LAYERS)
-        freshness = conn.execute(
-            f"SELECT layer_name, status, last_success FROM data_freshness "  # noqa: S608 — placeholders
-            f"WHERE layer_name IN ({placeholders})",
-            _CYCLONE_LAYERS,
-        ).fetchall()
+        # Capped to the rows held (#775): a stamp from a run whose cyclone rows
+        # this database lacks would name a "last success" it cannot show.
+        freshness = [(layer, layer_rows.read_stamps(conn, layer)) for layer in _CYCLONE_LAYERS]
     except Exception as exc:  # noqa: BLE001 — a missing table is "no database", not a crash
         log.warning("cyclone hazards: tables unavailable, nothing assessed (%s)", exc)
         return {}, none_checked
     layer_states: dict[str, str | None] = dict.fromkeys(_CYCLONE_LAYERS)
     last_success: dict[str, str | None] = dict.fromkeys(_CYCLONE_LAYERS)
-    for layer, state, last in freshness:
-        layer_states[str(layer)] = None if state is None else str(state)
-        last_success[str(layer)] = None if last is None else str(last)
+    for layer, stamps in freshness:
+        if stamps is None:
+            continue
+        layer_states[layer] = None if stamps.status is None else str(stamps.status)
+        last_success[layer] = stamps.last_success
     graded = hazards.assess_places(
         hazards.active_places(config.PLACES, today),
         config.CYCLONE_BASINS,
@@ -3874,8 +3874,9 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
     shipped cells and never drawn. Printed cells only: a port with no cell
     in a column renders a dash, never a 0.
 
-    Past the layer's age budget (counted from the newest window's last day)
-    the block withholds and names that window, so a quiet publisher reads as
+    Past the layer's age budget (counted from the newest shipped week's last
+    day, the window that dates the layer, #775) the block withholds and names
+    that week, so a quiet publisher reads as
     "the last week we hold is …", not as a fresh read.
     """
     if market.port_flows is None:
@@ -3922,19 +3923,31 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
         }
 
     windows = [w for w in (window("shipped", shipped_start), window("scheduled", lineup_start)) if w]
-    newest = max(date.fromisoformat(w["end"]) for w in windows)
-    age_days = _age_days(ctx.today, newest)
-    budget = config.LAYER_MAX_DATA_AGE_DAYS[layer]
-    if age_days is not None and age_days > budget:
-        last = windows[-1]
+    # Aged from the shipped week, the window that dates the layer
+    # (pipeline.layer_rows.OBSERVED_ONLY, #775): a line-up week ends after the
+    # report posts, so it is no observation to age from.
+    dating = layer_rows.OBSERVED_ONLY[layer]
+    dated = next((w for w in windows if w[dating.column] in dating.values), None)
+    if dated is None:
         return {
             "state": STATE_EMPTY,
             "reason": (
-                f"the newest {publisher} week we hold is {last['start']} to {last['end']} "
-                f"({last['span']}, {last['label']}), {age_days} days past its end — past the "
+                f"the {layer} layer holds a {publisher} line-up but no shipped week, "
+                "and only a shipped week dates it"
+            ),
+            "data": withheld,
+        }
+    age_days = _age_days(ctx.today, date.fromisoformat(dated["end"]))
+    budget = config.LAYER_MAX_DATA_AGE_DAYS[layer]
+    if age_days is not None and age_days > budget:
+        return {
+            "state": STATE_EMPTY,
+            "reason": (
+                f"the newest {publisher} shipped week we hold is {dated['start']} to {dated['end']} "
+                f"({dated['span']}), {age_days} days past its end — past the "
                 f"layer's {budget}-day budget; {publisher} has published nothing newer"
             ),
-            "data": {**withheld, "last_window": last},
+            "data": {**withheld, "last_window": dated},
         }
 
     keys = [(commodity, w["basis"]) for commodity in spec["commodities"] for w in windows]
@@ -3970,7 +3983,7 @@ def _port_flows(market: Market, ctx: SiteContext) -> dict | None:
             sum(printed) if (printed := [v[key] for _, v in ports if key in v]) else None
             for key in keys
         ],
-        "as_of": newest.isoformat(),
+        "as_of": dated["end"],  # the shipped week that dates the layer, as age_days (#775)
         "age_days": age_days,
         "attribution": spec["attribution"],
         "revision_note": spec["revision_note"],
