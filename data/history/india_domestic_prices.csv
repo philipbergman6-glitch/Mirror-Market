@@ -147,5 +147,7 @@ Date,commodity,Open,High,Low,Close,Volume,unit,arrivals_mt,filling
 2026-12-04,Soybean (NCDEX Indore spot),,,,76048.0,,INR/MT,,
 2026-12-05,Soybean (Mandi MH),,,,73750.0,80.0,INR/MT,4691.0,0
 2026-12-06,Soybean (Mandi MH),,,,73000.0,17.0,INR/MT,251.70000000000002,0
-2026-12-07,Soybean (Mandi MH),,,,73300.0,112.0,INR/MT,5342.099999999999,1
+2026-12-07,Soybean (Mandi MH),,,,73300.0,112.0,INR/MT,5342.099999999999,0
 2026-12-07,Soybean (NCDEX Indore spot),,,,76492.0,,INR/MT,,
+2026-12-08,Soybean (Mandi MH),,,,73000.0,74.0,INR/MT,3877.8999999999996,1
+2026-12-08,Soybean (NCDEX Indore spot),,,,75769.0,,INR/MT,,
