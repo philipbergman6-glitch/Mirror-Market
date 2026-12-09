@@ -12,6 +12,7 @@ Two public entry points:
 import logging
 from datetime import date
 
+import config
 from analysis.briefing.sections import (
     basis,
     conab,
@@ -47,6 +48,7 @@ from analysis.briefing.snapshot import build_snapshot
 from analysis.briefing.types import BriefingData
 from analysis.loaders import adjusted_commodities, load_currencies, load_prices
 from analysis.signals import suppress_near_roll_signals
+from app import verification_response
 from pipeline import quarantine
 from pipeline.store import save_briefing
 
@@ -82,6 +84,11 @@ def generate_briefing_data(*, archive: bool = True) -> BriefingData:
     # a fetch contradicting stored data is the "can I trust this number"
     # question, so it rides the signals block as a warning.
     signal_list.extend(quarantine.briefing_signals(quarantine.read_run_summary()))
+
+    # AL13 #653: a number the committed accuracy records found materially
+    # wrong and unexplained is a `warning`; withheld after consecutive failing
+    # passes, an `alert`. Read from verification/records alone.
+    signal_list.extend(verification_response.briefing_signals_from(config.VERIFICATION_RECORDS_DIR))
 
     # Suppress provider-series near-roll technicals ONCE, before the list
     # fans out — the signals section, BriefingData.signals, signals_json, and
