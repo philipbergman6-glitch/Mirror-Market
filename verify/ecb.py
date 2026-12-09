@@ -19,6 +19,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 HIST_90D_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+# The same publication back to 1999 (AL12 #652: the FX-boundary replay reads sessions older than 90 days).
+HIST_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml"
 IDENTITY = "ECB euro foreign exchange reference rates, eurofxref XML"
 # The XML stamps a reference date per day, never a publication time.
 VINTAGE_NOTE = "publication time unknown"

@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import calendar
+import dataclasses
 import hashlib
 import re
 import sys
@@ -91,6 +92,9 @@ _VALUE = re.compile(r"^(\S+) USD/MT$")
 # This session's own move note: a band change inside the loading month, or a
 # roll of it (B39 #540). The 21-obs note names an older roll.
 _WINDOW_EVENT = re.compile(r"^session move(?: withheld: loading month rolled|: band )")
+# AL12 #652: a roll must withhold the session move, name both months and say why.
+_ROLL_CAPTION = re.compile(r"^session move withheld: loading month rolled ([A-Z][a-z]{2}) → ([A-Z][a-z]{2}) — \S")
+_SESSION_MOVE = re.compile(r"[-+]?\d[\d,.]*% [A-Z]{3}(?:/MT)? session\b")
 
 
 class SetupError(RuntimeError):
@@ -108,6 +112,8 @@ class Leg:
     loading: str | None
     as_of: str
     event_class: str
+    event_note: str | None = None  # the card's own caption that makes this a window_change
+    roll_fault: str | None = None  # a roll caption that does not withhold the move as B39 requires
 
 
 @dataclass(frozen=True)
@@ -210,6 +216,21 @@ def _read_leg(card: Tag) -> Leg:
     if len(dates) != 1:
         raise page.PageReadError(f"leg {product!r} shows {len(dates)} 'as of' dates {dates}, expected exactly one")
     captions = [page.visible_text(node) for node in card.select(".caption")]
+    events = [c for c in captions if _WINDOW_EVENT.match(c)]
+    roll_fault = None
+    for caption in events:
+        if not caption.startswith("session move withheld"):
+            continue
+        said = _ROLL_CAPTION.match(caption)
+        move = _SESSION_MOVE.search(page.visible_text(card))
+        if said is None:
+            roll_fault = f"the roll caption {caption!r} does not name both loading months and its reason"
+        elif windows and said.group(2) != windows[0]["lm"]:
+            roll_fault = (f"the roll caption says the loading month rolled to {said.group(2)}, but the card "
+                          f"shows {windows[0]['lm']} loading")
+        elif move is not None:
+            roll_fault = (f"the card says its session move is withheld across the roll, yet shows a session "
+                          f"move ({move.group(0)})")
     return Leg(
         product=product,
         text=shown.group(1),
@@ -217,7 +238,9 @@ def _read_leg(card: Tag) -> Leg:
         window=window,
         loading=windows[0]["lm"] if windows else None,
         as_of=dates[0],
-        event_class="window_change" if any(_WINDOW_EVENT.match(c) for c in captions) else "ordinary",
+        event_class="window_change" if events else "ordinary",
+        event_note=f"window_change: the card says '{events[0]}'" if events else None,
+        roll_fault=roll_fault,
     )
 
 
@@ -558,7 +581,21 @@ def check(
             for i, leg, tp, dated in pending:
                 needs_date_search = first[i].result == "discrepancy" and leg.as_of not in confirmed
                 out[i] = _grade_leg(ctx, leg, tp, dated, date_confirmed=False) if needs_date_search else first[i]
-    return [r for r in out if r is not None]
+    return [_with_event(legs[i], r) for i, r in enumerate(out) if r is not None]
+
+
+def _with_event(leg: Leg | Unreadable, row: record.Record) -> record.Record:
+    """The card's own window-change caption on its record; a roll that does not withhold its move fails (B39)."""
+    if isinstance(leg, Unreadable) or leg.event_note is None or row.displayed_value is None:
+        return row
+    row = dataclasses.replace(row, explanation=f"{row.explanation}; {leg.event_note}" if row.explanation
+                              else leg.event_note)
+    if leg.roll_fault is None or row.result not in ("pass", "discrepancy", "metadata fail"):
+        return row
+    return dataclasses.replace(
+        row, result="metadata fail", material=True, disposition="unexplained",
+        explanation=f"roll move not withheld (B39): {leg.roll_fault}. The value check alone read: {row.result} · "
+                    f"{row.explanation}")
 
 
 def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> int:

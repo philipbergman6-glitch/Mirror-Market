@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import sys
 
-from verify import agrural, ams, census, cepea, dce_closes, fx_band, fx_cny, jse_mtm, magyp
+from verify import agrural, ams, census, cepea, dce_closes, fx_band, fx_cny, fx_replay, jse_mtm, magyp, revisions
 
 CHECKS = {
     "fx-cny": fx_cny.main, "fx-band": fx_band.main, "dce": dce_closes.main, "cepea": cepea.main,
     "agrural": agrural.main, "magyp": magyp.main, "ams": ams.main, "jse-mtm": jse_mtm.main, "census": census.main,
+    "revisions": revisions.main, "fx-replay": fx_replay.main,
 }
 
 
