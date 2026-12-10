@@ -8899,3 +8899,5 @@ Date,commodity,Close,Volume,open_interest,contract,unit,quote_kind
 2026-12-07,Sunflower (SAFEX),9380.0,516.0,2159.0,MAR27,ZAR/MT,board_mtm
 2026-12-08,Soybean (SAFEX),9362.0,382.0,5491.0,MAR27,ZAR/MT,board_mtm
 2026-12-08,Sunflower (SAFEX),9486.0,337.0,2180.0,MAR27,ZAR/MT,board_mtm
+2026-12-09,Soybean (SAFEX),9500.0,483.0,5501.0,MAR27,ZAR/MT,board_mtm
+2026-12-09,Sunflower (SAFEX),9559.0,274.0,2218.0,MAR27,ZAR/MT,board_mtm
