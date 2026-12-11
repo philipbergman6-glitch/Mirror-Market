@@ -26287,3 +26287,23 @@ report_date,commodity,location,delivery,sale_type,basis_low,basis_high,futures_m
 2026-12-09,Wheat,Gulf Coast Ports,Jan²,Bid,85.0,85.0,3,3,,,6.505,6.505,6.505,,CIF-B
 2026-12-09,Wheat,Gulf Coast Ports,Jan¹,Bid,75.0,90.0,3,3,,,6.405,6.555,6.48,,CIF-B
 2026-12-09,Wheat,Gulf Coast Ports,Mar,Bid,85.0,90.0,3,3,UNCH-DN 5.00,DN 0.1425-DN 0.1925,6.505,6.555,6.53,6.17,CIF-B
+2026-12-10,Corn,Gulf Coast Ports,Apr,Bid,89.0,89.0,5,5,UNCH,DN 0.0825,5.455,5.455,5.455,5.2725,CIF-B
+2026-12-10,Corn,Gulf Coast Ports,Current,Bid,82.0,85.0,3,3,UNCH,DN 0.0900,5.285,5.315,5.3,5.285,CIF-B
+2026-12-10,Corn,Gulf Coast Ports,Dec²,Bid,85.0,85.0,3,3,UNCH,DN 0.0900,5.315,5.315,5.315,5.29,CIF-B
+2026-12-10,Corn,Gulf Coast Ports,Feb,Bid,94.0,95.0,3,3,UNCH,DN 0.0900,5.405,5.415,5.41,5.27,CIF-B
+2026-12-10,Corn,Gulf Coast Ports,Jan²,Bid,92.0,92.0,3,3,UNCH,DN 0.0900,5.385,5.385,5.385,5.255,CIF-B
+2026-12-10,Corn,Gulf Coast Ports,Jan¹,Bid,90.0,92.0,3,3,UNCH,DN 0.0900,5.365,5.385,5.375,5.25,CIF-B
+2026-12-10,Corn,Gulf Coast Ports,Mar,Bid,96.0,96.0,3,3,UNCH,DN 0.0900,5.425,5.425,5.425,5.265,CIF-B
+2026-12-10,Soybeans,Gulf Coast Ports,Apr,Bid,97.0,99.0,5,5,UNCH,UP 0.0300,13.6775,13.6975,13.6875,11.7825,CIF-B
+2026-12-10,Soybeans,Gulf Coast Ports,Current,Bid,114.0,116.0,1,1,UNCH,UP 0.0250,13.86,13.88,13.87,11.67,CIF-B
+2026-12-10,Soybeans,Gulf Coast Ports,Dec²,Bid,115.0,116.0,1,1,UNCH,UP 0.0250,13.87,13.88,13.875,11.715,CIF-B
+2026-12-10,Soybeans,Gulf Coast Ports,Feb,Bid,113.0,116.0,3,3,UNCH,UP 0.0325,13.8175,13.8475,13.8325,11.8025,CIF-B
+2026-12-10,Soybeans,Gulf Coast Ports,Jan,Bid,116.0,116.0,1,1,UNCH,UP 0.0250,13.88,13.88,13.88,11.79,CIF-B
+2026-12-10,Soybeans,Gulf Coast Ports,Mar,Bid,109.0,110.0,3,3,UNCH,UP 0.0325,13.7775,13.7875,13.7825,11.8075,CIF-B
+2026-12-10,Wheat,Gulf Coast Ports,Apr,Bid,85.0,85.0,5,5,UNCH,UP 0.0150,6.6,6.6,6.6,6.185,CIF-B
+2026-12-10,Wheat,Gulf Coast Ports,Current,Bid,55.0,60.0,12,3,UNCH,UP 0.0150-UP 0.0125,5.96,6.2675,6.1138,6.115,CIF-B
+2026-12-10,Wheat,Gulf Coast Ports,Dec²,Bid,75.0,60.0,12,3,UNCH,UP 0.0150-UP 0.0125,6.16,6.2675,6.2138,6.19,CIF-B
+2026-12-10,Wheat,Gulf Coast Ports,Feb,Bid,85.0,90.0,3,3,UNCH,UP 0.0125,6.5175,6.5675,6.5425,6.235,CIF-B
+2026-12-10,Wheat,Gulf Coast Ports,Jan²,Bid,85.0,85.0,3,3,UNCH,UP 0.0125,6.5175,6.5175,6.5175,,CIF-B
+2026-12-10,Wheat,Gulf Coast Ports,Jan¹,Bid,75.0,90.0,3,3,UNCH,UP 0.0125,6.4175,6.5675,6.4925,,CIF-B
+2026-12-10,Wheat,Gulf Coast Ports,Mar,Bid,85.0,90.0,3,3,UNCH,UP 0.0125,6.5175,6.5675,6.5425,6.21,CIF-B
