@@ -31,6 +31,7 @@ import argparse
 import hashlib
 import re
 import sys
+import time as time_module
 import unicodedata
 import urllib.error
 import urllib.request
@@ -74,6 +75,14 @@ PRODUCT = "bean"
 # A generic client name: the verifier sends nothing that identifies the project's people.
 _USER_AGENT = "soy-verifier/1 (+python-urllib)"
 _TIMEOUT_S = 60
+# CEPEA's Cloudflare front refuses a share of requests from GitHub runners with
+# 403 at random (census 2026-12-08..11: 48 of 114 series requests, one series
+# passing and the other refused seconds apart from one runner, both User-Agents
+# answered 200 off-runner). Those, rate limits and server errors are asked again
+# after a wait; anything else (a 404) is final at once.
+_RETRY_STATUSES = frozenset({403, 429, 500, 502, 503, 504})
+_RETRY_DELAYS_S = (15.0, 45.0)
+_sleep = time_module.sleep
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _TITLE_PREFIX = "INDICADOR DA SOJA CEPEA/ESALQ - "
 _HEADER = ("Data", "À vista R$")
@@ -158,12 +167,25 @@ class Series:
 
 
 def fetch(url: str) -> bytes:
+    """The document at ``url``, asking again after a refusal that can clear (``_RETRY_STATUSES``).
+
+    Bounded: after ``len(_RETRY_DELAYS_S) + 1`` refusals the last one stands, with the
+    attempt count, so a persistent outage is still "not checked" (invariant 1)."""
     request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-    try:
-        with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as response:  # noqa: S310 — https or a test file: URI
-            return bytes(response.read())
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise SourceUnavailable(f"{url}: {exc}") from exc
+    attempts = len(_RETRY_DELAYS_S) + 1
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as response:  # noqa: S310 — https or a test file: URI
+                return bytes(response.read())
+        except urllib.error.HTTPError as exc:
+            if exc.code not in _RETRY_STATUSES:
+                raise SourceUnavailable(f"{url}: {exc}") from exc
+            if attempt == attempts:
+                raise SourceUnavailable(f"{url}: {exc} ({attempts} attempts)") from exc
+            _sleep(_RETRY_DELAYS_S[attempt - 1])
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise SourceUnavailable(f"{url}: {exc}") from exc
+    raise AssertionError("unreachable: the last attempt returns or raises")
 
 
 def parse(content: bytes) -> Series:
