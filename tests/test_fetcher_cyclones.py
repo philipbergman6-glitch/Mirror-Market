@@ -359,6 +359,29 @@ def test_jtwc_unknown_header_shape_raises():
         cyclones.parse_jtwc_tcw("wp2726", text, checked_at=CHECKED)
 
 
+def test_jtwc_an_amended_warning_number_reads_like_the_warning_it_amends():
+    """#801: the header's warning field is four wide — ``005A`` is an amended 005.
+
+    Failed live on io0626 2026-12-09 (``2026120906 06B KAANI      005A 01 195 09
+    SATL 060``). The warning number is never stored (spec §3.2), so the
+    amended product parses to the same storm row as an unamended one.
+    """
+    text = _tcw("jtwc_wp2726_2026-10-07.tcw")
+    amended = text.replace("KOGUMA     011  03", "KOGUMA     011A 03")
+    assert amended != text
+    plain_storm, plain_points = cyclones.parse_jtwc_tcw("wp2726", text, checked_at=CHECKED)
+    storm, points = cyclones.parse_jtwc_tcw("wp2726", amended, checked_at=CHECKED)
+    assert storm == plain_storm and points == plain_points
+    assert storm["advisory"] is None
+
+
+@pytest.mark.parametrize("field", ["011AB", "11A", "011a"])
+def test_jtwc_a_warning_number_in_another_shape_still_raises(field):
+    text = _tcw("jtwc_wp2726_2026-10-07.tcw").replace("KOGUMA     011  03", f"KOGUMA     {field} 03")
+    with pytest.raises(cyclones.CycloneSourceError, match="unknown header shape"):
+        cyclones.parse_jtwc_tcw("wp2726", text, checked_at=CHECKED)
+
+
 def test_jtwc_a_track_line_in_an_unknown_shape_raises():
     text = _tcw("jtwc_wp2726_2026-10-07.tcw").replace("T012 164N 1610E 055", "T012 164N 1610E 55KT")
     with pytest.raises(cyclones.CycloneSourceError, match="T012"):

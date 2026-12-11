@@ -134,7 +134,10 @@ JTWC_INVEST_NUMBERS = range(90, 100)
 # advisory whose forecast they carry (trap 9).
 NHC_INTERMEDIATE_LAG = timedelta(hours=3)
 _JTWC_LINE1_RE = re.compile(r"WT[A-Z]{2}\d{2}\s+[A-Z]{4}\s+(\d{2})(\d{2})(\d{2})\s*$")
-_JTWC_LINE3_RE = re.compile(r"(\d{10})\s+(\d{2})([A-Z])\s+(\S+)\s+(\d{3})\b")
+# The warning field is four wide: ``011 `` or, on an amended warning, ``005A``
+# (#801, io0626 2026-12-09). The number is never stored (spec §3.2) and an
+# amendment keeps its warning's synoptic time, so the letter is matched and dropped.
+_JTWC_LINE3_RE = re.compile(r"(\d{10})\s+(\d{2})([A-Z])\s+(\S+)\s+(\d{3})[A-Z]?\b")
 _JTWC_TRACK_START_RE = re.compile(r"T\d{3}\b")
 _JTWC_TRACK_RE = re.compile(r"T(\d{3}) (\d{3})([NS]) (\d{4})([EW]) (\d{3})(.*)$")
 _JTWC_RADII_RE = re.compile(
@@ -669,7 +672,7 @@ def parse_jtwc_tcw(
     line3 = _JTWC_LINE3_RE.match(lines[2].strip()) if len(lines) > 2 else None
     if line1 is None or line3 is None:
         raise CycloneSourceError(
-            f"{label}: unknown header shape {lines[:3]!r:.160} — the JMV 3.0 format has changed"
+            f"{label}: unknown header shape {lines[:3]!r:.160} — not a JMV 3.0 shape this parser knows"
         )
     synoptic_text, header_number, _basin_letter, name, _warning = line3.groups()
     if int(header_number) != number:
