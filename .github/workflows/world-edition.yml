@@ -16,7 +16,8 @@ name: Mirror World Edition
 #   publish   browser smoke, the bundle to R2 (world/edition.tar.gz,
 #             scripts/world_bundle.py, contract C3) so the nightly build and
 #             every price refresh carry this globe, the Pages artifact
-#   deploy    a second job: the Pages deploy and the public smoke
+#   deploy    a second job: the gated DB back to R2 as the verified seed,
+#             then the Pages deploy and the public smoke
 #
 # Two jobs, two concurrency groups (job-level; there is no workflow-level
 # group). `build` (~40 min) holds only `world-edition`, so it never sits in
@@ -52,6 +53,8 @@ jobs:
     concurrency:
       group: world-edition
       cancel-in-progress: false
+    outputs:
+      built_at: ${{ steps.stamp.outputs.built_at }}
     steps:
       # The runner context is not available in job-level env, so the paths
       # are set here once for every later step.
@@ -110,6 +113,12 @@ jobs:
             echo "::error title=No verified seed::seed state '${SEED_STATE:-unknown}': the world edition is built only on a restored seed"
             exit 1
           fi
+
+      # The seed's built-at stamp, as refresh-prices.yml's REFRESH_STARTED_AT:
+      # the moment before this run fetched anything.
+      - name: Stamp the board refresh start
+        id: stamp
+        run: echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       # The board on top of the seed, as world/refresh.sh step 3b: the
       # fast-refresh layers, which carry Layer 11b contract_bars since #795
@@ -238,6 +247,31 @@ jobs:
         timeout-minutes: 10
         run: python scripts/smoke_site.py --root "$CANDIDATE" --browser
 
+      # The database this candidate was rendered from, with its manifest, for
+      # the deploy job to save as the verified seed before it publishes.
+      # Everything published must be in the seed: the board step above
+      # fetched fresh rows (BRL PTAX is final when published, so a late run
+      # carries day D), and a later fast refresh that starts from an older
+      # seed and does not refetch that layer is refused by the regression
+      # gate against this edition (refresh runs 48689849660 and 48724892923
+      # after world-edition 48671449828). Reached only by a gated candidate.
+      - name: Stage the gated database for the seed
+        run: |
+          mkdir -p "$RUNNER_TEMP/seed"
+          # sqlite3's backup, not cp: a copy that also carries any WAL pages.
+          python -c 'import sqlite3, sys
+          src, dst = sqlite3.connect(sys.argv[1]), sqlite3.connect(sys.argv[2])
+          src.backup(dst); dst.close(); src.close()' data/storage/mirror_market.db "$RUNNER_TEMP/seed/mirror_market.db"
+          cp "$CANDIDATE/manifest.json" "$RUNNER_TEMP/seed/manifest.json"
+
+      - name: Upload the gated database
+        uses: actions/upload-artifact@v4
+        with:
+          name: seed-db-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seed/
+          retention-days: 1
+          if-no-files-found: error
+
       # In this job, before the deploy job: a deploy that is cancelled or
       # fails leaves R2 ahead of the live page (the next deploy carries the
       # newer globe), never behind it (the next deploy would roll the globe
@@ -299,6 +333,33 @@ jobs:
         uses: browser-actions/setup-chrome@v1
         with:
           chrome-version: stable
+
+      - name: Download the gated database
+        uses: actions/download-artifact@v4
+        with:
+          name: seed-db-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seed
+
+      # Advance the verified seed, here and not in the build job: this job
+      # holds `pages`, as the other two seed writers (deploy-dashboard.yml,
+      # refresh-prices.yml) do for their whole run, so no other run can publish
+      # and push between this push and this deploy, and the seed is always the
+      # database of the live edition or a newer one. Before the deploy and not
+      # continue-on-error: a seed not saved means nothing is published (the
+      # bundle is already in R2 and the next deploy carries it), never a live
+      # edition the seed lacks.
+      - name: Advance the verified seed
+        timeout-minutes: 10
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: >-
+          python scripts/db_snapshot.py --db "$RUNNER_TEMP/seed/mirror_market.db" push
+          --run-id "${{ github.run_id }}-attempt-${{ github.run_attempt }}"
+          --built-at "${{ needs.build.outputs.built_at }}"
+          --public-manifest "$RUNNER_TEMP/seed/manifest.json"
 
       # Bounded retry: the artifact listing lags the upload (#617).
       - name: Deploy to GitHub Pages

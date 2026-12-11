@@ -522,3 +522,69 @@ def test_the_option_book_runs_each_evening_outside_the_pages_group() -> None:
     assert [c["cron"] for c in options[True]["schedule"]] == ["35 20-23 * * 1-5", "35 0 * * 2-6"]
     assert options["concurrency"]["group"] != "pages"
     assert "pages" not in options["permissions"]
+
+
+def _pages_group(workflow: dict, job: str) -> str | None:
+    concurrency = workflow["jobs"][job].get("concurrency") or workflow.get("concurrency") or {}
+    return concurrency.get("group")
+
+
+def test_every_job_that_deploys_pages_first_advances_the_seed_under_the_pages_group() -> None:
+    # Everything published is in the seed. A fast refresh starts from
+    # verified/latest.db.gz and its regression gate compares it with the live
+    # manifest, so an edition published from a database the seed never got
+    # leaves every later refresh that does not refetch the same layers
+    # "behind": world-edition 48671449828 published currencies 2026-12-10
+    # (BRL PTAX, no London-day guard), the seed held 2026-12-09, and refresh
+    # runs 48689849660 and 48724892923 were refused ("currencies: observation
+    # went backwards"). Under `pages`, so no other writer can publish and
+    # push between this job's push and its deploy.
+    found = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        workflow = _workflow(path.name)
+        for job, spec in workflow["jobs"].items():
+            steps = spec.get("steps", [])
+            deploys = [i for i, s in enumerate(steps) if "actions/deploy-pages" in str(s.get("uses", ""))]
+            if not deploys:
+                continue
+            found.append(path.name)
+            pushes = [
+                i for i, s in enumerate(steps)
+                if "scripts/db_snapshot.py" in str(s.get("run", "")) and " push " in str(s.get("run", ""))
+            ]
+            assert pushes, f"{path.name}:{job} deploys Pages but never advances the verified seed"
+            assert pushes[0] < deploys[0], f"{path.name}:{job} deploys before it advances the seed"
+            assert _pages_group(workflow, job) == "pages", f"{path.name}:{job}"
+    assert set(found) >= {"deploy-dashboard.yml", "refresh-prices.yml", "world-edition.yml"}
+
+
+def test_the_world_edition_seed_is_the_database_its_build_gated() -> None:
+    edition = _workflow("world-edition.yml")
+    build, deploy = _steps(edition, "build"), _steps(edition, "deploy")
+
+    # The build stages the gated database (and the candidate's manifest) only
+    # after every gate, and hands both to the deploy job.
+    stage = _index(build, "Stage the gated database for the seed")
+    assert _index(build, "Verify candidate promotion contract") < stage
+    assert "if" not in build[stage]
+    assert "backup" in build[stage]["run"] and "manifest.json" in build[stage]["run"]
+    upload = build[_index(build, "Upload the gated database")]
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert _index(build, "Stage the gated database for the seed") < _index(build, "Upload the gated database")
+
+    download = deploy[_index(deploy, "Download the gated database")]
+    assert download["with"]["name"] == upload["with"]["name"]
+    push = deploy[_index(deploy, "Advance the verified seed")]
+    assert _index(deploy, "Download the gated database") < _index(deploy, "Advance the verified seed")
+    assert _index(deploy, "Advance the verified seed") < _index(deploy, "Deploy to GitHub Pages")
+    # No continue-on-error: a seed not saved means no deploy, never a live
+    # edition the seed lacks (the bundle is already in R2; the next deploy carries it).
+    assert "continue-on-error" not in push and "if" not in push
+    for key in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"):
+        assert key in push["env"]
+    run = push["run"]
+    assert "--db" in run and " push " in run and "--public-manifest" in run
+    assert "needs.build.outputs.built_at" in run
+    assert "steps.stamp.outputs.built_at" in edition["jobs"]["build"]["outputs"]["built_at"]
+    stamp = _index(build, "Stamp the board refresh start")
+    assert stamp < _index(build, "Refresh the board into the seed")
