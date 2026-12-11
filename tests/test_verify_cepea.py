@@ -11,8 +11,10 @@ these). The USD/MT prints are the live edition's: 467.5 and 484.9.
 
 from __future__ import annotations
 
+import io
 import os
 import re
+import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -207,6 +209,62 @@ def test_a_source_that_is_down_writes_not_checked_and_exits_non_zero(tmp_path):
     for row in rows:
         assert row["result"] == "not checked"
         assert row["explanation"].startswith("source down:")
+
+
+class _Answers:
+    """A stand-in for cepea.org.br: one scripted answer per request, an HTTP status or the XLS bytes."""
+
+    def __init__(self, *answers: int | bytes) -> None:
+        self.answers = list(answers)
+        self.calls = 0
+
+    def __call__(self, request, timeout):
+        self.calls += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(request.full_url, answer, "scripted", None, None)  # type: ignore[arg-type]
+        return io.BytesIO(answer)
+
+
+_LIVE_URL = "https://www.cepea.org.br/br/indicador/series/soja.aspx?id=12"
+
+
+def _run_against(tmp_path: Path, monkeypatch, answers: _Answers) -> tuple[int, dict]:
+    """Paraná fetched from a scripted cepea.org.br (no network, no waiting); Paranaguá from its saved XLS."""
+    monkeypatch.setattr(cepea.urllib.request, "urlopen", answers)
+    monkeypatch.setattr(cepea, "_sleep", lambda _s: None)
+    code, rows = _run(tmp_path, _edition(tmp_path), "--parana-url", _LIVE_URL)
+    return code, _by_series(rows)["CEPEA/ESALQ Paraná"]
+
+
+def test_a_403_that_clears_on_a_retry_is_graded(tmp_path, monkeypatch):
+    # Census runs 2026-12-08..11: CEPEA's Cloudflare front answered 48 of 114
+    # series requests from GitHub runners with 403, at random — one series
+    # passing and the other refused seconds apart, from one runner.
+    answers = _Answers(403, PARANA_XLS.read_bytes())
+    code, parana = _run_against(tmp_path, monkeypatch, answers)
+    assert answers.calls == 2
+    assert code == 0
+    assert parana["result"] == "pass"
+
+
+def test_a_403_on_every_attempt_is_still_not_checked_with_its_reason(tmp_path, monkeypatch):
+    # The retry never masks an outage (invariant 1): bounded, then the reason stands.
+    answers = _Answers(*[403] * 10)
+    code, parana = _run_against(tmp_path, monkeypatch, answers)
+    assert answers.calls == 3
+    assert code == 1
+    assert parana["result"] == "not checked"
+    assert parana["explanation"] == f"source down: {_LIVE_URL}: HTTP Error 403: scripted (3 attempts)"
+
+
+def test_a_404_is_not_retried(tmp_path, monkeypatch):
+    # A missing document is not transient: asking again cannot help.
+    answers = _Answers(404, PARANA_XLS.read_bytes())
+    code, parana = _run_against(tmp_path, monkeypatch, answers)
+    assert answers.calls == 1
+    assert code == 1
+    assert parana["explanation"] == f"source down: {_LIVE_URL}: HTTP Error 404: scripted"
 
 
 def test_a_challenge_page_in_place_of_the_xls_is_unreadable_not_a_pass(tmp_path):
