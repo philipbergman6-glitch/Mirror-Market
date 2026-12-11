@@ -57,14 +57,17 @@ def test_the_one_edition_line_says_daily_not_live(tmp_path, world_bundle):
     assert "daily, not live" in soup.select_one(".mast-meta").get_text(" ", strip=True)
 
 
-def test_real_earth_is_the_default_view_and_drawn_stays_an_option():
-    """Owner, 2026-12-01: real Earth is the main view. The template sets the
-    class before first paint; app.js reads the same query."""
+def test_real_earth_is_the_only_view():
+    """Owner, 2026-12-11: the drawn paper globe is deleted. The template sets
+    earth-real before first paint, unconditionally; no query, switch or mod
+    flag brings the paper globe back."""
     template = (REPO / "app" / "templates" / "world.html.j2").read_text(encoding="utf-8")
-    app = (REPO / "world" / "app.js").read_text(encoding="utf-8")
-    pattern = r"\[?&\]earth=\(drawn\|flat\)\\b"
-    assert re.search(pattern, template) and re.search(pattern, app)
-    assert "const REAL = !" in app
+    sources = [template, (REPO / "world" / "app.js").read_text(encoding="utf-8")]
+    sources += [p.read_text(encoding="utf-8") for p in (REPO / "world" / "mods").glob("*.js")]
+    assert "classList.add('earth-real')" in template
+    for text in sources:
+        assert "earth-drawn" not in text and "earth=drawn" not in text and "MW.REAL" not in text
+        assert "Drawn globe" not in text
 
 
 def test_the_room_to_market_map_is_read_from_the_bundle_not_a_table():

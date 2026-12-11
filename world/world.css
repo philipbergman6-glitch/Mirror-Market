@@ -322,7 +322,7 @@ body.room-open .sheet-handle { display: none !important; }
 .linkish { border: 0; background: none; padding: 0; font: 600 13px var(--f-text); color: var(--green); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .room:focus { outline: none; }
 
-/* ── Real Earth variant (?earth=real): NASA Blue Marble on a deep ground ── */
+/* ── Real Earth (the only view): NASA Blue Marble on a deep ground ── */
 html.earth-real, html.earth-real body { background: radial-gradient(120% 90% at 50% 45%, #1B2A33 0%, #0E161B 60%, #0A0F12 100%); }
 html.earth-real .mark { color: #F2F1EA; }
 html.earth-real .mark b { color: #8FD9AE; }

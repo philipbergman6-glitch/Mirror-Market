@@ -2,13 +2,12 @@
    Renders only into #mod-clouds and one cloud shell over the globe (a child of the globe mesh; no globe.gl
    data layer). Data: data/clouds.json + data/clouds.webp, written by mods/export_clouds.py from NASA GIBS
    during the morning build (world/clouds.py). The page never calls NASA: it draws the bundle's texture or
-   says why there is none. The drawn globe (?earth=drawn) is a map, not a photograph: no clouds there. */
+   says why there is none. */
 (window.MW_MODS = window.MW_MODS || []).push({
   name: 'clouds',
   async init(MW) {
     const el = document.getElementById('mod-clouds');
     if (!el) return;
-    if (!MW.REAL) { el.hidden = true; return; }
     const { esc, tidy } = MW.h;
     const withheld = why => {
       const line = `Clouds withheld: ${why}. The Earth below is the cloud-free Blue Marble.`;

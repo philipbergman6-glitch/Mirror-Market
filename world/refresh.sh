@@ -22,7 +22,7 @@
 #   7. exporters     every mods/export_*.py in dependency order; new exporters run last. One
 #                    failure is logged and the rest still run.
 #   8. checks        every data/*.json parses and was written by this run; landed freight in date
-#   9. smoke         desk, phone and ?earth=real: zero JS errors, no failed data request, a world
+#   9. smoke         desk and phone: zero JS errors, no failed data request, a world
 #  10. deploy        `vercel deploy --prod --yes`, then the hosted world.json must carry this edition
 # Any failure before the deploy restores the outgoing edition locally and deploys nothing.
 { # The whole script is one block: bash parses it before running, so editing this file while a

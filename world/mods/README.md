@@ -51,7 +51,7 @@ Everything else is read-only: `app.js`, `world.css`, `index.html` outside your m
 
 ## Verify before you report
 - Serve your worktree on your own port: `node ~/.claude/plugins/cache/nateherk/nateherk-design/0.2.0/skills/scrollcraft/scripts/serve.mjs --root . --port <yours> &`
-- Walk it: `node lab/walk.mjs --url http://localhost:<port>/ --out lab/<name>-desk`, plus `--width 390 --height 844` (phone), `--reduced`, and `?earth=real`. Read the screenshots at your waypoint. Zero JS errors except the favicon 404, no hScroll, and phone panels never overflow the viewport.
+- Walk it: `node lab/walk.mjs --url http://localhost:<port>/ --out lab/<name>-desk`, plus `--width 390 --height 844` (phone), and `--reduced`. Read the screenshots at your waypoint. Zero JS errors except the favicon 404, no hScroll, and phone panels never overflow the viewport.
 - Commit on your branch (`git add -A && git commit`). Do not merge into main and do not touch other branches.
 
 ## NOTES.md (your report)

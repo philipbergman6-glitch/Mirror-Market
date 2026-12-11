@@ -35,13 +35,12 @@
 {% block head_extra %}
 {# qa-globe: world/app.js writes drawn / failed: <reason>; scripts/smoke_site.py requires drawn. #}
 <meta name="qa-globe" content="pending">
-{# Real Earth is the main view (owner, 2026-12-01); ?earth=drawn keeps the drawn
-   globe. Set before first paint so the page never flashes the other ground;
-   world/app.js reads the same query and keeps the class. The real view's
-   colour map is preloaded from here (M17), so it downloads beside globe.gl
-   instead of after it; crossorigin matches three.js's TextureLoader request,
-   so the preload is the one download. The drawn view asks for no texture. #}
-<script>(function () { var drawn = /[?&]earth=(drawn|flat)\b/.test(location.search); document.documentElement.classList.add(drawn ? 'earth-drawn' : 'earth-real'); if (drawn) return; var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.crossOrigin = 'anonymous'; l.href = '{{ asset_root }}vendor/earth/blue-marble-ng.webp'; document.head.appendChild(l); })();</script>
+{# Real Earth is the only view (owner, 2026-12-11: the drawn paper globe is
+   deleted). The class is set before first paint so the page never flashes a
+   paper ground. The colour map is preloaded from here (M17), so it downloads
+   beside globe.gl instead of after it; crossorigin matches three.js's
+   TextureLoader request, so the preload is the one download. #}
+<script>(function () { document.documentElement.classList.add('earth-real'); var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.crossOrigin = 'anonymous'; l.href = '{{ asset_root }}vendor/earth/blue-marble-ng.webp'; document.head.appendChild(l); })();</script>
 {% for href in world.styles %}<link rel="stylesheet" href="{{ asset_root }}{{ href }}">
 {% endfor %}
 {% endblock %}
@@ -100,9 +99,9 @@ html { scroll-behavior: auto; }
 .world-front .mast__mark:has(.is-error) { display: flex; }
 .world-front .mast { justify-content: flex-end; }
 /* The site links in the world's masthead appear once the site's nav has
-   scrolled away; the view switch is always there. */
+   scrolled away. */
 html:not(.chrome-gone) .world-front .mast__site [data-site] { display: none; }
-/* Real Earth, the main view: the chrome band takes the night ground, so the
+/* Real Earth: the chrome band takes the night ground, so the
    page reads as one dark world instead of a paper strip with a hard edge
    (M5, m2). Only the band's tokens change; the key, once opened, reads on
    paper so its swatches show exactly as they do on every other page. */
