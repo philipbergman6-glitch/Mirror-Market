@@ -99,8 +99,9 @@ html { scroll-behavior: auto; }
 .world-front .mast__mark:has(.is-error) { display: flex; }
 .world-front .mast { justify-content: flex-end; }
 /* The site links in the world's masthead appear once the site's nav has
-   scrolled away. */
-html:not(.chrome-gone) .world-front .mast__site [data-site] { display: none; }
+   scrolled away. They are the nav's only children, so the nav itself hides
+   with them (no empty chip beside the finder; Bugbot on #802). */
+html:not(.chrome-gone) .world-front .mast__site { display: none; }
 /* Real Earth: the chrome band takes the night ground, so the
    page reads as one dark world instead of a paper strip with a hard edge
    (M5, m2). Only the band's tokens change; the key, once opened, reads on

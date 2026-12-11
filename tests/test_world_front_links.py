@@ -105,3 +105,11 @@ def test_every_market_page_links_back_to_its_room_on_the_globe(tmp_path):
         links = soup.select(f'a[href="../index.html#country={code}"]')
         assert links, f"{slug}: no link to its room on the globe"
         assert "globe" in links[0].get_text(" ", strip=True).lower()
+
+
+def test_the_site_nav_hides_whole_until_the_chrome_scrolls_away():
+    """With the view switch gone the site links are the nav's only children:
+    hiding only them left an empty chip beside the finder (Bugbot, #802)."""
+    template = (REPO / "app" / "templates" / "world.html.j2").read_text(encoding="utf-8")
+    assert "html:not(.chrome-gone) .world-front .mast__site { display: none; }" in template
+    assert ".mast__site [data-site] { display: none; }" not in template
