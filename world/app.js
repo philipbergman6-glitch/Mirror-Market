@@ -232,16 +232,11 @@
     }
     return out;
   }
-  // Real Earth is the main view (owner, 1 Dec 2026); ?earth=drawn keeps the drawn paper globe.
-  const REAL = !/[?&]earth=(drawn|flat)\b/.test(location.search);
-  document.documentElement.classList.toggle('earth-real', REAL);
-  document.documentElement.classList.toggle('earth-drawn', !REAL);
+  // Real Earth is the only view (owner, 11 Dec 2026: the drawn paper globe is deleted).
+  document.documentElement.classList.add('earth-real');
   const capColor = f => {
     const iso = f.properties.iso;
-    if (REAL) return inRoom(iso) ? 'rgba(255,248,225,0.30)' : iso && iso === hoverIso ? 'rgba(255,248,225,0.18)' : 'rgba(0,0,0,0)';
-    if (inRoom(iso)) return '#D5E6DA';
-    if (iso && iso === hoverIso) return '#E5EFE8';
-    return marketFor(iso) && iso !== undefined && !regionOf(iso) ? '#F2ECDB' : regionOf(iso) ? '#F6F1E4' : '#FBFAF5';
+    return inRoom(iso) ? 'rgba(255,248,225,0.30)' : iso && iso === hoverIso ? 'rgba(255,248,225,0.18)' : 'rgba(0,0,0,0)';
   };
   // Mod HTML markers ride core's htmlElements layer (core keeps the layer). A mod passes [{ lat, lng, el, alt? }];
   // its elements never carry the class "pin", so guardPins neither hides them nor clears room for them.
@@ -258,13 +253,13 @@
     G = new Globe($('#globe'), { animateIn: false })
       .width(innerWidth).height(innerHeight)
       .backgroundColor('rgba(0,0,0,0)')
-      .showAtmosphere(true).atmosphereColor(REAL ? '#9CC3E6' : '#B8CDBF').atmosphereAltitude(REAL ? 0.18 : 0.14)
+      .showAtmosphere(true).atmosphereColor('#9CC3E6').atmosphereAltitude(0.18)
       .polygonsData(features)
       .polygonCapColor(capColor)
-      // Real Earth draws no polygon sides (M17): they were fully transparent there, yet three.js re-derived their
-      // shader programs every frame, a third of a throttled phone's frame. false hides the side mesh outright.
-      .polygonSideColor(() => REAL ? false : 'rgba(185,193,186,0.35)')
-      .polygonStrokeColor(() => REAL ? 'rgba(255,255,255,0.28)' : '#B4BDB6')
+      // No polygon sides (M17): they were fully transparent, yet three.js re-derived their shader programs
+      // every frame, a third of a throttled phone's frame. false hides the side mesh outright.
+      .polygonSideColor(() => false)
+      .polygonStrokeColor(() => 'rgba(255,255,255,0.28)')
       .polygonAltitude(f => (inRoom(f.properties.iso) ? 0.014 : 0.005))
       .polygonsTransitionDuration(RM ? 0 : 300)
       .polygonLabel(f => polyLabel(f))
@@ -273,27 +268,23 @@
       .htmlElementsData(corePins = makePins()).htmlElement(d => d.el).htmlLat('lat').htmlLng('lng').htmlAltitude(d => d.alt ?? 0.012)
       .arcsData([])
       .arcStartLat('sLat').arcStartLng('sLng').arcEndLat('eLat').arcEndLng('eLng')
-      .arcColor(a => REAL ? (a.src === 'us' ? ['rgba(140,235,180,0.35)', 'rgba(170,255,205,1)'] : ['rgba(255,196,90,0.35)', 'rgba(255,214,130,1)']) : a.src === 'us' ? ['rgba(45,106,79,0.30)', 'rgba(45,106,79,0.95)'] : ['rgba(139,105,20,0.25)', 'rgba(139,105,20,0.85)'])
+      .arcColor(a => a.src === 'us' ? ['rgba(140,235,180,0.35)', 'rgba(170,255,205,1)'] : ['rgba(255,196,90,0.35)', 'rgba(255,214,130,1)'])
       .arcStroke('w').arcAltitudeAutoScale(0.38)
       .arcDashLength(RM ? 1 : 0.42).arcDashGap(RM ? 0 : 0.18).arcDashInitialGap(() => Math.random())
       .arcDashAnimateTime(RM ? 0 : 5200).arcsTransitionDuration(0)
       .arcLabel(a => `<div class="pin" style="transform:none;translate:none">${esc(a.label)}</div>`);
-    if (REAL) {
-      // NASA Blue Marble (public domain) + relief bump; no key, no tiles, nothing fetched from a map vendor.
-      // WebP (M17): the cloud-free Blue Marble NG (#710) 0.64 MB and the bump map 0.07 MB, at 4096 and 2048 px.
-      // The colour map loads first (world.html.j2 preloads it from <head>); the bump map only once it has
-      // arrived, so the relief never competes with the picture for the first seconds of bandwidth.
-      const EARTH = BASE + 'vendor/earth/blue-marble-ng.webp';
-      G.globeImageUrl(EARTH);
-      const colour = new Image();
-      colour.crossOrigin = 'anonymous'; // the same request three.js makes, so the browser serves one download
-      colour.onload = () => G.bumpImageUrl(BASE + 'vendor/earth/topology.webp');
-      colour.onerror = () => console.error(`Earth colour map failed to load: ${EARTH} (no relief requested)`);
-      colour.src = EARTH;
-      const mat = G.globeMaterial(); if ('shininess' in mat) mat.shininess = 8; if ('bumpScale' in mat) mat.bumpScale = 6;
-    } else {
-      const mat = G.globeMaterial(); mat.color.set('#DDE5DF'); if ('shininess' in mat) mat.shininess = 4; if (mat.emissive) { mat.emissive.set('#C9D6CD'); mat.emissiveIntensity = 0.45; }
-    }
+    // NASA Blue Marble (public domain) + relief bump; no key, no tiles, nothing fetched from a map vendor.
+    // WebP (M17): the cloud-free Blue Marble NG (#710) 0.64 MB and the bump map 0.07 MB, at 4096 and 2048 px.
+    // The colour map loads first (world.html.j2 preloads it from <head>); the bump map only once it has
+    // arrived, so the relief never competes with the picture for the first seconds of bandwidth.
+    const EARTH = BASE + 'vendor/earth/blue-marble-ng.webp';
+    G.globeImageUrl(EARTH);
+    const colour = new Image();
+    colour.crossOrigin = 'anonymous'; // the same request three.js makes, so the browser serves one download
+    colour.onload = () => G.bumpImageUrl(BASE + 'vendor/earth/topology.webp');
+    colour.onerror = () => console.error(`Earth colour map failed to load: ${EARTH} (no relief requested)`);
+    colour.src = EARTH;
+    const mat = G.globeMaterial(); if ('shininess' in mat) mat.shininess = 8; if ('bumpScale' in mat) mat.bumpScale = 6;
     const c = G.controls(); c.enableZoom = false; c.rotateSpeed = 0.5;
     c.addEventListener('start', () => { userOrbit = true; });
     addEventListener('resize', () => { G.width(innerWidth).height(innerHeight); remeasure(); });
@@ -1173,7 +1164,7 @@
   const STATES = fetch(BASE + 'data/edition.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
   function startMods() {
     window.MW = {
-      G, D, WPS, REAL, RM, country, marketFor,
+      G, D, WPS, RM, country, marketFor,
       // The folder the page's files are served from; a mod that fetches a URL itself prefixes it with this.
       base: BASE,
       // True on the site's front page (#world-front, app/templates/world.html.j2): no live feed runs beside
@@ -1209,19 +1200,13 @@
       });
     }
   }
-  // The masthead's way out and the view switch. Hosted, the site links (Scan, the market pages) show once the site's
-  // own nav has scrolled away (world.html.j2 sets html.chrome-gone); the view switch shows everywhere.
-  function earthHref(style) {
-    const u = new URL(location.href);
-    if (style) u.searchParams.set('earth', style); else u.searchParams.delete('earth');
-    return u.pathname + u.search + u.hash;
-  }
+  // The masthead's way out. Hosted, the site links (Scan, the market pages) show once the site's
+  // own nav has scrolled away (world.html.j2 sets html.chrome-gone).
   function fillSiteNav() {
     const nav = $('#mast-site'); if (!nav) return;
     const site = SITE ? `<a class="mast__link" data-site href="${esc(SITE.scan)}">Morning Scan</a><details class="mast__markets" data-site><summary>Markets</summary><ul>${SITE.pages.map(pg => `<li><a href="${esc(pg.href)}">${esc(pg.name)}</a></li>`).join('')}</ul></details>` : '';
-    nav.innerHTML = `${site}<a class="mast__link mast__style" id="earth-style" href="${esc(earthHref(REAL ? 'drawn' : null))}">${REAL ? 'Drawn globe' : 'Real Earth'}</a>`;
-    // The switch keeps the reader's place: the hash rides along whenever it is followed.
-    $('#earth-style').addEventListener('click', e => { e.currentTarget.href = earthHref(REAL ? 'drawn' : null); });
+    if (!site) return;
+    nav.innerHTML = site;
     const md = nav.querySelector('.mast__markets');
     if (md) document.addEventListener('click', e => { if (md.open && !md.contains(e.target)) md.open = false; });
     nav.hidden = false;

@@ -1,6 +1,6 @@
 // Pre-deploy smoke for the daily refresh. Exit 0 only when every view loads clean.
 //   node refresh/smoke.mjs --url http://127.0.0.1:4521/ [--out <dir>] [--expect-date YYYY-MM-DD]
-// Views: desk 1440x900, phone 390x844, and ?earth=real at desk size. In each view it:
+// Views: desk 1440x900 and phone 390x844. In each view it:
 //   - waits for the page's own ready flag (documentElement.dataset.ready === '1');
 //   - walks every waypoint in window.MW.WPS (reduced motion, short dwell) so every mod inits;
 //   - fails on any page error, any console error (favicon excepted), any failed or non-2xx
@@ -25,7 +25,6 @@ fs.mkdirSync(OUT, { recursive: true });
 const VIEWS = [
   { name: 'desk', w: 1440, h: 900, q: '' },
   { name: 'phone', w: 390, h: 844, q: '' },
-  { name: 'real', w: 1440, h: 900, q: '?earth=real' },
 ];
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=metal', '--enable-gpu'] });
 const results = [];

@@ -135,10 +135,8 @@
     if (MW.room) placeRoom(MW.room);
 
     // ── the globe layers (this module is their only owner) ───────────────
-    const REAL = MW.REAL, RM = MW.RM;
-    const COL = REAL
-      ? { track: 'rgba(255,200,95,0.95)', trackDim: 'rgba(255,200,95,0.55)', wind: 'rgba(255,170,80,0.9)', cone: 'rgba(255,170,80,0.5)', eye: '#FFC14D', ring: t => `rgba(255,193,77,${(1 - t) * 0.8})`, clear: '#A6F0C2', hollow: 'rgba(255,255,255,0.75)', unread: '#F4D58A', alert: '#FF7A66', warning: '#FFC14D', info: '#F4D58A' }
-      : { track: 'rgba(168,115,10,0.95)', trackDim: 'rgba(168,115,10,0.55)', wind: 'rgba(194,59,46,0.75)', cone: 'rgba(194,59,46,0.4)', eye: '#A8730A', ring: t => `rgba(168,115,10,${(1 - t) * 0.7})`, clear: '#2D6A4F', hollow: '#7D857F', unread: '#A8730A', alert: '#C23B2E', warning: '#A8730A', info: '#8B6914' };
+    const RM = MW.RM;
+    const COL = { track: 'rgba(255,200,95,0.95)', trackDim: 'rgba(255,200,95,0.55)', wind: 'rgba(255,170,80,0.9)', cone: 'rgba(255,170,80,0.5)', eye: '#FFC14D', ring: t => `rgba(255,193,77,${(1 - t) * 0.8})`, clear: '#A6F0C2', hollow: 'rgba(255,255,255,0.75)', unread: '#F4D58A', alert: '#FF7A66', warning: '#FFC14D', info: '#F4D58A' };
     const ALT = 0.018;
     const pin = html => `<div class="pin" style="transform:none">${html}</div>`;
     // Every drawn thing carries its words twice: as the hover label, and as `info` for the card a click pins.
