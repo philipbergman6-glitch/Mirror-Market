@@ -1,0 +1,216 @@
+{
+ "verified_at": "2026-12-12T12:27:57Z",
+ "verify_run": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48974120326",
+ "task": "census",
+ "ledger_edition": null,
+ "edition": {
+  "workflow": "refresh-prices.yml",
+  "run_id": 48973800192,
+  "run_attempt": 1,
+  "run_url": "https://github.com/philipbergman6-glitch/Mirror-Market/actions/runs/48973800192",
+  "published_at": "2026-12-12T12:26:36Z",
+  "artifact_id": 16616477990,
+  "artifact_name": "github-pages-1",
+  "artifact_digest": "sha256:9fe0360e8bc43892cb04c547dd2f17d858c4585648b08ac3b782507641077029",
+  "artifact_tar_sha256": "f6054c4f48b102fa5f9599c2c1327b0cc116030b2ff6d58d8f42674507389c18"
+ },
+ "unavailable": null,
+ "checks": {
+  "fx-cny": {
+   "records": "records/2026-12-12/20261212T122757445683Z-fx-cny-run48973800192.jsonl",
+   "results": [
+    "pass",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "dce": {
+   "records": "records/2026-12-12/20261212T122757445683Z-dce-run48973800192.jsonl",
+   "results": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "cepea": {
+   "records": "records/2026-12-12/20261212T122757445683Z-cepea-run48973800192.jsonl",
+   "results": [
+    "not checked",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "fx-brl": {
+   "records": "records/2026-12-12/20261212T122757445683Z-fx-brl-run48973800192.jsonl",
+   "results": [
+    "pass",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "fx-zar": {
+   "records": "records/2026-12-12/20261212T122757445683Z-fx-zar-run48973800192.jsonl",
+   "results": [
+    "nothing to verify"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "fx-inr": {
+   "records": "records/2026-12-12/20261212T122757445683Z-fx-inr-run48973800192.jsonl",
+   "results": [
+    "discrepancy",
+    "discrepancy"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "agrural": {
+   "records": "records/2026-12-12/20261212T122757445683Z-agrural-run48973800192.jsonl",
+   "results": [
+    "unverifiable"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "magyp": {
+   "records": "records/2026-12-12/20261212T122757445683Z-magyp-run48973800192.jsonl",
+   "results": [
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "ams-gulf": {
+   "records": "records/2026-12-12/20261212T122757445683Z-ams-gulf-run48973800192.jsonl",
+   "results": [
+    "pass",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "ams-zs": {
+   "records": "records/2026-12-12/20261212T122757445683Z-ams-zs-run48973800192.jsonl",
+   "results": [
+    "pass",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "ams-cash": {
+   "records": "records/2026-12-12/20261212T122757445683Z-ams-cash-run48973800192.jsonl",
+   "results": [
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked",
+    "not checked"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "crush": {
+   "records": "records/2026-12-12/20261212T122757445683Z-crush-run48973800192.jsonl",
+   "results": [
+    "recomputed; legs not yet verified",
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "landed": {
+   "records": "records/2026-12-12/20261212T122757445683Z-landed-run48973800192.jsonl",
+   "results": [
+    "nothing to verify"
+   ],
+   "crashed": null,
+   "skipped": null
+  },
+  "jse-mtm": {
+   "records": "records/2026-12-12/20261212T122757445683Z-jse-mtm-run48973800192.jsonl",
+   "results": [
+    "pass"
+   ],
+   "crashed": null,
+   "skipped": null
+  }
+ }
+}
