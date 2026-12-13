@@ -211,7 +211,7 @@ jobs:
       # this checkout happens after the wait. The refresh job checks out the
       # SHA resolved here, so both jobs run the same code. A run on any other
       # ref keeps its own SHA.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
 
@@ -264,7 +264,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry1.outputs.page_url || steps.deployment-retry2.outputs.page_url }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ needs.slot.outputs.build_sha }}
 
