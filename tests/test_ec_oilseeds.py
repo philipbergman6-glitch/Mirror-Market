@@ -85,6 +85,15 @@ def _fresh_rows(n: int = 4) -> list[tuple]:
     ]
 
 
+@pytest.fixture(autouse=True)
+def _fresh_process():
+    """Each test is its own process as far as the resolved link goes (#834)."""
+    resolve = ec._resolve_world_prices_url  # tests may monkeypatch it away
+    resolve.cache_clear()
+    yield
+    resolve.cache_clear()
+
+
 @pytest.fixture
 def no_network(monkeypatch):
     """Fail loudly if a test reaches for the network."""
@@ -244,6 +253,90 @@ def test_resolver_hard_fails_when_the_link_names_no_guid(monkeypatch):
         ec._resolve_world_prices_url()
 
 
+def test_resolver_reads_the_landing_page_once_per_process(monkeypatch):
+    """#834: the world mods resolved the link, then the download resolved it
+    again — parallel mods on one runner IP drew a 429. One read per process;
+    the link is still read fresh on every run."""
+    calls = []
+    good = _landing(_LIVE_LANDING)
+
+    def _get(*a, **k):
+        calls.append(a)
+        return good()
+
+    monkeypatch.setattr(ec.requests, "get", _get)
+    first = ec._resolve_world_prices_url()
+    assert ec._resolve_world_prices_url() == first
+    assert len(calls) == 1
+
+
+def test_resolver_does_not_keep_a_failure(monkeypatch):
+    """A failed resolve is not remembered: the next call reads the page."""
+    monkeypatch.setattr(ec.requests, "get", _landing("<p>no link</p>"))
+    with pytest.raises(ec.WorldPricesLinkUnresolved):
+        ec._resolve_world_prices_url()
+    monkeypatch.setattr(ec.requests, "get", _landing(_LIVE_LANDING))
+    assert ec._resolve_world_prices_url().endswith(_LIVE_GUID)
+
+
+def _http_429(retry_after: str | None):
+    resp = ec.requests.Response()
+    resp.status_code = 429
+    if retry_after is not None:
+        resp.headers["Retry-After"] = retry_after
+    return ec.requests.HTTPError("429 Client Error: Too Many Requests", response=resp)
+
+
+def _flaky_landing(monkeypatch, error):
+    calls, sleeps = [], []
+    good = _landing(_LIVE_LANDING)
+
+    def _get(*a, **k):
+        calls.append(a)
+        if len(calls) == 1:
+            raise error
+        return good()
+
+    monkeypatch.setattr(ec.requests, "get", _get)
+    monkeypatch.setattr(ec.time, "sleep", sleeps.append)
+    monkeypatch.setattr(ec, "retry_sleep", lambda n: sleeps.append(("backoff", n)))
+    return calls, sleeps
+
+
+def test_resolver_waits_what_a_429_retry_after_asks(monkeypatch):
+    calls, sleeps = _flaky_landing(monkeypatch, _http_429("45"))
+    assert ec._resolve_world_prices_url().endswith(_LIVE_GUID)
+    assert sleeps == [45.0]
+    assert len(calls) == 2
+
+
+def test_resolver_gives_up_at_once_when_retry_after_is_past_the_bound(monkeypatch):
+    """Retrying sooner than the server asked only draws another 429; waiting
+    longer than the bound would stall the build. Fail now, with the reason."""
+    calls, sleeps = _flaky_landing(
+        monkeypatch, _http_429(str(ec.RETRY_AFTER_MAX_S + 1))
+    )
+    with pytest.raises(ec.WorldPricesLinkUnresolved, match="Retry-After"):
+        ec._resolve_world_prices_url()
+    assert sleeps == []
+    assert len(calls) == 1
+
+
+def test_resolver_reads_a_retry_after_http_date(monkeypatch):
+    """RFC 9110 allows an HTTP-date; one already past means retry now."""
+    calls, sleeps = _flaky_landing(
+        monkeypatch, _http_429("Wed, 21 Oct 2015 07:28:00 GMT")
+    )
+    assert ec._resolve_world_prices_url().endswith(_LIVE_GUID)
+    assert sleeps == [0.0]
+
+
+def test_resolver_uses_its_own_backoff_on_a_429_without_retry_after(monkeypatch):
+    calls, sleeps = _flaky_landing(monkeypatch, _http_429(None))
+    assert ec._resolve_world_prices_url().endswith(_LIVE_GUID)
+    assert sleeps == [("backoff", 1)]
+
+
 def test_unresolved_link_fails_the_download_without_fetching(monkeypatch):
     """The download must not reach for any workbook URL when resolution
     failed — the error propagates and main grades the layer failed."""
@@ -323,6 +416,46 @@ def test_renamed_series_column_yields_nothing(no_network, monkeypatch):
 
 def test_unreadable_workbook_returns_empty(no_network):
     assert ec._parse_world_prices(b"not a zip file at all") == {}
+
+
+# The `Data` sheet's head as downloaded on 2026-12-13 (#834): an empty row 1,
+# the block titles on row 2, the column headers on row 3. Until then the
+# block titles were row 1. Trimmed to the first two blocks.
+_LIVE_HEAD = [
+    (None, None, None, None, None, None, None),
+    (None, "Soyabeans prices - $/t", None, None, None,
+     "Rapeseed prices - $/t", None),
+    ("Wednesday", "Soyabeans - Argentina, Up River",
+     "Soyabeans - Brazil, Paranagua", "Soyabeans - US Gulf",
+     "Soyabeans - Ukraine", "Rapeseed - Australia", "Rapeseed - Canada"),
+    (pd.Timestamp("2026-12-09"), 491.81, 493.28, 511.29, 415, 519.69, 583.91),
+]
+
+
+def test_locator_finds_the_header_row_below_an_empty_first_row():
+    """#834: the Commission inserted an empty row 1; both world mods read
+    fixed rows and failed. The header row is found by what it names."""
+    assert ec.locate_header_row(_LIVE_HEAD, ["Soyabeans - Ukraine"]) == 2
+    assert ec.locate_header_row(_LIVE_HEAD[1:], ["Soyabeans - Ukraine"]) == 1
+
+
+def test_locator_hard_fails_when_no_row_names_the_columns():
+    with pytest.raises(ec.WorldPricesFormatChanged, match="no row"):
+        ec.locate_header_row(_LIVE_HEAD, ["Soyabeans - Somewhere Else"])
+
+
+def test_locator_hard_fails_when_two_rows_name_the_columns():
+    """Never guess between two candidate header rows."""
+    with pytest.raises(ec.WorldPricesFormatChanged, match="rows 3 and 4"):
+        ec.locate_header_row(
+            [*_LIVE_HEAD[:3], _LIVE_HEAD[2]], ["Soyabeans - Ukraine"]
+        )
+
+
+def test_locator_reads_only_the_scan_window():
+    head = [(None,)] * ec.HEADER_SCAN_ROWS + [_LIVE_HEAD[2]]
+    with pytest.raises(ec.WorldPricesFormatChanged, match="no row"):
+        ec.locate_header_row(head, ["Soyabeans - Ukraine"])
 
 
 # ---------------------------------------------------------------------------

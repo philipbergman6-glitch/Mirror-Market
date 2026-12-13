@@ -68,6 +68,9 @@ def setup_logging(level=logging.INFO):
 # ---------------------------------------------------------------------------
 REQUEST_TIMEOUT = 30    # seconds — used by every fetcher's HTTP calls
 MAX_RETRIES = 3         # how many times to retry a failed request
+# A 429's Retry-After is honoured up to this many seconds. Asked to wait longer, a fetcher gives up at
+# once with the reason: retrying sooner only draws another 429, and waiting longer stalls the run (#834).
+RETRY_AFTER_MAX_S = 120
 # AKShare (Layer 9) calls requests.get with no timeout, so a hung Sina answer
 # would block until the job's own timeout kills the run (#689: run 45802035610,
 # 2026-11-26, 15 min on DCE Y0). Each call gets a wall-clock deadline, and each

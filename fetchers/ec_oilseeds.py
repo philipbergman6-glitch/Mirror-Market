@@ -40,10 +40,13 @@ Two traps this module exists to survive:
     inconsistency and publishing the result as if it were the Commission's.
 """
 
+import functools
 import io
 import logging
 import re
+import time
 import zipfile
+from collections.abc import Iterable, Sequence
 
 import pandas as pd
 import requests
@@ -53,8 +56,9 @@ from config import (
     EC_OILSEEDS_SERIES,
     LAYER_MAX_DATA_AGE_DAYS,
     MAX_RETRIES,
+    RETRY_AFTER_MAX_S,
 )
-from fetchers._backoff import retry_sleep
+from fetchers._backoff import retry_after_seconds, retry_sleep
 
 logger = logging.getLogger(__name__)
 
@@ -89,9 +93,45 @@ class WorldPricesLinkUnresolved(RuntimeError):
     """
 
 
-# The Commission changes the title band without notice. Search this many rows
-# for a configured series name instead of pinning the header to an index.
-_HEADER_SCAN_ROWS = 20
+class WorldPricesFormatChanged(ValueError):
+    """The `Data` sheet no longer has one header row naming the columns asked for."""
+
+
+# The Commission changes the title band without notice (#834: on 2026-12-13
+# an empty row 1 pushed the block titles to row 2 and the headers to row 3).
+# Search this many rows for the header instead of pinning it to an index.
+HEADER_SCAN_ROWS = 20
+
+
+def locate_header_row(rows: Iterable[Sequence], columns: Iterable[str]) -> int:
+    """Index into `rows` of the one row, within the first HEADER_SCAN_ROWS,
+    that names any of `columns`.
+
+    `rows` are the `Data` sheet's first rows as cell values. Shared by this
+    layer's parser and the world mods that read the same workbook. Raises
+    WorldPricesFormatChanged when no row or more than one row names them —
+    the header is never guessed.
+    """
+    wanted = set(columns)
+    hits = [
+        i for i, row in enumerate(list(rows)[:HEADER_SCAN_ROWS])
+        if wanted.intersection(
+            str(v).strip() for v in row
+            if v is not None and not (isinstance(v, float) and pd.isna(v))
+        )
+    ]
+    if not hits:
+        raise WorldPricesFormatChanged(
+            f"EC Data sheet: no row in the first {HEADER_SCAN_ROWS} names any "
+            f"of {sorted(wanted)}"
+        )
+    if len(hits) > 1:
+        raise WorldPricesFormatChanged(
+            "EC Data sheet: header row is ambiguous, rows "
+            + " and ".join(str(i + 1) for i in hits)
+            + f" both name {sorted(wanted)}"
+        )
+    return hits[0]
 
 # The workbook lays out the same series twice: a USD/t block, then a spacer,
 # an ECB rate column, another spacer, and an EUR/t block. pandas disambiguates
@@ -102,6 +142,7 @@ _EUR_SUFFIX = ".1"
 _NOT_QUOTED = {"n.q.", "-", ""}
 
 
+@functools.cache
 def _resolve_world_prices_url() -> str:
     """Resolve the current world-prices download URL from the landing page.
 
@@ -109,6 +150,12 @@ def _resolve_world_prices_url() -> str:
     CIRCABC node GUID from its href, and returns that node's download URL.
     Raises WorldPricesLinkUnresolved when the page is unreachable, carries no
     such link, or the link names no GUID — there is no pinned fallback.
+
+    Read once per process (#834): a world mod names the URL and then
+    downloads it, and two landing reads per mod across parallel mods on one
+    runner IP drew a 429. A failure is not kept, so the next call reads the
+    page again. A 429's Retry-After is honoured up to RETRY_AFTER_MAX_S;
+    asked to wait longer, the resolve fails at once with the reason.
     """
     for attempt in range(1, MAX_RETRIES + 1):
         try:
@@ -124,12 +171,23 @@ def _resolve_world_prices_url() -> str:
                 "Attempt %d/%d failed for EC oilseeds landing page: %s",
                 attempt, MAX_RETRIES, exc,
             )
+            wait = retry_after_seconds(exc)
+            if wait is not None and wait > RETRY_AFTER_MAX_S:
+                raise WorldPricesLinkUnresolved(
+                    f"EC oilseeds landing page unreachable ({exc}; Retry-After "
+                    f"{wait:g} s, past the {RETRY_AFTER_MAX_S} s bound): "
+                    f"{EC_OILSEEDS_LANDING_URL}"
+                ) from exc
             if attempt == MAX_RETRIES:
                 raise WorldPricesLinkUnresolved(
                     f"EC oilseeds landing page unreachable ({exc}): "
                     f"{EC_OILSEEDS_LANDING_URL}"
                 ) from exc
-            retry_sleep(attempt)
+            if wait is None:
+                retry_sleep(attempt)
+            else:
+                logger.info("EC landing page asked for Retry-After %g s", wait)
+                time.sleep(wait)
 
     match = _WORLD_PRICES_ANCHOR_RE.search(resp.text)
     if match is None:
@@ -215,27 +273,16 @@ def _parse_world_prices(raw_bytes: bytes) -> dict[str, pd.DataFrame]:
             io.BytesIO(raw_bytes),
             sheet_name="Data",
             header=None,
-            nrows=_HEADER_SCAN_ROWS,
+            nrows=HEADER_SCAN_ROWS,
             engine="openpyxl",
         )
-        configured = set(EC_OILSEEDS_SERIES)
-        header_rows = [
-            int(str(index))
-            for index, row in preview.iterrows()
-            if configured.intersection(
-                str(value).strip() for value in row if pd.notna(value)
-            )
-        ]
-        if not header_rows:
-            logger.error(
-                "EC world prices header not found in first %d rows",
-                _HEADER_SCAN_ROWS,
-            )
-            return {}
+        header_row = locate_header_row(
+            preview.itertuples(index=False), EC_OILSEEDS_SERIES
+        )
         df = pd.read_excel(
             io.BytesIO(raw_bytes),
             sheet_name="Data",
-            header=header_rows[0],
+            header=header_row,
             engine="openpyxl",
         )
     except (ValueError, KeyError, OSError, zipfile.BadZipFile) as exc:
