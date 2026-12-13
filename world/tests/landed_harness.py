@@ -65,7 +65,7 @@ def _pdf_text(content, url):
     d = _dt.strptime(f"{m.group(1)} {m.group(2)} {m.group(3)}", "%d %b %Y").date()
     return f"Transportation Perspectives\\n{d.day} {d:%B} {d.year}\\n" + TABLE
 M._pdf_text = _pdf_text
-EC_URL = "https://circabc.europa.eu/sd/a/2ddd7dcd-dff1-41b5-94b9-6cd207181a3c/oliseeds-world-prices.xlsx"
+EC_URL = "https://circabc.europa.eu/rest/download/2ddd7dcd-dff1-41b5-94b9-6cd207181a3c"
 def col(name, v):
     return {"column": f"Soyabeans - {name}", "usd_t": v, "reason": None, "prev_week": None, "prev_usd_t": None}
 M.ec_fob = lambda: {"url": EC_URL, "retrieved_at": M.NOW, "update": date(2026, 11, 26), "week": date(2026, 11, 25),
