@@ -115,6 +115,7 @@ def _base(
         "material": None,
         "disposition": None,
         "explanation": None,
+        "cause": None,
         "owner": None,
         "issue": None,
         "verifier": ctx.verifier,
@@ -126,10 +127,10 @@ def _base(
 
 
 def _not_checked(
-    ctx: _Context, reading: page.FxBlockReading | None, figures: list[page.Figure], reason: str
+    ctx: _Context, reading: page.FxBlockReading | None, figures: list[page.Figure], cause: str, reason: str
 ) -> list[record.Record]:
     targets: list[page.Figure | None] = list(figures) or [None]
-    return [_base(ctx, reading, figure, result="not checked", explanation=reason) for figure in targets]
+    return [_base(ctx, reading, figure, result="not checked", cause=cause, explanation=reason) for figure in targets]
 
 
 def _is_usd_per_foreign(figure: page.Figure) -> bool:
@@ -203,7 +204,7 @@ def _grade_figure(
 
     if shown > rates.last and ctx.checked_at >= ecb.due_by(shown):
         due = ecb.due_by(shown).isoformat(timespec="minutes").replace("+00:00", "Z")
-        return _base(ctx, reading, figure, **graded, result="not checked",
+        return _base(ctx, reading, figure, **graded, result="not checked", cause="source stale",
                      source_vintage=f"document ends at reference date {rates.last}; {ecb.VINTAGE_NOTE}",
                      explanation=f"source stale: the ECB document ends at {rates.last}, but the fix for {shown} "
                                  f"was due by {due}; a stale or cached copy, or {shown} had no fix, which a "
@@ -213,7 +214,7 @@ def _grade_figure(
                      source_vintage=f"document ends at reference date {rates.last}; {ecb.VINTAGE_NOTE}",
                      explanation=f"the ECB document ends at {rates.last}; the page shows a rate dated {shown}")
     if shown < rates.first:
-        return _base(ctx, reading, figure, **graded, result="not checked",
+        return _base(ctx, reading, figure, **graded, result="not checked", cause="source has no figure",
                      explanation=f"the ECB document covers {rates.first}..{rates.last}, not {shown}")
 
     cross = _cross(rates, shown, figure)
@@ -317,14 +318,15 @@ def check(
                           explanation=state.explanation)]
         reading = page.read_fx_block(text, series=SERIES)
     except (page.PageReadError, UnicodeDecodeError) as exc:
-        return _not_checked(ctx, None, [], f"page could not be read: {exc}")
+        return _not_checked(ctx, None, [], "page unreadable", f"page could not be read: {exc}")
     figures = list(reading.figures)
     if reading.stratum != STRATUM:
-        return _not_checked(ctx, reading, figures,
+        return _not_checked(ctx, reading, figures, "page unreadable",
                             f"the page locates the {SERIES} rate under stratum {reading.stratum}, not {STRATUM}")
     bad_units = [f.unit for f in figures if not _is_cny_usd(f)]
     if bad_units:
-        return _not_checked(ctx, reading, figures, f"the {SERIES} block states units {bad_units}, not CNY/USD")
+        return _not_checked(ctx, reading, figures, "page unreadable",
+                            f"the {SERIES} block states units {bad_units}, not CNY/USD")
 
     home_legs = [leg for leg in reading.legs if leg.home_unit == f"{FOREIGN}/MT"]
     unshown: page.EmptyState | None = None
@@ -333,23 +335,23 @@ def check(
         try:
             legs_block = page.empty_block(text, LEG_BLOCK)
         except page.PageReadError as exc:
-            return _not_checked(ctx, reading, figures, f"page could not be read: {exc}")
+            return _not_checked(ctx, reading, figures, "page unreadable", f"page could not be read: {exc}")
         if legs_block is None:
-            return _not_checked(ctx, reading, figures,
+            return _not_checked(ctx, reading, figures, "page unreadable",
                                 f"no leg on the page shows a {FOREIGN}/MT print, so the USD/MT effect of a delta "
                                 "cannot be computed")
         unshown = legs_block[1]
     try:
         legs = [(leg, tol.product_of(leg.label)) for leg in home_legs]
     except tolerances.UnknownProductError as exc:
-        return _not_checked(ctx, reading, figures, f"no economic threshold applies: {exc}")
+        return _not_checked(ctx, reading, figures, "verifier cannot grade", f"no economic threshold applies: {exc}")
     try:
         document = ecb_document if ecb_document is not None else ecb.fetch(ecb_url)
         rates = ecb.parse(document)
     except ecb.SourceUnavailable as exc:
-        return _not_checked(ctx, reading, figures, f"source down: {exc}")
+        return _not_checked(ctx, reading, figures, "source down", f"source down: {exc}")
     except ecb.EcbDocumentError as exc:
-        return _not_checked(ctx, reading, figures, f"source unreadable: {exc}")
+        return _not_checked(ctx, reading, figures, "source unreadable", f"source unreadable: {exc}")
     confirmed = _date_confirmed(ctx, reading, rates)
     rows = [_grade_figure(ctx, reading, figure, rates, legs, date_confirmed=confirmed, unshown=unshown)
             for figure in figures]

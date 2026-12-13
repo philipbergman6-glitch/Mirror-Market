@@ -146,10 +146,11 @@ class Unreadable:
 
 @dataclass(frozen=True)
 class _Unavailable:
-    """Why a circular could not be graded: the record's result and its reason."""
+    """Why a circular could not be graded: the record's result, its reason, and a not-checked's cause (#807)."""
 
     result: str
     explanation: str
+    cause: str | None = None
 
 
 _LAG = "Republication lag is an availability fact, never a discrepancy"
@@ -160,8 +161,8 @@ def _unavailable(exc: Exception) -> _Unavailable:
     if isinstance(exc, dinem.NotPosted):
         return _Unavailable("not yet published", f"{exc}. {_LAG}")
     if isinstance(exc, dinem.SourceUnavailable):
-        return _Unavailable("not checked", f"source down: {exc}")
-    return _Unavailable("not checked", f"source unreadable: {exc}")
+        return _Unavailable("not checked", f"source down: {exc}", "source down")
+    return _Unavailable("not checked", f"source unreadable: {exc}", "source unreadable")
 
 
 @dataclass(frozen=True)
@@ -190,7 +191,7 @@ class _Context:
                 if (circular.number, circular.day) != (ref.number, ref.day):
                     self.circulars[ref.url] = _Unavailable("not checked", (
                         f"source unreadable: DINEM answered {ref.url} with circular {circular.number} of "
-                        f"{circular.day}, not {ref.number} of {ref.day}"))
+                        f"{circular.day}, not {ref.number} of {ref.day}"), "source unreadable")
                 else:
                     self.circulars[ref.url] = circular
         return self.circulars[ref.url]
@@ -346,6 +347,7 @@ def _base(ctx: _Context, leg: Leg | None, product: str | None, **fields: Any) ->
         "verifier": ctx.verifier,
         "verified_at": ctx.verified_at,
         "publisher": PUBLISHER,
+        "cause": None,
     }
     defaults.update(fields)
     if defaults["result"] == "not yet published" and leg is not None:
@@ -353,7 +355,7 @@ def _base(ctx: _Context, leg: Leg | None, product: str | None, **fields: Any) ->
         due = due_by(date.fromisoformat(leg.as_of))
         lag = f". {_LAG}"
         if ctx.checked_at >= due:
-            defaults["result"] = "not checked"
+            defaults["result"], defaults["cause"] = "not checked", "source stale"
             defaults["explanation"] = (f"source stale: the circular dated {leg.as_of} was due by {_utc(due)}; "
                                        f"{defaults['explanation'].removesuffix(lag)}")
         else:
@@ -392,7 +394,7 @@ def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undate
     ordered = sorted(index, key=lambda ref: ref.day)
     first, last = ordered[0], ordered[-1]
     if len(refs) > 1:
-        return _Undated({"result": "not checked", "explanation": (
+        return _Undated({"result": "not checked", "cause": "verifier cannot grade", "explanation": (
             f"DINEM lists {len(refs)} circulars dated {shown} ({', '.join(str(r.number) for r in refs)}): "
             "which one the page shows is ambiguous")})
     if refs:
@@ -403,7 +405,7 @@ def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undate
             f"DINEM's index ends at circular {last.number} of {last.day}; the page shows a price dated {shown}. "
             f"{_LAG}")})
     if shown < first.day:
-        return _Undated({"result": "not checked", "explanation": (
+        return _Undated({"result": "not checked", "cause": "source has no figure", "explanation": (
             f"DINEM's index page lists circulars {first.day}..{last.day}, not {shown}")})
     before = max((ref for ref in ordered if ref.day < shown), key=lambda ref: ref.day)
     after = min((ref for ref in ordered if ref.day > shown), key=lambda ref: ref.day)
@@ -419,16 +421,18 @@ def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undate
         f"{shown}; the numbering leaves room for an unlisted circular. {_LAG}")})
 
 
-def _position_rows(circular: dinem.Circular, position: Position) -> tuple[list[dinem.Row], str | None]:
+def _position_rows(circular: dinem.Circular, position: Position
+                   ) -> tuple[list[dinem.Row], str | None, str | None]:
+    """The position's rows, else why not and its cause: no line has no figure, several are ambiguous (#807)."""
     rows = [r for r in circular.rows if r.ncm == position.ncm and position.phrase in r.description.casefold()]
     descriptions = sorted({r.description for r in rows})
     if len(descriptions) == 1:
-        return rows, None
+        return rows, None, None
     printed = sorted({r.description for r in circular.rows if r.ncm == position.ncm})
     return [], (
         f"circular {circular.number} of {circular.day} prints {len(descriptions)} lines for NCM {position.ncm} "
         f"carrying '{position.phrase}' (lines printed under that NCM: {printed or 'none'}): the position "
-        "cannot be named")
+        "cannot be named"), "source has no figure" if not descriptions else "verifier cannot grade"
 
 
 def _grade_leg(
@@ -440,10 +444,11 @@ def _grade_leg(
     vintage = f"circular {ref.number} of {ref.day}; {dinem.VINTAGE_NOTE}"
     if isinstance(circular, _Unavailable):
         return _base(ctx, leg, leg.product, source_url=ref.url, result=circular.result,
-                     explanation=circular.explanation)
-    rows, problem = _position_rows(circular, position)
+                     explanation=circular.explanation, cause=circular.cause)
+    rows, problem, cause = _position_rows(circular, position)
     if problem:
-        return _base(ctx, leg, leg.product, source_url=ref.url, source_vintage=vintage, explanation=problem)
+        return _base(ctx, leg, leg.product, source_url=ref.url, source_vintage=vintage, explanation=problem,
+                     cause=cause)
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, tolerance_product)
     allowance = ctx.tolerances.native_allowance(ctx.block, 0)
     identified = {
@@ -476,7 +481,7 @@ def _grade_leg(
                                  f"the displayed band {_window_text(leg)} for NCM {position.ncm}; it prints {printed}"
                                  + _matches_note(found))
     if len(exact) > 1:
-        return _base(ctx, leg, leg.product, **identified,
+        return _base(ctx, leg, leg.product, **identified, cause="verifier cannot grade",
                      explanation=f"circular {circular.number} prints the displayed band twice for NCM "
                                  f"{position.ncm}: {', '.join(map(_describe, exact))}")
     row = exact[0]
@@ -510,7 +515,7 @@ def _grade_leg(
             if isinstance(other, _Unavailable):
                 unread.append(f"circular {neighbour.number} of {neighbour.day} ({other.explanation})")
                 continue
-            same, _ = _position_rows(other, position)
+            same, _, _ = _position_rows(other, position)
             if matching([r for r in same if r.window == leg.window]):
                 other_days.append(f"circular {other.number} of {other.day}")
     if other_days and grade.material:
@@ -581,7 +586,7 @@ def check(
         checked_at=now, ledger_edition=ledger_edition, fetch=dinem.fetch,
     )
     if unread is not None:
-        return [_base(ctx, None, None, explanation=unread)]
+        return [_base(ctx, None, None, explanation=unread, cause="page unreadable")]
     if empty is not None:
         return [_base(ctx, None, None, result="nothing to verify", explanation=empty.explanation)]
 
@@ -589,23 +594,26 @@ def check(
     readable: list[tuple[int, Leg, str]] = []
     for i, leg in enumerate(legs):
         if isinstance(leg, Unreadable):
-            out[i] = _base(ctx, None, leg.product, explanation=f"page could not be read: {leg.reason}")
+            out[i] = _base(ctx, None, leg.product, explanation=f"page could not be read: {leg.reason}",
+                           cause="page unreadable")
         elif leg.product not in POSITIONS:
-            out[i] = _base(ctx, leg, leg.product, explanation=(
+            out[i] = _base(ctx, leg, leg.product, cause="verifier cannot grade", explanation=(
                 f"no MAGyP position is known for the displayed product {leg.product!r} "
                 f"(known: {sorted(POSITIONS)})"))
         else:
             try:
                 readable.append((i, leg, tol.product_of(leg.product)))
             except tolerances.UnknownProductError as exc:
-                out[i] = _base(ctx, leg, leg.product, explanation=f"no economic threshold applies: {exc}")
+                out[i] = _base(ctx, leg, leg.product, explanation=f"no economic threshold applies: {exc}",
+                               cause="verifier cannot grade")
     if readable:
         try:
             index = dinem.parse_index(ctx.fetch(dinem.INDEX_URL))
         except (dinem.SourceUnavailable, dinem.DinemDocumentError) as exc:
             failure = _unavailable(exc)
             for i, leg, _ in readable:
-                out[i] = _base(ctx, leg, leg.product, result=failure.result, explanation=failure.explanation)
+                out[i] = _base(ctx, leg, leg.product, result=failure.result, explanation=failure.explanation,
+                               cause=failure.cause)
         else:
             located = {leg.as_of: _locate(index, date.fromisoformat(leg.as_of)) for _, leg, _ in readable}
             pending: list[tuple[int, Leg, str, _Dated]] = []

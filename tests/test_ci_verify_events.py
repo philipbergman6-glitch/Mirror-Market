@@ -133,9 +133,35 @@ def test_an_event_whose_check_went_unchecked_is_red_and_retried(tmp_path, repo):
     (row,) = _records(tmp_path)
     assert (row["result"], row["event_class"]) == ("not checked", "provider_revision")
     assert "edition unavailable" in row["explanation"] and "basis_low 85 → 90" in row["explanation"]
+    assert row["cause"] == "edition unavailable"
     assert _log(tmp_path)["events"][0]["closed"] is False
     _commit(tmp_path)
     assert _main(tmp_path, repo, gh, checks, now=NOW + timedelta(hours=3)) == 1  # still due
+
+
+def test_an_event_whose_source_was_down_is_retried_and_warned_but_not_red(tmp_path, repo, capsys):  # noqa: F811
+    # #807: the publisher's outage is warned and retried, never red; the dead-check relay escalates a streak.
+    _gulf_revision(repo)
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 8, datetime(2026, 12, 4, 8, 30, tzinfo=timezone.utc))
+    down = dataclasses.replace(PASS, stratum="5", observation_date="2026-12-03", result="not checked",
+                               material=None, explanation="source down: HTTP Error 503", cause="source down")
+    assert _main(tmp_path, repo, gh, [_check("5", down)]) == 0
+    (row,) = _records(tmp_path)
+    assert (row["result"], row["cause"]) == ("not checked", "source down")
+    assert _log(tmp_path)["events"][0]["closed"] is False
+    err = capsys.readouterr().err
+    assert "::warning title=Event census: source outage::" in err and "::error" not in err
+
+
+def test_an_event_unchecked_for_a_cause_of_ours_is_red(tmp_path, repo):  # noqa: F811
+    _gulf_revision(repo)
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 8, datetime(2026, 12, 4, 8, 30, tzinfo=timezone.utc))
+    unread = dataclasses.replace(PASS, stratum="5", observation_date="2026-12-03", result="not checked",
+                                 material=None, explanation="page could not be read: no basis block",
+                                 cause="page unreadable")
+    assert _main(tmp_path, repo, gh, [_check("5", unread)]) == 1
 
 
 def test_a_revision_no_edition_displayed_is_logged_and_writes_no_record(tmp_path, repo):  # noqa: F811

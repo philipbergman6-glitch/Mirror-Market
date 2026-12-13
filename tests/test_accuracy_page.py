@@ -611,3 +611,29 @@ def test_a_stratum_with_only_ordinary_records_shows_no_events_line(tmp_path):
     page = _render(tmp_path, records, SOON_AFTER)
     assert " pass · " in _text(page.select_one('#strata tr[data-stratum="6"]'))  # the counts still render
     assert page.select('[data-event-classes]') == []
+
+
+def test_records_committed_before_causes_existed_are_still_read(tmp_path):
+    """#807 added ``cause``; a record committed before it carries no such key and still reads."""
+    from app.accuracy_ledger import load_records
+
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1500", "6.66")
+    for path in records.rglob("*.jsonl"):
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        path.write_text("".join(json.dumps({k: v for k, v in r.items() if k != "cause"}) + "\n" for r in rows),
+                        encoding="utf-8")
+    rows = load_records(records)
+    assert rows and all("cause" not in row for row in rows)
+
+
+def test_a_record_with_an_unknown_field_is_still_refused(tmp_path):
+    import pytest
+
+    from app.accuracy_ledger import LedgerRecordError, load_records
+
+    records = tmp_path / "records"
+    _verify(tmp_path, records, "0.1500", "6.66")
+    _rewrite(records, reason_class="source down")
+    with pytest.raises(LedgerRecordError, match="unknown \\['reason_class'\\]"):
+        load_records(records)

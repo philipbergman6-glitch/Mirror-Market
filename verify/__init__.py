@@ -39,6 +39,8 @@ Run it::
 
 Exit status: 0 when every displayed number was graded (a discrepancy is a
 graded result, never a crash); 1 when any record is ``not checked`` — the
-record is still written, with its reason; 2 on a usage or setup error, before
-any record exists.
+record is still written, with its reason and typed ``cause``; 2 on a usage or
+setup error, before any record exists. ``census`` alone exits 0 when its only
+``not checked`` records are the source's cause (``record.SOURCE_CAUSES``,
+#807), and says so.
 """

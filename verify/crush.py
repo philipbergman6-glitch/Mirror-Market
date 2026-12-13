@@ -412,7 +412,7 @@ def _base(ctx: _Context, venue: Venue, *, page_sha256: str | None, site_edition:
         "source_unit": None, "conversion": None, "delta_native": None, "delta_usd_mt": None, "tolerance": None,
         "threshold": None, "band": None, "tolerance_version": ctx.tolerances.stamp, "result": "not checked",
         "material": None, "disposition": None, "explanation": None, "owner": None, "issue": None,
-        "verifier": ctx.verifier, "verified_at": ctx.verified_at, "publisher": None,
+        "verifier": ctx.verifier, "verified_at": ctx.verified_at, "publisher": None, "cause": None,
     }
     defaults.update(fields)
     return record.Record(**defaults)
@@ -421,7 +421,7 @@ def _base(ctx: _Context, venue: Venue, *, page_sha256: str | None, site_edition:
 def _grade(ctx: _Context, venue: Venue, edition: Path, roots: Sequence[Path]) -> record.Record:
     path = edition / venue.page
     if not path.is_file():
-        return _base(ctx, venue, page_sha256=None, site_edition=None,
+        return _base(ctx, venue, page_sha256=None, site_edition=None, cause="page unreadable",
                      explanation=f"the edition has no {venue.page}")
     html = path.read_bytes()
     sha = hashlib.sha256(html).hexdigest()
@@ -433,22 +433,23 @@ def _grade(ctx: _Context, venue: Venue, edition: Path, roots: Sequence[Path]) ->
         soup = BeautifulSoup(html.decode("utf-8"), "html.parser")
         site_edition = page.site_edition(soup)
     except (page.PageReadError, UnicodeDecodeError) as exc:
-        return say(explanation=f"page could not be read: {exc}")
+        return say(cause="page unreadable", explanation=f"page could not be read: {exc}")
     section = soup.select_one("section#block-crush")
     if section is None:
-        return say(site_edition, explanation="page unreadable: the page has no block-crush section")
+        return say(site_edition, cause="page unreadable",
+                   explanation="page unreadable: the page has no block-crush section")
     # The block's own empty state (verify/page.py, #792); the cash panel's nested one never withholds the crush.
     try:
         empty = page.own_empty_state(section)
     except page.PageReadError as exc:
-        return say(site_edition, explanation=f"page unreadable: {exc}")
+        return say(site_edition, cause="page unreadable", explanation=f"page unreadable: {exc}")
     if empty is not None:
         return say(site_edition, result="nothing to verify", explanation=empty.explanation)
     try:
         block = read_block(section)
         problems = _identity_problems(venue, block)
     except page.PageReadError as exc:
-        return say(site_edition, explanation=f"page unreadable: {exc}")
+        return say(site_edition, cause="page unreadable", explanation=f"page unreadable: {exc}")
 
     legs = block.legs
     recomputed = legs["oil"].value * YIELDS["oil"] + legs["meal"].value * YIELDS["meal"] - legs["bean"].value

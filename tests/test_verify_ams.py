@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -23,6 +23,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 VERIFY = FIXTURES / "verify"
 PDF_3147 = (VERIFY / "ams_3147_2026-12-07.pdf").read_bytes()
 PDF_3511 = (VERIFY / "ams_3511_2026-11-30_12-04.pdf").read_bytes()
+# #808: the issue of 2026-12-11 carries a release notice ("... the week of December 21 and December 28, 2026")
+# whose line ends in a date, beside the page-head date.
+PDF_3511_NOTICE = (VERIFY / "ams_3511_2026-12-07_12-11.pdf").read_bytes()
 PAGE = (VERIFY / "cbot_edition.html").read_text(encoding="utf-8")
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
 
@@ -97,6 +100,32 @@ def test_3511_reads_the_week_and_every_meal_and_oil_row():
     assert (illinois_oil.average, illinois_oil.price, illinois_oil.terms) == (61.9, (58.02, 65.77),
                                                                                frozenset({"fob", "truck", "rail"}))
     assert [(leg.value, leg.code) for leg in illinois_oil.basis or ()] == [(-175.0, "Z"), (600.0, "Z")]
+
+
+def test_3511_issue_date_is_the_page_head_not_a_release_notice_date():
+    # #808: "This report will not be released the week of December 21 and December 28, 2026" ends in a date too.
+    report = ams_pdf.parse_3511(PDF_3511_NOTICE)
+    assert (report.week_start, report.week_end, report.issued) == (date(2026, 12, 7), date(2026, 12, 11),
+                                                                    date(2026, 12, 11))
+    sections = [q.section for q in report.quotes]
+    assert sections.count(ams_pdf.SECTION_MEAL) == 10 and sections.count(ams_pdf.SECTION_OIL) == 4
+
+
+HEAD_3511 = "Dept. of Ag Market News December 11, 2026"
+
+
+@pytest.mark.parametrize("heads", [
+    lambda n: ["Dept. of Ag Market News December 12, 2026"] + [HEAD_3511] * (n - 1),  # pages head two dates
+    lambda n: ["Dept. of Ag Market News"] * n,                                         # no page heads a date
+])
+def test_3511_page_heads_that_do_not_agree_on_one_date_are_refused(heads):
+    lines = ams_pdf.lines_of(PDF_3511_NOTICE)
+    at = [i for i, line in enumerate(lines) if line == HEAD_3511]
+    assert len(at) == 5  # one per page
+    for i, line in zip(at, heads(len(at)), strict=True):
+        lines[i] = line
+    with pytest.raises(ams_pdf.AmsDocumentError, match="heads its pages"):
+        ams_pdf.parse_3511_lines(lines)
 
 
 def test_a_document_that_is_not_an_ams_report_is_refused():
@@ -201,12 +230,14 @@ def test_a_page_ahead_of_the_pdf_is_not_yet_published_until_due_then_stale(tmp_p
     late = _gulf(edition, now=datetime(2026, 12, 8, 22, 31, tzinfo=timezone.utc))
     assert {r.result for r in late} == {"not checked"}
     assert all(r.explanation.startswith("source stale") and "2026-12-08T22:30Z" in r.explanation for r in late)
+    assert {r.cause for r in late} == {"source stale"}  # #807
 
 
 def test_a_pdf_newer_than_the_page_is_not_checked_with_the_reason(tmp_path):
     rows = _gulf(_edition(tmp_path, ("as of 2026-12-07", "as of 2026-12-04")))
     assert {r.result for r in rows} == {"not checked"}
     assert all(r.explanation.startswith("source moved on") for r in rows)
+    assert {r.cause for r in rows} == {"source moved on"}  # #807
 
 
 def test_an_unreachable_source_is_not_checked(tmp_path, monkeypatch):
@@ -218,6 +249,16 @@ def test_an_unreachable_source_is_not_checked(tmp_path, monkeypatch):
         rows = run(_edition(tmp_path), document=None)
         assert rows and {r.result for r in rows} == {"not checked"}
         assert all("source down" in r.explanation for r in rows)
+        assert {r.cause for r in rows} == {"source down"}  # #807
+
+
+def test_a_live_document_that_is_not_the_report_is_not_checked_as_source_unreadable(tmp_path):
+    # #807, the 2026-12-12 shape: AMS answered, the verifier's parser could not read the issue.
+    for run, document in ((_gulf, PDF_3511), (_zs, PDF_3511), (_cash, PDF_3147)):
+        rows = run(_edition(tmp_path), document=document)
+        assert rows and {r.result for r in rows} == {"not checked"}
+        assert all(r.explanation.startswith("source unreadable") for r in rows)
+        assert {r.cause for r in rows} == {"source unreadable"}
 
 
 def test_a_zs_contract_outside_the_ams_table_is_unverifiable_with_the_reason(tmp_path):
@@ -268,12 +309,14 @@ def test_a_cash_week_ahead_of_the_pdf_is_not_yet_published_until_due_then_stale(
     late = _cash(edition, now=datetime(2026, 12, 14, 17, 5, tzinfo=timezone.utc))
     assert {r.result for r in late} == {"not checked"}
     assert all(r.explanation.startswith("source stale") for r in late)
+    assert {r.cause for r in late} == {"source stale"}  # #807
 
 
 def test_a_cash_week_older_than_the_pdf_is_not_checked_with_the_reason(tmp_path):
     rows = _cash(_edition(tmp_path, ("Week 2026-11-30 – 2026-12-04", "Week 2026-11-23 – 2026-11-27")))
     assert {r.result for r in rows} == {"not checked"}
     assert all(r.explanation.startswith("source moved on") for r in rows)
+    assert {r.cause for r in rows} == {"source moved on"}  # #807
 
 
 def test_a_page_without_the_cash_table_has_nothing_to_verify(tmp_path):
@@ -371,6 +414,7 @@ def test_a_prelim_3147_is_not_graded_for_zs_until_the_final_then_stale(tmp_path,
     late = _zs(_edition(tmp_path))
     assert {r.result for r in late} == {"not checked"}
     assert all("still a Prelim issue" in r.explanation for r in late)
+    assert {r.cause for r in late} == {"source stale"}  # #807
 
 
 def test_every_ams_record_says_its_publication_time_is_unknown(tmp_path):
@@ -441,6 +485,7 @@ def test_without_a_transcript_the_replaced_issue_is_not_checked_and_says_so(tmp_
                           tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(tmp_path / "s"))
     assert {r.result for r in rows} == {"not checked"}
     assert all(r.explanation.startswith("source moved on") and "holds no transcript" in r.explanation for r in rows)
+    assert {r.cause for r in rows} == {"source moved on"}  # #807
 
 
 def test_a_transcript_grades_while_ams_is_down(tmp_path, monkeypatch):
@@ -459,6 +504,17 @@ def test_a_transcript_grades_while_ams_is_down(tmp_path, monkeypatch):
                              tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=None)
     assert {r.result for r in without} == {"not checked"}
     assert all("source down" in r.explanation and "holds no transcript" in r.explanation for r in without)
+    assert {r.cause for r in without} == {"source down"}  # #807: the fetch failed, not the archive
+
+
+def test_the_issue_with_a_release_notice_is_transcribed_under_its_week(tmp_path):
+    # #808: the unreadable issue of 2026-12-11 was never transcribed; once read, it is kept under its week's last day.
+    root = tmp_path / "sources"
+    ams.check_cash(_edition(tmp_path), document=PDF_3511_NOTICE, url=ams_pdf.URL_3511,
+                   tolerances_path=tolerances.DEFAULT_PATH, now=datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc),
+                   sources=_sources(root))
+    (path,) = (root / "usda_ams" / "3511" / "2026-12-11").glob("*.json")
+    assert path.name == hashlib.sha256(PDF_3511_NOTICE).hexdigest()[:16] + ".json"
 
 
 def test_a_final_transcript_is_preferred_to_a_later_prelim(tmp_path, monkeypatch):
@@ -493,7 +549,9 @@ def test_a_transcript_that_cannot_be_read_is_refused_never_skipped(tmp_path, mon
     rows = ams.check_gulf(_edition(tmp_path), document=None, url=ams_pdf.URL_3147,
                           tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
     assert {r.result for r in rows} == {"not checked"}  # red, never a silent pass or skip
-    assert all(r.explanation.startswith("source unreadable: transcript") for r in rows)
+    assert all(r.explanation.startswith("verifier cannot grade: transcript") for r in rows)
+    # #807: the transcript is the verifier's own archive (verification/sources), so its failure is ours: red.
+    assert {r.cause for r in rows} == {"verifier cannot grade"}
     with pytest.raises(ams_archive.TranscriptError):
         ams_archive.issue(_sources(root), "3147", "2026-12-07")
 
@@ -559,3 +617,20 @@ def test_a_basis_block_with_an_empty_state_and_figures_is_not_read(tmp_path):
     assert page != PAGE
     (row,) = _gulf(_withheld_edition(tmp_path, page))
     assert row.result == "not checked" and "could not be read" in row.explanation
+    assert row.cause == "page unreadable"  # #807
+
+
+def test_a_3511_printing_a_row_twice_cannot_be_graded(tmp_path, monkeypatch):
+    # Owner 2026-12-13 (#807): which of two matching rows the page shows is an
+    # ambiguity only a person can settle: ours (red), never the source's outage.
+    parse = ams_pdf.parse_3511_lines
+
+    def doubled(lines: list[str]) -> ams_pdf.Report3511:
+        report = parse(lines)
+        oil = next(q for q in report.quotes if q.section == ams_pdf.SECTION_OIL and q.region == "Illinois")
+        return replace(report, quotes=(*report.quotes, oil))
+
+    monkeypatch.setattr(ams_pdf, "parse_3511_lines", doubled)
+    rows = [r for r in _cash(_edition(tmp_path)) if r.result == "not checked"]
+    assert rows and all("prints 2" in r.explanation for r in rows)
+    assert {r.cause for r in rows} == {"verifier cannot grade"}

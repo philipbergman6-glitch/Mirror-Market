@@ -22,6 +22,10 @@ Two traps this module exists to survive:
     anchored on the link *text* ("World oilseed prices") rather than the
     filename — the published filename contains an upstream typo
     ("oliseeds-world-prices.xlsx") that a tidy-up would silently break.
+    Only the node GUID is taken from that link: CIRCABC retired the
+    `/sd/a/` share scheme on 2026-12-11 (every such link 404s while the same
+    GUID downloads under `/rest/download/`), so the download URL is built
+    from the GUID (#810). No pinned fallback — unresolved means failed.
 
 2.  **The EUR/t block is derived, not independently quoted.** Verified against
     all 398 published rows on 2026-08-11: EUR equals USD divided by that row's
@@ -47,7 +51,6 @@ import requests
 from config import (
     EC_OILSEEDS_LANDING_URL,
     EC_OILSEEDS_SERIES,
-    EC_OILSEEDS_WORLD_PRICES_URL,
     LAYER_MAX_DATA_AGE_DAYS,
     MAX_RETRIES,
 )
@@ -58,11 +61,33 @@ logger = logging.getLogger(__name__)
 # The landing page links several oilseed workbooks (production, trade,
 # customs surveillance). Anchor on the link text, which names the dataset,
 # rather than on the href, which is an opaque GUID plus a misspelled filename.
+# Any CIRCABC href shape is accepted: the page has carried `/sd/a/<guid>/…`,
+# `/d/a/workspace/SpacesStore/<guid>/…` and `/rest/download/<guid>` links.
 _WORLD_PRICES_ANCHOR_RE = re.compile(
-    r'<a[^>]+href="(https://circabc\.europa\.eu/[^"]+\.xlsx)"[^>]*>\s*'
+    r'<a[^>]+href="(https://circabc\.europa\.eu/[^"]+)"[^>]*>\s*'
     r'World oilseed prices\s*</a>',
     re.IGNORECASE,
 )
+
+# A CIRCABC node is identified by its GUID; the scheme around it is not
+# stable. On 2026-12-11 every `/sd/a/` link on the landing page started
+# answering 404 while the same GUID kept downloading under `/rest/download/`
+# (#810). So the GUID is read off the landing link each run and the download
+# URL is built from it — one scheme, never a pinned file link.
+_CIRCABC_GUID_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+_CIRCABC_DOWNLOAD_URL = "https://circabc.europa.eu/rest/download/{guid}"
+
+
+class WorldPricesLinkUnresolved(RuntimeError):
+    """The landing page did not yield a current world-prices link.
+
+    Raised, never patched over: a pinned fallback link is exactly the stale
+    GUID this layer exists to refuse (CLAUDE.md invariant 10).
+    """
+
 
 # The Commission changes the title band without notice. Search this many rows
 # for a configured series name instead of pinning the header to an index.
@@ -78,39 +103,50 @@ _NOT_QUOTED = {"n.q.", "-", ""}
 
 
 def _resolve_world_prices_url() -> str:
-    """Resolve the current world-prices xlsx link from the observatory page.
+    """Resolve the current world-prices download URL from the landing page.
 
-    Falls back to the pinned GUID when the landing page is unreachable or has
-    been restructured. The fallback is deliberately a last resort: a pinned
-    CIRCABC link that has rotated away answers 200 with a frozen workbook, so
-    the stale-file guard in fetch_ec_oilseed_prices() is what actually catches
-    it — this only avoids a hard outage when the landing page moves first.
+    Reads the "World oilseed prices" link off the observatory page, takes the
+    CIRCABC node GUID from its href, and returns that node's download URL.
+    Raises WorldPricesLinkUnresolved when the page is unreachable, carries no
+    such link, or the link names no GUID — there is no pinned fallback.
     """
-    try:
-        resp = requests.get(
-            EC_OILSEEDS_LANDING_URL,
-            timeout=60,
-            headers={"User-Agent": "Mozilla/5.0"},
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            resp = requests.get(
+                EC_OILSEEDS_LANDING_URL,
+                timeout=60,
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+            resp.raise_for_status()
+            break
+        except requests.RequestException as exc:
+            logger.warning(
+                "Attempt %d/%d failed for EC oilseeds landing page: %s",
+                attempt, MAX_RETRIES, exc,
+            )
+            if attempt == MAX_RETRIES:
+                raise WorldPricesLinkUnresolved(
+                    f"EC oilseeds landing page unreachable ({exc}): "
+                    f"{EC_OILSEEDS_LANDING_URL}"
+                ) from exc
+            retry_sleep(attempt)
+
+    match = _WORLD_PRICES_ANCHOR_RE.search(resp.text)
+    if match is None:
+        raise WorldPricesLinkUnresolved(
+            "EC oilseeds landing page has no 'World oilseed prices' CIRCABC "
+            f"link: {EC_OILSEEDS_LANDING_URL}"
         )
-        resp.raise_for_status()
-        match = _WORLD_PRICES_ANCHOR_RE.search(resp.text)
-        if match:
-            url = match.group(1)
-            if url != EC_OILSEEDS_WORLD_PRICES_URL:
-                logger.info(
-                    "EC world-prices link resolved from landing page: %s", url
-                )
-            return url
-        logger.warning(
-            "EC oilseeds landing page had no 'World oilseed prices' link — "
-            "using pinned URL. Check %s",
-            EC_OILSEEDS_LANDING_URL,
+    href = match.group(1)
+    guids = set(g.lower() for g in _CIRCABC_GUID_RE.findall(href))
+    if len(guids) != 1:
+        raise WorldPricesLinkUnresolved(
+            f"EC 'World oilseed prices' link names {len(guids)} CIRCABC node "
+            f"GUIDs, expected exactly 1: {href}"
         )
-    except requests.RequestException as exc:
-        logger.warning(
-            "EC oilseeds landing page unreachable (%s) — using pinned URL", exc
-        )
-    return EC_OILSEEDS_WORLD_PRICES_URL
+    url = _CIRCABC_DOWNLOAD_URL.format(guid=guids.pop())
+    logger.info("EC world-prices link resolved from landing page: %s -> %s", href, url)
+    return url
 
 
 def _download_world_prices() -> bytes:

@@ -1,7 +1,8 @@
 """AL15 #771: the dead-check relay (``scripts/ci_dead_check.py``).
 
-A verification check ``not checked`` on 3 consecutive sessions escalates to a
-rolling ``ci-dead-check`` issue. The streak is read from ``verification/``
+A number of a verification check ``not checked`` on 3 of its last 5 sessions
+escalates to a rolling ``ci-dead-check`` issue (owner 2026-12-13, #807: a pass
+between outages no longer resets it). The streak is read from ``verification/``
 alone (run logs + records, laid out as ``scripts/ci_verify.py`` writes them);
 the fake GitHub client records what the relay would have done.
 """
@@ -81,7 +82,7 @@ def streaks(root: Path) -> dict[tuple[str, str, str], relay.Streak]:
 
 
 # --- the streak ----------------------------------------------------------------
-def test_three_consecutive_not_checked_sessions_make_a_dead_check(tmp_path):
+def test_three_not_checked_sessions_in_the_window_make_a_dead_check(tmp_path):
     sessions(tmp_path, ["pass", "not checked", "not checked"])
     assert streaks(tmp_path) == {}
     edition(tmp_path, _session(3), {"cepea": [(*CEPEA, "not checked", "CEPEA answered 503")]})
@@ -89,7 +90,37 @@ def test_three_consecutive_not_checked_sessions_make_a_dead_check(tmp_path):
     assert list(dead) == [("cepea", *CEPEA)]
     streak = dead[("cepea", *CEPEA)]
     assert (streak.sessions, streak.first_session, streak.last_session) == (3, _session(1), _session(3))
-    assert streak.reason == "CEPEA answered 503" and not streak.opens_at_record_start
+    assert streak.reason == "CEPEA answered 503" and streak.window == 4  # the record holds 4 sessions
+
+
+def test_a_pass_between_outages_no_longer_hides_a_dead_source(tmp_path):
+    # #811/#819: CEPEA 403'd our verifier for 5 days while a cached copy passed
+    # on some sessions; "3 consecutive" reset on every pass and never fired.
+    sessions(tmp_path, ["not checked", "pass", "not checked", "not checked"])
+    streak = streaks(tmp_path)[("cepea", *CEPEA)]
+    assert (streak.sessions, streak.window, streak.first_session, streak.last_session) == (
+        3, 4, _session(0), _session(3))
+    sessions(tmp_path / "b", ["not checked", "pass", "not checked", "pass", "not checked"])
+    assert streaks(tmp_path / "b")[("cepea", *CEPEA)].sessions == 3
+
+
+def test_only_the_last_five_sessions_count(tmp_path):
+    sessions(tmp_path, ["not checked", "not checked", "pass", "pass", "pass", "not checked", "not checked"])
+    assert streaks(tmp_path) == {}  # 2 of the last 5; the older two fell out of the window
+    edition(tmp_path, _session(7), {"cepea": [(*CEPEA, "not checked")]})
+    streak = streaks(tmp_path)[("cepea", *CEPEA)]
+    assert (streak.sessions, streak.window, streak.first_session) == (3, 5, _session(5))
+
+
+def test_a_session_is_not_checked_when_any_of_its_editions_is(tmp_path):
+    sessions(tmp_path, ["not checked", "not checked"])
+    early = edition(tmp_path, _session(2), {"cepea": [(*CEPEA, "not checked", "HTTP 403")]}, hour=6)
+    edition(tmp_path, _session(2), {"cepea": [(*CEPEA, "pass")]}, hour=20)
+    streak = streaks(tmp_path)[("cepea", *CEPEA)]
+    assert streak.sessions == 3 and streak.reason == "HTTP 403"
+    # Within one edition the newest retry still decides: the early edition's retry passes.
+    edition(tmp_path, _session(2), {"cepea": [(*CEPEA, "pass")]}, hour=6, run_id=early, verified_hours_later=3)
+    assert streaks(tmp_path) == {}
 
 
 def test_not_yet_published_never_counts_neither_extending_nor_breaking(tmp_path):
@@ -102,15 +133,17 @@ def test_not_yet_published_never_counts_neither_extending_nor_breaking(tmp_path)
     assert (streak.sessions, streak.first_session, streak.last_session) == (3, _session(0), _session(4))
     sessions(tmp_path / "b", ["not yet published"] * 5)
     assert streaks(tmp_path / "b") == {}
-    sessions(tmp_path / "c", ["not checked", "not checked", "not yet published", "pass", "not checked"])
-    assert streaks(tmp_path / "c") == {}  # the pass still breaks it
+    # Nor does it take a place in the window: the 5 sessions counted here are 0, 1, 4, 5 and 6.
+    sessions(tmp_path / "c", ["not checked", "pass", "not yet published", "not yet published", "not checked",
+                              "pass", "not checked"])
+    assert streaks(tmp_path / "c")[("cepea", *CEPEA)].window == 5
 
 
 @pytest.mark.parametrize("result", ["pass", "discrepancy", "metadata fail", "unverifiable", "nothing to verify",
                                     "recomputed; legs not yet verified"])
-def test_every_other_result_breaks_the_streak(tmp_path, result):
-    sessions(tmp_path, ["not checked", "not checked", result, "not checked", "not checked"])
-    assert streaks(tmp_path) == {}
+def test_every_other_result_is_a_checked_session(tmp_path, result):
+    sessions(tmp_path, ["not checked", "not checked", result, result, result, "not checked"])
+    assert streaks(tmp_path) == {}  # 2 of the last 5
 
 
 def test_a_session_with_no_edition_is_neutral(tmp_path):
@@ -127,39 +160,26 @@ def test_a_session_whose_editions_all_skipped_the_check_is_neutral(tmp_path):
     assert streaks(tmp_path)[("cepea", *CEPEA)].sessions == 3
 
 
-def test_the_newest_retry_on_the_sessions_newest_edition_decides(tmp_path):
-    sessions(tmp_path, ["not checked", "not checked"])
-    # Session 2: an early edition not checked, a later one passes: the later edition decides.
-    edition(tmp_path, _session(2), {"cepea": [(*CEPEA, "not checked")]}, hour=6)
-    late = edition(tmp_path, _session(2), {"cepea": [(*CEPEA, "pass")]}, hour=20)
-    assert streaks(tmp_path) == {}
-    # A retry of the late edition that is not checked supersedes its census.
-    edition(tmp_path, _session(2), {"cepea": [(*CEPEA, "not checked")]}, hour=20, run_id=late,
-            verified_hours_later=3)
-    assert streaks(tmp_path)[("cepea", *CEPEA)].sessions == 3
-    # And a later retry that passes supersedes that.
-    edition(tmp_path, _session(2), {"cepea": [(*CEPEA, "pass")]}, hour=20, run_id=late, verified_hours_later=5)
-    assert streaks(tmp_path) == {}
-
-
 def test_a_crash_leaves_every_number_of_the_check_unchecked(tmp_path):
     paranagua, parana = CEPEA, ("3", "CEPEA/ESALQ Paraná")
     edition(tmp_path, _session(0), {"cepea": [(*paranagua, "not checked"), (*parana, "pass")]})
     edition(tmp_path, _session(1), {"cepea": ("crashed", "KeyError: 'Paranaguá'")})
     edition(tmp_path, _session(2), {"cepea": [(*paranagua, "not checked"), (*parana, "pass")]})
     dead = streaks(tmp_path)
-    assert list(dead) == [("cepea", *paranagua)]
-    assert dead[("cepea", *paranagua)].opens_at_record_start
-    # Three crashes in a row: every number the check ever wrote is unchecked, the crash's own key too.
+    assert list(dead) == [("cepea", *paranagua)] and dead[("cepea", *paranagua)].window == 3
     edition(tmp_path, _session(3), {"cepea": ("crashed", "KeyError: 'Paranaguá'")})
+    assert list(streaks(tmp_path)) == [("cepea", *paranagua)]  # Paraná: 2 of 4
     edition(tmp_path, _session(4), {"cepea": ("crashed", "KeyError: 'Paranaguá'")})
-    assert list(streaks(tmp_path)) == [("cepea", *paranagua)]  # Paraná: 2 sessions since its pass
-    edition(tmp_path, _session(5), {"cepea": ("crashed", "KeyError: 'Paranaguá'")})
     dead = streaks(tmp_path)
+    # Every number the check ever wrote is unchecked by a crash, the crash's own check-level key too.
     assert sorted(dead) == sorted([("cepea", *paranagua), ("cepea", *parana), ("cepea", *CEPEA_CHECK_LEVEL)])
     assert dead[("cepea", *parana)].reason == "verifier crashed: KeyError: 'Paranaguá'"
-    # Recovery: the crash record's check-level series is not written again, and that breaks it.
-    edition(tmp_path, _session(6), {"cepea": [(*paranagua, "pass"), (*parana, "pass")]})
+    # Recovery: three passing sessions push the crashes below 3 of the last 5; the
+    # check-level series, not written again, counts as checked.
+    for i in (5, 6):
+        edition(tmp_path, _session(i), {"cepea": [(*paranagua, "pass"), (*parana, "pass")]})
+    assert ("cepea", *paranagua) in streaks(tmp_path)
+    edition(tmp_path, _session(7), {"cepea": [(*paranagua, "pass"), (*parana, "pass")]})
     assert streaks(tmp_path) == {}
 
 
@@ -222,7 +242,7 @@ def run(tmp_path: Path, gh: FakeGitHub, *extra: str) -> int:
     return relay.main(["--history", str(tmp_path / "committed"), "--new", str(tmp_path / "new"), *extra], gh=gh)
 
 
-def test_it_opens_the_issue_at_the_third_consecutive_not_checked_session(tmp_path):
+def test_it_opens_the_issue_at_the_third_not_checked_session_in_the_window(tmp_path):
     sessions(tmp_path / "committed", ["pass", "not checked", "not checked"])
     gh = FakeGitHub()
     assert run(tmp_path, gh) == 0 and gh.calls == []  # 2 sessions: not dead yet
@@ -231,7 +251,8 @@ def test_it_opens_the_issue_at_the_third_consecutive_not_checked_session(tmp_pat
     [(verb, title, label, body)] = gh.calls
     assert (verb, title, label) == ("create", relay.DEAD_TITLE, "ci-dead-check")
     assert "`cepea` · stratum 3 · CEPEA/ESALQ Paranaguá" in body
-    assert "3 consecutive sessions (2026-12-08 → 2026-12-10)" in body and "CEPEA answered 503" in body
+    assert "not checked on 3 of the 4 sessions on record (2026-12-08 → 2026-12-10)" in body
+    assert "CEPEA answered 503" in body
 
 
 def test_it_comments_only_on_a_state_change(tmp_path):
@@ -249,20 +270,21 @@ def test_it_comments_only_on_a_state_change(tmp_path):
 
 
 def test_it_comments_when_one_dead_check_recovers_and_another_stays_dead(tmp_path):
-    sessions(tmp_path / "committed", ["not checked"] * 3)
+    sessions(tmp_path / "committed", ["not checked"] * 3 + ["pass"] * 2)
     sessions(tmp_path / "committed", ["not checked"] * 3, key=FX, check="fx-cny")
-    edition(tmp_path / "new", _session(3), {"cepea": [(*CEPEA, "pass")], "fx-cny": [(*FX, "not checked")]})
+    edition(tmp_path / "new", _session(5), {"cepea": [(*CEPEA, "pass")], "fx-cny": [(*FX, "not checked")]})
     gh = FakeGitHub(open_issue=812)
     assert run(tmp_path, gh) == 0
     [(verb, _number, body)] = gh.calls
     assert verb == "comment"
-    assert "`cepea` · stratum 3 · CEPEA/ESALQ Paranaguá is checked again after 3 not-checked session(s)" in body
+    assert ("`cepea` · stratum 3 · CEPEA/ESALQ Paranaguá is not checked on fewer than 3 of its last 5 sessions "
+            "again (it was 3, 2026-12-07 → 2026-12-09)") in body
     assert "**Still dead:**" in body and "`fx-cny`" in body
 
 
 def test_it_closes_the_issue_when_nothing_is_dead(tmp_path):
-    sessions(tmp_path / "committed", ["not checked"] * 3)
-    edition(tmp_path / "new", _session(3), {"cepea": [(*CEPEA, "pass")]})
+    sessions(tmp_path / "committed", ["not checked"] * 3 + ["pass"] * 2)
+    edition(tmp_path / "new", _session(5), {"cepea": [(*CEPEA, "pass")]})
     gh = FakeGitHub(open_issue=812)
     assert run(tmp_path, gh) == 0
     [(verb, number, body)] = gh.calls
@@ -315,8 +337,8 @@ def test_a_dry_run_prints_every_open_streak_and_touches_nothing(tmp_path, capsys
 
     assert run(tmp_path, Untouchable(), "--dry-run") == 0
     out = capsys.readouterr().out
-    assert "DEAD  `cepea` · stratum 3 · CEPEA/ESALQ Paranaguá: 3 sessions" in out
-    assert "open  `fx-cny` · stratum 6 · CNY/USD: 1 session" in out
+    assert "DEAD  `cepea` · stratum 3 · CEPEA/ESALQ Paranaguá: not checked on 3 of 3 sessions" in out
+    assert "open  `fx-cny` · stratum 6 · CNY/USD: not checked on 1 of 2 sessions" in out
 
 
 def test_a_series_with_one_record_not_checked_among_several_is_not_checked(tmp_path):

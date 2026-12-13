@@ -25,8 +25,17 @@ never sees it.
   `provider_revision` or `pre_final_capture` with both prints in
   `explanation`, logged in `../events/`.
 - **Schema:** `verify/record.py` → `Record`, the spec's field list in order, plus
-  `publisher`. `null` means not learned or not
+  `publisher` and `cause`. `null` means not learned or not
   applicable, never zero.
+- **Cause (#807):** every `not checked` record names why in `cause`, one of
+  `verify/record.py` `CAUSES`. `source down`, `source unreadable` and
+  `source moved on` are the publisher's outage: the census workflow warns and
+  stays green, and the dead-check relay escalates a number not checked on 3
+  of its last 5 sessions. Any other cause is ours and turns the run red,
+  `source stale` and `source has no figure` included (owner 2026-12-13: each
+  reads the same as a wrong date or contract on our page). An explanation that
+  opens with a cause's name is that record's cause. Records written before #807
+  carry no `cause` key (never learned).
 - **Never re-graded:** each record stamps the `tolerance_version` it was graded
   under. A tolerance change grades only records written after it.
 - **Nothing withheld:** every record carries the displayed value, the
