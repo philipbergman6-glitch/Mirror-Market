@@ -115,7 +115,7 @@ name: Refresh Prices
 #               with scripts/check_cbot_board_trigger.sh.
 #   08:00 UTC — the DCE backstop, and the alarm on that outside scheduler.
 #               "Today" is the latest weekday whose 10:30 UTC trigger was
-#               due when the run started, not the UTC day it started on:
+#               due (+1 h grace) when the run started, not the UTC day it started on:
 #               GitHub has started it at 01:22 UTC the next day (#809 D4).
 #               If a dispatched dce run already delivered that day this slot
 #               does nothing: fetching again hours later would re-stamp an
@@ -478,7 +478,7 @@ jobs:
             ${GATE:+--fail-on-breach-layers "$GATE"} $LATE_START || RC=$?
           if [[ "${{ needs.slot.outputs.backstop }}" == "true" ]]; then
             # The backstop only fetches when no dispatched dce run delivered
-            # for the latest 10:30 UTC trigger already due (not the UTC day
+            # for the latest 10:30 UTC trigger due +1 h (not the UTC day
             # it started on: GitHub starts it up to 23 h late, #809). Red by
             # itself, not via a breach: the board objective is twelve hours
             # since #622, and this slot's late landing would otherwise meet

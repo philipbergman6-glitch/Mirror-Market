@@ -138,11 +138,16 @@ def test_the_dce_backstop_stands_down_when_dce_was_delivered_today():
         (datetime(2026, 12, 14, 9, 0, tzinfo=UTC), date(2026, 12, 11)),
         # 25 h late (Wed's slot, Thu 09:00): Wed, not "Thu, not yet due".
         (datetime(2026, 12, 10, 9, 0, tzinfo=UTC), date(2026, 12, 9)),
+        # Inside the grace after today's 10:30: that dispatch is still running
+        # (12-11's gate step finished 10:35:47), so yesterday's is checked.
+        (datetime(2026, 12, 9, 10, 35, tzinfo=UTC), date(2026, 12, 8)),
+        (datetime(2026, 12, 9, 11, 31, tzinfo=UTC), date(2026, 12, 9)),
     ],
 )
 def test_the_dce_backstop_checks_the_latest_trigger_already_due(started, trigger_day):
-    """The day checked is the latest weekday whose 10:30 UTC trigger had
-    passed when the run started (owner decision D4 on #809) — not the UTC
+    """The day checked is the latest weekday whose 10:30 UTC trigger, plus
+    the grace, had passed when the run started (owner decision D4 on #809,
+    grace as the board backstop's) — not the UTC
     day the run happened to start on, which past midnight found no dce
     dispatch yet and went red."""
     lookup = Lookup({rs.DCE_DISPATCH_TITLE})

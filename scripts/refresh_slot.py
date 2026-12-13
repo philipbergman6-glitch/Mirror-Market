@@ -69,6 +69,11 @@ SCHEDULE_CATCHUP = "30 23 * * 1-5"
 # The on-time dce trigger: cron-job.org, 10:30 UTC weekdays (LATENCY.md §4).
 DCE_DISPATCH_UTC = time(10, 30)
 DCE_DISPATCH_WEEKDAYS = frozenset({0, 1, 2, 3, 4})  # Mon=0: Mon..Fri
+# How long after 10:30 a trigger counts as due to the backstop: the dispatch
+# fires 10:30:52 and its own gate step finished 10:35:47 on 12-11 (run
+# 48764349578). A backstop started inside the grace checks the previous
+# weekday instead of racing a run still on its way (BOARD_BACKSTOP_GRACE).
+DCE_BACKSTOP_GRACE = timedelta(hours=1)
 
 BOARD_SLOT = "board"
 DCE_DISPATCH_TITLE = "Refresh Prices (dce)"
@@ -156,7 +161,7 @@ def board_day_start(now: datetime) -> datetime:
 
 def dce_trigger_checked(now: datetime) -> datetime:
     """The dce trigger a backstop run started at ``now`` checks: the latest
-    weekday 10:30 UTC at or before ``now``.
+    weekday 10:30 UTC whose ``DCE_BACKSTOP_GRACE`` had passed by ``now``.
 
     Anchored on the trigger's due time, not the 08:00 slot nor the UTC day of
     the start (owner decision D4 on #809). GitHub starts the ``0 8`` cron
@@ -172,7 +177,7 @@ def dce_trigger_checked(now: datetime) -> datetime:
     day = now.date()
     while True:
         due = datetime.combine(day, DCE_DISPATCH_UTC, tzinfo=timezone.utc)
-        if day.weekday() in DCE_DISPATCH_WEEKDAYS and due <= now:
+        if day.weekday() in DCE_DISPATCH_WEEKDAYS and due + DCE_BACKSTOP_GRACE <= now:
             return due
         day -= timedelta(days=1)
 
