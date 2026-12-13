@@ -167,12 +167,14 @@ def ec_fob() -> dict:
     if not raw:
         raise SystemExit("EC world-prices workbook did not download (fetchers.ec_oilseeds)")
     wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
-    rows = list(wb["Data"].iter_rows(min_row=1, max_row=2, values_only=True))
-    first_block = next((c for c in rows[0] if c), None)
+    # The header row is found by what it names (#834: an empty row 1 moved it); the block titles are the row above.
+    head = list(wb["Data"].iter_rows(min_row=1, max_row=EC.HEADER_SCAN_ROWS, values_only=True))
+    i = EC.locate_header_row(head, EC_COLUMNS)
+    first_block = next((c for c in head[i - 1] if c), None) if i else None
     if first_block != EC_USD_BLOCK:
         raise SystemExit(f"EC Data sheet: first block is {first_block!r}, expected {EC_USD_BLOCK!r} (format changed)")
     for col in EC_COLUMNS:
-        if col not in rows[1]:
+        if col not in head[i]:
             raise SystemExit(f"EC Data sheet: column {col!r} missing (format changed)")
     update = None
     for row in wb["Graphs"].iter_rows(min_row=1, max_row=4, values_only=True):
