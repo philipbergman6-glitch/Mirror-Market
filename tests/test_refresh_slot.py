@@ -359,7 +359,7 @@ def test_the_parsed_backstop_slot_is_the_cron_the_workflow_schedules():
     # Cron numbers weekdays 0 = Sunday; Python's weekday() 0 = Monday.
     cron_days = f"{days[0] + 1}-{days[-1] + 1}"
     assert days == list(range(days[0], days[-1] + 1))
-    assert rs.SCHEDULE_DCE_BACKSTOP == f"{slot.minute} {slot.hour} * * {cron_days}"
+    assert f"{slot.minute} {slot.hour} * * {cron_days}" == rs.SCHEDULE_DCE_BACKSTOP
 
 
 def test_the_dce_backstop_goes_red_with_the_routed_cause_not_a_fixed_blame():
