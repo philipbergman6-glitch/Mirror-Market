@@ -12,6 +12,7 @@ A job with no `timeout-minutes` runs GitHub's default of 6 h when it hangs.
 from __future__ import annotations
 
 import re
+from fnmatch import fnmatch
 from pathlib import Path
 
 import yaml
@@ -69,3 +70,26 @@ def test_dependabot_updates_the_action_pins_and_the_pip_requirements():
     for eco in ("github-actions", "pip"):
         assert ecosystems[eco]["schedule"]["interval"] == "weekly"
         assert ecosystems[eco].get("groups"), f"{eco} updates must be grouped"
+
+
+def _first_group(groups: dict, dep: str) -> str | None:
+    # Dependabot puts a dependency in the first group (file order) whose
+    # patterns match and whose exclude-patterns do not.
+    for name, g in groups.items():
+        if any(fnmatch(dep, p) for p in g.get("patterns", [])) and not any(
+            fnmatch(dep, p) for p in g.get("exclude-patterns", [])
+        ):
+            return name
+    return None
+
+
+def test_pillow_and_pdfplumber_always_move_in_one_pr():
+    # pdfplumber 0.11.11 requires Pillow>=13.0.0: a bump of either alone can
+    # leave requirements.txt uninstallable, so neither may ride a group the
+    # other is not in, at any update type.
+    cfg = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    pip = next(u for u in cfg["updates"] if u["package-ecosystem"] == "pip")
+    first = {dep: _first_group(pip["groups"], dep) for dep in ("pillow", "pdfplumber")}
+    assert first["pillow"] is not None and first["pillow"] == first["pdfplumber"], first
+    group = pip["groups"][first["pillow"]]
+    assert set(group["update-types"]) == {"major", "minor", "patch"}

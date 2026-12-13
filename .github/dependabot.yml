@@ -29,6 +29,14 @@ updates:
     cooldown:
       default-days: 14
     groups:
+      # pdfplumber pins Pillow's floor (0.11.11 needs Pillow>=13), so a bump of
+      # either alone fails to install. One PR for both, at any update type.
+      # Listed first: a dependency joins the first group it matches; the
+      # exclude below says the same thing explicitly.
+      pdf-imaging:
+        patterns: ["pillow", "pdfplumber"]
+        update-types: ["major", "minor", "patch"]
       pip-minor-patch:
         patterns: ["*"]
+        exclude-patterns: ["pillow", "pdfplumber"]
         update-types: ["minor", "patch"]

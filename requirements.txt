@@ -14,7 +14,7 @@ xlrd~=2.0.2
 pypdf~=6.14.2
 # Layer 38 (ANEC) reads a sparse PDF table by glyph position; pypdf drops the
 # x position of the first cell of each row, so the column would be a guess.
-pdfplumber==0.11.10  # 0.11.11 needs Pillow>=13; the globe pins pillow~=12.3 (#710)
+pdfplumber==0.11.11
 pyyaml~=6.0.3
 # Layer 29 (EPA RFS) reads RIN prices from EPA's Qlik Sense engine, which
 # speaks JSON-RPC over a websocket and nothing else. Already in the tree via
@@ -31,4 +31,5 @@ boto3~=1.43.0
 # which sets its keys from GitHub secrets and ships no .env.
 python-dotenv~=1.2.3
 # The globe's daily cloud layer (world/clouds.py, #710) decodes NASA GIBS PNGs and encodes WebP.
-pillow~=12.3.0
+# pdfplumber needs Pillow>=13; dependabot moves the two together (group pdf-imaging).
+pillow~=13.0.0
