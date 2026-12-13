@@ -114,7 +114,10 @@ name: Refresh Prices
 #               Set up with scripts/setup_cbot_board_trigger.sh; diagnose
 #               with scripts/check_cbot_board_trigger.sh.
 #   08:00 UTC — the DCE backstop, and the alarm on that outside scheduler.
-#               If a dispatched dce run already delivered today this slot
+#               "Today" is the weekday of the 08:00 slot the run stands in
+#               for, not the UTC day it started on: GitHub has started it
+#               at 01:22 UTC the next day (#809).
+#               If a dispatched dce run already delivered that day this slot
 #               does nothing: fetching again hours later would re-stamp an
 #               on-time number as a late one. If none did, it fetches dce
 #               itself and goes red unconditionally — which is the point:
@@ -193,6 +196,7 @@ jobs:
       skip: ${{ steps.slot.outputs.skip }}
       late_start_ok: ${{ steps.slot.outputs.late_start_ok }}
       backstop: ${{ steps.slot.outputs.backstop }}
+      backstop_error: ${{ steps.slot.outputs.backstop_error }}
       board_backstop: ${{ steps.slot.outputs.board_backstop }}
       board_gate: ${{ steps.slot.outputs.board_gate }}
       build_sha: ${{ steps.build_sha.outputs.sha }}
@@ -459,6 +463,9 @@ jobs:
       # its success is what "this run delivered on time" means to both
       # backstops. Renaming it silently disarms them; the slot tests pin it.
       - name: Gate the published edition's latency
+        env:
+          # Through env, never interpolated into bash: it is free text.
+          BACKSTOP_ERROR: ${{ needs.slot.outputs.backstop_error }}
         run: |
           GATE="${{ needs.slot.outputs.gate }}"
           LATE_START=""
@@ -471,11 +478,18 @@ jobs:
             ${GATE:+--fail-on-breach-layers "$GATE"} $LATE_START || RC=$?
           if [[ "${{ needs.slot.outputs.backstop }}" == "true" ]]; then
             # The backstop only fetches when no dispatched dce run delivered
-            # today, so reaching here means cron-job.org did not fire. Red
-            # by itself, not via a breach: the board objective is twelve
-            # hours since #622, and this slot's 13:15-16:38 UTC landing
-            # would otherwise meet it and pass the miss silently.
-            echo "::error title=DCE trigger did not fire::No 'Refresh Prices (dce)' dispatch had delivered today when this backstop started ($(date -u +%H:%M) UTC; the trigger is due 10:30) — check the cron-job.org job (enabled? token valid?)."
+            # for the 08:00 slot it stands in for (not the UTC day it
+            # started on: GitHub starts it up to 17 h late, #809). Red by
+            # itself, not via a breach: the board objective is twelve hours
+            # since #622, and this slot's late landing would otherwise meet
+            # it and pass the miss silently. scripts/refresh_slot.py words
+            # the cause: the trigger did not fire, or it fired and its run
+            # did not deliver (named), or it was not yet due.
+            if [[ -z "$BACKSTOP_ERROR" ]]; then
+              echo "::error title=DCE backstop has no cause::the slot routed a backstop without saying why"
+              exit 1
+            fi
+            echo "::error ${BACKSTOP_ERROR}"
             exit 1
           fi
           exit "$RC"

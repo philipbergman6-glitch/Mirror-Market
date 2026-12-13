@@ -29,15 +29,23 @@ MON_1030 = datetime(2026, 11, 23, 10, 30, tzinfo=UTC)
 
 
 class Lookup:
-    """A stub of the gh lookup that records what it was asked."""
+    """A stub of the gh lookup that records what it was asked.
 
-    def __init__(self, delivered: set[str] = frozenset()):  # type: ignore[assignment]
+    ``delivered`` titles had a run pass its own gate; ``fired`` maps a title
+    to runs that exist but did not (in progress, cancelled, red on its gate).
+    """
+
+    def __init__(self, delivered: set[str] = frozenset(),  # type: ignore[assignment]
+                 fired: dict[str, tuple[str, ...]] | None = None):
         self.delivered = delivered
+        self.fired = fired or {}
         self.calls: list[tuple[str, datetime]] = []
 
-    def __call__(self, title: str, since: datetime) -> bool:
+    def __call__(self, title: str, since: datetime) -> rs.DispatchRecord:
         self.calls.append((title, since))
-        return title in self.delivered
+        if title in self.delivered:
+            return rs.DispatchRecord(delivered=True, runs=("1 success",))
+        return rs.DispatchRecord(delivered=False, runs=self.fired.get(title, ()))
 
 
 def _dispatch(*, layers: str = "", slot: str = "", now: datetime = WED_1030, lookup=None):
@@ -116,9 +124,67 @@ def test_the_dce_backstop_stands_down_when_dce_was_delivered_today():
     assert lookup.calls == [(rs.DCE_DISPATCH_TITLE, datetime(2026, 11, 25, tzinfo=UTC))]
 
 
+@pytest.mark.parametrize(
+    "started,slot_day",
+    [
+        # Real starts of the `0 8` cron (#809): GitHub ran it 15-17 h late.
+        (datetime(2026, 12, 12, 1, 22, 41, tzinfo=UTC), date(2026, 12, 11)),  # Sat, for Fri
+        (datetime(2026, 12, 11, 1, 24, 17, tzinfo=UTC), date(2026, 12, 10)),  # Thu, for Wed
+        (datetime(2026, 12, 9, 23, 19, 35, tzinfo=UTC), date(2026, 12, 9)),   # same day
+        # On time.
+        (datetime(2026, 12, 9, 8, 0, 4, tzinfo=UTC), date(2026, 12, 9)),
+        # A Monday start before 08:00 can only stand in for Friday's slot.
+        (datetime(2026, 12, 14, 0, 30, tzinfo=UTC), date(2026, 12, 11)),
+    ],
+)
+def test_the_dce_backstop_looks_up_the_day_of_the_slot_it_stands_in_for(started, slot_day):
+    """Not the UTC day it happened to start on: a start past midnight
+    looked at the next day, found no dce dispatch yet, and went red."""
+    lookup = Lookup({rs.DCE_DISPATCH_TITLE})
+    p = _scheduled(rs.SCHEDULE_DCE_BACKSTOP, now=started, lookup=lookup)
+    assert p.skip is True and p.dce_backstop is False
+    assert lookup.calls == [(rs.DCE_DISPATCH_TITLE, datetime.combine(slot_day, time(0), tzinfo=UTC))]
+
+
 def test_the_dce_backstop_fetches_dce_when_nothing_delivered():
     p = _scheduled(rs.SCHEDULE_DCE_BACKSTOP, now=datetime(2026, 11, 25, 14, 0, tzinfo=UTC))
     assert (p.layers, p.gate, p.skip, p.dce_backstop) == ("dce", "dce", False, True)
+
+
+def test_the_dce_backstop_blames_the_outside_scheduler_only_when_no_dispatch_ran():
+    started = datetime(2026, 11, 25, 14, 0, tzinfo=UTC)
+    p = _scheduled(rs.SCHEDULE_DCE_BACKSTOP, now=started)
+    assert p.backstop_error.startswith("title=DCE trigger did not fire::")
+    assert "cron-job.org" in p.backstop_error
+    assert "2026-11-25" in p.backstop_error and "14:00 UTC" in p.backstop_error
+
+
+def test_the_dce_backstop_names_the_run_when_the_dispatch_fired_but_did_not_deliver():
+    """12-09: cron-job.org fired at 10:30:53; that run was cancelled. The
+    backstop rightly fetched dce at 23:19, but told the owner to check the
+    cron-job.org job, which had fired."""
+    lookup = Lookup(fired={rs.DCE_DISPATCH_TITLE: ("48281895070 cancelled",)})
+    p = _scheduled(rs.SCHEDULE_DCE_BACKSTOP,
+                   now=datetime(2026, 12, 9, 23, 19, 35, tzinfo=UTC), lookup=lookup)
+    assert (p.skip, p.dce_backstop) == (False, True)
+    assert p.backstop_error.startswith("title=DCE dispatch did not deliver::")
+    assert "check the cron-job.org job" not in p.backstop_error
+    assert "48281895070 cancelled" in p.backstop_error
+    assert "did not fire" not in p.backstop_error
+
+
+def test_an_on_time_backstop_does_not_blame_a_trigger_that_was_not_yet_due():
+    """GitHub ran the 08:00 cron on time: the 10:30 dispatch is not due yet."""
+    p = _scheduled(rs.SCHEDULE_DCE_BACKSTOP, now=datetime(2026, 12, 9, 8, 0, 4, tzinfo=UTC))
+    assert (p.skip, p.dce_backstop) == (False, True)
+    assert p.backstop_error.startswith("title=DCE trigger not yet due::")
+    assert "check the cron-job.org job" not in p.backstop_error
+
+
+def test_only_a_backstop_that_fetches_carries_an_error():
+    lookup = Lookup({rs.DCE_DISPATCH_TITLE})
+    assert _scheduled(rs.SCHEDULE_DCE_BACKSTOP, lookup=lookup).backstop_error == ""
+    assert _dispatch(layers="dce").backstop_error == ""
 
 
 # ---------------------------------------------------------------------------
@@ -224,6 +290,21 @@ def test_other_titles_and_unfinished_or_cancelled_runs_never_count():
     assert not rs.delivered_from_runs(runs, rs.DCE_DISPATCH_TITLE, lambda _: _jobs("success"))
 
 
+def test_the_record_names_every_run_of_the_title_even_one_that_did_not_deliver():
+    runs = [_run(48281895070, rs.DCE_DISPATCH_TITLE, "cancelled"),
+            _run(2, rs.DCE_DISPATCH_TITLE, None, status="in_progress"),
+            _run(3, rs.BOARD_DISPATCH_TITLE, "success")]
+    record = rs.record_from_runs(runs, rs.DCE_DISPATCH_TITLE, lambda _: _jobs("success"))
+    assert record == rs.DispatchRecord(
+        delivered=False, runs=("48281895070 cancelled", "2 in_progress"))
+    assert record.fired
+
+
+def test_a_delivered_record_without_a_run_is_refused():
+    with pytest.raises(SlotError):
+        rs.DispatchRecord(delivered=True)
+
+
 def test_a_failed_gh_lookup_fails_the_slot(monkeypatch):
     import subprocess
 
@@ -236,7 +317,8 @@ def test_a_failed_gh_lookup_fails_the_slot(monkeypatch):
 
 
 def test_main_writes_every_output_the_workflow_reads(tmp_path, monkeypatch):
-    monkeypatch.setattr(rs, "gh_delivered", lambda title, since: False)
+    monkeypatch.setattr(rs, "gh_delivered",
+                        lambda title, since: rs.DispatchRecord(delivered=False))
     out = tmp_path / "out"
     assert rs.main(["--event", "workflow_dispatch", "--slot", "board",
                     "--github-output", str(out)]) == 0
@@ -269,6 +351,26 @@ def test_the_workflow_crons_are_exactly_the_routed_schedules():
     crons = {c["cron"] for c in on["schedule"]}
     assert crons == {rs.SCHEDULE_DCE_BACKSTOP, rs.SCHEDULE_EVENING, rs.SCHEDULE_CATCHUP}
     assert {"layers", "slot"} <= set(on["workflow_dispatch"]["inputs"])
+
+
+def test_the_parsed_backstop_slot_is_the_cron_the_workflow_schedules():
+    slot = rs.DCE_BACKSTOP_SLOT_UTC
+    days = sorted(rs.DCE_BACKSTOP_WEEKDAYS)
+    # Cron numbers weekdays 0 = Sunday; Python's weekday() 0 = Monday.
+    cron_days = f"{days[0] + 1}-{days[-1] + 1}"
+    assert days == list(range(days[0], days[-1] + 1))
+    assert rs.SCHEDULE_DCE_BACKSTOP == f"{slot.minute} {slot.hour} * * {cron_days}"
+
+
+def test_the_dce_backstop_goes_red_with_the_routed_cause_not_a_fixed_blame():
+    """#809: the fixed text told the owner to check cron-job.org on days it
+    had fired. The cause comes from the slot, through env."""
+    refresh = _workflow()["jobs"][rs.REFRESH_JOB]
+    gate = next(s for s in refresh["steps"] if s.get("name") == rs.OWN_GATE_STEP)
+    assert gate["env"]["BACKSTOP_ERROR"] == "${{ needs.slot.outputs.backstop_error }}"
+    assert '"::error ${BACKSTOP_ERROR}"' in gate["run"]
+    assert "cron-job.org" not in gate["run"]
+    assert "outputs.backstop_error" not in gate["run"]  # never interpolated into bash
 
 
 def test_the_step_and_job_names_the_lookup_reads_exist():
