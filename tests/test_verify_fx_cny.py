@@ -138,6 +138,7 @@ def test_a_source_that_is_down_writes_not_checked_and_exits_non_zero(tmp_path):
     for row in rows:
         assert row["result"] == "not checked"
         assert row["explanation"].startswith("source down:")
+        assert row["cause"] == "source down"
         assert row["material"] is None and row["delta_native"] is None
         assert row["displayed_value"] in ("0.1500", "6.66")  # what the reader saw is still recorded
         assert row["source_url"] == missing
@@ -152,6 +153,7 @@ def test_a_page_without_the_located_block_writes_not_checked(tmp_path):
     (row,) = rows
     assert row["result"] == "not checked"
     assert "no located CNY/USD rate" in row["explanation"]
+    assert row["cause"] == "page unreadable"
 
 
 def test_hidden_and_script_text_is_never_read_as_the_displayed_number(tmp_path):
@@ -188,6 +190,8 @@ def test_a_located_leg_whose_label_names_no_product_is_not_checked(tmp_path):
     assert code == 1
     assert {row["result"] for row in rows} == {"not checked"}
     assert all("DCE Corn" in row["explanation"] for row in rows)
+    # The verifier holds no threshold for a product it cannot name: ours to fix, never the source's.
+    assert {row["cause"] for row in rows} == {"verifier cannot grade"}
 
 
 # ---------------------------------------------------------------------------
@@ -303,6 +307,7 @@ def test_a_page_locating_the_rate_under_another_stratum_is_not_checked(tmp_path)
     assert code == 1
     assert {row["result"] for row in rows} == {"not checked"}
     assert "under stratum 2" in rows[0]["explanation"]
+    assert {row["cause"] for row in rows} == {"page unreadable"}
 
 
 # ---------------------------------------------------------------------------
@@ -347,6 +352,7 @@ def test_a_document_ending_before_a_fix_that_was_due_is_stale_not_unpublished(tm
     code, rows = _run(tmp_path, _edition(tmp_path, "0.1500", "6.66", "2026-11-24"), "--ecb-xml", str(stale))
     assert {row["result"] for row in rows} == {"not checked"}
     assert all("stale" in row["explanation"] for row in rows)
+    assert {row["cause"] for row in rows} == {"source stale"}
     assert code == 1  # a stale source is loud, like a source that is down
 
 
@@ -395,3 +401,11 @@ def test_a_rate_beside_a_withheld_price_block_that_misses_is_counted_material(tm
     assert "materiality could not be derived because block-price is withheld" in usd["explanation"]
     assert "labelled 'withheld'" in usd["explanation"]
     assert _by_unit(rows)["CNY per USD"]["result"] == "pass"
+
+
+# Owner 2026-12-13 (#807): the source answered, legibly, with no figure for what the page shows: red.
+def test_a_rate_dated_before_the_ecb_document_has_no_figure(tmp_path):
+    code, rows = _run(tmp_path, _edition(tmp_path, "0.1500", "6.66", "2026-11-02"))
+    assert {row["result"] for row in rows} == {"not checked"}
+    assert {row["cause"] for row in rows} == {"source has no figure"}
+    assert code == 1

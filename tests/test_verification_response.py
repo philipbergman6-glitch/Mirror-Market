@@ -20,7 +20,7 @@ from bs4 import BeautifulSoup
 
 import config
 from app import verification_response as response
-from app.accuracy_ledger import ledger_anchor, load_records
+from app.accuracy_ledger import ledger_anchor
 from app.blocks import make_block
 from app.templating import site_environment
 from scripts import ci_accuracy_discrepancy as relay
@@ -34,7 +34,7 @@ DCE = ("markets/dalian.html", "2", "DCE Soybean No.2")
 def _record(key=INR, *, at: str, observed: str = "2026-12-08", result: str = "discrepancy",
             material: bool | None = True, disposition: str | None = "unexplained", kind: str = "exact",
             explanation: str | None = "the fix lies outside the displayed bar", delta: float = -2.0,
-            verifier: str = "verify/fx_band.py@abcdef1") -> vrecord.Record:
+            verifier: str = "verify/fx_band.py@abcdef1", cause: str | None = None) -> vrecord.Record:
     page, stratum, series = key
     graded = result in ("pass", "discrepancy", "metadata fail")
     return vrecord.Record(
@@ -47,7 +47,7 @@ def _record(key=INR, *, at: str, observed: str = "2026-12-08", result: str = "di
         delta_native=0.00002 if graded else None, delta_usd_mt=delta if graded and result != "pass" else None,
         tolerance="±5e-06", threshold=0.5, band=None, tolerance_version="v2 sha256:x", result=result,
         material=material, disposition=disposition, explanation=explanation, owner=None, issue=None,
-        verifier=verifier, verified_at=at, publisher="ecb",
+        verifier=verifier, verified_at=at, publisher="ecb", cause=cause,
     )
 
 
@@ -129,7 +129,8 @@ def test_consecutive_failing_passes_count_across_sessions_prints(tmp_path):
 
 
 def test_a_pass_that_could_not_grade_the_number_neither_extends_nor_breaks_the_run(tmp_path):
-    unchecked = _record(at=T2, result="not checked", material=None, disposition=None, explanation="source down")
+    unchecked = _record(at=T2, result="not checked", material=None, disposition=None, explanation="source down",
+                        cause="source down")
     assert _withheld(_assess(tmp_path, _record(at=T1), unchecked, _record(at=T3))).state == "empty"
 
 
@@ -208,14 +209,34 @@ def test_only_the_routed_block_of_the_routed_market_is_withheld(tmp_path):
                                     ledger_anchors=frozenset())[0].state == "ok"
 
 
-def test_every_committed_graded_number_has_exactly_one_withholding_route():
-    rows = load_records(config.VERIFICATION_RECORDS_DIR)
-    for key in {(r["page"], r["stratum"], r["series"]) for r in rows if r["result"] in response.GRADED}:
-        slug = key[0].removeprefix("markets/").removesuffix(".html")
-        routes = [r for r in config.VERIFY_WITHHOLD_ROUTES if (r[0], r[1]) == (slug, key[1]) and key[2].startswith(r[2])]
-        assert routes, f"{key}: a withholding due on it would have no block"
-        assert len({r[3] for r in routes}) == 1, f"{key}: ambiguous routes {routes}"
-        assert response.route_for(key) == (slug, routes[0][3])
+# One graded series per (page, stratum, series family) the verifiers wrote by
+# 2026-12-13. Pinned, not read from verification/records: that tree is committed
+# on main in [skip ci] commits, so a test reading it breaks the next PR (#815).
+# A series a verifier adds later with no route is still caught where it lands:
+# the site build says it as `::error title=Accuracy withholding not applied::`.
+@pytest.mark.parametrize("page, stratum, series, block", [
+    ("markets/argentina.html", "4", "Argentina FOB · Soybeans", "price"),
+    ("markets/brazil.html", "3", "CEPEA/ESALQ Paranaguá", "price"),
+    ("markets/brazil.html", "6", "BRL/USD", "currency"),
+    ("markets/cbot.html", "1b", "ZS · basis block board leg", "basis"),
+    ("markets/cbot.html", "1b", "ZS · crush bean leg", "crush"),
+    ("markets/cbot.html", "5", "US Gulf soybeans · basis over the board", "basis"),
+    ("markets/cbot.html", "9", "Crude soybean oil · Iowa · FOB · truck/rail · ask avg", "crush"),
+    ("markets/cbot.html", "9", "Soybean meal 46.5–48% · Illinois · FOB · rail · premium low", "crush"),
+    ("markets/dalian.html", "2", "DCE Soybean No.2", "price"),
+    ("markets/dalian.html", "2", "DCE crush oil leg", "crush"),
+    ("markets/dalian.html", "6", "CNY/USD", "currency"),
+    ("markets/dalian.html", "7", "DCE crush margin", "crush"),
+    ("markets/india.html", "6", "INR/USD", "currency"),
+    ("markets/south_africa.html", "6", "ZAR/USD", "currency"),
+    ("markets/south_africa.html", "10", "SAFEX soybean (JSE MTM)", "price"),
+])
+def test_every_graded_series_has_exactly_one_withholding_route(page, stratum, series, block):
+    slug = page.removeprefix("markets/").removesuffix(".html")
+    routes = {r[3] for r in config.VERIFY_WITHHOLD_ROUTES
+              if (r[0], r[1]) == (slug, stratum) and series.startswith(r[2])}
+    assert routes == {block}, f"{series}: routes {routes}"
+    assert response.route_for((page, stratum, series)) == (slug, block)
 
 
 @pytest.mark.parametrize("series, block", [("CBOT crush oil leg", "crush"), ("CBOT crush legs", "crush"),

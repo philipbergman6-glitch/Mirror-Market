@@ -187,6 +187,7 @@ class _Context:
             "verifier": self.verifier,
             "verified_at": self.verified_at,
             "publisher": PUBLISHER,
+            "cause": None,
         }
         defaults.update(fields)
         return record.Record(**defaults)
@@ -257,32 +258,36 @@ def _context(edition: Path, page_name: str, stratum: str, series: str, *, source
     return ctx, html
 
 
-def _withheld(ctx: _Context, figures: Sequence[_Figure], result: str, explanation: str,
+def _withheld(ctx: _Context, figures: Sequence[_Figure], result: str, explanation: str, cause: str | None = None,
               **fields: Any) -> list[record.Record]:
-    """One ungraded record per figure (or one for the check when no figure was read)."""
+    """One ungraded record per figure (or one for the check when no figure was read).
+
+    ``cause``: the typed cause of a ``not checked`` result (``record.CAUSES``, #807), else None.
+    """
     extra = {"material": True, "disposition": "unexplained"} if result == "metadata fail" else {}
     if not figures:
-        return [ctx.record(result=result, explanation=explanation, **extra, **fields)]
-    return [ctx.record(**figure.fields(), result=result, explanation=explanation, **extra, **fields)
+        return [ctx.record(result=result, explanation=explanation, cause=cause, **extra, **fields)]
+    return [ctx.record(**figure.fields(), result=result, explanation=explanation, cause=cause, **extra, **fields)
             for figure in figures]
 
 
-def _availability(shown: date, document: date, due: datetime, now: datetime, report: str) -> tuple[str, str] | None:
-    """None when the document is the issue the page shows; else the result and why."""
+def _availability(shown: date, document: date, due: datetime, now: datetime,
+                  report: str) -> tuple[str, str, str | None] | None:
+    """None when the document is the issue the page shows; else the result, why, and a not-checked's cause."""
     if document == shown:
         return None
     if document > shown:
         return ("not checked",
                 f"source moved on: the fixed AMS URL now serves report {report} of {document}, but the page "
                 f"shows the issue of {shown}; AMS serves only its newest issue there, and the verifier holds no "
-                "transcript of the issue shown (no census fetched it while it was current)")
+                "transcript of the issue shown (no census fetched it while it was current)", "source moved on")
     if now >= due:
         return ("not checked",
                 f"source stale: the fixed AMS URL serves report {report} of {document}, but the issue of {shown} "
-                f"that the page shows was due by {_utc(due)}; a stale or cached copy")
+                f"that the page shows was due by {_utc(due)}; a stale or cached copy", "source stale")
     return ("not yet published",
             f"the fixed AMS URL serves report {report} of {document}; the page shows the issue of {shown}, "
-            f"not yet posted (due by {_utc(due)})")
+            f"not yet posted (due by {_utc(due)})", None)
 
 
 _Report = TypeVar("_Report", ams_pdf.Report3147, ams_pdf.Report3511)
@@ -314,16 +319,17 @@ class _Reports(Generic[_Report]):
         self._sources = sources
         self.live: _Issue[_Report] | None = None
         self.live_error: str | None = None
+        self.live_cause: str | None = None  # "source down" | "source unreadable" with live_error (#807)
         self._live_sha: str | None = None
         try:
             body = document if document is not None else ams_pdf.fetch(url)
             lines = ams_pdf.lines_of(body)
             live = parse(lines)
         except ams_pdf.SourceUnavailable as exc:
-            self.live_error = f"source down: {exc}"
+            self.live_error, self.live_cause = f"source down: {exc}", "source down"
             return
         except ams_pdf.AmsDocumentError as exc:
-            self.live_error = f"source unreadable: {exc}"
+            self.live_error, self.live_cause = f"source unreadable: {exc}", "source unreadable"
             return
         self.live = _Issue(live, None)
         self._live_sha = hashlib.sha256(body).hexdigest()
@@ -353,11 +359,13 @@ class _Reports(Generic[_Report]):
             return None
         return max(enumerate(candidates), key=lambda pair: (_is_final(pair[1].report), pair[0]))[1]
 
-    def missing(self, day: date, due: datetime, now: datetime) -> tuple[str, str]:
-        """Why no issue of ``day`` can be graded."""
+    def missing(self, day: date, due: datetime, now: datetime) -> tuple[str, str, str | None]:
+        """Why no issue of ``day`` can be graded: the result, why, and a not-checked's cause (#807)."""
         if self.live is None:
-            assert self.live_error is not None
-            return "not checked", f"{self.live_error}; and the verifier holds no transcript of the issue of {day}"
+            assert self.live_error is not None and self.live_cause is not None
+            # The fetch failed: that is the gap; a transcript would only have bridged it.
+            return ("not checked", f"{self.live_error}; and the verifier holds no transcript of the issue of {day}",
+                    self.live_cause)
         late = _availability(day, self._key(self.live.report), due, now, self._name)
         assert late is not None, "a live issue of the day would have been found"
         return late
@@ -443,7 +451,7 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     try:
         reading = ams_page.read_basis(html)
     except PageReadError as exc:
-        return _withheld(ctx, [], "not checked", f"page could not be read: {exc}")
+        return _withheld(ctx, [], "not checked", f"page could not be read: {exc}", "page unreadable")
     if isinstance(reading, ams_page.BasisWithheld):
         # The product struck no basis (e.g. no same-session board, invariant 8):
         # no number is shown, so none is graded and none is retried (#791).
@@ -455,19 +463,22 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     ]
     if reading.stratum != STRATUM_GULF:
         return _withheld(ctx, figures, "not checked",
-                         f"the page locates the basis block under stratum {reading.stratum}, not {STRATUM_GULF}")
+                         f"the page locates the basis block under stratum {reading.stratum}, not {STRATUM_GULF}",
+                         "page unreadable")
     if reading.local_native.unit != "USD/bu":
         return _withheld(ctx, figures, "not checked",
-                         f"the local leg is printed in {reading.local_native.unit}, not USD/bu")
+                         f"the local leg is printed in {reading.local_native.unit}, not USD/bu", "page unreadable")
     if reading.board_contract is None:
         return _withheld(ctx, figures, "not checked",
-                         "the basis names no board contract, so its slot's contract cannot be checked")
+                         "the basis names no board contract, so its slot's contract cannot be checked",
+                         "page unreadable")
     reports = _reports_3147(document, url, sources, ctx.checked_at)
     shown = date.fromisoformat(reading.observation_date)
     try:
         found = reports.find(shown)
     except ams_archive.TranscriptError as exc:
-        return _withheld(ctx, figures, "not checked", f"source unreadable: {exc}")
+        # The transcript is the verifier's own archive (verification/sources): its failure is ours (#807).
+        return _withheld(ctx, figures, "not checked", f"verifier cannot grade: {exc}", "verifier cannot grade")
     if found is None:
         live_vintage = (f"the fixed URL serves report 3147 of {reports.live.report.report_date} "
                         f"({reports.live.report.vintage}); {VINTAGE_NOTE}") if reports.live else None
@@ -479,7 +490,8 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     try:
         quotes = [q for q in report.soybeans if slot_label(q.slot, report.report_date) == reading.window]
     except ams_pdf.AmsDocumentError as exc:
-        return _withheld(ctx, figures, "not checked", f"source unreadable: {exc}", source_vintage=vintage)
+        return _withheld(ctx, figures, "not checked", f"source unreadable: {exc}", "source unreadable",
+                         source_vintage=vintage)
     if not quotes:
         listed = " (listed with every quote cell blank)" if any(
             slot_label(s, report.report_date) == reading.window for s in report.unquoted_slots) else ""
@@ -579,8 +591,8 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
                          source_url=url, transport=INDEPENDENT, tolerances_path=tolerances_path, now=now,
                          ledger_edition=ledger_edition)
     figures, unread, empty = _zs_figures(html)
-    records = [ctx.record(series=series, result="not checked", explanation=f"page could not be read: {why}")
-               for series, why in unread]
+    records = [ctx.record(series=series, result="not checked", explanation=f"page could not be read: {why}",
+                          cause="page unreadable") for series, why in unread]
     if not figures:
         if not records:
             records.append(ctx.record(result="nothing to verify",
@@ -590,13 +602,15 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, "bean")
     for figure, contract in figures:
         if figure.observation_date is None:
-            records += _withheld(ctx, [figure], "not checked", "the page states no session for this close")
+            records += _withheld(ctx, [figure], "not checked", "the page states no session for this close",
+                                 "page unreadable")
             continue
         session = date.fromisoformat(figure.observation_date)
         try:
             found = reports.find(session)
         except ams_archive.TranscriptError as exc:
-            records += _withheld(ctx, [figure], "not checked", f"source unreadable: {exc}")
+            # The transcript is the verifier's own archive (verification/sources): its failure is ours (#807).
+            records += _withheld(ctx, [figure], "not checked", f"verifier cannot grade: {exc}", "verifier cannot grade")
             continue
         if found is None:
             records += _withheld(ctx, [figure], *reports.missing(session, due_3147(session), ctx.checked_at))
@@ -614,7 +628,7 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
                 (f"source stale: report 3147 of {session} is still a {report.vintage} issue past "
                  f"{_utc(due_3147(session))}" if overdue else
                  f"report 3147 of {session} is a {report.vintage} issue; its futures price table is graded "
-                 "only once AMS posts the Final"), source_vintage=vintage)
+                 "only once AMS posts the Final"), "source stale" if overdue else None, source_vintage=vintage)
             continue
         price = table.get(contract)
         if price is None:
@@ -670,7 +684,7 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     try:
         crush = ams_page.read_crush(html)
     except PageReadError as exc:
-        return _withheld(ctx, [], "not checked", f"page could not be read: {exc}")
+        return _withheld(ctx, [], "not checked", f"page could not be read: {exc}", "page unreadable")
     if crush.empty is not None:
         return _withheld(ctx, [], "nothing to verify", crush.empty.explanation)
     panel = crush.cash
@@ -683,7 +697,8 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         try:
             product = ctx.tolerances.product_of(row.product)
         except tolerances.UnknownProductError as exc:
-            return _withheld(ctx, [], "not checked", f"no economic threshold applies: {exc}")
+            return _withheld(ctx, [], "not checked", f"no economic threshold applies: {exc}",
+                             "verifier cannot grade")
         cells = [("ask avg", row.ask_avg), ("ask low", row.ask_low), ("ask high", row.ask_high),
                  ("premium low", row.premium_low), ("premium high", row.premium_high)]
         rows.append((row, product, [(_Figure(f"{name} · {what}", shown, panel.week_end, f"week {week}"), what)
@@ -691,7 +706,8 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     every = [figure for _, _, figures in rows for figure, _ in figures]
     if crush.stratum != STRATUM_CRUSH:
         return _withheld(ctx, every, "not checked",
-                         f"the page locates the crush under stratum {crush.stratum}, not {STRATUM_CRUSH}")
+                         f"the page locates the crush under stratum {crush.stratum}, not {STRATUM_CRUSH}",
+                         "page unreadable")
     reports: _Reports[ams_pdf.Report3511] = _Reports(
         "3511", ams_pdf.parse_3511_lines, lambda r: r.week_end, document=document, url=url, sources=sources,
         now=ctx.checked_at)
@@ -699,7 +715,8 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
     try:
         found = reports.find(end)
     except ams_archive.TranscriptError as exc:
-        return _withheld(ctx, every, "not checked", f"source unreadable: {exc}")
+        # The transcript is the verifier's own archive (verification/sources): its failure is ours (#807).
+        return _withheld(ctx, every, "not checked", f"verifier cannot grade: {exc}", "verifier cannot grade")
     if found is None:
         return _withheld(ctx, every, *reports.missing(end, due_3511(end, panel.published_at), ctx.checked_at))
     report = found.report
@@ -716,7 +733,8 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         try:
             terms = _page_terms(row.terms)
         except PageReadError as exc:
-            records += _withheld(ctx, [f for f, _ in figures], "not checked", f"page could not be read: {exc}")
+            records += _withheld(ctx, [f for f, _ in figures], "not checked", f"page could not be read: {exc}",
+                                 "page unreadable")
             continue
         matches = [q for q in report.quotes if q.section == _SECTION_OF[product] and q.region == row.location
                    and q.terms == terms and q.price is not None]
@@ -724,7 +742,8 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
             why = ("prints no" if not matches else f"prints {len(matches)}")
             records += _withheld(ctx, [f for f, _ in figures], "metadata fail" if not matches else "not checked",
                                  f"AMS report 3511 for {week} {why} {_SECTION_OF[product]} row for "
-                                 f"{row.location}, {row.terms}", source_vintage=vintage)
+                                 f"{row.location}, {row.terms}", None if not matches else "verifier cannot grade",
+                                 source_vintage=vintage)
             continue
         (quote,) = matches
         board = sorted({f"{_BOARD_OF[product]}{leg.code}"

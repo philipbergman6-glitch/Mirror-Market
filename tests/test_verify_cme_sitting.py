@@ -151,6 +151,7 @@ def test_a_skipped_contract_is_not_checked_with_its_reason():
     meal = _by(records)[("CBOT crush meal leg", "ZMF27")]
     assert (meal.result, meal.source_value, meal.delta_usd_mt) == ("not checked", None, None)
     assert meal.explanation == "not read at the sitting: bulletin page would not load"
+    assert meal.cause == "human step not run"  # #807: a person's skip, never the source's outage
 
 
 # ---------------------------------------------------------------------------
@@ -232,6 +233,7 @@ def test_an_unreadable_block_is_not_checked_with_the_reason():
     unread = [r for r in records if r.result == "not checked"]
     assert [r.series for r in unread] == ["CBOT crush legs"]
     assert "page could not be read" in unread[0].explanation
+    assert unread[0].cause == "page unreadable"
 
 
 def test_the_page_states_no_edition_so_nothing_is_graded():

@@ -31,14 +31,22 @@ The page read is the deployed one: the publisher run's own Pages artifact
 database. Its sha256 goes in the run log beside the artifact id and GitHub's
 digest; each record carries its page's own sha256. An edition that cannot be
 read (artifact expired, missing or ambiguous) gets ``not checked`` records
-with the reason and turns the run red, like a check that crashed.
+with the reason and turns the run red, like a check that crashed. A number not
+checked only because its source was down, unreadable or moved on
+(``record.SOURCE_CAUSES``, the record's typed ``cause``, #807) is the
+publisher's outage: committed with its reason, a ``::warning::`` and the step
+summary say so, the run stays green, and the dead-check relay (AL15 #771)
+escalates a number not checked on 3 of its last 5 sessions. A stale source,
+or one with no figure for what the page shows, is red (owner 2026-12-13).
 
 Writes, under ``--out`` (the workflow commits them into ``verification/``):
 ``records/<date>/<stamp>-<check>-run<id>.jsonl`` and
 ``runs/<date>/<stamp>-run<id>.json``.
 
-Exit status: 0 when every number planned was graded (or nothing was due);
-1 when any is ``not checked``; 2 when the publishers' runs could not be listed.
+Exit status: 0 when every number planned was graded, or was ``not checked``
+only for its source's cause (or nothing was due); 1 when a check crashed, an
+edition could not be read, or a number is ``not checked`` for any other cause
+of ours; 2 when the publishers' runs could not be listed.
 
 Usage:
     python scripts/ci_verify.py --history verification --out "$RUNNER_TEMP/verification"
@@ -401,20 +409,38 @@ def main(argv: Sequence[str] | None = None, *, gh: GitHub | None = None, now: da
 
     lines = ["## Verify census", "", "| edition | task | check | results |", "|---|---|---|---|"]
     failed = False
+    outages: list[str] = []
     for task in tasks:
         outcomes = execute(task, gh, out=args.out, now=now, verify_run=verify_run, history=args.history)
         failed = failed or census.failed(outcomes)
+        for check, causes in census.source_outages(outcomes).items():
+            outages.append(f"{check} on {task.edition.workflow} run {task.edition.run_id}: "
+                           + ", ".join(f"{n} not checked ({c})" for c, n in causes.items()))
         for o in outcomes:
-            counts = (f"skipped · {o.skipped}" if o.skipped is not None
-                      else ", ".join(f"{o.results.count(r)} {r}" for r in dict.fromkeys(o.results)))
-            ledger = f" · {task.ledger_edition}" if task.ledger_edition else ""
-            lines.append(f"| {task.edition.workflow} run {task.edition.run_id} | {task.kind}{ledger} | {o.check} | "
-                         f"{counts}{' · crashed: ' + o.crashed if o.crashed else ''} |")
+            lines.append(f"| {task.edition.workflow} run {task.edition.run_id} | {task.kind}"
+                         f"{' · ' + task.ledger_edition if task.ledger_edition else ''} | {o.check} | "
+                         f"{_counts(o)}{' · crashed: ' + o.crashed if o.crashed else ''} |")
+    if outages:
+        lines += ["", "**Source outages** (the publisher's, not ours: warned, never red; the dead-check relay "
+                  "escalates a streak):", "", *(f"- {line}" for line in outages)]
     _summary(lines)
+    if outages:
+        print("::warning title=Verify census: source outage::" + "; ".join(outages)
+              + ". The not-checked records are committed with their cause.", file=sys.stderr)
     if failed:
-        print("::error title=Verify census: numbers not checked::a check crashed, a source was down or an "
-              "edition could not be read. The not-checked records are committed with the reason.", file=sys.stderr)
+        print("::error title=Verify census failed::a check crashed, an edition could not be read, or a number "
+              "is not checked for a cause of ours (page, verifier). The not-checked records are committed with "
+              "their cause.", file=sys.stderr)
     return 1 if failed else 0
+
+
+def _counts(o: census.Outcome) -> str:
+    """One check's results, each ``not checked`` split by its typed cause (#807)."""
+    if o.skipped is not None:
+        return f"skipped · {o.skipped}"
+    parts = [f"{o.results.count(r)} {r}" for r in dict.fromkeys(o.results) if r != "not checked"]
+    parts += [f"{o.unchecked.count(c)} not checked ({c})" for c in dict.fromkeys(o.unchecked)]
+    return ", ".join(parts)
 
 
 if __name__ == "__main__":

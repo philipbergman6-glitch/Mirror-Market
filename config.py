@@ -1077,17 +1077,13 @@ GTR_VESSEL_MAX_COUNT = 200
 #
 # Same GUID trap as the Pink Sheet above: the CIRCABC deep link is opaque
 # and a rotated-away link serves a frozen workbook with HTTP 200, so the
-# fetcher resolves it from the landing page by *link text* each run. The
-# pinned URL is only the fallback — note the upstream filename typo
-# ("oliseeds"), which is exactly why the resolver does not match on it.
+# fetcher resolves it from the landing page by *link text* each run (never
+# the filename, which carries an upstream typo, "oliseeds"). There is no
+# pinned fallback: an unresolvable link fails the layer (#810).
 # ---------------------------------------------------------------------------
 EC_OILSEEDS_LANDING_URL = (
     "https://agriculture.ec.europa.eu/data-and-analysis/markets/overviews/"
     "market-observatories/crops/oilseeds-and-protein-crops_en"
-)
-EC_OILSEEDS_WORLD_PRICES_URL = (
-    "https://circabc.europa.eu/sd/a/"
-    "2ddd7dcd-dff1-41b5-94b9-6cd207181a3c/oliseeds-world-prices.xlsx"
 )
 
 # Workbook column header → our series label.
@@ -5413,6 +5409,12 @@ RELIABILITY_WINDOW_SESSIONS = 30
 # relayed to the rolling `ci-dead-source` issue. Sessions, never runs: one
 # morning's seven retries would otherwise call a blip dead.
 DEAD_SOURCE_SESSIONS = 3
+# The dead-check relay (AL15 #771, scripts/ci_dead_check.py) reuses that count
+# for a verification number, but not consecutively: owner 2026-12-13 (#807) —
+# `not checked` on DEAD_SOURCE_SESSIONS of its last DEAD_CHECK_WINDOW_SESSIONS
+# sessions is dead, so a pass between outages (a cached copy, #811) no longer
+# resets it. A layer's dead-source streak above stays consecutive.
+DEAD_CHECK_WINDOW_SESSIONS = 5
 # The A11 thresholds (§3 T1–T4). Pre-buyer and owner-revisable at A12, the
 # same status as the basket. Reported in the manifest beside the figures they
 # judge — never a pass/fail gate on a CI run (A9 bar: drift is reported, never

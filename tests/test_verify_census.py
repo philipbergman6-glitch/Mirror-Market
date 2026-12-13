@@ -4,7 +4,9 @@ Seam: ``verify.census.run`` (and its CLI). Given an edition directory, it runs
 each check and writes one records file per check. A check that crashes, or an
 edition with no page to read, still leaves ``not checked`` records with the
 reason (spec #639: "a crash is never mistaken for a pass"), and the census
-reports the failure so the workflow can go red.
+reports the failure so the workflow can go red. A number not checked because its
+source was down or unreadable is the publisher's outage, not ours: recorded with
+its typed cause, warned, never red (#807).
 """
 
 from __future__ import annotations
@@ -76,16 +78,33 @@ def test_the_weekly_ledger_edition_is_stamped_on_every_record(tmp_path, saved_ec
     assert {row["ledger_edition"] for row in _rows(fx)} == {"L-2026-11-25-1"}
 
 
-def test_an_unreachable_source_is_not_checked_and_fails_the_census(tmp_path, monkeypatch):
+def _ecb_down(monkeypatch):
     def down(url=ecb.HIST_90D_URL):
         raise ecb.SourceUnavailable("ECB document could not be fetched: timed out")
 
     monkeypatch.setattr(ecb, "fetch", down)
+
+
+def test_an_unreachable_source_is_not_checked_warned_and_does_not_fail_the_census(tmp_path, monkeypatch):
+    _ecb_down(monkeypatch)
     (fx,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42")
     rows = _rows(fx)
     assert {row["result"] for row in rows} == {"not checked"}
-    assert all("source down" in row["explanation"] for row in rows)
-    assert census.failed([fx]) is True
+    assert {row["cause"] for row in rows} == {"source down"}
+    assert fx.unchecked == ("source down",) * len(rows)
+    # #807: the publisher's outage is warned, never red; the dead-check relay escalates a streak.
+    assert census.failed([fx]) is False
+    assert census.source_outages([fx]) == {"fx-cny": {"source down": len(rows)}}
+
+
+def test_a_source_outage_beside_one_of_our_failures_still_fails_the_census(tmp_path, monkeypatch):
+    _ecb_down(monkeypatch)
+    (down,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42")
+    crashing = census.Check(**{**FX[0].__dict__, "name": "fx-cny", "run": _crashing})
+    (crashed,) = census.run(_edition(tmp_path / "b"), checks=(crashing,), out=tmp_path / "records", now=NOW,
+                            label="run43")
+    assert census.failed([down, crashed]) is True
+    assert census.source_outages([down, crashed]) == {"fx-cny": {"source down": len(down.results)}}
 
 
 def _crashing(edition: Path, now: datetime, ledger_edition: str | None) -> list[record.Record]:
@@ -107,6 +126,7 @@ def test_a_crashing_check_still_leaves_a_not_checked_record_with_the_reason(tmp_
     assert row["verifier"].startswith("verify/census.py@")
     assert row["verified_at"] == "2026-11-25T20:00:00Z"
     assert row["source_value"] is None and row["delta_native"] is None  # a blank is never a zero
+    assert row["cause"] == "verifier crashed"
     assert census.failed([fx]) is True
 
 
@@ -118,6 +138,7 @@ def test_an_edition_without_the_page_is_not_checked_not_a_crash_of_the_run(tmp_p
     assert row["result"] == "not checked"
     assert "markets/dalian.html" in row["explanation"]
     assert row["site_edition"] is None and row["page_sha256"] is None
+    assert row["cause"] in record.CAUSES and row["cause"] not in record.SOURCE_CAUSES
     assert census.failed([fx]) is True
 
 
@@ -130,6 +151,7 @@ def test_an_unavailable_edition_writes_not_checked_for_every_check(tmp_path):
     (row,) = _rows(fx)
     assert row["result"] == "not checked"
     assert row["explanation"] == "edition unavailable: the Pages artifact of run 123 expired before its census"
+    assert row["cause"] == "edition unavailable"
     assert row["site_edition"] is None and row["page_sha256"] is None
     assert census.failed(outcomes) is True
 
@@ -147,6 +169,21 @@ def test_a_not_yet_published_source_does_not_fail_the_census(tmp_path, monkeypat
     (fx,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=early, label="run42")
     assert set(fx.results) == {"not yet published"}
     assert census.failed([fx]) is False
+
+
+def test_a_stale_source_fails_the_census(tmp_path, monkeypatch):
+    # Owner 2026-12-13 (#807): a document ending before a fix that was due is
+    # ambiguous with a wrong date on our page, so it is red, never a warning.
+    lines = ECB_XML.read_text(encoding="utf-8").splitlines(keepends=True)
+    trimmed = "".join(
+        line for line in lines
+        if not (m := re.match(r'<Cube time="(\d{4}-\d{2}-\d{2})">', line)) or m.group(1) <= "2026-11-20"
+    )
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: trimmed.encode("utf-8"))
+    (fx,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42")
+    assert set(fx.unchecked) == {"source stale"}
+    assert census.failed([fx]) is True
+    assert census.source_outages([fx]) == {}
 
 
 def test_cli_exit_codes(tmp_path):
@@ -167,6 +204,14 @@ def test_cli_exit_codes(tmp_path):
         capture_output=True, text=True, cwd=REPO,
     )
     assert unknown.returncode == 2
+
+
+def test_the_cli_exits_green_and_warns_when_only_a_source_was_down(tmp_path, monkeypatch, capsys):
+    _ecb_down(monkeypatch)
+    code = census.main(["--edition", str(_edition(tmp_path)), "--out", str(tmp_path / "records"),
+                        "--check", "fx-cny"], now=NOW)
+    assert code == 0
+    assert "source down" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
