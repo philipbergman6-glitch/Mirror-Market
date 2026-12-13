@@ -62,6 +62,9 @@ def test_every_ci_job_has_a_timeout():
     assert not missing, f"ci.yml jobs without timeout-minutes (default is 6 h): {missing}"
 
 
+ALL_UPDATE_TYPES = {"major", "minor", "patch"}
+
+
 def test_dependabot_updates_the_action_pins_and_the_pip_requirements():
     cfg = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
     assert cfg["version"] == 2
@@ -76,7 +79,9 @@ def test_dependabot_updates_the_action_pins_and_the_pip_requirements():
         assert len(groups) == 1, f"{eco}: one group, not {sorted(groups)}"
         (group,) = groups.values()
         assert group["patterns"] == ["*"] and not group.get("exclude-patterns"), group
-        assert set(group["update-types"]) == {"major", "minor", "patch"}, group
+        # No update-types = every bump (pip ranges carry no current version
+        # to classify, so an update-types rule would match nothing).
+        assert set(group.get("update-types", ALL_UPDATE_TYPES)) == ALL_UPDATE_TYPES, group
 
 
 def _first_group(groups: dict, dep: str) -> str | None:
@@ -99,4 +104,4 @@ def test_pillow_and_pdfplumber_always_move_in_one_pr():
     first = {dep: _first_group(pip["groups"], dep) for dep in ("pillow", "pdfplumber")}
     assert first["pillow"] is not None and first["pillow"] == first["pdfplumber"], first
     group = pip["groups"][first["pillow"]]
-    assert set(group["update-types"]) == {"major", "minor", "patch"}
+    assert "update-types" not in group, "pip ranges have no version to classify"
