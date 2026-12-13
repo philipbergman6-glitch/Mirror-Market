@@ -281,6 +281,7 @@ def test_a_date_still_unpublished_past_its_due_time_is_not_checked_with_the_due_
         assert rows[series].result == "not checked"
         assert rows[series].explanation.startswith("source stale: DCE's last published trade date is 2026-12-07")
         assert "2026-12-08, the date the page shows, was due by 2026-12-09T07:00Z" in rows[series].explanation
+        assert rows[series].cause == "source stale"  # #807
     assert rows["DCE Soybean No.2"].result == "pass"  # 12-07 is published: graded as before
 
 
@@ -314,6 +315,7 @@ def test_a_source_that_cannot_be_reached_is_not_checked_with_the_reason(tmp_path
     assert [r.series for r in records] == BLOCK_01 + CRUSH
     assert {r.result for r in records} == {"not checked"}
     assert all("anti-bot" in r.explanation for r in records)
+    assert {r.cause for r in records} == {"source down"}  # #807: the publisher's outage, typed
     assert all(r.source_value is None and r.delta_native is None for r in records)
     rows = _by_series(records)
     assert rows["DCE Soybean Meal"].source_url == dce.report_url("m")  # each leg points at its own variety
@@ -334,6 +336,7 @@ def test_no_browser_is_not_checked_not_a_crash(tmp_path):
     assert all("no headless browser" in r.explanation for r in records)
     # The verifier's own missing Chrome is its setup, never filed as DCE being down.
     assert all(r.explanation.startswith("verifier setup") for r in records)
+    assert {r.cause for r in records} == {"verifier cannot grade"}  # #807: ours, red
 
 
 class _FlakyPage:
@@ -376,6 +379,8 @@ def test_an_unreadable_ecb_document_leaves_crush_legs_not_checked_but_grades_blo
     assert {rows[s].result for s in BLOCK_01} == {"pass"}
     assert {rows[s].result for s in CRUSH} == {"not checked"}
     assert all("ECB" in rows[s].explanation for s in CRUSH)
+    assert {rows[s].cause for s in CRUSH} == {"source unreadable"}
+    assert {rows[s].cause for s in BLOCK_01} == {None}  # a graded number has no cause
 
 
 def test_a_withheld_crush_block_has_nothing_to_verify(tmp_path):
@@ -412,6 +417,7 @@ def test_a_rendered_crush_without_locators_is_not_checked(tmp_path):
     records = _check(tmp_path, edit=lambda h: h.replace('data-verify-leg="bean"', ""))
     assert records[-1].result == "not checked"
     assert "locator" in records[-1].explanation
+    assert records[-1].cause == "page unreadable"
 
 
 def test_records_write_and_validate(tmp_path):
@@ -462,3 +468,31 @@ def test_an_edition_built_before_the_crush_locator_skips_the_dce_check(tmp_path,
     assert "dalian/crush" in outcome.skipped
     assert census.failed([outcome]) is False
     assert not (tmp_path / "records").exists()
+
+
+# Owner 2026-12-13 (#807): DCE or the ECB answered, legibly, with no figure for
+# the date or contract the page shows: our wrong date reads the same, so red.
+def test_a_contract_dce_printed_no_close_for_has_no_figure(tmp_path):
+    copy = _saved_copy(tmp_path, edit_rows=("dce_dayquotes_b_20261208.json", "b2705", "close", ""))
+    bean = _by_series(_check(tmp_path, source=dce.SavedDce(copy)))["DCE crush bean leg"]
+    assert bean.result == "not checked" and "no close for b2705" in bean.explanation
+    assert bean.cause == "source has no figure"
+
+
+def test_a_day_dce_printed_no_close_for_any_contract_has_no_figure(tmp_path):
+    copy = _saved_copy(tmp_path)
+    doc = json.loads((copy / "dce_dayquotes_b_20261207.json").read_text(encoding="utf-8"))
+    for row in doc["data"]:
+        row["close"] = ""
+    (copy / "dce_dayquotes_b_20261207.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    no2 = _by_series(_check(tmp_path, source=dce.SavedDce(copy)))["DCE Soybean No.2"]
+    assert no2.result == "not checked" and "no close for any contract" in no2.explanation
+    assert no2.cause == "source has no figure"
+
+
+def test_an_fx_date_the_ecb_fixed_no_cny_for_has_no_figure(tmp_path):
+    lines = ECB_XML.read_text(encoding="utf-8").splitlines(keepends=True)
+    document = "".join(line for line in lines if not line.startswith('<Cube time="2026-12-07">')).encode()
+    rows = _by_series(_check(tmp_path, ecb_document=document))
+    assert {rows[s].result for s in CRUSH} == {"not checked"}
+    assert {rows[s].cause for s in CRUSH} == {"source has no figure"}

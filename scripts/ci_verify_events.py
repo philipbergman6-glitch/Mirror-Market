@@ -32,9 +32,11 @@ print: every event when it happens, never a weekly quota.
 Writes, under ``--out``: ``records/<date>/<stamp>-event-<check>-run<id>.jsonl``
 and ``events/<date>/<stamp>-events.json``.
 
-Exit status: 0 when every event's check was graded (or none was due); 1 when
-any left a number ``not checked``; 2 when the history or the publishers' runs
-could not be read.
+Exit status: 0 when every event's check was graded, or left a number ``not
+checked`` only for its source's cause (warned, retried; #807), or none was due;
+1 when any left a number ``not checked`` for a cause of ours (a crash, an
+edition that could not be read, the page, the verifier); 2 when the history or
+the publishers' runs could not be read.
 
 Usage:
     python scripts/ci_verify_events.py --repo . --history verification --out "$RUNNER_TEMP/verification"
@@ -168,21 +170,24 @@ def execute(event: Event, edition: ci_verify.Edition, gh: ci_verify.GitHub, *, o
             outcomes = census.unavailable(problem, out=staging, now=now, label=label, checks=checks)
         for outcome in outcomes:
             if outcome.path is None:
-                written[outcome.check] = {"records": None, "results": [], "skipped": outcome.skipped}
+                written[outcome.check] = {"records": None, "results": [], "unchecked": [], "skipped": outcome.skipped}
                 continue
             rows = [record.Record(**row) for row in record.read(outcome.path)]
             # The check graded the whole page; the event is about one session's print.
             kept = [_retag(row, event) for row in rows if event.is_about(row) or row.result == "not checked"]
             if not kept:
                 written[outcome.check] = {
-                    "records": None, "results": [],
+                    "records": None, "results": [], "unchecked": [],
                     "skipped": (f"the edition displays no {outcome.check} number {event.what}; earlier "
                                 "editions were not searched")}
                 continue
             path = record.write(kept, out / "records" / stamp.strftime("%Y-%m-%d"),
                                 f"{stamp:%Y%m%dT%H%M%S%fZ}-event-{outcome.check}-{label}-{event.slug}")
             written[outcome.check] = {"records": path.relative_to(out).as_posix(),
-                                      "results": [row.result for row in kept], "skipped": None}
+                                      "results": [row.result for row in kept],
+                                      # #807: each not checked number's typed cause (record.write refused none without)
+                                      "unchecked": [row.cause for row in kept if row.result == "not checked"],
+                                      "skipped": None}
     return written
 
 
@@ -238,6 +243,7 @@ def main(argv: Sequence[str] | None = None, *, gh: ci_verify.GitHub | None = Non
     lines += ["", "| event | session | prints | edition | check | results |", "|---|---|---|---|---|---|"]
     entries = []
     failed = False
+    outages: list[str] = []
     for event in due:
         first = event.first
         mine = [check for check in checks if check.stratum in first.strata]
@@ -264,7 +270,13 @@ def main(argv: Sequence[str] | None = None, *, gh: ci_verify.GitHub | None = Non
             results = {result for written in entry["checks"].values() for result in written["results"]}
             # Retried by the next run while inside the lookback, as the census retries (not yet published too).
             entry["closed"] = not ci_verify.RETRY_RESULTS.intersection(results)
-            failed = failed or "not checked" in results
+            for name, written in entry["checks"].items():
+                ours = [cause for cause in written["unchecked"] if cause not in record.SOURCE_CAUSES]
+                failed = failed or bool(ours)
+                theirs = [cause for cause in written["unchecked"] if cause in record.SOURCE_CAUSES]
+                if theirs:
+                    outages.append(f"{name} on {where} ({first.table} {first.session}): " + ", ".join(
+                        f"{theirs.count(c)} not checked ({c})" for c in dict.fromkeys(theirs)))
         entries.append(entry)
         shown = entry["checks"] or {"—": {"results": [], "skipped": entry["note"]}}
         for name, outcome in shown.items():
@@ -284,11 +296,17 @@ def main(argv: Sequence[str] | None = None, *, gh: ci_verify.GitHub | None = Non
                    "since": ci_verify._iso(since), "not_compared": list(scan.not_compared), "events": entries},
                   handle, ensure_ascii=False, indent=1)
         handle.write("\n")
+    if outages:
+        lines += ["", "**Source outages** (the publisher's, not ours: warned and retried, never red):", "",
+                  *(f"- {line}" for line in outages)]
     ci_verify._summary(lines)
+    if outages:
+        print("::warning title=Event census: source outage::" + "; ".join(outages)
+              + ". The not-checked records are committed with their cause and retried.", file=sys.stderr)
     if failed:
-        print("::error title=Event census: numbers not checked::an event's check crashed, a source was down or "
-              "the edition could not be read. The not-checked records are committed with the reason.",
-              file=sys.stderr)
+        print("::error title=Event census: numbers not checked::an event's check crashed, the edition could not "
+              "be read, or a number is not checked for a cause of ours. The not-checked records are committed "
+              "with their cause.", file=sys.stderr)
     return 1 if failed else 0
 
 

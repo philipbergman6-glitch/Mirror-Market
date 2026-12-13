@@ -367,6 +367,7 @@ def _base(ctx: _Context, card: Card | None, indicator: Indicator | None, **field
         "material": None,
         "disposition": None,
         "explanation": None,
+        "cause": None,
         "owner": None,
         "issue": None,
         "verifier": ctx.verifier,
@@ -391,18 +392,26 @@ def _matching_days(series: Series, displayed_sc: float, around: date, allowance:
     return [day.isoformat() for day in days if day != around and _matches(series, day, displayed_sc, allowance)]
 
 
-def _grade_card(ctx: _Context, card: Card, documents: dict[str, Series | str]) -> record.Record:
+@dataclass(frozen=True)
+class _Unloaded:
+    """Why an indicator's series cannot be had: a typed cause (#807) and the not-checked explanation."""
+
+    cause: str
+    explanation: str
+
+
+def _grade_card(ctx: _Context, card: Card, documents: dict[str, Series | _Unloaded]) -> record.Record:
     named = [indicator for indicator in INDICATORS if indicator.named_in(card.text)]
     if len(named) != 1:
         which = "neither" if not named else "both"
-        return _base(ctx, card, None, explanation=(
+        return _base(ctx, card, None, cause="page unreadable", explanation=(
             f"identity unreadable: card {card.label!r} names {which} of "
             f"{' / '.join(i.name for i in INDICATORS)} in its visible text"))
     indicator = named[0]
     other = next(i for i in INDICATORS if i is not indicator)
     own = documents[indicator.name]
-    if isinstance(own, str):
-        return _base(ctx, card, indicator, explanation=own)
+    if isinstance(own, _Unloaded):
+        return _base(ctx, card, indicator, cause=own.cause, explanation=own.explanation)
 
     native = ctx.block["native_tolerance"]
     display_sc = _per_sack(0.5 * 10 ** -card.home_decimals)
@@ -416,14 +425,14 @@ def _grade_card(ctx: _Context, card: Card, documents: dict[str, Series | str]) -
     shown = date.fromisoformat(card.as_of)
     if shown > own.last and ctx.checked_at >= due_by(shown):
         due = due_by(shown).isoformat(timespec="minutes").replace("+00:00", "Z")
-        return _base(ctx, card, indicator, **graded,
+        return _base(ctx, card, indicator, **graded, cause="source stale",
                      explanation=f"source stale: the {indicator.series} XLS ends at {own.last}, but the print for "
                                  f"{shown} was overdue by {due}; a stale or frozen copy")
     if shown > own.last:
         return _base(ctx, card, indicator, **graded, result="not yet published",
                      explanation=f"the {indicator.series} XLS ends at {own.last}; the page shows a print dated {shown}")
     if shown < own.first:
-        return _base(ctx, card, indicator, **graded,
+        return _base(ctx, card, indicator, **graded, cause="source has no figure",
                      explanation=f"the {indicator.series} XLS covers {own.first}..{own.last}, not {shown}")
 
     source = own.by_date.get(shown)
@@ -435,7 +444,7 @@ def _grade_card(ctx: _Context, card: Card, documents: dict[str, Series | str]) -
                      explanation=f"wrong date: the page dates the {indicator.name} print {shown}, but CEPEA's "
                                  f"series has no print for that date{found}")
     if card.usd_mt is None:
-        return _base(ctx, card, indicator, **graded, source_value=source,
+        return _base(ctx, card, indicator, **graded, source_value=source, cause="page unreadable",
                      explanation="the card shows no USD/MT print, so the USD/MT size of a delta cannot be struck")
 
     delta = displayed_sc - source
@@ -475,17 +484,18 @@ def _grade_card(ctx: _Context, card: Card, documents: dict[str, Series | str]) -
                  explanation=f"outside the native tolerance; {where} the economic threshold")
 
 
-def _load(indicator: Indicator, document: bytes | None, url: str) -> Series | str:
-    """The indicator's series, or the reason it cannot be had (a not-checked explanation)."""
+def _load(indicator: Indicator, document: bytes | None, url: str) -> Series | _Unloaded:
+    """The indicator's series, or why it cannot be had (a not-checked cause and explanation)."""
     try:
         series = parse(document if document is not None else fetch(url))
     except SourceUnavailable as exc:
-        return f"source down: {exc}"
+        return _Unloaded("source down", f"source down: {exc}")
     except XlsDocumentError as exc:
-        return f"source unreadable: {indicator.series} XLS: {exc}"
+        return _Unloaded("source unreadable", f"source unreadable: {indicator.series} XLS: {exc}")
     if series.title != indicator.xls_title:
-        return (f"source identity: the document read for {indicator.name} is titled {series.title!r}, "
-                f"not {indicator.xls_title!r}")
+        return _Unloaded("source unreadable",
+                         f"source identity: the document read for {indicator.name} is titled {series.title!r}, "
+                         f"not {indicator.xls_title!r}")
     return series
 
 
@@ -531,11 +541,12 @@ def check(
                           explanation=empty[1].explanation)]
         reading = read_cards(text)
     except (page.PageReadError, UnicodeDecodeError) as exc:
-        return [_base(ctx, None, None, explanation=f"page could not be read: {exc}")]
+        return [_base(ctx, None, None, cause="page unreadable", explanation=f"page could not be read: {exc}")]
     ctx = replace(ctx, site_edition=reading.site_edition)
     if reading.stratum != STRATUM:
-        return [_base(ctx, card, None, explanation=f"the page locates its price cards under stratum "
-                                                   f"{reading.stratum}, not {STRATUM}") for card in reading.cards]
+        return [_base(ctx, card, None, cause="page unreadable",
+                      explanation=f"the page locates its price cards under stratum {reading.stratum}, not {STRATUM}")
+                for card in reading.cards]
     loaded = {i.name: _load(i, documents.get(i.name), urls[i.name]) for i in INDICATORS}
     return [_grade_card(ctx, card, loaded) for card in reading.cards]
 

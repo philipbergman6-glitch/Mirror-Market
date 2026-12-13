@@ -34,7 +34,7 @@ DCE = ("markets/dalian.html", "2", "DCE Soybean No.2")
 def _record(key=INR, *, at: str, observed: str = "2026-12-08", result: str = "discrepancy",
             material: bool | None = True, disposition: str | None = "unexplained", kind: str = "exact",
             explanation: str | None = "the fix lies outside the displayed bar", delta: float = -2.0,
-            verifier: str = "verify/fx_band.py@abcdef1") -> vrecord.Record:
+            verifier: str = "verify/fx_band.py@abcdef1", cause: str | None = None) -> vrecord.Record:
     page, stratum, series = key
     graded = result in ("pass", "discrepancy", "metadata fail")
     return vrecord.Record(
@@ -47,7 +47,7 @@ def _record(key=INR, *, at: str, observed: str = "2026-12-08", result: str = "di
         delta_native=0.00002 if graded else None, delta_usd_mt=delta if graded and result != "pass" else None,
         tolerance="±5e-06", threshold=0.5, band=None, tolerance_version="v2 sha256:x", result=result,
         material=material, disposition=disposition, explanation=explanation, owner=None, issue=None,
-        verifier=verifier, verified_at=at, publisher="ecb",
+        verifier=verifier, verified_at=at, publisher="ecb", cause=cause,
     )
 
 
@@ -129,7 +129,8 @@ def test_consecutive_failing_passes_count_across_sessions_prints(tmp_path):
 
 
 def test_a_pass_that_could_not_grade_the_number_neither_extends_nor_breaks_the_run(tmp_path):
-    unchecked = _record(at=T2, result="not checked", material=None, disposition=None, explanation="source down")
+    unchecked = _record(at=T2, result="not checked", material=None, disposition=None, explanation="source down",
+                        cause="source down")
     assert _withheld(_assess(tmp_path, _record(at=T1), unchecked, _record(at=T3))).state == "empty"
 
 

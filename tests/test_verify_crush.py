@@ -232,6 +232,16 @@ def test_a_missing_page_is_not_checked_with_the_reason(tmp_path):
     (edition / "markets" / "cbot.html").unlink()
     got = _check(edition, (tmp_path / "none",))[crush.CBOT.series]
     assert got.result == "not checked" and "markets/cbot.html" in got.explanation
+    assert got.cause == "page unreadable"  # #807: our edition, never the source's
+
+
+def test_an_unreadable_crush_block_is_not_checked_on_the_page(tmp_path):
+    edition = _edition(tmp_path)
+    page_path = edition / "markets" / "cbot.html"
+    page_path.write_text(page_path.read_text(encoding="utf-8").replace('id="block-crush"', 'id="block-x"'),
+                         encoding="utf-8")
+    got = _check(edition, (tmp_path / "none",))[crush.CBOT.series]
+    assert (got.result, got.cause) == ("not checked", "page unreadable")
 
 
 def test_records_validate_and_write(tmp_path):

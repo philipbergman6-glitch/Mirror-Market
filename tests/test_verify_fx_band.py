@@ -171,6 +171,7 @@ def test_a_bar_pair_with_no_displayed_range_is_not_checked_never_graded_on_the_c
     rows = _check(_edition(tmp_path, fx_band.ZAR, usd_per="0.05712", home_per="17.51"), fx_band.ZAR)
     assert {r["result"] for r in rows} == {"not checked"}
     assert "no London-day range" in rows[0]["explanation"]
+    assert {r["cause"] for r in rows} == {"page unreadable"}
 
 
 # ---------------------------------------------------------------------------
@@ -234,6 +235,7 @@ def test_a_stale_ecb_copy_is_flagged_never_pending_forever(tmp_path):
                            rng="0.05690 – 0.05725"), fx_band.ZAR, now=datetime(2026, 11, 27, 12, tzinfo=timezone.utc))
     assert {r["result"] for r in rows} == {"not checked"}
     assert "source stale" in rows[0]["explanation"]
+    assert {r["cause"] for r in rows} == {"source stale"}
     pending = _check(_edition(tmp_path, fx_band.ZAR, usd_per="0.05712", home_per="17.51", fx_as_of="2026-11-26",
                               rng="0.05690 – 0.05725"), fx_band.ZAR, now=datetime(2026, 11, 26, 12, tzinfo=timezone.utc))
     assert {r["result"] for r in pending} == {"not yet published"}
@@ -304,6 +306,7 @@ def test_a_ptax_copy_past_due_is_stale_and_one_not_yet_due_is_pending(tmp_path):
     late = _check(edition, fx_band.BRL, now=datetime(2026, 12, 8, 23, 30, tzinfo=timezone.utc))
     assert _one(late, "USD per BRL", "bcb_ptax")["result"] == "not checked"
     assert "source stale" in _one(late, "USD per BRL", "bcb_ptax")["explanation"]
+    assert _one(late, "USD per BRL", "bcb_ptax")["cause"] == "source stale"
     early = _check(edition, fx_band.BRL, now=datetime(2026, 12, 8, 14, 0, tzinfo=timezone.utc))
     assert _one(early, "USD per BRL", "bcb_ptax")["result"] == "not yet published"
 
@@ -314,6 +317,7 @@ def test_a_ptax_answer_that_is_an_html_page_is_not_checked(tmp_path):
     ptax_rows = [r for r in rows if r["publisher"] == "bcb_ptax"]
     assert {r["result"] for r in ptax_rows} == {"not checked"}
     assert "HTML page" in ptax_rows[0]["explanation"] and len(rows) == 2
+    assert {r["cause"] for r in ptax_rows} == {"source unreadable"}
 
 
 # ---------------------------------------------------------------------------
@@ -468,3 +472,14 @@ def test_a_band_miss_beside_a_withheld_price_block_is_still_explained_by_the_bar
     assert usd["result"] == "discrepancy" and usd["material"] is True and usd["disposition"] == "explained"
     assert "inside the displayed London-day bar" in usd["explanation"]
     assert "materiality could not be derived because block-price is withheld" in usd["explanation"]
+
+
+# Owner 2026-12-13 (#807): the source answered, legibly, with no figure for what the page shows: red.
+def test_a_rate_dated_before_the_ecb_or_ptax_document_has_no_figure(tmp_path):
+    brl = _check(_edition(tmp_path / "brl", fx_band.BRL, usd_per="0.1707", home_per="5.86", fx_as_of="2026-11-02"),
+                 fx_band.BRL)
+    zar = _check(_edition(tmp_path / "zar", fx_band.ZAR, usd_per="0.05712", home_per="17.51", rng="0.05690 – 0.05725",
+                          fx_as_of="2026-11-02"), fx_band.ZAR)
+    unchecked = [r for r in brl + zar if r["result"] == "not checked"]
+    assert {r["publisher"] for r in unchecked} == {"ecb", "bcb_ptax"}
+    assert {r["cause"] for r in unchecked} == {"source has no figure"}

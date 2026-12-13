@@ -6,7 +6,8 @@ runs, their jobs and artifacts, and the run logs already committed, it
 censuses every newly published edition from the very artifact the deploy
 published (hashed), retries pending checks within their cap, stamps the weekly
 ledger edition, and turns an edition it cannot read into ``not checked``
-records and a red exit.
+records and a red exit. A number not checked only because its source was down
+or unreadable is warned and committed, never red (#807).
 """
 
 from __future__ import annotations
@@ -286,7 +287,43 @@ def test_an_expired_artifact_is_not_checked_and_fails_loudly(tmp_path):
     (row,) = _records(tmp_path, log)
     assert row["result"] == "not checked"
     assert row["explanation"].startswith("edition unavailable: ")
+    assert row["cause"] == "edition unavailable"
     assert gh.downloads == []
+
+
+def _cepea_down(monkeypatch):
+    def refused(url):
+        raise cepea.SourceUnavailable(f"{url}: HTTP Error 403: Forbidden (3 attempts)")
+
+    monkeypatch.setattr(cepea, "fetch", refused)
+
+
+def test_a_source_that_was_down_is_committed_and_warned_but_the_run_stays_green(tmp_path, monkeypatch, capsys):
+    # #807, 2026-12-12: CEPEA's front refused every census request; the run went red on it.
+    _cepea_down(monkeypatch)
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert _main(tmp_path, gh) == 0
+    (log,) = _logs(tmp_path)
+    rows = _records(tmp_path, log, "cepea")
+    assert rows and {(r["result"], r["cause"]) for r in rows} == {("not checked", "source down")}
+    err = capsys.readouterr().err
+    assert "::warning title=Verify census: source outage::" in err and "cepea" in err
+    assert "::error" not in err
+    assert "2 not checked (source down)" in summary.read_text(encoding="utf-8")
+
+
+def test_a_source_outage_beside_an_unreadable_edition_is_still_red(tmp_path, monkeypatch, capsys):
+    _cepea_down(monkeypatch)
+    gh = FakeGitHub()
+    gh.add("deploy-dashboard.yml", 501, NOW - timedelta(hours=2))
+    gh.add("refresh-prices.yml", 601, NOW - timedelta(hours=1), artifact_name="github-pages-1", expired=True)
+    assert _main(tmp_path, gh) == 1
+    err = capsys.readouterr().err
+    assert "::error title=Verify census failed::" in err
+    assert "::warning title=Verify census: source outage::" in err
 
 
 def test_two_candidate_artifacts_are_refused_not_guessed(tmp_path):

@@ -198,6 +198,9 @@ def pill_of(row: dict[str, Any]) -> str | None:
 # Reading the records
 # ---------------------------------------------------------------------------
 _FIELDS = tuple(f.name for f in fields(vrecord.Record))
+# Fields added after records were first committed: a record from before carries
+# none of them, and reads them as never learned (``cause``, #807).
+_LATER_FIELDS = ("cause",)
 
 
 def _parse_instant(text: str, where: str, field: str = "verified_at") -> datetime:
@@ -228,7 +231,7 @@ def load_records(directory: Path) -> list[dict[str, Any]]:
                 row = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise LedgerRecordError(f"{where}: not JSON ({exc})") from exc
-            if not isinstance(row, dict) or sorted(row) != sorted(_FIELDS):
+            if not isinstance(row, dict) or set(row) not in (set(_FIELDS), set(_FIELDS) - set(_LATER_FIELDS)):
                 missing = sorted(set(_FIELDS) - set(row)) if isinstance(row, dict) else list(_FIELDS)
                 extra = sorted(set(row) - set(_FIELDS)) if isinstance(row, dict) else []
                 raise LedgerRecordError(f"{where}: not a verification record (missing {missing}, unknown {extra})")

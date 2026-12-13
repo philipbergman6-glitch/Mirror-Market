@@ -366,12 +366,13 @@ def grade(sitting: Sitting, typed: dict[str, float | str], *, initials: str, now
             "delta_native": None, "delta_usd_mt": None, "tolerance": None, "threshold": None, "band": None,
             "tolerance_version": tol.stamp, "result": "not checked", "material": None, "disposition": None,
             "explanation": None, "owner": None, "issue": None, "verifier": f"human ({initials})",
-            "verified_at": verified_at, "publisher": PUBLISHER,
+            "verified_at": verified_at, "publisher": PUBLISHER, "cause": None,
         }
         base.update(fields)
         return record.Record(**base)
 
-    records = [make(series=series, result="not checked", explanation=f"page could not be read: {why}")
+    records = [make(series=series, result="not checked", cause="page unreadable",
+                    explanation=f"page could not be read: {why}")
                for series, why in sitting.unread]
     if not sitting.closes and not records:
         return [make(series=SERIES_CRUSH_UNREAD, result="nothing to verify",
@@ -382,7 +383,9 @@ def grade(sitting: Sitting, typed: dict[str, float | str], *, initials: str, now
                  "observation_date": close.session, "contract_or_window": close.contract}
         answer = typed[close.contract]
         if isinstance(answer, str):
-            records.append(make(**shown, result="not checked", explanation=f"not read at the sitting: {answer}"))
+            # #807: the person did not read it (whatever they typed as the reason): their step, not the source's.
+            records.append(make(**shown, result="not checked", cause="human step not run",
+                                explanation=f"not read at the sitting: {answer}"))
             continue
         records.append(_graded(make, shown, close, root, answer, tol, block, pre_final=sitting.pre_final,
                                edition=sitting.site_edition))

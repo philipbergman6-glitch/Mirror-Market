@@ -5409,6 +5409,12 @@ RELIABILITY_WINDOW_SESSIONS = 30
 # relayed to the rolling `ci-dead-source` issue. Sessions, never runs: one
 # morning's seven retries would otherwise call a blip dead.
 DEAD_SOURCE_SESSIONS = 3
+# The dead-check relay (AL15 #771, scripts/ci_dead_check.py) reuses that count
+# for a verification number, but not consecutively: owner 2026-12-13 (#807) —
+# `not checked` on DEAD_SOURCE_SESSIONS of its last DEAD_CHECK_WINDOW_SESSIONS
+# sessions is dead, so a pass between outages (a cached copy, #811) no longer
+# resets it. A layer's dead-source streak above stays consecutive.
+DEAD_CHECK_WINDOW_SESSIONS = 5
 # The A11 thresholds (§3 T1–T4). Pre-buyer and owner-revisable at A12, the
 # same status as the basket. Reported in the manifest beside the figures they
 # judge — never a pass/fail gate on a CI run (A9 bar: drift is reported, never
