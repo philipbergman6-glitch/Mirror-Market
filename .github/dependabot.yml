@@ -33,6 +33,10 @@ updates:
     groups:
       # One group holds every pip dependency, so pillow and pdfplumber
       # (0.11.11 needs Pillow>=13) always move in the same PR.
+      # No `update-types` here: requirements.txt holds ranges (`~=`), not
+      # pins, so dependabot has no current version to classify a bump as
+      # major/minor/patch and an update-types rule matches nothing; the
+      # 2026-12-13 run logged "Nothing to update for Dependency Group:
+      # 'pip-all'" and fell back to one PR per package. Name-only = every bump.
       pip-all:
         patterns: ["*"]
-        update-types: ["major", "minor", "patch"]
