@@ -155,7 +155,7 @@ def check(
             "material": None, "disposition": None, "explanation": None, "owner": None, "issue": None,
             "verifier": verifier,
             "verified_at": now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-            "publisher": PUBLISHER,
+            "publisher": PUBLISHER, "cause": None,
         }
         defaults.update(fields)
         return record.Record(**defaults)
@@ -164,11 +164,12 @@ def check(
     try:
         rates = ecb.parse(ecb_document if ecb_document is not None else ecb.fetch(ecb_url))
     except ecb.SourceUnavailable as exc:
-        return [say(explanation=f"{lead}: source down: {exc}")]
+        return [say(cause="source down", explanation=f"{lead}: source down: {exc}")]
     except ecb.EcbDocumentError as exc:
-        return [say(explanation=f"{lead}: source unreadable: {exc}")]
+        return [say(cause="source unreadable", explanation=f"{lead}: source unreadable: {exc}")]
     if not rates.first <= day <= rates.last:
-        return [say(explanation=f"{lead}: the ECB document covers {rates.first}..{rates.last}, not {session}")]
+        return [say(cause="source unreadable",
+                    explanation=f"{lead}: the ECB document covers {rates.first}..{rates.last}, not {session}")]
     own = rates.by_date.get(day, {})
     if "USD" in own and FOREIGN in own:
         return [say(result="nothing to verify", event_class="ordinary", fx_date=session,
@@ -176,7 +177,8 @@ def check(
                                 "session is not an FX-date boundary and no prior-close fallback applies")]
     prior = _prior_fix(rates, day)
     if prior is None:
-        return [say(explanation=f"{lead}: the ECB document carries no USD/{FOREIGN} fix for {session} nor for "
+        return [say(cause="source unreadable",
+                    explanation=f"{lead}: the ECB document carries no USD/{FOREIGN} fix for {session} nor for "
                                 f"the {_SEARCH_DAYS} days before it")]
     prior_day, cross = prior
     gap = (day - prior_day).days
@@ -195,14 +197,18 @@ def check(
     }
     if html is None:
         why = NO_EDITION.format(day=session) if session in SESSIONS else "no edition was handed to the replay"
-        return [say(**known, explanation=f"{facts}. Not checked: the caption itself, because {why}")]
+        # #807: no edition displaying the session can be read: ours, never the ECB's.
+        return [say(**known, cause="edition unavailable",
+                    explanation=f"{facts}. Not checked: the caption itself, because {why}")]
     try:
         legs = _session_legs(html.decode("utf-8"), day)
     except (page.PageReadError, UnicodeDecodeError, ValueError) as exc:
-        return [say(**known, explanation=f"{facts}. Not checked: the page could not be read: {exc}")]
+        return [say(**known, cause="page unreadable",
+                    explanation=f"{facts}. Not checked: the page could not be read: {exc}")]
     if not legs:
-        return [say(**known, explanation=f"{facts}. Not checked: the edition's {page_name} displays no DCE print "
-                                         f"dated {session}")]
+        return [say(**known, cause="edition unavailable",
+                    explanation=f"{facts}. Not checked: the edition's {page_name} displays no DCE print "
+                                f"dated {session}")]
     rows = []
     for label, when, shown in legs:
         fields = {**known, "contract_or_window": f"leg {label}", "displayed_value": shown}

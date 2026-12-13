@@ -252,6 +252,7 @@ def test_a_date_older_than_the_index_is_not_checked(tmp_path, served):
     assert code == 1
     assert {row["result"] for row in rows} == {"not checked"}
     assert "2026-11-25..2026-12-07, not 2026-11-20" in rows[0]["explanation"]
+    assert {row["cause"] for row in rows} == {"source unreadable"}  # #807: DINEM answered, without that date
 
 
 def test_a_listed_circular_served_as_the_empty_shell_is_not_yet_published(tmp_path, served):
@@ -286,6 +287,7 @@ def test_an_unposted_circular_past_its_due_time_is_not_checked_with_the_due_time
     bean = _by_series(rows)["Argentina FOB · Soybeans"]
     assert bean["explanation"].startswith("source stale: the circular dated 2026-12-08 was due by 2026-12-11T15:05Z")
     assert "DINEM's index ends at circular 2115 of 2026-12-07" in bean["explanation"]
+    assert {row["cause"] for row in rows} == {"source stale"}  # #807
 
 
 def test_a_numbering_gap_past_its_due_time_is_not_checked(tmp_path, served):
@@ -296,6 +298,7 @@ def test_a_numbering_gap_past_its_due_time_is_not_checked(tmp_path, served):
     _, rows = _run(tmp_path, _dated(tmp_path, "2026-12-05"), now=datetime(2026, 12, 8, 15, 5, tzinfo=timezone.utc))
     assert {row["result"] for row in rows} == {"not checked"}
     assert "due by 2026-12-08T15:05Z" in rows[0]["explanation"]
+    assert {row["cause"] for row in rows} == {"source stale"}  # #807
 
 
 def test_a_listed_circular_still_an_empty_shell_past_its_due_time_is_not_checked(tmp_path, served):
@@ -306,6 +309,7 @@ def test_a_listed_circular_still_an_empty_shell_past_its_due_time_is_not_checked
     _, rows = _run(tmp_path, _edition(tmp_path), now=datetime(2026, 12, 10, 15, 5, tzinfo=timezone.utc))
     assert {row["result"] for row in rows} == {"not checked"}
     assert "due by 2026-12-10T15:05Z" in rows[0]["explanation"] and "no rows" in rows[0]["explanation"]
+    assert {row["cause"] for row in rows} == {"source stale"}  # #807
 
 
 def test_an_unreachable_dinem_is_not_checked_with_the_reason(tmp_path, monkeypatch):
@@ -317,12 +321,43 @@ def test_an_unreachable_dinem_is_not_checked_with_the_reason(tmp_path, monkeypat
     assert code == 1
     assert len(rows) == 4 and {row["result"] for row in rows} == {"not checked"}
     assert all(row["explanation"].startswith("source down:") for row in rows)
+    assert {row["cause"] for row in rows} == {"source down"}  # #807
+
+
+def test_a_circular_answered_with_another_number_is_source_unreadable(tmp_path, served):
+    documents, _ = served
+    documents[dinem.circular_url("20261207", 2115, 227, 1)] = C2114  # circular 2114 of 2026-12-04
+    _, rows = _run(tmp_path, _edition(tmp_path))
+    assert {row["result"] for row in rows} == {"not checked"}
+    assert all("not 2115 of 2026-12-07" in row["explanation"] for row in rows)
+    assert {row["cause"] for row in rows} == {"source unreadable"}  # #807
+
+
+def test_two_circulars_on_the_shown_date_are_source_unreadable(tmp_path, served):
+    documents, _ = served
+    doubled = tmp_path / "index_doubled.html"
+    doubled.write_bytes(INDEX.read_bytes().replace(b'"04/12/2026","2114"', b'"07/12/2026","2114"'))
+    documents[dinem.INDEX_URL] = doubled
+    _, rows = _run(tmp_path, _edition(tmp_path))
+    assert {row["result"] for row in rows} == {"not checked"}
+    assert all("ambiguous" in row["explanation"] for row in rows)
+    assert {row["cause"] for row in rows} == {"source unreadable"}  # #807
+
+
+def test_an_unreadable_leg_card_is_page_unreadable(tmp_path, served):
+    edition = _edition(tmp_path, ('<div class="mc-label">Soybean Meal</div>',
+                                  '<div class="mc-label">Soybean Meal</div><div class="mc-label">again</div>'))
+    _, rows = _run(tmp_path, edition)
+    unread = [row for row in rows if row["result"] == "not checked"]
+    assert unread and all("could not be read" in row["explanation"] for row in unread)
+    assert {row["cause"] for row in unread} == {"page unreadable"}  # #807
 
 
 def test_a_leg_the_verifier_has_no_position_for_is_not_checked(tmp_path, served):
     edition = _edition(tmp_path, ('<div class="mc-label">Soybean Meal</div>', '<div class="mc-label">Soybean Hulls</div>'))
     _, rows = _run(tmp_path, edition)
     assert _by_series(rows)["Argentina FOB · Soybean Hulls"]["result"] == "not checked"
+    assert _by_series(rows)["Argentina FOB · Soybean Hulls"]["cause"] == "verifier cannot grade"  # #807
 
 
 def test_an_edition_without_the_page_is_a_usage_error(tmp_path, served):

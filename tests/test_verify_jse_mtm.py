@@ -176,6 +176,7 @@ def test_an_overdue_file_that_never_came_is_flagged_stale_never_pending_forever(
     (row,) = rows
     assert code == 1
     assert row["result"] == "not checked" and row["explanation"].startswith("source stale, or no session")
+    assert row["cause"] == "source stale"  # #807
 
 
 def test_a_block_not_labelled_jse_mtm_is_a_label_metadata_fail(tmp_path, served):
@@ -227,6 +228,7 @@ def test_without_an_ecb_rate_a_pass_stands_and_a_discrepancy_is_not_checked(tmp_
     assert row["result"] == "pass" and row["delta_usd_mt"] is None and "not struck" in row["conversion"]
     code, rows = _run(tmp_path / "b", _edition(tmp_path / "b", ("9,387.00 ZAR/MT", "9,397.00 ZAR/MT")))
     assert code == 1 and rows[0]["result"] == "not checked" and "ECB down" in rows[0]["explanation"]
+    assert rows[0]["cause"] == "source down"  # #807: the ECB, the cross's publisher, was down
 
 
 # ---------------------------------------------------------------------------
@@ -239,6 +241,7 @@ def test_a_source_down_is_not_checked(tmp_path, served, monkeypatch):
     monkeypatch.setattr(jse_mtm, "fetch", down)
     code, (row,) = _run(tmp_path, _edition(tmp_path))
     assert code == 1 and row["result"] == "not checked" and row["explanation"].startswith("source down")
+    assert row["cause"] == "source down"  # #807
 
 
 def test_an_archive_file_naming_another_session_is_not_checked(tmp_path, served):
@@ -248,6 +251,7 @@ def test_an_archive_file_naming_another_session_is_not_checked(tmp_path, served)
     code, (row,) = _run(tmp_path, _edition(tmp_path))
     assert code == 1 and row["result"] == "not checked"
     assert "names session 2026-12-04" in row["explanation"]
+    assert row["cause"] == "source unreadable"  # #807
 
 
 def test_an_answer_that_is_neither_a_file_nor_the_no_file_page_is_not_checked(tmp_path, served):
@@ -255,6 +259,7 @@ def test_an_answer_that_is_neither_a_file_nor_the_no_file_page_is_not_checked(tm
     documents[_url(date(2026, 12, 7))] = FIXTURES / "ecb_eurofxref_2026-12-01_07.xml"
     _, (row,) = _run(tmp_path, _edition(tmp_path))
     assert row["result"] == "not checked" and row["explanation"].startswith("source unreadable")
+    assert row["cause"] == "source unreadable"  # #807
 
 
 def test_the_parser_reads_the_domestic_section_never_the_cbot_referenced_contracts():
@@ -274,6 +279,7 @@ def test_the_parser_reads_the_domestic_section_never_the_cbot_referenced_contrac
 def test_an_unreadable_soybean_card_is_not_checked_with_its_reason(tmp_path, served):
     _, (row,) = _run(tmp_path, _edition(tmp_path, ("as of 2026-12-07", "as of 2026-12-07 as of 2026-12-04")))
     assert row["result"] == "not checked" and "2 'as of' dates" in row["explanation"]
+    assert row["cause"] == "page unreadable"  # #807
 
 
 def test_a_contract_roll_on_the_session_is_stated_in_the_event_class(tmp_path, served):

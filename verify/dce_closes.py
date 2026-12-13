@@ -108,7 +108,7 @@ def _base(ctx: _Context, series: str, **fields: Any) -> record.Record:
         "delta_native": None, "delta_usd_mt": None, "tolerance": None, "threshold": None, "band": None,
         "tolerance_version": ctx.tolerances.stamp, "result": "not checked", "material": None,
         "disposition": None, "explanation": None, "owner": None, "issue": None, "verifier": ctx.verifier,
-        "verified_at": ctx.verified_at, "publisher": PUBLISHER,
+        "verified_at": ctx.verified_at, "publisher": PUBLISHER, "cause": None,
     }
     defaults.update(fields)
     return record.Record(**defaults)
@@ -169,12 +169,14 @@ def _rates(ctx: _Context) -> ecb.ReferenceRates:
     return ctx.rates
 
 
-def _source_problem(exc: Exception) -> str:
+def _source_problem(exc: Exception) -> dict[str, str]:
+    """The not-checked fields for a DCE source that could not be had: its typed cause (#807) and reason."""
     if isinstance(exc, dce.NoBrowser):
-        kind = "verifier setup"  # our missing Chrome, never blamed on DCE
-    else:
-        kind = "source down" if isinstance(exc, dce.SourceUnavailable) else "source unreadable"
-    return f"{kind}: {exc}"
+        # Our missing Chrome, never blamed on DCE.
+        return {"cause": "verifier cannot grade", "explanation": f"verifier setup: {exc}"}
+    if isinstance(exc, dce.SourceUnavailable):
+        return {"cause": "source down", "explanation": f"source down: {exc}"}
+    return {"cause": "source unreadable", "explanation": f"source unreadable: {exc}"}
 
 
 def _session(ctx: _Context, leg: page.PriceLeg, variety: str, last: date, fields: dict[str, Any]
@@ -184,7 +186,7 @@ def _session(ctx: _Context, leg: page.PriceLeg, variety: str, last: date, fields
     fields = {**fields, "source_url": ctx.source.url_for(variety, day) if ctx.source else None,
               "source_vintage": f"trade date {day}; {dce.VINTAGE_NOTE}"}
     if day > last and ctx.checked_at >= due_by(day):
-        return _base(ctx, leg.series, **fields, result="not checked",
+        return _base(ctx, leg.series, **fields, result="not checked", cause="source stale",
                      explanation=f"source stale: DCE's last published trade date is {last}, but {day}, the date "
                                  f"the page shows, was due by {_utc(due_by(day))}; a frozen source, or DCE held "
                                  f"no session on {day}, which a last trade date before it cannot show")
@@ -195,7 +197,7 @@ def _session(ctx: _Context, leg: page.PriceLeg, variety: str, last: date, fields
     try:
         quotes = _quotes(ctx, variety, day)
     except (dce.SourceUnavailable, dce.DceDocumentError) as exc:
-        return _base(ctx, leg.series, **fields, result="not checked", explanation=_source_problem(exc))
+        return _base(ctx, leg.series, **fields, result="not checked", **_source_problem(exc))
     if not quotes.quotes:
         return _base(ctx, leg.series, **fields, result="metadata fail", material=True, disposition="unexplained",
                      explanation=f"wrong date: the page dates this print {day}, but DCE's dayQuotes for {day} "
@@ -208,7 +210,8 @@ def _grade_block01(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Reco
     try:
         variety = dce.VARIETIES[dce.variety_of_label(leg.series)]
     except ValueError as exc:
-        return _base(ctx, leg.series, **fields, result="not checked", explanation=f"page unreadable: {exc}")
+        return _base(ctx, leg.series, **fields, result="not checked", cause="page unreadable",
+                     explanation=f"page unreadable: {exc}")
     session = _session(ctx, leg, variety.code, last, fields)
     if isinstance(session, record.Record):
         return session
@@ -216,7 +219,7 @@ def _grade_block01(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Reco
     allowance = ctx.tolerances.native_allowance(ctx.block, leg.figure.decimals)
     closes = [q for q in session.quotes if q.close is not None]
     if not closes:
-        return _base(ctx, leg.series, **fields, result="not checked",
+        return _base(ctx, leg.series, **fields, result="not checked", cause="source unreadable",
                      explanation=f"DCE's dayQuotes for {variety.code} on {day} print no close for any contract")
     matches = [q for q in closes if within(value - (q.close or 0.0), allowance)]
     target = matches[0] if matches else min(closes, key=lambda q: (abs(value - (q.close or 0.0)),
@@ -276,7 +279,8 @@ def _grade_crush_leg(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Re
     try:
         variety = dce.VARIETIES[dce.variety_of_contract(leg.contract)]
     except ValueError as exc:
-        return _base(ctx, leg.series, **fields, result="not checked", explanation=f"page unreadable: {exc}")
+        return _base(ctx, leg.series, **fields, result="not checked", cause="page unreadable",
+                     explanation=f"page unreadable: {exc}")
     session = _session(ctx, leg, variety.code, last, fields)
     if isinstance(session, record.Record):
         return session
@@ -289,17 +293,19 @@ def _grade_crush_leg(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Re
                      explanation=f"wrong contract: the page names {leg.contract}, but DCE's dayQuotes for {day} "
                                  f"list no {contract} (listed: {', '.join(session.by_contract)})")
     if quote.close is None:
-        return _base(ctx, leg.series, **fields, result="not checked",
+        return _base(ctx, leg.series, **fields, result="not checked", cause="source unreadable",
                      explanation=f"DCE printed no close for {contract} on {day}")
     fx_day = date.fromisoformat(leg.fx_date)
     try:
         rates = _rates(ctx)
     except (ecb.SourceUnavailable, ecb.EcbDocumentError) as exc:
+        down = isinstance(exc, ecb.SourceUnavailable)
         return _base(ctx, leg.series, **fields, result="not checked",
+                     cause="source down" if down else "source unreadable",
                      explanation=f"the ECB cross that converts the DCE close could not be read: {exc}")
     legs = rates.by_date.get(fx_day, {})
     if "USD" not in legs or "CNY" not in legs:
-        return _base(ctx, leg.series, **fields, result="not checked",
+        return _base(ctx, leg.series, **fields, result="not checked", cause="source unreadable",
                      explanation=f"the ECB document has no USD/CNY fix for the FX date {fx_day} the block "
                                  f"states (covers {rates.first}..{rates.last}); stratum 6 grades the rate's date")
     usd, cny = legs["USD"], legs["CNY"]
@@ -331,7 +337,7 @@ def _grade_crush_leg(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Re
 def _grade_all(ctx: _Context, reading: page.DceReading) -> list[record.Record]:
     legs = reading.legs
     last: date | None = None
-    problem: str | None = None
+    problem: dict[str, str] | None = None
     if legs:
         try:
             assert ctx.source is not None
@@ -344,13 +350,14 @@ def _grade_all(ctx: _Context, reading: page.DceReading) -> list[record.Record]:
             records.append(_base(ctx, block.series, result="nothing to verify", explanation=block.withheld))
             continue
         if block.unreadable is not None:
-            records.append(_base(ctx, block.series, result="not checked",
+            records.append(_base(ctx, block.series, result="not checked", cause="page unreadable",
                                  explanation=f"page unreadable: {block.unreadable}"))
             continue
         for leg in block.legs:
             if problem is not None or last is None:
                 records.append(_base(ctx, leg.series, **_leg_fields(leg), result="not checked",
-                                     explanation=problem or "no DCE source"))
+                                     **(problem or {"cause": "verifier cannot grade",
+                                                    "explanation": "no DCE source"})))
             elif leg.block == "price":
                 records.append(_grade_block01(ctx, leg, last))
             else:
@@ -398,7 +405,8 @@ def check(
     try:
         reading = page.read_dce_legs(html.decode("utf-8"))
     except (page.PageReadError, UnicodeDecodeError) as exc:
-        return [_base(ctx, SERIES, result="not checked", explanation=f"page could not be read: {exc}")]
+        return [_base(ctx, SERIES, result="not checked", cause="page unreadable",
+                      explanation=f"page could not be read: {exc}")]
     ctx.site_edition = reading.site_edition
     opened: dce.Source | None = None
     if ctx.source is None and reading.legs:

@@ -81,11 +81,13 @@ def test_a_total_shown_without_the_assumption_stack_is_not_checked(tmp_path):
     ))
     assert got.result == "not checked"
     assert "section-inputs" in got.explanation
+    assert got.cause == "page unreadable"  # #807: the landed stack is our page, never a source's
 
 
 def test_a_page_without_the_landed_sections_is_not_checked(tmp_path):
     got = _check(tmp_path, ('id="section-waterfall"', 'id="section-elsewhere"'))
     assert got.result == "not checked" and "section-waterfall" in got.explanation
+    assert got.cause == "page unreadable"
 
 
 def test_a_blank_landed_cell_is_unreadable_never_counted_as_n_a(tmp_path):
@@ -181,6 +183,14 @@ def test_a_rung_whose_assumption_section_08_does_not_list_is_not_checked(tmp_pat
     got = _route(rows, US_GULF)
     assert got.result == "not checked" and got.source_value is None
     assert "fixture.elevation.unlisted" in got.explanation and "section 08" in got.explanation
+    assert got.cause == "page unreadable"
+
+
+def test_an_edition_without_the_origins_page_is_not_checked_on_the_page(tmp_path):
+    edition = tmp_path / "edition"
+    edition.mkdir()
+    (got,) = landed.check(edition, now=NOW)
+    assert (got.result, got.cause) == ("not checked", "page unreadable")
 
 
 def test_a_rung_citing_another_components_assumption_is_a_metadata_fail(tmp_path):
@@ -210,6 +220,7 @@ def test_a_decision_cell_with_no_waterfall_total_is_not_checked(tmp_path):
                               '<span class="lbl">Landed — not computed</span>\n<span class="amt muted">n/a</span>'))
     loud = [r for r in rows if r.result == "not checked"]
     assert len(loud) == 1 and "$569.9" in loud[0].explanation
+    assert loud[0].cause == "page unreadable"
 
 
 # --- the locator -----------------------------------------------------------------------
@@ -217,6 +228,7 @@ def test_a_decision_cell_with_no_waterfall_total_is_not_checked(tmp_path):
 def test_a_listed_block_with_a_total_that_lost_its_locator_is_not_checked(tmp_path):
     (got,) = _costed(tmp_path, (' data-verify-figure="landed-total"', ""))
     assert got.result == "not checked" and "locator" in got.explanation
+    assert got.cause == "page unreadable"
 
 
 def test_the_verifiers_own_stack_matches_the_products(tmp_path):
@@ -275,6 +287,7 @@ def test_a_window_with_no_row_and_no_reason_is_unreadable(tmp_path):
 def test_a_rate_rung_with_no_day_count_is_unreadable_never_zero_financing(tmp_path):
     got = _route(_costed(tmp_path, ("0.065 rate_per_annum × 45d", "0.065 rate_per_annum")), ARGENTINA)
     assert got.result == "not checked" and "day count" in got.explanation
+    assert got.cause == "page unreadable"
 
 
 def test_a_stack_table_whose_headers_drift_is_unreadable_never_an_empty_stack(tmp_path):
@@ -286,6 +299,7 @@ def test_an_unparseable_decision_cell_leaves_the_route_not_checked(tmp_path):
     got = _route(_costed(tmp_path, ('<td class="num strong">$569.9</td>', '<td class="num strong">about 570</td>')),
                  ARGENTINA)
     assert got.result == "not checked" and "about 570" in got.explanation
+    assert got.cause == "page unreadable"
 
 
 # The origins page's own empty state (app/templates/origins.html.j2), as a section renders it with no data.

@@ -32,6 +32,12 @@ the check's own tag from the page, then a contract roll, a window change or a
 prior-close FX date read against the series' newest earlier session among the
 records already written (this run's ``out``, then the roots ``run`` is handed).
 
+Every ``not checked`` record carries a typed ``cause`` (#807,
+``record.CAUSES``). One whose cause is the source's (``record.SOURCE_CAUSES``:
+down, unreadable, stale, moved on) is the publisher's outage, not ours: the
+census reports it (``source_outages``) and stays green, and the dead-check
+relay (AL15 #771) escalates a streak. Any other cause, or a crash, fails it.
+
 A ``not yet published`` record is not a failure: the publisher has not posted,
 and the workflow retries it until the check's ``retry_cap`` (counted from the
 edition's publication) runs out; the last record then stands (spec #639).
@@ -40,8 +46,10 @@ Run it::
 
     python -m verify census --edition DIR [--check fx-cny] [--out DIR] [--ledger-edition L-…]
 
-Exit status: 0 when every check graded every number; 1 when any record is
-``not checked``; 2 on a usage error (an unknown check), before any record.
+Exit status: 0 when every check graded every number, or left one ``not
+checked`` only for its source's cause (said on stdout); 1 when a check crashed
+or a number is ``not checked`` for any other cause; 2 on a usage error (an
+unknown check), before any record.
 """
 
 from __future__ import annotations
@@ -82,7 +90,6 @@ from verify import (
 
 SCRIPT = "verify/census.py"
 DEFAULT_OUT = Path("verification/records")
-FAILING_RESULTS = frozenset({"not checked"})
 
 RunCheck = Callable[[Path, datetime, "str | None"], list[record.Record]]
 
@@ -352,11 +359,26 @@ class Outcome:
     results: tuple[str, ...]
     crashed: str | None  # the reason when the check did not run to completion
     skipped: str | None = None  # the reason when the edition predates the check
+    unchecked: tuple[str, ...] = ()  # the cause of each ``not checked`` record, in order (#807)
 
 
 def failed(outcomes: Sequence[Outcome]) -> bool:
-    """True when any number went unchecked: the workflow must go red."""
-    return any(o.crashed is not None or FAILING_RESULTS.intersection(o.results) for o in outcomes)
+    """True when a check crashed or a number went unchecked for a cause of ours: the workflow must go red.
+
+    A number unchecked for its source's cause alone is not a failure (#807): ``source_outages``.
+    """
+    return any(o.crashed is not None or any(c not in record.SOURCE_CAUSES for c in o.unchecked) for o in outcomes)
+
+
+def source_outages(outcomes: Sequence[Outcome]) -> dict[str, dict[str, int]]:
+    """Per check, how many numbers went unchecked for each of the source's causes (#807)."""
+    found: dict[str, dict[str, int]] = {}
+    for o in outcomes:
+        for cause in o.unchecked:
+            if cause in record.SOURCE_CAUSES:
+                counts = found.setdefault(o.check, {})
+                counts[cause] = counts.get(cause, 0) + 1
+    return found
 
 
 def _stamp(now: datetime) -> str:
@@ -415,7 +437,7 @@ def _tier_kind_version(check: Check) -> tuple[str, str | None, str]:
 
 
 def _not_checked(
-    check: Check, edition: Path | None, reason: str, *, now: datetime, ledger_edition: str | None
+    check: Check, edition: Path | None, cause: str, reason: str, *, now: datetime, ledger_edition: str | None
 ) -> record.Record:
     site_edition, sha256 = _page_facts(edition, check.page)
     tier, kind, version = _tier_kind_version(check)
@@ -426,9 +448,9 @@ def _not_checked(
         tier=tier, kind=kind, source_identity=check.source_identity, source_url=check.source_url,
         source_vintage=None, transport=check.transport, source_value=None, source_unit=None, conversion=None,
         delta_native=None, delta_usd_mt=None, tolerance=None, threshold=None, band=None,
-        tolerance_version=version, result="not checked", material=None, disposition=None, explanation=reason,
-        owner=None, issue=None, verifier=identity.verifier_identity(SCRIPT), verified_at=_stamp(now),
-        publisher=check.publisher,
+        tolerance_version=version, result="not checked", material=None, disposition=None,
+        explanation=f"{cause}: {reason}", owner=None, issue=None, verifier=identity.verifier_identity(SCRIPT),
+        verified_at=_stamp(now), publisher=check.publisher, cause=cause,
     )
 
 
@@ -438,7 +460,11 @@ def _write(records: list[record.Record], check: Check, *, out: Path, now: dateti
 
 
 def _outcome(check: Check, path: Path, records: list[record.Record], crashed: str | None) -> Outcome:
-    return Outcome(check=check.name, path=path, results=tuple(r.result for r in records), crashed=crashed)
+    unchecked = [r.cause for r in records if r.result == "not checked"]
+    if None in unchecked:  # record.write refuses these first; never read a gap as one of ours or the source's
+        raise record.RecordError(f"{check.name}: a not checked record without its cause")
+    return Outcome(check=check.name, path=path, results=tuple(r.result for r in records), crashed=crashed,
+                   unchecked=tuple(c for c in unchecked if c is not None))
 
 
 def run(
@@ -478,7 +504,7 @@ def run(
             path = _write(written, check, out=out, now=now, label=label)
         except Exception as exc:  # noqa: BLE001 — any crash becomes a stated record, never a gap
             crashed = "".join(traceback.format_exception_only(type(exc), exc)).strip()
-            written = [_not_checked(check, edition, f"verifier crashed: {crashed}", now=now,
+            written = [_not_checked(check, edition, "verifier crashed", crashed, now=now,
                                     ledger_edition=ledger_edition)]
             path = _write(written, check, out=out, now=now, label=label)
         outcomes.append(_outcome(check, path, written, crashed))
@@ -497,7 +523,7 @@ def unavailable(
     """An edition that cannot be read at all: one ``not checked`` record per check."""
     outcomes = []
     for check in checks:
-        records = [_not_checked(check, None, f"edition unavailable: {reason}", now=now, ledger_edition=ledger_edition)]
+        records = [_not_checked(check, None, "edition unavailable", reason, now=now, ledger_edition=ledger_edition)]
         outcomes.append(_outcome(check, _write(records, check, out=out, now=now, label=label), records, None))
     return outcomes
 
@@ -535,4 +561,6 @@ def main(argv: Sequence[str] | None = None, *, now: datetime | None = None) -> i
         counts = {result: outcome.results.count(result) for result in dict.fromkeys(outcome.results)}
         crashed = f" · crashed: {outcome.crashed}" if outcome.crashed else ""
         print(f"{outcome.check}: {counts}{crashed} → {outcome.path}")
+    for check, causes in source_outages(outcomes).items():
+        print(f"{check}: source outage, not ours · " + ", ".join(f"{n} not checked ({c})" for c, n in causes.items()))
     return 1 if failed(outcomes) else 0

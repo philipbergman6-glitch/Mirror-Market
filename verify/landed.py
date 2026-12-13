@@ -530,18 +530,20 @@ def _grade(ctx: _Context, route: Route) -> record.Record:
         if ctx.decision is not None:
             problems += _decision_problems(route, total, total_decimals, ctx.decision)
     except page.PageReadError as exc:
-        return say(explanation=f"route unreadable: {exc}")
+        return say(cause="page unreadable", explanation=f"route unreadable: {exc}")
     if problems or origin is None:
         return say(result="metadata fail", material=True, disposition="unexplained", explanation="; ".join(problems))
     unlisted = [f"{r.label} cites {r.assumption_id or 'no assumption'}" for r in rungs
                 if r.assumption_id not in ctx.stack]
     if unlisted:
-        return say(explanation=(f"cannot recompute from the public stack: {'; '.join(unlisted)}, which section 08 "
+        return say(cause="page unreadable",
+                   explanation=(f"cannot recompute from the public stack: {'; '.join(unlisted)}, which section 08 "
                                 "does not list among the entered assumptions"))
     undated = [f"{r.label} cites {held.id} ({held.value_text})" for r in rungs
                if (held := ctx.stack[r.assumption_id or ""]).unit == UNIT_RATE and held.days is None]
     if undated:
-        return say(explanation=f"cannot recompute: {'; '.join(undated)}, a rate per annum with no day count")
+        return say(cause="page unreadable",
+                   explanation=f"cannot recompute: {'; '.join(undated)}, a rate per annum with no day count")
     unchecked = "; section 01 is withheld, so its landed cells are not cross-checked" if ctx.decision is None else ""
 
     done = _recompute(origin, rungs, ctx.stack)
@@ -609,10 +611,13 @@ def check(
         "band": None, "tolerance_version": tol.stamp, "result": "not checked", "material": None,
         "disposition": None, "explanation": None, "owner": None, "issue": None, "verifier": verifier,
         "verified_at": now.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "publisher": None,
+        "publisher": None, "cause": None,
     }
+    # #807: stratum 8 has no publisher; every number not checked is the page's own gap
+    # (its sections, its locators, its entered assumption stack), never a source's.
+    page_gap = {"cause": "page unreadable"}
     if html is None:
-        return [record.Record(**fields | {"explanation": f"the edition has no {page_name}"})]
+        return [record.Record(**fields | page_gap | {"explanation": f"the edition has no {page_name}"})]
     try:
         soup = BeautifulSoup(html.decode("utf-8"), "html.parser")
         fields["site_edition"] = page.site_edition(soup)
@@ -627,7 +632,7 @@ def check(
             # (a quiet ingest, each window saying so); beside a listed route it is a lost section.
             raise page.PageReadError("section 03 renders no waterfall total")
     except (page.PageReadError, UnicodeDecodeError) as exc:
-        return [record.Record(**fields | {"explanation": f"page unreadable: {exc}"})]
+        return [record.Record(**fields | page_gap | {"explanation": f"page unreadable: {exc}"})]
 
     shown = [r for r in routes if r.displayed]
     cells = [(w, c) for w, cs in (decision.cells.items() if decision else ()) for c in cs if c.text not in NOT_SHOWN]
@@ -645,7 +650,7 @@ def check(
         stack = _read_stack(_section(soup, "section-inputs"))
     except page.PageReadError as exc:
         what = [f"{r.label} {r.total_text}" for r in shown] + [f"{c.label} {c.text}" for _, c in cells]
-        return [record.Record(**fields | {"explanation": (
+        return [record.Record(**fields | page_gap | {"explanation": (
             f"a landed total is displayed ({'; '.join(what[:3])}{' …' if len(what) > 3 else ''}) but the assumption "
             f"stack it is recomputed against cannot be read: {exc}")})]
 
@@ -655,7 +660,7 @@ def check(
     totals = {(r.window, r.label) for r in shown}
     for window, cell in cells:
         if (window, cell.label) not in totals:
-            out.append(record.Record(**fields | {
+            out.append(record.Record(**fields | page_gap | {
                 "contract_or_window": f"{cell.label}, window {window}", "displayed_value": cell.text.removeprefix("$"),
                 "displayed_unit": "USD/MT",
                 "explanation": (f"section 01 shows a landed {cell.text} for {cell.label} in window {window}, but its "
@@ -663,6 +668,6 @@ def check(
     for window, line in verdicts.items():
         ranked = [c for c in (decision.cells.get(window, []) if decision else []) if c.rank == "1"]
         if not any(c.text not in NOT_SHOWN for c in ranked):
-            out.append(record.Record(**fields | {"explanation": (
+            out.append(record.Record(**fields | page_gap | {"explanation": (
                 f"section 01's verdict in window {window} reads {line!r}, but no ranked route shows a landed cell")}))
     return out

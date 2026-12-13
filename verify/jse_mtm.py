@@ -376,6 +376,14 @@ class _Fx:
     day: date
 
 
+@dataclass(frozen=True)
+class _Unread:
+    """A source document that could not be had: why, and its typed cause (``record.CAUSES``, #807)."""
+
+    cause: str
+    why: str
+
+
 @dataclass
 class _Context:
     page: str
@@ -387,17 +395,17 @@ class _Context:
     verified_at: str
     ledger_edition: str | None
     checked_at: datetime
-    files: dict[date, MtmFile | NoFile | str] = field(default_factory=dict)  # str: why it could not be read
-    rates: ecb.ReferenceRates | str | None = None
+    files: dict[date, MtmFile | NoFile | _Unread] = field(default_factory=dict)
+    rates: ecb.ReferenceRates | _Unread | None = None
 
-    def file(self, day: date) -> MtmFile | NoFile | str:
+    def file(self, day: date) -> MtmFile | NoFile | _Unread:
         if day not in self.files:
             try:
                 self.files[day] = parse(fetch(archive_url(day)))
             except SourceUnavailable as exc:
-                self.files[day] = f"source down: {exc}"
+                self.files[day] = _Unread("source down", f"source down: {exc}")
             except XlsDocumentError as exc:
-                self.files[day] = f"source unreadable: {archive_url(day)}: {exc}"
+                self.files[day] = _Unread("source unreadable", f"source unreadable: {archive_url(day)}: {exc}")
         return self.files[day]
 
     def previous_session(self, day: date) -> MtmFile | str | None:
@@ -407,26 +415,29 @@ class _Context:
             if earlier.weekday() >= 5:
                 continue  # SAFEX does not trade weekends
             got = self.file(earlier)
-            if isinstance(got, str):
-                return f"{earlier}: {got}"
+            if isinstance(got, _Unread):
+                return f"{earlier}: {got.why}"
             if isinstance(got, MtmFile):
                 return got if got.session == earlier else f"{earlier}: the file names session {got.session}"
         return None
 
-    def fx(self, day: date) -> _Fx | str:
+    def fx(self, day: date) -> _Fx | _Unread:
         if self.rates is None:
             try:
                 self.rates = ecb.parse(ecb.fetch(ecb.HIST_90D_URL))
-            except (ecb.SourceUnavailable, ecb.EcbDocumentError) as exc:
-                self.rates = f"ECB rates unavailable: {exc}"
-        if isinstance(self.rates, str):
+            except ecb.SourceUnavailable as exc:
+                self.rates = _Unread("source down", f"ECB rates unavailable: {exc}")
+            except ecb.EcbDocumentError as exc:
+                self.rates = _Unread("source unreadable", f"ECB rates unavailable: {exc}")
+        if isinstance(self.rates, _Unread):
             return self.rates
         for back in range(FX_PRIOR_CAP_DAYS + 1):
             fix = self.rates.by_date.get(day - timedelta(days=back))
             if fix and "USD" in fix and "ZAR" in fix:
                 return _Fx(usd_per_zar=fix["USD"] / fix["ZAR"], day=day - timedelta(days=back))
-        return (f"no ECB USD and ZAR fix from {day - timedelta(days=FX_PRIOR_CAP_DAYS)} to {day} "
-                f"(document covers {self.rates.first}..{self.rates.last})")
+        return _Unread("source unreadable",
+                       f"no ECB USD and ZAR fix from {day - timedelta(days=FX_PRIOR_CAP_DAYS)} to {day} "
+                       f"(document covers {self.rates.first}..{self.rates.last})")
 
 
 def verifier_identity() -> str:
@@ -486,6 +497,7 @@ def _base(ctx: _Context, card: Card | None, **fields: Any) -> record.Record:
         "verifier": ctx.verifier,
         "verified_at": ctx.verified_at,
         "publisher": PUBLISHER,
+        "cause": None,
     }
     defaults.update(fields)
     return record.Record(**defaults)
@@ -501,10 +513,10 @@ def _vintage(file: MtmFile) -> str:
             f"{VINTAGE_NOTE}")
 
 
-def _sized(ctx: _Context, card: Card, delta: float) -> dict[str, Any] | str:
+def _sized(ctx: _Context, card: Card, delta: float) -> dict[str, Any] | _Unread:
     """The USD/MT fields of a delta, or why it cannot be sized."""
     fx = ctx.fx(date.fromisoformat(card.as_of))
-    if isinstance(fx, str):
+    if isinstance(fx, _Unread):
         return fx
     prior = "" if fx.day.isoformat() == card.as_of else f", a prior fix {fx.day} (A1, at most {FX_PRIOR_CAP_DAYS} days)"
     return {
@@ -517,8 +529,8 @@ def _sized(ctx: _Context, card: Card, delta: float) -> dict[str, Any] | str:
 
 def _sized_or_none(ctx: _Context, card: Card, delta: float) -> dict[str, Any]:
     sized = _sized(ctx, card, delta)
-    if isinstance(sized, str):
-        return {"conversion": f"none in ZAR/MT: compared as printed; USD/MT effect not struck: {sized}"}
+    if isinstance(sized, _Unread):
+        return {"conversion": f"none in ZAR/MT: compared as printed; USD/MT effect not struck: {sized.why}"}
     return sized
 
 
@@ -548,8 +560,8 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
                                          "headline month cannot be checked")
     shown = date.fromisoformat(card.as_of)
     got = ctx.file(shown)
-    if isinstance(got, str):
-        return _base(ctx, card, explanation=got)
+    if isinstance(got, _Unread):
+        return _base(ctx, card, explanation=got.why, cause=got.cause)
     if isinstance(got, NoFile):
         due = due_by(shown)
         if ctx.checked_at < due:
@@ -570,10 +582,11 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
         return _base(ctx, card, explanation=(
             f"source stale, or no session: the JSE archive holds no file for {shown} past its due time "
             f"({_utc(due)}), and the displayed value is not the "
-            f"previous session's mark" + (f"; {unread}" if unread else "")))
+            f"previous session's mark" + (f"; {unread}" if unread else "")), cause="source stale")
     if got.session != shown:
         return _base(ctx, card, explanation=(
-            f"source identity: the archive's file for {shown} names session {got.session} in its own header"))
+            f"source identity: the archive's file for {shown} names session {got.session} in its own header"),
+            cause="source unreadable")
 
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, PRODUCT)
     allowance = ctx.tolerances.native_allowance(ctx.block, card.decimals)
@@ -581,7 +594,8 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
     found = {"source_vintage": _vintage(got), "threshold": threshold}
     if headline is None:
         return _base(ctx, card, **found, explanation=(
-            f"the {shown} file states no open interest for any month, so the headline month cannot be named"))
+            f"the {shown} file states no open interest for any month, so the headline month cannot be named"),
+            cause="source unreadable")
     delta = card.value - headline.mtm
     graded = {**found, "source_value": headline.mtm, "delta_native": round(delta, 6)}
     others = [m for m in got.months.values() if m.code != headline.code and within(card.value - m.mtm, allowance)]
@@ -607,7 +621,7 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
     if within(delta, allowance):
         return _base(ctx, card, **graded, **_sized_or_none(ctx, card, delta), result="pass", material=False)
     sized = _sized(ctx, card, delta)
-    if not isinstance(sized, str):
+    if not isinstance(sized, _Unread):
         graded.update(sized)
     if others:
         return _metadata_fail(ctx, card, f"wrong contract: the displayed value misses the {headline.code} MTM "
@@ -619,10 +633,10 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
                        f"({headline.mtm:g}) and equals its {previous.session} MTM "
                        f"({previous.months[headline.code].mtm:g}), a carried-forward mark re-stamped {shown}",
             **graded)
-    if isinstance(sized, str):
-        return _base(ctx, card, **graded, explanation=(
+    if isinstance(sized, _Unread):
+        return _base(ctx, card, **graded, cause=sized.cause, explanation=(
             f"a {delta:+g} ZAR/MT difference from the {headline.code} MTM was found, but its USD/MT size cannot "
-            f"be struck to judge materiality: {sized}"))
+            f"be struck to judge materiality: {sized.why}"))
     grade = grade_exact(delta, allowance, [Impact(leg=SERIES, delta_usd_mt=sized["delta_usd_mt"],
                                                   threshold_usd_mt=threshold)])
     where = "above" if grade.material else "within"
@@ -668,10 +682,11 @@ def check(
             return [_base(ctx, None, result="nothing to verify", explanation=empty[1].explanation)]
         reading = read_block(text)
     except (page.PageReadError, UnicodeDecodeError) as exc:
-        return [_base(ctx, None, explanation=f"page could not be read: {exc}")]
+        return [_base(ctx, None, explanation=f"page could not be read: {exc}", cause="page unreadable")]
     ctx.site_edition = reading.site_edition
     return [
-        _base(ctx, None, explanation=f"page could not be read: {card.reason}") if isinstance(card, Unreadable)
+        _base(ctx, None, explanation=f"page could not be read: {card.reason}", cause="page unreadable")
+        if isinstance(card, Unreadable)
         else _grade(ctx, card, reading.kind)
         for card in reading.cards
     ]

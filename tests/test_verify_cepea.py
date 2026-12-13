@@ -180,6 +180,7 @@ def test_an_xls_a_day_past_due_is_stale_not_pending(tmp_path):
     for row in rows:
         assert row["result"] == "not checked"
         assert row["explanation"].startswith("source stale:")
+        assert row["cause"] == "source stale"
 
 
 def test_a_card_that_does_not_name_its_indicator_is_not_checked(tmp_path):
@@ -189,6 +190,7 @@ def test_a_card_that_does_not_name_its_indicator_is_not_checked(tmp_path):
     assert code == 1
     unnamed = next(row for row in rows if row["result"] == "not checked")
     assert unnamed["explanation"].startswith("identity unreadable")
+    assert unnamed["cause"] == "page unreadable"
     assert unnamed["displayed_value"] == "2,651.00"
 
 
@@ -198,6 +200,7 @@ def test_a_series_document_titled_for_the_other_indicator_is_not_checked(tmp_pat
     parana = _by_series(rows)["CEPEA/ESALQ Paraná"]
     assert parana["result"] == "not checked"
     assert parana["explanation"].startswith("source identity:")
+    assert parana["cause"] == "source unreadable"
     assert _by_series(rows)["CEPEA/ESALQ Paranaguá"]["result"] == "pass"
 
 
@@ -209,6 +212,7 @@ def test_a_source_that_is_down_writes_not_checked_and_exits_non_zero(tmp_path):
     for row in rows:
         assert row["result"] == "not checked"
         assert row["explanation"].startswith("source down:")
+        assert row["cause"] == "source down"
 
 
 class _Answers:
@@ -256,6 +260,7 @@ def test_a_403_on_every_attempt_is_still_not_checked_with_its_reason(tmp_path, m
     assert code == 1
     assert parana["result"] == "not checked"
     assert parana["explanation"] == f"source down: {_LIVE_URL}: HTTP Error 403: scripted (3 attempts)"
+    assert parana["cause"] == "source down"
 
 
 def test_a_404_is_not_retried(tmp_path, monkeypatch):
@@ -274,6 +279,7 @@ def test_a_challenge_page_in_place_of_the_xls_is_unreadable_not_a_pass(tmp_path)
     parana = _by_series(rows)["CEPEA/ESALQ Paraná"]
     assert parana["result"] == "not checked"
     assert "not an XLS" in parana["explanation"]
+    assert parana["cause"] == "source unreadable"
 
 
 def test_cepeas_value_is_committed_with_its_attribution(tmp_path):

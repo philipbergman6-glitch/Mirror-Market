@@ -281,6 +281,7 @@ def test_a_date_still_unpublished_past_its_due_time_is_not_checked_with_the_due_
         assert rows[series].result == "not checked"
         assert rows[series].explanation.startswith("source stale: DCE's last published trade date is 2026-12-07")
         assert "2026-12-08, the date the page shows, was due by 2026-12-09T07:00Z" in rows[series].explanation
+        assert rows[series].cause == "source stale"  # #807
     assert rows["DCE Soybean No.2"].result == "pass"  # 12-07 is published: graded as before
 
 
@@ -314,6 +315,7 @@ def test_a_source_that_cannot_be_reached_is_not_checked_with_the_reason(tmp_path
     assert [r.series for r in records] == BLOCK_01 + CRUSH
     assert {r.result for r in records} == {"not checked"}
     assert all("anti-bot" in r.explanation for r in records)
+    assert {r.cause for r in records} == {"source down"}  # #807: the publisher's outage, typed
     assert all(r.source_value is None and r.delta_native is None for r in records)
     rows = _by_series(records)
     assert rows["DCE Soybean Meal"].source_url == dce.report_url("m")  # each leg points at its own variety
@@ -334,6 +336,7 @@ def test_no_browser_is_not_checked_not_a_crash(tmp_path):
     assert all("no headless browser" in r.explanation for r in records)
     # The verifier's own missing Chrome is its setup, never filed as DCE being down.
     assert all(r.explanation.startswith("verifier setup") for r in records)
+    assert {r.cause for r in records} == {"verifier cannot grade"}  # #807: ours, red
 
 
 class _FlakyPage:
@@ -376,6 +379,8 @@ def test_an_unreadable_ecb_document_leaves_crush_legs_not_checked_but_grades_blo
     assert {rows[s].result for s in BLOCK_01} == {"pass"}
     assert {rows[s].result for s in CRUSH} == {"not checked"}
     assert all("ECB" in rows[s].explanation for s in CRUSH)
+    assert {rows[s].cause for s in CRUSH} == {"source unreadable"}
+    assert {rows[s].cause for s in BLOCK_01} == {None}  # a graded number has no cause
 
 
 def test_a_withheld_crush_block_has_nothing_to_verify(tmp_path):
@@ -412,6 +417,7 @@ def test_a_rendered_crush_without_locators_is_not_checked(tmp_path):
     records = _check(tmp_path, edit=lambda h: h.replace('data-verify-leg="bean"', ""))
     assert records[-1].result == "not checked"
     assert "locator" in records[-1].explanation
+    assert records[-1].cause == "page unreadable"
 
 
 def test_records_write_and_validate(tmp_path):

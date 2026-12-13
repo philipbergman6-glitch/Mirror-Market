@@ -2,7 +2,8 @@
 
 It is the verifier's output and the ledger page's only input, so the two
 cannot drift apart. Fields are the spec's list, in its order, plus
-``publisher`` (the key the page's attribution line reads).
+``publisher`` (the key the page's attribution line reads) and ``cause`` (why
+a number went ``not checked``, typed, #807).
 
 ``None`` means "not learned / does not apply" and is written as JSON ``null``:
 a pass has no disposition, a ``not checked`` record has no delta. A blank is
@@ -30,6 +31,17 @@ EVENT_CLASSES = ("ordinary", "contract_roll", "window_change", "fx_boundary", "p
 KINDS = ("exact", "band", "recompute")
 TRANSPORTS = ("same document, independent parser", "independent document")
 DISPOSITIONS = ("explained", "unexplained")
+# #807: why a number went ``not checked``, typed so nothing reads it back out of
+# the free-text explanation. The source's side: the publisher was down, answered
+# with nothing the verifier could read the shown number from, still served an
+# issue older than one that was due, or now serves only a newer issue and no
+# transcript of the shown one was kept. Those are the publisher's outage: the
+# census warns and the dead-check relay (AL15 #771) escalates a streak. Every
+# other cause is ours (the page, the verifier, the edition, a person's step)
+# and turns the census red.
+SOURCE_CAUSES = ("source down", "source unreadable", "source stale", "source moved on")
+CAUSES = (*SOURCE_CAUSES, "page unreadable", "verifier cannot grade", "verifier crashed", "edition unavailable",
+          "human step not run")
 _LEDGER_EDITION = re.compile(r"^L-\d{4}-\d{2}-\d{2}-\d+$")
 _VERIFIER = re.compile(r"^(verify/[\w/]+\.py@[0-9a-f]{7,40}(\+dirty|\+tree-unchecked)?|human \([A-Z]{2,4}\))$")
 
@@ -76,6 +88,9 @@ class Record:
     verifier: str
     verified_at: str
     publisher: str | None
+    # #807: one of CAUSES on a ``not checked`` record, else None. None on a
+    # ``not checked`` record means one committed before causes existed: never learned.
+    cause: str | None = None
 
 
 def _validate(record: Record) -> None:
@@ -101,6 +116,9 @@ def _validate(record: Record) -> None:
     if record.result in ("discrepancy", "metadata fail"):
         require(record.material is not None, "a discrepancy must say whether it is material")
         require(record.disposition is not None, "a discrepancy must say explained or unexplained")
+    require(record.cause is None or record.cause in CAUSES, f"cause {record.cause!r} is not one of {CAUSES}")
+    require(record.cause is None or record.result == "not checked",
+            f"a {record.result!r} record has no cause; only a number not checked does")
     if record.result == "metadata fail":
         require(record.material is True, "a metadata fail is material at any delta")
     if record.result in ("pass", RECOMPUTED):
@@ -121,6 +139,10 @@ def write(records: list[Record], directory: Path, name: str) -> Path:
     """Append-only: one new JSONL file per run, never an existing one rewritten."""
     if not records:
         raise RecordError("no records to write")
+    for each in records:
+        if each.result == "not checked" and each.cause is None:
+            raise RecordError(f"{each.series} on {each.page}: a new not checked record names its cause, one of "
+                              f"{CAUSES} (#807)")
     lines = [json.dumps(committed(record), ensure_ascii=False, sort_keys=False) for record in records]
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}.jsonl"

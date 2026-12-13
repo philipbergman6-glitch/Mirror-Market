@@ -37,9 +37,9 @@ BASE = record.Record(
 )
 
 
-def test_the_schema_is_the_spec_field_list_in_order_plus_publisher():
+def test_the_schema_is_the_spec_field_list_in_order_plus_publisher_and_cause():
     names = tuple(f.name for f in fields(record.Record))
-    assert names == (*SPEC_FIELDS, "publisher")
+    assert names == (*SPEC_FIELDS, "publisher", "cause")
 
 
 @pytest.mark.parametrize("publisher", sorted(publishers.PUBLISHER_ATTRIBUTION))
@@ -91,6 +91,9 @@ def test_an_unknown_publisher_is_refused_rather_than_guessed():
     ({"verifier": "claude"}, "verifier"),
     ({"ledger_edition": "2026-12-02"}, "ledger_edition"),
     ({"material": None}, "material"),
+    # #807: a typed cause, from the closed list, and only on a number that went unchecked.
+    ({"result": "not checked", "material": None, "disposition": None, "cause": "flaky"}, "cause"),
+    ({"cause": "source down"}, "cause"),
 ])
 def test_an_invalid_record_is_refused(change, why):
     with pytest.raises(record.RecordError, match=why):
@@ -100,3 +103,31 @@ def test_an_invalid_record_is_refused(change, why):
 def test_a_human_record_names_initials():
     out = record.committed(replace(BASE, verifier="human (PB)"))
     assert out["verifier"] == "human (PB)"
+
+
+# #807: why a number went unchecked is a typed cause, never read back out of free text.
+NOT_CHECKED = replace(BASE, result="not checked", material=None, disposition=None,
+                      explanation="source down: HTTP Error 403", cause="source down")
+
+
+def test_a_not_checked_record_commits_its_cause():
+    assert record.committed(NOT_CHECKED)["cause"] == "source down"
+
+
+def test_a_new_not_checked_record_without_a_cause_is_refused_at_write(tmp_path):
+    with pytest.raises(record.RecordError, match="cause"):
+        record.write([replace(NOT_CHECKED, cause=None)], tmp_path, "x")
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_record_written_before_causes_existed_still_validates():
+    # Records committed before #807 carry no cause key: read back, the cause was never learned.
+    row = record.committed(NOT_CHECKED)
+    del row["cause"]
+    assert record.Record(**row).cause is None
+    record.committed(record.Record(**row))
+
+
+def test_the_source_causes_are_a_named_subset_of_the_causes():
+    assert set(record.SOURCE_CAUSES) == {"source down", "source unreadable", "source stale", "source moved on"}
+    assert set(record.SOURCE_CAUSES) < set(record.CAUSES)

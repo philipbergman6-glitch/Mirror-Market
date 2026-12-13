@@ -66,6 +66,7 @@ def test_without_an_edition_the_caption_is_not_checked_and_the_record_says_exact
     assert (row["page_sha256"], row["site_edition"], row["displayed_value"]) == (None, None, None)
     assert "Not checked: the caption itself, because no edition that displayed a DCE print dated 2025-12-25 can " \
            "be read" in row["explanation"]
+    assert row["cause"] == "edition unavailable"  # #807: no edition to read is ours, never the ECB's
 
 
 def test_a_page_showing_the_required_caption_passes(tmp_path):
@@ -92,6 +93,7 @@ def test_an_edition_that_does_not_display_the_session_is_not_checked(tmp_path):
     (row,) = _check("2026-04-03", _edition(tmp_path, "2025-12-26", "struck at FX 2025-12-24 (2d prior)"))
     assert row["result"] == "not checked"
     assert "displays no DCE print dated 2026-04-03" in row["explanation"]
+    assert row["cause"] == "edition unavailable"
 
 
 def test_a_session_the_ecb_fixed_is_not_a_boundary():
@@ -102,6 +104,7 @@ def test_a_session_the_ecb_fixed_is_not_a_boundary():
 def test_a_session_outside_the_document_is_not_checked():
     (row,) = _check("2024-01-02")
     assert row["result"] == "not checked" and "covers 2025-12-22..2026-04-07" in row["explanation"]
+    assert row["cause"] == "source unreadable"
 
 
 def test_the_cli_replays_the_three_sessions_and_writes_one_records_file(tmp_path, capsys):

@@ -269,6 +269,7 @@ def _base(ctx: _Context, src: _Source, reading: page.FxBlockReading | None, figu
         "material": None,
         "disposition": None,
         "explanation": None,
+        "cause": None,
         "owner": None,
         "issue": None,
         "verifier": ctx.verifier,
@@ -280,9 +281,10 @@ def _base(ctx: _Context, src: _Source, reading: page.FxBlockReading | None, figu
 
 
 def _not_checked(ctx: _Context, src: _Source, reading: page.FxBlockReading | None,
-                 figures: Sequence[page.Figure], reason: str) -> list[record.Record]:
+                 figures: Sequence[page.Figure], cause: str, reason: str) -> list[record.Record]:
     targets: list[page.Figure | None] = list(figures) or [None]
-    return [_base(ctx, src, reading, figure, result="not checked", explanation=reason) for figure in targets]
+    return [_base(ctx, src, reading, figure, result="not checked", cause=cause, explanation=reason)
+            for figure in targets]
 
 
 def _tolerance_text(ctx: _Context, src: _Source, figure: page.Figure) -> tuple[float, str]:
@@ -364,7 +366,7 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
 
     if shown > rates.last and ctx.checked_at >= ecb.due_by(shown):
         due = ecb.due_by(shown).isoformat(timespec="minutes").replace("+00:00", "Z")
-        return _base(ctx, src, reading, figure, **graded, result="not checked",
+        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source stale",
                      source_vintage=f"document ends at reference date {rates.last}; {ecb.VINTAGE_NOTE}",
                      explanation=f"source stale: the ECB document ends at {rates.last}, but the fix for {shown} "
                                  f"was due by {due}; a stale or cached copy, or {shown} had no fix, which a "
@@ -374,7 +376,7 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
                      source_vintage=f"document ends at reference date {rates.last}; {ecb.VINTAGE_NOTE}",
                      explanation=f"the ECB document ends at {rates.last}; the page shows a rate dated {shown}")
     if shown < rates.first:
-        return _base(ctx, src, reading, figure, **graded, result="not checked",
+        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source unreadable",
                      explanation=f"the ECB document covers {rates.first}..{rates.last}, not {shown}")
     cross = _ecb_cross(rates, shown, figure, pair)
     if cross is None:
@@ -461,7 +463,7 @@ def _grade_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
 
     if shown > rates.last and ctx.checked_at >= ptax.due_by(shown):
         due = ptax.due_by(shown).isoformat(timespec="minutes").replace("+00:00", "Z")
-        return _base(ctx, src, reading, figure, **graded, result="not checked",
+        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source stale",
                      source_vintage=f"document ends at bulletin date {rates.last}; {ptax.VINTAGE_NOTE}",
                      explanation=f"source stale: the PTAX document ends at {rates.last}, but the closing bulletin "
                                  f"for {shown} was due by {due}; a stale or cached copy")
@@ -470,7 +472,7 @@ def _grade_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
                      source_vintage=f"document ends at bulletin date {rates.last}; {ptax.VINTAGE_NOTE}",
                      explanation=f"the PTAX document ends at {rates.last}; the page shows a rate dated {shown}")
     if shown < rates.first:
-        return _base(ctx, src, reading, figure, **graded, result="not checked",
+        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source unreadable",
                      explanation=f"the PTAX document covers {rates.first}..{rates.last}, not {shown}")
     value = _ptax_value(rates, shown, figure, pair)
     if value is None:
@@ -546,7 +548,7 @@ def _fx_date_faults(reading: page.FxBlockReading, legs: list[tuple[page.Leg, str
 def _as_metadata_fail(row: record.Record, faults: list[str]) -> record.Record:
     finding = row.explanation or row.result
     return dataclasses.replace(
-        row, result="metadata fail", material=True, disposition="unexplained",
+        row, result="metadata fail", material=True, disposition="unexplained", cause=None,
         explanation=f"wrong FX date (A1): {'; '.join(faults)}. The value check alone read: {row.result} · {finding}",
     )
 
@@ -621,8 +623,9 @@ def check(
     src = _Source(series=pair.series, block=block, publisher=pair.publisher, identity=source_identity(pair),
                   url=ecb_url if pair.publisher == "ecb" else ptax_url)
 
-    def everyone(reading: page.FxBlockReading | None, figures: Sequence[page.Figure], why: str) -> list[record.Record]:
-        return _not_checked(ctx, src, reading, figures, why)
+    def everyone(reading: page.FxBlockReading | None, figures: Sequence[page.Figure], cause: str,
+                 why: str) -> list[record.Record]:
+        return _not_checked(ctx, src, reading, figures, cause, why)
 
     try:
         text = html.decode("utf-8")
@@ -636,15 +639,15 @@ def check(
         figures = list(reading.figures)
         bad_units = [f.unit for f in figures if {f.numerator, f.denominator} != {"USD", pair.foreign}]
         if bad_units:
-            return everyone(reading, figures, f"the {pair.series} block states units {bad_units}, not "
-                                              f"{pair.foreign}/USD")
+            return everyone(reading, figures, "page unreadable",
+                            f"the {pair.series} block states units {bad_units}, not {pair.foreign}/USD")
         bar = _read_bar(soup, pair, figures)
         leg_dates = _read_leg_dates(soup)
     except (page.PageReadError, UnicodeDecodeError, ValueError) as exc:
-        return everyone(None, [], f"page could not be read: {exc}")
+        return everyone(None, [], "page unreadable", f"page could not be read: {exc}")
     if reading.stratum != STRATUM:
-        return everyone(reading, figures, f"the page locates the {pair.series} rate under stratum "
-                                          f"{reading.stratum}, not {STRATUM}")
+        return everyone(reading, figures, "page unreadable",
+                        f"the page locates the {pair.series} rate under stratum {reading.stratum}, not {STRATUM}")
 
     home_legs = [leg for leg in reading.legs if leg.home_unit == f"{pair.foreign}/MT"]
     unshown: page.EmptyState | None = None
@@ -653,19 +656,20 @@ def check(
         try:
             legs_block = page.empty_block(text, LEG_BLOCK)
         except page.PageReadError as exc:
-            return everyone(reading, figures, f"page could not be read: {exc}")
+            return everyone(reading, figures, "page unreadable", f"page could not be read: {exc}")
         if legs_block is None:
-            return everyone(reading, figures, f"no located leg on the page shows a {pair.foreign}/MT print, so "
-                                              "the USD/MT effect of a delta cannot be computed")
+            return everyone(reading, figures, "page unreadable",
+                            f"no located leg on the page shows a {pair.foreign}/MT print, so the USD/MT effect of a "
+                            "delta cannot be computed")
         unshown = legs_block[1]
     try:
         legs = [(leg, tol.product_of(leg.label)) for leg in home_legs]
     except tolerances.UnknownProductError as exc:
-        return everyone(reading, figures, f"no economic threshold applies: {exc}")
+        return everyone(reading, figures, "verifier cannot grade", f"no economic threshold applies: {exc}")
     try:
         faults = _fx_date_faults(reading, legs, leg_dates, max_prior)
     except page.PageReadError as exc:
-        return everyone(reading, figures, f"page could not be read: {exc}")
+        return everyone(reading, figures, "page unreadable", f"page could not be read: {exc}")
 
     shown = date.fromisoformat(reading.observation_date)
     # Materiality is taken on the legs the displayed rate converted: not a
@@ -676,7 +680,7 @@ def check(
     if pair.publisher == "bcb_ptax":
         rows = _run_ptax(ctx, src, reading, legs, ptax_document, shown, unshown)
     elif bar is None:
-        rows = _not_checked(ctx, src, reading, figures,
+        rows = _not_checked(ctx, src, reading, figures, "page unreadable",
                             f"the page shows no London-day range for the {pair.series} bar, so the volatile-day "
                             "rule cannot run (the cap alone never explains a band pair)")
     else:
@@ -709,9 +713,9 @@ def _run_ecb(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: li
     try:
         rates = ecb.parse(document if document is not None else ecb.fetch(src.url or ecb.HIST_90D_URL))
     except ecb.SourceUnavailable as exc:
-        return _not_checked(ctx, src, reading, reading.figures, f"source down: {exc}")
+        return _not_checked(ctx, src, reading, reading.figures, "source down", f"source down: {exc}")
     except ecb.EcbDocumentError as exc:
-        return _not_checked(ctx, src, reading, reading.figures, f"source unreadable: {exc}")
+        return _not_checked(ctx, src, reading, reading.figures, "source unreadable", f"source unreadable: {exc}")
     return [_grade_band(ctx, src, reading, figure, rates, legs, bar, unshown) for figure in reading.figures]
 
 
@@ -723,9 +727,9 @@ def _run_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, legs: l
     try:
         rates = ptax.parse(document if document is not None else ptax.fetch(live_url))
     except ptax.SourceUnavailable as exc:
-        return _not_checked(ctx, src, reading, reading.figures, f"source down: {exc}")
+        return _not_checked(ctx, src, reading, reading.figures, "source down", f"source down: {exc}")
     except ptax.PtaxDocumentError as exc:
-        return _not_checked(ctx, src, reading, reading.figures, f"source unreadable: {exc}")
+        return _not_checked(ctx, src, reading, reading.figures, "source unreadable", f"source unreadable: {exc}")
     confirmed = _ptax_date_confirmed(ctx, src, reading, rates)
     return [_grade_ptax(ctx, src, reading, figure, rates, legs, date_confirmed=confirmed, unshown=unshown)
             for figure in reading.figures]

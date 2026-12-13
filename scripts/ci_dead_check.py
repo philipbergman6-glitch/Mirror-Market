@@ -1,7 +1,8 @@
 """CI relay: a verification check ``not checked`` on consecutive sessions is a dead check (AL15 #771, spec #639).
 
-The verify workflow goes red on every run with a ``not checked`` record, so a
-publisher down for a day and one down for a week read the same. This relay
+The verify workflow only warns on a ``not checked`` record whose cause is the
+source's (#807), and a warning reads the same for a publisher down for a day
+and one down for a week. This relay
 keeps a rolling issue (label ``ci-dead-check``) for the second case, as
 ``scripts/ci_dead_source.py`` does for layers:
 
