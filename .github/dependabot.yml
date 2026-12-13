@@ -1,0 +1,42 @@
+# Update PRs for the workflow action pins and the pip requirements (#812).
+#
+# Every `uses:` is pinned to a full commit SHA with its release tag in a
+# trailing comment (tests/test_ci_supply_chain.py); dependabot rewrites both
+# together, so the pins do not rot.
+#
+# Minor + patch bumps arrive as one grouped PR per ecosystem per week; a
+# major bump arrives on its own PR, because a major is where yfinance /
+# akshare / pandas break the pipeline and each one wants its own CI read.
+# The 14-day cooldown is the repo's existing rule: pin a release at least two
+# weeks old (requirements-mcp.txt).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    groups:
+      # pdfplumber pins Pillow's floor (0.11.11 needs Pillow>=13), so a bump of
+      # either alone fails to install. One PR for both, at any update type.
+      # Listed first: a dependency joins the first group it matches; the
+      # exclude below says the same thing explicitly.
+      pdf-imaging:
+        patterns: ["pillow", "pdfplumber"]
+        update-types: ["major", "minor", "patch"]
+      pip-minor-patch:
+        patterns: ["*"]
+        exclude-patterns: ["pillow", "pdfplumber"]
+        update-types: ["minor", "patch"]
