@@ -4,9 +4,11 @@
 # trailing comment (tests/test_ci_supply_chain.py); dependabot rewrites both
 # together, so the pins do not rot.
 #
-# Minor + patch bumps arrive as one grouped PR per ecosystem per week; a
-# major bump arrives on its own PR, because a major is where yfinance /
-# akshare / pandas break the pipeline and each one wants its own CI read.
+# One PR per ecosystem per month, every update type (major included) in it:
+# the owner reads two PRs a month, not one email per bump (decision
+# 2026-12-13, after the first run opened 10 PRs). A grouped PR whose CI goes
+# red is split by hand: `@dependabot ignore <dep> major version` on the group
+# PR drops the breaking bump and keeps the rest.
 # The 14-day cooldown is the repo's existing rule: pin a release at least two
 # weeks old (requirements-mcp.txt).
 version: 2
@@ -14,29 +16,23 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     cooldown:
       default-days: 14
     groups:
-      actions-minor-patch:
+      actions-all:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
+        update-types: ["major", "minor", "patch"]
 
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     cooldown:
       default-days: 14
     groups:
-      # pdfplumber pins Pillow's floor (0.11.11 needs Pillow>=13), so a bump of
-      # either alone fails to install. One PR for both, at any update type.
-      # Listed first: a dependency joins the first group it matches; the
-      # exclude below says the same thing explicitly.
-      pdf-imaging:
-        patterns: ["pillow", "pdfplumber"]
-        update-types: ["major", "minor", "patch"]
-      pip-minor-patch:
+      # One group holds every pip dependency, so pillow and pdfplumber
+      # (0.11.11 needs Pillow>=13) always move in the same PR.
+      pip-all:
         patterns: ["*"]
-        exclude-patterns: ["pillow", "pdfplumber"]
-        update-types: ["minor", "patch"]
+        update-types: ["major", "minor", "patch"]
