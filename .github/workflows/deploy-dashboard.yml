@@ -585,7 +585,7 @@ jobs:
 
       - name: Upload Pages artifact
         if: ${{ steps.world_bundle.outcome == 'success' && steps.generate_site.outcome == 'success' && steps.smoke_candidate.outcome == 'success' }}
-        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa  # v3.0.1
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: ${{ runner.temp }}/mirror-market-candidate/
           # Kept 4 days, not the action's 1: the verify workflow (verify-census.yml)
