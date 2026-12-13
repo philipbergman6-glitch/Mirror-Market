@@ -16,6 +16,8 @@ does any outbound socket connect. The network guard is opt-out per test with
 `@pytest.mark.network`; the history guard has no opt-out. A third, per test:
 the verifier's headless Chrome never starts unless the test is marked
 `network` (`_no_browser`), because a subprocess slips past the socket guard.
+And reading the committed `verification/` tree fails the test (#815): the
+product's records dir is an empty tmp dir in every test (`_no_committed_records`).
 """
 
 from __future__ import annotations
@@ -48,8 +50,28 @@ def _isolation_guards():
     as does anything a subprocess does. CI's post-suite `git status` check
     is the backstop for both.
     """
-    with _guards.block_history_writes(), _guards.block_network():
+    with _guards.block_history_writes(), _guards.block_verification_reads(), _guards.block_network():
         yield
+
+
+@pytest.fixture(autouse=True)
+def _no_committed_records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
+    """Every test sees an empty verification records dir, never the committed one (#815).
+
+    verification/ is written on main in `[skip ci]` commits, so a test that read
+    it went red on the next PR after a record landed. An empty directory, not a
+    missing one: the ledger reader refuses a missing dir as a setup error. A
+    read of the real tree that a reader swallowed still fails the test here.
+    """
+    import config
+
+    empty = tmp_path_factory.mktemp("verification_records")
+    monkeypatch.setattr(config, "VERIFICATION_RECORDS_DIR", empty)
+    _guards.take_verification_reads()
+    yield
+    reads = _guards.take_verification_reads()
+    if reads:
+        pytest.fail(f"test read the committed verification/ tree (#815): {reads}", pytrace=False)
 
 
 @pytest.fixture(autouse=True)
