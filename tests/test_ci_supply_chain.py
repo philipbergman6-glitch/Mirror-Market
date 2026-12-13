@@ -68,8 +68,15 @@ def test_dependabot_updates_the_action_pins_and_the_pip_requirements():
     ecosystems = {u["package-ecosystem"]: u for u in cfg["updates"]}
     assert {"github-actions", "pip"} <= set(ecosystems)
     for eco in ("github-actions", "pip"):
-        assert ecosystems[eco]["schedule"]["interval"] == "weekly"
-        assert ecosystems[eco].get("groups"), f"{eco} updates must be grouped"
+        assert ecosystems[eco]["schedule"]["interval"] == "monthly"
+        groups = ecosystems[eco].get("groups")
+        assert groups, f"{eco} updates must be grouped"
+        # One PR per ecosystem: a single catch-all group at every update type,
+        # so no bump (a major included) opens a PR of its own.
+        assert len(groups) == 1, f"{eco}: one group, not {sorted(groups)}"
+        (group,) = groups.values()
+        assert group["patterns"] == ["*"] and not group.get("exclude-patterns"), group
+        assert set(group["update-types"]) == {"major", "minor", "patch"}, group
 
 
 def _first_group(groups: dict, dep: str) -> str | None:
