@@ -310,8 +310,11 @@ def parse_3511_lines(lines: list[str]) -> Report3511:
     week_start, week_end = _us_date(week.group(1), "report week"), _us_date(week.group(2), "report week")
     if not week_start <= week_end:
         raise AmsDocumentError(f"the report week {week_start}..{week_end} runs backwards")
+    # The issue date is the one each page head prints after "Dept. of Ag Market News". Other lines can end in
+    # a date too: "This report will not be released the week of December 21 and December 28, 2026" (#808).
     issued_lines = {m.group(1) for line in lines
-                    if (m := re.search(rf"((?:{'|'.join(_MONTH_NAMES)}) \d{{1,2}}, \d{{4}})$", line))}
+                    if (m := re.match(rf"^Dept\. of Ag Market News ((?:{'|'.join(_MONTH_NAMES)}) \d{{1,2}}, \d{{4}})$",
+                                      line))}
     if len(issued_lines) != 1:
         raise AmsDocumentError(f"the AMS PDF heads its pages with {len(issued_lines)} dates {sorted(issued_lines)}")
     issued = datetime.strptime(issued_lines.pop(), "%B %d, %Y").date()

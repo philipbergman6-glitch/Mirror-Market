@@ -1077,17 +1077,13 @@ GTR_VESSEL_MAX_COUNT = 200
 #
 # Same GUID trap as the Pink Sheet above: the CIRCABC deep link is opaque
 # and a rotated-away link serves a frozen workbook with HTTP 200, so the
-# fetcher resolves it from the landing page by *link text* each run. The
-# pinned URL is only the fallback — note the upstream filename typo
-# ("oliseeds"), which is exactly why the resolver does not match on it.
+# fetcher resolves it from the landing page by *link text* each run (never
+# the filename, which carries an upstream typo, "oliseeds"). There is no
+# pinned fallback: an unresolvable link fails the layer (#810).
 # ---------------------------------------------------------------------------
 EC_OILSEEDS_LANDING_URL = (
     "https://agriculture.ec.europa.eu/data-and-analysis/markets/overviews/"
     "market-observatories/crops/oilseeds-and-protein-crops_en"
-)
-EC_OILSEEDS_WORLD_PRICES_URL = (
-    "https://circabc.europa.eu/sd/a/"
-    "2ddd7dcd-dff1-41b5-94b9-6cd207181a3c/oliseeds-world-prices.xlsx"
 )
 
 # Workbook column header → our series label.

@@ -73,14 +73,20 @@ MATCH_WINDOW_DAYS = 7
 PRODUCT = "bean"
 
 # A generic client name: the verifier sends nothing that identifies the project's people.
-_USER_AGENT = "soy-verifier/1 (+python-urllib)"
+# It never names an HTTP library, because cepea.org.br's origin answers 403 to any User-Agent
+# carrying "python-urllib" (also python-requests, curl/, bare "Mozilla/5.0" or
+# none), on every path, while "soy-verifier/1" is served (probed cache-busted
+# 2026-12-13, #811). The old "soy-verifier/1 (+python-urllib)" was refused
+# every time and passed only when Cloudflare's cache (s-maxage=300) held a copy
+# someone else had fetched: the "random" runner 403s of 2026-12-08..12.
+_USER_AGENT = "soy-verifier/1"
 _TIMEOUT_S = 60
-# CEPEA's Cloudflare front refuses a share of requests from GitHub runners with
-# 403 at random (census 2026-12-08..11: 48 of 114 series requests, one series
-# passing and the other refused seconds apart from one runner, both User-Agents
-# answered 200 off-runner). Those, rate limits and server errors are asked again
-# after a wait; anything else (a 404) is final at once.
-_RETRY_STATUSES = frozenset({403, 429, 500, 502, 503, 504})
+# Rate limits and server errors are asked again after a wait; anything else is
+# final at once. A 403 included: the origin refuses the request itself, the same
+# every time (#811 — the runner 403s first read as random were a refused
+# User-Agent masked by Cloudflare's cache), so asking again could only pass on a
+# copy cached for someone else.
+_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 _RETRY_DELAYS_S = (15.0, 45.0)
 _sleep = time_module.sleep
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"

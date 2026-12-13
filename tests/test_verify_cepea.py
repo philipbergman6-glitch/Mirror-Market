@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import os
 import re
+import time
 import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
@@ -241,25 +242,68 @@ def _run_against(tmp_path: Path, monkeypatch, answers: _Answers) -> tuple[int, d
     return code, _by_series(rows)["CEPEA/ESALQ Paraná"]
 
 
-def test_a_403_that_clears_on_a_retry_is_graded(tmp_path, monkeypatch):
-    # Census runs 2026-12-08..11: CEPEA's Cloudflare front answered 48 of 114
-    # series requests from GitHub runners with 403, at random — one series
-    # passing and the other refused seconds apart, from one runner.
+class _CepeaOrigin:
+    """cepea.org.br's origin as probed 2026-12-13 (cache-busted, so Cloudflare's cache answered nothing).
+
+    It refused (Apache "403 Forbidden") every User-Agent carrying one of these
+    tokens, and the bare "Mozilla/5.0", whatever the path: the series XLS and
+    the indicator page alike. It served "soy-verifier/1" and
+    "Mozilla/5.0 (compatible; soy-verifier/1)"."""
+
+    REFUSED_TOKENS = ("python-urllib", "python-requests", "curl/")
+
+    def __init__(self, document: bytes) -> None:
+        self.document = document
+        self.agents: list[str] = []
+
+    def __call__(self, request, timeout):
+        agent = request.get_header("User-agent") or ""
+        self.agents.append(agent)
+        folded = agent.casefold()
+        if not agent or agent == "Mozilla/5.0" or any(token in folded for token in self.REFUSED_TOKENS):
+            raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", None, None)  # type: ignore[arg-type]
+        return io.BytesIO(self.document)
+
+
+def test_the_verifiers_request_is_one_cepeas_origin_serves(monkeypatch):
+    # #811: "soy-verifier/1 (+python-urllib)" was refused at the origin every
+    # time; it passed only when Cloudflare's cache (s-maxage=300) held a copy
+    # someone else had fetched — the "random" 403s from runners.
+    origin = _CepeaOrigin(PARANA_XLS.read_bytes())
+    monkeypatch.setattr(cepea.urllib.request, "urlopen", origin)
+    monkeypatch.setattr(cepea, "_sleep", lambda _s: pytest.fail("a served request needs no retry"))
+    assert cepea.fetch(_LIVE_URL) == PARANA_XLS.read_bytes()
+    assert len(origin.agents) == 1
+
+
+def test_a_403_is_final_at_once_with_its_reason(tmp_path, monkeypatch):
+    # #811: the origin's 403 is a refusal of the request itself, the same every
+    # time; asking again could only pass on a copy Cloudflare cached for someone
+    # else, which would hide the next refusal rather than clear it.
     answers = _Answers(403, PARANA_XLS.read_bytes())
+    code, parana = _run_against(tmp_path, monkeypatch, answers)
+    assert answers.calls == 1
+    assert code == 1
+    assert parana["result"] == "not checked"
+    assert parana["explanation"] == f"source down: {_LIVE_URL}: HTTP Error 403: scripted"
+
+
+def test_a_server_error_that_clears_on_a_retry_is_graded(tmp_path, monkeypatch):
+    answers = _Answers(503, PARANA_XLS.read_bytes())
     code, parana = _run_against(tmp_path, monkeypatch, answers)
     assert answers.calls == 2
     assert code == 0
     assert parana["result"] == "pass"
 
 
-def test_a_403_on_every_attempt_is_still_not_checked_with_its_reason(tmp_path, monkeypatch):
+def test_a_server_error_on_every_attempt_is_still_not_checked_with_its_reason(tmp_path, monkeypatch):
     # The retry never masks an outage (invariant 1): bounded, then the reason stands.
-    answers = _Answers(*[403] * 10)
+    answers = _Answers(*[503] * 10)
     code, parana = _run_against(tmp_path, monkeypatch, answers)
     assert answers.calls == 3
     assert code == 1
     assert parana["result"] == "not checked"
-    assert parana["explanation"] == f"source down: {_LIVE_URL}: HTTP Error 403: scripted (3 attempts)"
+    assert parana["explanation"] == f"source down: {_LIVE_URL}: HTTP Error 503: scripted (3 attempts)"
     assert parana["cause"] == "source down"
 
 
@@ -344,7 +388,10 @@ def test_the_verifier_never_names_agruralcombr():
 def test_cepeas_live_series_xls_parses_under_its_own_title(indicator):
     # The live file trips xlrd's strict compound-document check (observed
     # 2026-12-08); the parser must still read it, and read the right series.
-    series = cepea.parse(cepea.fetch(indicator.url))
+    # A query CEPEA ignores makes Cloudflare's cache miss, so the origin itself
+    # answers the verifier's request: a cached copy someone else fetched hid
+    # the origin refusing the old User-Agent (#811).
+    series = cepea.parse(cepea.fetch(f"{indicator.url}&cache-miss={time.time_ns()}"))
     assert series.title == indicator.xls_title
     assert 60 < series.by_date[series.last] < 300  # R$ per 60 kg sack, not per MT or kg
 
