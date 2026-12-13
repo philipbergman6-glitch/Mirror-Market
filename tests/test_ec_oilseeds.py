@@ -8,8 +8,9 @@ to us quietly.
 1.  **The stale GUID.** The xlsx sits behind an opaque CIRCABC link. A link
     that has rotated away still answers HTTP 200 with a frozen workbook, so
     "the fetch succeeded" proves nothing. Two defences are pinned: the URL is
-    re-resolved from the landing page by *link text* each run, and a workbook
-    older than the recency budget is discarded rather than stored.
+    re-resolved from the landing page by *link text* each run — hard-failing,
+    never falling back to a pinned link, when it cannot be (#810) — and a
+    workbook older than the recency budget is discarded rather than stored.
 
 2.  **`n.q.` is a published value, not a gap in transmission.** The EUR block
     carries the string "n.q." for weeks the Commission did not convert. Parsed
@@ -131,40 +132,129 @@ def test_persistent_http_200_non_workbook_exhausts_retries(monkeypatch):
     assert len(calls) == ec.MAX_RETRIES
 
 
-def test_resolver_matches_by_link_text_not_filename(monkeypatch):
-    """The href is an opaque GUID and the published filename is misspelled
-    ("oliseeds"). Anchoring on the link text survives both a GUID rotation
-    and an upstream spelling fix."""
-    rotated = "https://circabc.europa.eu/sd/a/NEW-GUID-9999/world-prices.xlsx"
-    html = (
-        '<p><a href="https://circabc.europa.eu/sd/a/AAA/production.xlsx">'
-        "EU oilseeds production</a></p>"
-        f'<p><a href="{rotated}">World oilseed prices</a></p>'
-    )
-
+def _landing(html: str):
     class _Resp:
         text = html
         def raise_for_status(self): pass
-
-    monkeypatch.setattr(ec.requests, "get", lambda *a, **k: _Resp())
-    assert ec._resolve_world_prices_url() == rotated
+    return lambda *a, **k: _Resp()
 
 
-def test_resolver_falls_back_to_pin_when_landing_page_is_down(monkeypatch):
+# The landing page's links section as captured live on 2026-12-13 (#810).
+# Every `/sd/a/<guid>/<file>` href on it answers 404 since 2026-12-11; the
+# same node GUID downloads under `/rest/download/<guid>`.
+_LIVE_GUID = "2ddd7dcd-dff1-41b5-94b9-6cd207181a3c"
+_LIVE_LANDING = (
+    '<p><a href="https://agridata.ec.europa.eu/extensions/DashboardCereals/'
+    'OilseedPrices.html">EU weekly oilseeds prices</a>&nbsp;– Agri-food data '
+    'portal</p><p><a href="https://circabc.europa.eu/sd/a/'
+    f'{_LIVE_GUID}/oliseeds-world-prices.xlsx">World oilseed prices</a></p>'
+    '<h2 id="production">Production</h2><p><a href="https://circabc.europa.eu/'
+    'sd/a/7df65463-6a2f-4561-9006-77535ac83765/Oilseeds%20and%20protein%20'
+    'crops_Production%252c%20Area%20%26%20Yield.xlsx">EU oilseeds and protein '
+    'crops production, area and yield</a></p>'
+)
+
+
+def test_resolver_turns_the_landing_link_into_its_download_url(monkeypatch):
+    """#810: CIRCABC retired the `/sd/a/` share scheme — the landing page
+    still links it and it 404s. The node GUID on that link is the identity;
+    the resolver returns the node's download URL, read fresh each run."""
+    monkeypatch.setattr(ec.requests, "get", _landing(_LIVE_LANDING))
+    assert ec._resolve_world_prices_url() == (
+        f"https://circabc.europa.eu/rest/download/{_LIVE_GUID}"
+    )
+
+
+@pytest.mark.parametrize("href", [
+    f"https://circabc.europa.eu/rest/download/{_LIVE_GUID}?ticket=",
+    f"https://circabc.europa.eu/d/a/workspace/SpacesStore/{_LIVE_GUID}/"
+    "oliseeds-world-prices.xlsx",
+    f"https://circabc.europa.eu/sd/a/{_LIVE_GUID.upper()}/world-prices.xlsx",
+])
+def test_resolver_reads_the_guid_from_any_circabc_link_shape(monkeypatch, href):
+    """The other links on the same page already use `/rest/download/<guid>`
+    (no filename) and `/d/a/workspace/SpacesStore/<guid>/…`; the page can
+    move the world-prices link to either without breaking the layer."""
+    monkeypatch.setattr(ec.requests, "get", _landing(
+        '<p><a href="https://circabc.europa.eu/sd/a/'
+        '7df65463-6a2f-4561-9006-77535ac83765/production.xlsx">'
+        "EU oilseeds production</a></p>"
+        f'<p><a href="{href}"> World oilseed prices </a></p>'
+    ))
+    assert ec._resolve_world_prices_url() == (
+        f"https://circabc.europa.eu/rest/download/{_LIVE_GUID}"
+    )
+
+
+def test_resolver_follows_a_rotated_guid(monkeypatch):
+    """A GUID the Commission rotates on the landing page is picked up on the
+    next run — nothing about the old node is remembered."""
+    rotated = "0b8e4f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+    monkeypatch.setattr(ec.requests, "get", _landing(
+        _LIVE_LANDING.replace(_LIVE_GUID, rotated)
+    ))
+    assert ec._resolve_world_prices_url().endswith(f"/rest/download/{rotated}")
+
+
+def test_resolver_retries_a_transient_landing_page_error(monkeypatch):
+    """With no fallback, one 429 from the landing page's CDN would fail the
+    layer; the landing fetch gets the same bounded retry as the download."""
+    calls = []
+    good = _landing(_LIVE_LANDING)
+
+    def _get(*a, **k):
+        calls.append(a)
+        if len(calls) == 1:
+            raise ec.requests.HTTPError("429 Client Error: Too Many Requests")
+        return good()
+
+    monkeypatch.setattr(ec.requests, "get", _get)
+    monkeypatch.setattr(ec, "retry_sleep", lambda _: None)
+    assert ec._resolve_world_prices_url().endswith(f"/rest/download/{_LIVE_GUID}")
+    assert len(calls) == 2
+
+
+def test_resolver_hard_fails_when_the_landing_page_is_down(monkeypatch):
+    """No pinned fallback: a pinned CIRCABC link is the stale-GUID trap."""
+    calls = []
     def _boom(*a, **k):
+        calls.append(a)
         raise ec.requests.RequestException("dns")
     monkeypatch.setattr(ec.requests, "get", _boom)
-    assert ec._resolve_world_prices_url() == ec.EC_OILSEEDS_WORLD_PRICES_URL
+    monkeypatch.setattr(ec, "retry_sleep", lambda _: None)
+    with pytest.raises(ec.WorldPricesLinkUnresolved, match="unreachable"):
+        ec._resolve_world_prices_url()
+    assert len(calls) == ec.MAX_RETRIES
 
 
-def test_resolver_falls_back_when_the_link_is_gone(monkeypatch):
-    """A restructured landing page must not silently yield no URL."""
-    class _Resp:
-        text = "<p>nothing here</p>"
-        def raise_for_status(self): pass
+def test_resolver_hard_fails_when_the_link_is_gone(monkeypatch):
+    monkeypatch.setattr(ec.requests, "get", _landing(
+        _LIVE_LANDING.replace("World oilseed prices", "Oilseed prices archive")
+    ))
+    with pytest.raises(ec.WorldPricesLinkUnresolved, match="no 'World oilseed prices'"):
+        ec._resolve_world_prices_url()
 
-    monkeypatch.setattr(ec.requests, "get", lambda *a, **k: _Resp())
-    assert ec._resolve_world_prices_url() == ec.EC_OILSEEDS_WORLD_PRICES_URL
+
+def test_resolver_hard_fails_when_the_link_names_no_guid(monkeypatch):
+    monkeypatch.setattr(ec.requests, "get", _landing(
+        '<a href="https://circabc.europa.eu/ui/group/agri/library/oilseeds">'
+        "World oilseed prices</a>"
+    ))
+    with pytest.raises(ec.WorldPricesLinkUnresolved, match="0 CIRCABC node GUIDs"):
+        ec._resolve_world_prices_url()
+
+
+def test_unresolved_link_fails_the_download_without_fetching(monkeypatch):
+    """The download must not reach for any workbook URL when resolution
+    failed — the error propagates and main grades the layer failed."""
+    def _unresolved():
+        raise ec.WorldPricesLinkUnresolved("gone")
+    def _get(*a, **k):
+        raise AssertionError("downloaded without a resolved link")
+    monkeypatch.setattr(ec, "_resolve_world_prices_url", _unresolved)
+    monkeypatch.setattr(ec.requests, "get", _get)
+    with pytest.raises(ec.WorldPricesLinkUnresolved):
+        ec.fetch_ec_oilseed_prices()
 
 
 # ---------------------------------------------------------------------------

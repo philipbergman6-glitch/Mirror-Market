@@ -23,6 +23,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 VERIFY = FIXTURES / "verify"
 PDF_3147 = (VERIFY / "ams_3147_2026-12-07.pdf").read_bytes()
 PDF_3511 = (VERIFY / "ams_3511_2026-11-30_12-04.pdf").read_bytes()
+# #808: the issue of 2026-12-11 carries a release notice ("... the week of December 21 and December 28, 2026")
+# whose line ends in a date, beside the page-head date.
+PDF_3511_NOTICE = (VERIFY / "ams_3511_2026-12-07_12-11.pdf").read_bytes()
 PAGE = (VERIFY / "cbot_edition.html").read_text(encoding="utf-8")
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
 
@@ -97,6 +100,32 @@ def test_3511_reads_the_week_and_every_meal_and_oil_row():
     assert (illinois_oil.average, illinois_oil.price, illinois_oil.terms) == (61.9, (58.02, 65.77),
                                                                                frozenset({"fob", "truck", "rail"}))
     assert [(leg.value, leg.code) for leg in illinois_oil.basis or ()] == [(-175.0, "Z"), (600.0, "Z")]
+
+
+def test_3511_issue_date_is_the_page_head_not_a_release_notice_date():
+    # #808: "This report will not be released the week of December 21 and December 28, 2026" ends in a date too.
+    report = ams_pdf.parse_3511(PDF_3511_NOTICE)
+    assert (report.week_start, report.week_end, report.issued) == (date(2026, 12, 7), date(2026, 12, 11),
+                                                                    date(2026, 12, 11))
+    sections = [q.section for q in report.quotes]
+    assert sections.count(ams_pdf.SECTION_MEAL) == 10 and sections.count(ams_pdf.SECTION_OIL) == 4
+
+
+HEAD_3511 = "Dept. of Ag Market News December 11, 2026"
+
+
+@pytest.mark.parametrize("heads", [
+    lambda n: ["Dept. of Ag Market News December 12, 2026"] + [HEAD_3511] * (n - 1),  # pages head two dates
+    lambda n: ["Dept. of Ag Market News"] * n,                                         # no page heads a date
+])
+def test_3511_page_heads_that_do_not_agree_on_one_date_are_refused(heads):
+    lines = ams_pdf.lines_of(PDF_3511_NOTICE)
+    at = [i for i, line in enumerate(lines) if line == HEAD_3511]
+    assert len(at) == 5  # one per page
+    for i, line in zip(at, heads(len(at)), strict=True):
+        lines[i] = line
+    with pytest.raises(ams_pdf.AmsDocumentError, match="heads its pages"):
+        ams_pdf.parse_3511_lines(lines)
 
 
 def test_a_document_that_is_not_an_ams_report_is_refused():
@@ -459,6 +488,16 @@ def test_a_transcript_grades_while_ams_is_down(tmp_path, monkeypatch):
                              tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=None)
     assert {r.result for r in without} == {"not checked"}
     assert all("source down" in r.explanation and "holds no transcript" in r.explanation for r in without)
+
+
+def test_the_issue_with_a_release_notice_is_transcribed_under_its_week(tmp_path):
+    # #808: the unreadable issue of 2026-12-11 was never transcribed; once read, it is kept under its week's last day.
+    root = tmp_path / "sources"
+    ams.check_cash(_edition(tmp_path), document=PDF_3511_NOTICE, url=ams_pdf.URL_3511,
+                   tolerances_path=tolerances.DEFAULT_PATH, now=datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc),
+                   sources=_sources(root))
+    (path,) = (root / "usda_ams" / "3511" / "2026-12-11").glob("*.json")
+    assert path.name == hashlib.sha256(PDF_3511_NOTICE).hexdigest()[:16] + ".json"
 
 
 def test_a_final_transcript_is_preferred_to_a_later_prelim(tmp_path, monkeypatch):
