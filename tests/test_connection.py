@@ -104,7 +104,9 @@ def _tracked_text_files() -> list[Path]:
         text=True,
         check=True,
     ).stdout.split("\n")
-    return [REPO / p for p in out if p and not p.startswith("docs/")]
+    # docs/ is the built site; verification/ is committed on main by the verify
+    # workflows in [skip ci] commits, and tests never read it (#815).
+    return [REPO / p for p in out if p and not p.startswith(("docs/", "verification/"))]
 
 
 def test_no_turso_symbol_remains_outside_history():

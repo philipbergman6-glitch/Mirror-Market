@@ -141,3 +141,56 @@ class TestNetworkIsBlocked:
 
     def test_and_closes_it_again_afterwards(self):
         assert not _guards.network_allowed(), "the exemption is per-test, not sticky"
+
+
+class TestVerificationIsNotRead:
+    """No test may read the committed verification/ tree (#815).
+
+    The tree is written by the verify workflows on main in `[skip ci]`
+    commits, so a test that reads it passes on the PR that adds it and goes
+    red on whichever later PR first runs after a record lands — #806's
+    ZAR/USD discrepancy turned the briefing test red on every open PR.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _refuse_to_run_unguarded(self):
+        assert _guards.verification_guard_installed(), (
+            "the verification read guard is not installed. Check the "
+            "_isolation_guards fixture in conftest."
+        )
+
+    @staticmethod
+    def _a_committed_record() -> Path:
+        records = sorted(Path(_guards.VERIFICATION_DIR).rglob("*.jsonl"))
+        assert records, "verification/ holds no committed record to aim at"
+        return records[0]
+
+    def test_reading_a_committed_record_raises(self):
+        record = self._a_committed_record()
+        with pytest.raises(_guards.VerificationReadBlocked):
+            record.read_text(encoding="utf-8")
+        assert _guards.take_verification_reads() == [str(record)]
+
+    def test_a_reader_that_swallows_the_refusal_is_still_caught(self):
+        """briefing_signals_from turns any exception into a warning signal;
+        the read is recorded anyway, and the per-test check fails on it."""
+        from app import verification_response
+
+        signals = verification_response.briefing_signals_from(Path(_guards.VERIFICATION_DIR) / "records")
+        assert [s["severity"] for s in signals] == ["warning"]
+        assert _guards.take_verification_reads(), "the swallowed read was not recorded"
+
+    def test_the_product_records_dir_is_an_empty_tmp_dir(self):
+        import config
+
+        records = Path(config.VERIFICATION_RECORDS_DIR)
+        assert records.is_dir()
+        assert not os.path.realpath(records).startswith(_guards.VERIFICATION_DIR)
+        assert list(records.iterdir()) == []
+
+    def test_reading_records_under_tmp_path_is_untouched(self, tmp_path: Path):
+        (tmp_path / "verification" / "records").mkdir(parents=True)
+        record = tmp_path / "verification" / "records" / "r.jsonl"
+        record.write_text("{}\n")
+        assert record.read_text() == "{}\n"
+        assert _guards.take_verification_reads() == []
