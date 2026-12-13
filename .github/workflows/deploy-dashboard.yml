@@ -599,7 +599,7 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         if: ${{ steps.world_bundle.outcome == 'success' && steps.generate_site.outcome == 'success' && steps.smoke_candidate.outcome == 'success' }}
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
         continue-on-error: true
 
       - name: Wait before deploy retry 1
@@ -609,7 +609,7 @@ jobs:
       - name: Deploy to GitHub Pages (retry 1)
         id: deployment-retry1
         if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
         continue-on-error: true
 
       - name: Wait before deploy retry 2
@@ -619,7 +619,7 @@ jobs:
       - name: Deploy to GitHub Pages (retry 2)
         id: deployment-retry2
         if: steps.deployment.outcome == 'failure' && steps.deployment-retry1.outcome == 'failure'
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
 
       - name: Classify deployment outcome
         id: deployment_status
