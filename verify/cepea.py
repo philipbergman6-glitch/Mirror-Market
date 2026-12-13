@@ -426,7 +426,7 @@ def _grade_card(ctx: _Context, card: Card, documents: dict[str, Series | _Unload
         return _base(ctx, card, indicator, **graded, result="not yet published",
                      explanation=f"the {indicator.series} XLS ends at {own.last}; the page shows a print dated {shown}")
     if shown < own.first:
-        return _base(ctx, card, indicator, **graded, cause="source unreadable",
+        return _base(ctx, card, indicator, **graded, cause="source has no figure",
                      explanation=f"the {indicator.series} XLS covers {own.first}..{own.last}, not {shown}")
 
     source = own.by_date.get(shown)

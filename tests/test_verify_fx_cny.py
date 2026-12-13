@@ -401,3 +401,11 @@ def test_a_rate_beside_a_withheld_price_block_that_misses_is_counted_material(tm
     assert "materiality could not be derived because block-price is withheld" in usd["explanation"]
     assert "labelled 'withheld'" in usd["explanation"]
     assert _by_unit(rows)["CNY per USD"]["result"] == "pass"
+
+
+# Owner 2026-12-13 (#807): the source answered, legibly, with no figure for what the page shows: red.
+def test_a_rate_dated_before_the_ecb_document_has_no_figure(tmp_path):
+    code, rows = _run(tmp_path, _edition(tmp_path, "0.1500", "6.66", "2026-11-02"))
+    assert {row["result"] for row in rows} == {"not checked"}
+    assert {row["cause"] for row in rows} == {"source has no figure"}
+    assert code == 1

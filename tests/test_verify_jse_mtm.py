@@ -306,3 +306,13 @@ def test_a_re_stamped_mark_under_a_rolled_headline_names_both_the_contract_and_t
     _, (row,) = _run(tmp_path, edition)
     assert row["result"] == "metadata fail" and row["explanation"].startswith("contract mismatch")
     assert "the 2026-12-04 MTM of MAY27, a carried-forward mark re-stamped 2026-12-07" in row["explanation"]
+
+
+def test_a_file_that_states_no_open_interest_has_no_figure(tmp_path, served, monkeypatch):
+    # Owner 2026-12-13 (#807): the JSE answered, legibly, with no headline month
+    # to grade the displayed one against: ours to look at, so red.
+    monkeypatch.setattr(jse_mtm, "_open_interest", lambda cell, where: None)
+    code, (row,) = _run(tmp_path, _edition(tmp_path))
+    assert row["result"] == "not checked" and "states no open interest" in row["explanation"]
+    assert row["cause"] == "source has no figure"
+    assert code == 1

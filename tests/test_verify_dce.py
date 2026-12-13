@@ -468,3 +468,31 @@ def test_an_edition_built_before_the_crush_locator_skips_the_dce_check(tmp_path,
     assert "dalian/crush" in outcome.skipped
     assert census.failed([outcome]) is False
     assert not (tmp_path / "records").exists()
+
+
+# Owner 2026-12-13 (#807): DCE or the ECB answered, legibly, with no figure for
+# the date or contract the page shows: our wrong date reads the same, so red.
+def test_a_contract_dce_printed_no_close_for_has_no_figure(tmp_path):
+    copy = _saved_copy(tmp_path, edit_rows=("dce_dayquotes_b_20261208.json", "b2705", "close", ""))
+    bean = _by_series(_check(tmp_path, source=dce.SavedDce(copy)))["DCE crush bean leg"]
+    assert bean.result == "not checked" and "no close for b2705" in bean.explanation
+    assert bean.cause == "source has no figure"
+
+
+def test_a_day_dce_printed_no_close_for_any_contract_has_no_figure(tmp_path):
+    copy = _saved_copy(tmp_path)
+    doc = json.loads((copy / "dce_dayquotes_b_20261207.json").read_text(encoding="utf-8"))
+    for row in doc["data"]:
+        row["close"] = ""
+    (copy / "dce_dayquotes_b_20261207.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    no2 = _by_series(_check(tmp_path, source=dce.SavedDce(copy)))["DCE Soybean No.2"]
+    assert no2.result == "not checked" and "no close for any contract" in no2.explanation
+    assert no2.cause == "source has no figure"
+
+
+def test_an_fx_date_the_ecb_fixed_no_cny_for_has_no_figure(tmp_path):
+    lines = ECB_XML.read_text(encoding="utf-8").splitlines(keepends=True)
+    document = "".join(line for line in lines if not line.startswith('<Cube time="2026-12-07">')).encode()
+    rows = _by_series(_check(tmp_path, ecb_document=document))
+    assert {rows[s].result for s in CRUSH} == {"not checked"}
+    assert {rows[s].cause for s in CRUSH} == {"source has no figure"}

@@ -595,7 +595,7 @@ def _grade(ctx: _Context, card: Card, kind: str) -> record.Record:
     if headline is None:
         return _base(ctx, card, **found, explanation=(
             f"the {shown} file states no open interest for any month, so the headline month cannot be named"),
-            cause="source unreadable")
+            cause="source has no figure")
     delta = card.value - headline.mtm
     graded = {**found, "source_value": headline.mtm, "delta_native": round(delta, 6)}
     others = [m for m in got.months.values() if m.code != headline.code and within(card.value - m.mtm, allowance)]

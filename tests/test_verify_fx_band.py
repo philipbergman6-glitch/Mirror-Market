@@ -472,3 +472,14 @@ def test_a_band_miss_beside_a_withheld_price_block_is_still_explained_by_the_bar
     assert usd["result"] == "discrepancy" and usd["material"] is True and usd["disposition"] == "explained"
     assert "inside the displayed London-day bar" in usd["explanation"]
     assert "materiality could not be derived because block-price is withheld" in usd["explanation"]
+
+
+# Owner 2026-12-13 (#807): the source answered, legibly, with no figure for what the page shows: red.
+def test_a_rate_dated_before_the_ecb_or_ptax_document_has_no_figure(tmp_path):
+    brl = _check(_edition(tmp_path / "brl", fx_band.BRL, usd_per="0.1707", home_per="5.86", fx_as_of="2026-11-02"),
+                 fx_band.BRL)
+    zar = _check(_edition(tmp_path / "zar", fx_band.ZAR, usd_per="0.05712", home_per="17.51", rng="0.05690 – 0.05725",
+                          fx_as_of="2026-11-02"), fx_band.ZAR)
+    unchecked = [r for r in brl + zar if r["result"] == "not checked"]
+    assert {r["publisher"] for r in unchecked} == {"ecb", "bcb_ptax"}
+    assert {r["cause"] for r in unchecked} == {"source has no figure"}

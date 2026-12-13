@@ -376,7 +376,7 @@ def _grade_band(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
                      source_vintage=f"document ends at reference date {rates.last}; {ecb.VINTAGE_NOTE}",
                      explanation=f"the ECB document ends at {rates.last}; the page shows a rate dated {shown}")
     if shown < rates.first:
-        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source unreadable",
+        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source has no figure",
                      explanation=f"the ECB document covers {rates.first}..{rates.last}, not {shown}")
     cross = _ecb_cross(rates, shown, figure, pair)
     if cross is None:
@@ -472,7 +472,7 @@ def _grade_ptax(ctx: _Context, src: _Source, reading: page.FxBlockReading, figur
                      source_vintage=f"document ends at bulletin date {rates.last}; {ptax.VINTAGE_NOTE}",
                      explanation=f"the PTAX document ends at {rates.last}; the page shows a rate dated {shown}")
     if shown < rates.first:
-        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source unreadable",
+        return _base(ctx, src, reading, figure, **graded, result="not checked", cause="source has no figure",
                      explanation=f"the PTAX document covers {rates.first}..{rates.last}, not {shown}")
     value = _ptax_value(rates, shown, figure, pair)
     if value is None:

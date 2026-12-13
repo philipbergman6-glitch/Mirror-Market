@@ -478,7 +478,7 @@ def check_gulf(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         found = reports.find(shown)
     except ams_archive.TranscriptError as exc:
         # The transcript is the verifier's own archive (verification/sources): its failure is ours (#807).
-        return _withheld(ctx, figures, "not checked", f"source unreadable: {exc}", "verifier cannot grade")
+        return _withheld(ctx, figures, "not checked", f"verifier cannot grade: {exc}", "verifier cannot grade")
     if found is None:
         live_vintage = (f"the fixed URL serves report 3147 of {reports.live.report.report_date} "
                         f"({reports.live.report.vintage}); {VINTAGE_NOTE}") if reports.live else None
@@ -610,7 +610,7 @@ def check_zs(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes | 
             found = reports.find(session)
         except ams_archive.TranscriptError as exc:
             # The transcript is the verifier's own archive (verification/sources): its failure is ours (#807).
-            records += _withheld(ctx, [figure], "not checked", f"source unreadable: {exc}", "verifier cannot grade")
+            records += _withheld(ctx, [figure], "not checked", f"verifier cannot grade: {exc}", "verifier cannot grade")
             continue
         if found is None:
             records += _withheld(ctx, [figure], *reports.missing(session, due_3147(session), ctx.checked_at))
@@ -716,7 +716,7 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
         found = reports.find(end)
     except ams_archive.TranscriptError as exc:
         # The transcript is the verifier's own archive (verification/sources): its failure is ours (#807).
-        return _withheld(ctx, every, "not checked", f"source unreadable: {exc}", "verifier cannot grade")
+        return _withheld(ctx, every, "not checked", f"verifier cannot grade: {exc}", "verifier cannot grade")
     if found is None:
         return _withheld(ctx, every, *reports.missing(end, due_3511(end, panel.published_at), ctx.checked_at))
     report = found.report
@@ -742,7 +742,7 @@ def check_cash(edition: Path, page_name: str = DEFAULT_PAGE, *, document: bytes 
             why = ("prints no" if not matches else f"prints {len(matches)}")
             records += _withheld(ctx, [f for f, _ in figures], "metadata fail" if not matches else "not checked",
                                  f"AMS report 3511 for {week} {why} {_SECTION_OF[product]} row for "
-                                 f"{row.location}, {row.terms}", None if not matches else "source unreadable",
+                                 f"{row.location}, {row.terms}", None if not matches else "verifier cannot grade",
                                  source_vintage=vintage)
             continue
         (quote,) = matches

@@ -171,6 +171,21 @@ def test_a_not_yet_published_source_does_not_fail_the_census(tmp_path, monkeypat
     assert census.failed([fx]) is False
 
 
+def test_a_stale_source_fails_the_census(tmp_path, monkeypatch):
+    # Owner 2026-12-13 (#807): a document ending before a fix that was due is
+    # ambiguous with a wrong date on our page, so it is red, never a warning.
+    lines = ECB_XML.read_text(encoding="utf-8").splitlines(keepends=True)
+    trimmed = "".join(
+        line for line in lines
+        if not (m := re.match(r'<Cube time="(\d{4}-\d{2}-\d{2})">', line)) or m.group(1) <= "2026-11-20"
+    )
+    monkeypatch.setattr(ecb, "fetch", lambda url=ecb.HIST_90D_URL: trimmed.encode("utf-8"))
+    (fx,) = census.run(_edition(tmp_path), checks=FX, out=tmp_path / "records", now=NOW, label="run42")
+    assert set(fx.unchecked) == {"source stale"}
+    assert census.failed([fx]) is True
+    assert census.source_outages([fx]) == {}
+
+
 def test_cli_exit_codes(tmp_path):
     edition = tmp_path / "edition"
     edition.mkdir()

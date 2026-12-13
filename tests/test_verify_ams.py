@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -510,7 +510,7 @@ def test_a_transcript_that_cannot_be_read_is_refused_never_skipped(tmp_path, mon
     rows = ams.check_gulf(_edition(tmp_path), document=None, url=ams_pdf.URL_3147,
                           tolerances_path=tolerances.DEFAULT_PATH, now=NOW, sources=_sources(root))
     assert {r.result for r in rows} == {"not checked"}  # red, never a silent pass or skip
-    assert all(r.explanation.startswith("source unreadable: transcript") for r in rows)
+    assert all(r.explanation.startswith("verifier cannot grade: transcript") for r in rows)
     # #807: the transcript is the verifier's own archive (verification/sources), so its failure is ours: red.
     assert {r.cause for r in rows} == {"verifier cannot grade"}
     with pytest.raises(ams_archive.TranscriptError):
@@ -579,3 +579,19 @@ def test_a_basis_block_with_an_empty_state_and_figures_is_not_read(tmp_path):
     (row,) = _gulf(_withheld_edition(tmp_path, page))
     assert row.result == "not checked" and "could not be read" in row.explanation
     assert row.cause == "page unreadable"  # #807
+
+
+def test_a_3511_printing_a_row_twice_cannot_be_graded(tmp_path, monkeypatch):
+    # Owner 2026-12-13 (#807): which of two matching rows the page shows is an
+    # ambiguity only a person can settle: ours (red), never the source's outage.
+    parse = ams_pdf.parse_3511_lines
+
+    def doubled(lines: list[str]) -> ams_pdf.Report3511:
+        report = parse(lines)
+        oil = next(q for q in report.quotes if q.section == ams_pdf.SECTION_OIL and q.region == "Illinois")
+        return replace(report, quotes=(*report.quotes, oil))
+
+    monkeypatch.setattr(ams_pdf, "parse_3511_lines", doubled)
+    rows = [r for r in _cash(_edition(tmp_path)) if r.result == "not checked"]
+    assert rows and all("prints 2" in r.explanation for r in rows)
+    assert {r.cause for r in rows} == {"verifier cannot grade"}

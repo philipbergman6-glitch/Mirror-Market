@@ -347,3 +347,12 @@ def test_cepeas_live_series_xls_parses_under_its_own_title(indicator):
     series = cepea.parse(cepea.fetch(indicator.url))
     assert series.title == indicator.xls_title
     assert 60 < series.by_date[series.last] < 300  # R$ per 60 kg sack, not per MT or kg
+
+
+# Owner 2026-12-13 (#807): the source answered, legibly, with no figure for what the page shows: red.
+def test_a_print_dated_before_the_series_document_has_no_figure(tmp_path):
+    code, rows = _run(tmp_path, _edition(tmp_path, pr_as_of="2026-11-02"))
+    parana = _by_series(rows)["CEPEA/ESALQ Paraná"]
+    assert parana["result"] == "not checked" and ", not 2026-11-02" in parana["explanation"]
+    assert parana["cause"] == "source has no figure"
+    assert code == 1

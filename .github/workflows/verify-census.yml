@@ -143,9 +143,10 @@ jobs:
       # below; the last step turns the run red. #807: red only for our
       # failures (a check crashed, an edition could not be read, the page or the
       # verifier, exit 1; publishers' runs not listed, exit 2). A number not
-      # checked only because its source was down, unreadable, stale or moved
-      # on (the record's typed cause) is a ::warning:: and a summary line, exit
-      # 0: the dead-check relay below escalates a streak.
+      # checked only because its source was down, unreadable or moved on (the
+      # record's typed cause) is a ::warning:: and a summary line, exit 0: the
+      # dead-check relay below escalates it. A stale source, or one with no
+      # figure for what the page shows, is red (owner 2026-12-13).
       - name: Census every published edition
         id: census
         continue-on-error: true
@@ -200,12 +201,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/ci_accuracy_discrepancy.py --records verification/records --records "$RUNNER_TEMP/verification/records"
 
-      # AL15 #771: a check `not checked` on 3 consecutive sessions opens (or
+      # AL15 #771: a number `not checked` on 3 of its last 5 sessions opens (or
       # comments on, or closes) the rolling ci-dead-check issue, read from the
       # committed verification/ tree alone. Only once the records it reads are
       # committed. A relay, not a gate: continue-on-error, so a broken relay
       # never reddens the run; one that cannot decide says so as ::error.
-      - name: Escalate a check not checked for consecutive sessions
+      - name: Escalate a number not checked on most recent sessions
         id: dead_check
         if: ${{ !cancelled() && steps.commit.outcome == 'success' }}
         continue-on-error: true

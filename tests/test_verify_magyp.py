@@ -252,7 +252,7 @@ def test_a_date_older_than_the_index_is_not_checked(tmp_path, served):
     assert code == 1
     assert {row["result"] for row in rows} == {"not checked"}
     assert "2026-11-25..2026-12-07, not 2026-11-20" in rows[0]["explanation"]
-    assert {row["cause"] for row in rows} == {"source unreadable"}  # #807: DINEM answered, without that date
+    assert {row["cause"] for row in rows} == {"source has no figure"}  # #807: DINEM answered, without that date
 
 
 def test_a_listed_circular_served_as_the_empty_shell_is_not_yet_published(tmp_path, served):
@@ -333,7 +333,7 @@ def test_a_circular_answered_with_another_number_is_source_unreadable(tmp_path, 
     assert {row["cause"] for row in rows} == {"source unreadable"}  # #807
 
 
-def test_two_circulars_on_the_shown_date_are_source_unreadable(tmp_path, served):
+def test_two_circulars_on_the_shown_date_are_a_verifier_that_cannot_grade(tmp_path, served):
     documents, _ = served
     doubled = tmp_path / "index_doubled.html"
     doubled.write_bytes(INDEX.read_bytes().replace(b'"04/12/2026","2114"', b'"07/12/2026","2114"'))
@@ -341,7 +341,7 @@ def test_two_circulars_on_the_shown_date_are_source_unreadable(tmp_path, served)
     _, rows = _run(tmp_path, _edition(tmp_path))
     assert {row["result"] for row in rows} == {"not checked"}
     assert all("ambiguous" in row["explanation"] for row in rows)
-    assert {row["cause"] for row in rows} == {"source unreadable"}  # #807
+    assert {row["cause"] for row in rows} == {"verifier cannot grade"}  # #807: ambiguity, owner 2026-12-13
 
 
 def test_an_unreadable_leg_card_is_page_unreadable(tmp_path, served):
@@ -364,3 +364,42 @@ def test_an_edition_without_the_page_is_a_usage_error(tmp_path, served):
     (tmp_path / "edition").mkdir()
     assert magyp.main(["--edition", str(tmp_path / "edition"), "--out", str(tmp_path / "out")], now=NOW) == 2
     assert not (tmp_path / "out").exists()
+
+
+# Owner 2026-12-13 (#807): a circular with no line for the position has no
+# figure (red); one that names it ambiguously is a verifier that cannot grade.
+_BEAN = b'["12019000","Habas de soja, Los Dem\xc3\xa1s, A granel con hasta un 15 % embolsado","485","Dic/2026","Abr/2027"]'
+
+
+def _edited_2115(tmp_path: Path, served, old: bytes, new: bytes) -> None:
+    documents, _ = served
+    edited = tmp_path / "c2115_edited.html"
+    text = C2115.read_bytes()
+    assert old in text
+    edited.write_bytes(text.replace(old, new))
+    documents[dinem.circular_url("20261207", 2115, 227, 1)] = edited
+
+
+def _beans(rows: list[dict]) -> list[dict]:
+    return [row for row in rows if row["result"] == "not checked" and "12019000" in row["explanation"]]
+
+
+def test_a_circular_with_no_line_for_the_position_has_no_figure(tmp_path, served):
+    _edited_2115(tmp_path, served, b"A granel con hasta un 15 % embolsado", b"Granel sin especificar")
+    _, rows = _run(tmp_path, _edition(tmp_path))
+    (beans,) = _beans(rows)
+    assert "cannot be named" in beans["explanation"] and beans["cause"] == "source has no figure"
+
+
+def test_a_circular_naming_the_position_twice_cannot_be_graded(tmp_path, served):
+    _edited_2115(tmp_path, served, _BEAN, _BEAN.replace(b"Los Dem\xc3\xa1s", b"Otras") + b"," + _BEAN)
+    _, rows = _run(tmp_path, _edition(tmp_path))
+    (beans,) = _beans(rows)
+    assert "cannot be named" in beans["explanation"] and beans["cause"] == "verifier cannot grade"
+
+
+def test_a_circular_printing_the_displayed_band_twice_cannot_be_graded(tmp_path, served):
+    _edited_2115(tmp_path, served, _BEAN, _BEAN + b"," + _BEAN.replace(b'"485"', b'"486"'))
+    _, rows = _run(tmp_path, _edition(tmp_path))
+    (beans,) = _beans(rows)
+    assert "twice" in beans["explanation"] and beans["cause"] == "verifier cannot grade"

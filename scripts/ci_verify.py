@@ -32,11 +32,12 @@ database. Its sha256 goes in the run log beside the artifact id and GitHub's
 digest; each record carries its page's own sha256. An edition that cannot be
 read (artifact expired, missing or ambiguous) gets ``not checked`` records
 with the reason and turns the run red, like a check that crashed. A number not
-checked only because its source was down, unreadable, stale or moved on
+checked only because its source was down, unreadable or moved on
 (``record.SOURCE_CAUSES``, the record's typed ``cause``, #807) is the
 publisher's outage: committed with its reason, a ``::warning::`` and the step
 summary say so, the run stays green, and the dead-check relay (AL15 #771)
-escalates a streak.
+escalates a number not checked on 3 of its last 5 sessions. A stale source,
+or one with no figure for what the page shows, is red (owner 2026-12-13).
 
 Writes, under ``--out`` (the workflow commits them into ``verification/``):
 ``records/<date>/<stamp>-<check>-run<id>.jsonl`` and

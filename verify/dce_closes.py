@@ -219,7 +219,7 @@ def _grade_block01(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Reco
     allowance = ctx.tolerances.native_allowance(ctx.block, leg.figure.decimals)
     closes = [q for q in session.quotes if q.close is not None]
     if not closes:
-        return _base(ctx, leg.series, **fields, result="not checked", cause="source unreadable",
+        return _base(ctx, leg.series, **fields, result="not checked", cause="source has no figure",
                      explanation=f"DCE's dayQuotes for {variety.code} on {day} print no close for any contract")
     matches = [q for q in closes if within(value - (q.close or 0.0), allowance)]
     target = matches[0] if matches else min(closes, key=lambda q: (abs(value - (q.close or 0.0)),
@@ -293,7 +293,7 @@ def _grade_crush_leg(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Re
                      explanation=f"wrong contract: the page names {leg.contract}, but DCE's dayQuotes for {day} "
                                  f"list no {contract} (listed: {', '.join(session.by_contract)})")
     if quote.close is None:
-        return _base(ctx, leg.series, **fields, result="not checked", cause="source unreadable",
+        return _base(ctx, leg.series, **fields, result="not checked", cause="source has no figure",
                      explanation=f"DCE printed no close for {contract} on {day}")
     fx_day = date.fromisoformat(leg.fx_date)
     try:
@@ -305,7 +305,7 @@ def _grade_crush_leg(ctx: _Context, leg: page.PriceLeg, last: date) -> record.Re
                      explanation=f"the ECB cross that converts the DCE close could not be read: {exc}")
     legs = rates.by_date.get(fx_day, {})
     if "USD" not in legs or "CNY" not in legs:
-        return _base(ctx, leg.series, **fields, result="not checked", cause="source unreadable",
+        return _base(ctx, leg.series, **fields, result="not checked", cause="source has no figure",
                      explanation=f"the ECB document has no USD/CNY fix for the FX date {fx_day} the block "
                                  f"states (covers {rates.first}..{rates.last}); stratum 6 grades the rate's date")
     usd, cny = legs["USD"], legs["CNY"]

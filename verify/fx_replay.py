@@ -168,7 +168,7 @@ def check(
     except ecb.EcbDocumentError as exc:
         return [say(cause="source unreadable", explanation=f"{lead}: source unreadable: {exc}")]
     if not rates.first <= day <= rates.last:
-        return [say(cause="source unreadable",
+        return [say(cause="source has no figure",
                     explanation=f"{lead}: the ECB document covers {rates.first}..{rates.last}, not {session}")]
     own = rates.by_date.get(day, {})
     if "USD" in own and FOREIGN in own:
@@ -177,7 +177,7 @@ def check(
                                 "session is not an FX-date boundary and no prior-close fallback applies")]
     prior = _prior_fix(rates, day)
     if prior is None:
-        return [say(cause="source unreadable",
+        return [say(cause="source has no figure",
                     explanation=f"{lead}: the ECB document carries no USD/{FOREIGN} fix for {session} nor for "
                                 f"the {_SEARCH_DAYS} days before it")]
     prior_day, cross = prior

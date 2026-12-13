@@ -394,7 +394,7 @@ def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undate
     ordered = sorted(index, key=lambda ref: ref.day)
     first, last = ordered[0], ordered[-1]
     if len(refs) > 1:
-        return _Undated({"result": "not checked", "cause": "source unreadable", "explanation": (
+        return _Undated({"result": "not checked", "cause": "verifier cannot grade", "explanation": (
             f"DINEM lists {len(refs)} circulars dated {shown} ({', '.join(str(r.number) for r in refs)}): "
             "which one the page shows is ambiguous")})
     if refs:
@@ -405,7 +405,7 @@ def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undate
             f"DINEM's index ends at circular {last.number} of {last.day}; the page shows a price dated {shown}. "
             f"{_LAG}")})
     if shown < first.day:
-        return _Undated({"result": "not checked", "cause": "source unreadable", "explanation": (
+        return _Undated({"result": "not checked", "cause": "source has no figure", "explanation": (
             f"DINEM's index page lists circulars {first.day}..{last.day}, not {shown}")})
     before = max((ref for ref in ordered if ref.day < shown), key=lambda ref: ref.day)
     after = min((ref for ref in ordered if ref.day > shown), key=lambda ref: ref.day)
@@ -421,16 +421,18 @@ def _locate(index: Sequence[dinem.CircularRef], shown: date) -> _Dated | _Undate
         f"{shown}; the numbering leaves room for an unlisted circular. {_LAG}")})
 
 
-def _position_rows(circular: dinem.Circular, position: Position) -> tuple[list[dinem.Row], str | None]:
+def _position_rows(circular: dinem.Circular, position: Position
+                   ) -> tuple[list[dinem.Row], str | None, str | None]:
+    """The position's rows, else why not and its cause: no line has no figure, several are ambiguous (#807)."""
     rows = [r for r in circular.rows if r.ncm == position.ncm and position.phrase in r.description.casefold()]
     descriptions = sorted({r.description for r in rows})
     if len(descriptions) == 1:
-        return rows, None
+        return rows, None, None
     printed = sorted({r.description for r in circular.rows if r.ncm == position.ncm})
     return [], (
         f"circular {circular.number} of {circular.day} prints {len(descriptions)} lines for NCM {position.ncm} "
         f"carrying '{position.phrase}' (lines printed under that NCM: {printed or 'none'}): the position "
-        "cannot be named")
+        "cannot be named"), "source has no figure" if not descriptions else "verifier cannot grade"
 
 
 def _grade_leg(
@@ -443,10 +445,10 @@ def _grade_leg(
     if isinstance(circular, _Unavailable):
         return _base(ctx, leg, leg.product, source_url=ref.url, result=circular.result,
                      explanation=circular.explanation, cause=circular.cause)
-    rows, problem = _position_rows(circular, position)
+    rows, problem, cause = _position_rows(circular, position)
     if problem:
         return _base(ctx, leg, leg.product, source_url=ref.url, source_vintage=vintage, explanation=problem,
-                     cause="source unreadable")
+                     cause=cause)
     threshold = ctx.tolerances.threshold_usd_mt(ctx.block, tolerance_product)
     allowance = ctx.tolerances.native_allowance(ctx.block, 0)
     identified = {
@@ -479,7 +481,7 @@ def _grade_leg(
                                  f"the displayed band {_window_text(leg)} for NCM {position.ncm}; it prints {printed}"
                                  + _matches_note(found))
     if len(exact) > 1:
-        return _base(ctx, leg, leg.product, **identified, cause="source unreadable",
+        return _base(ctx, leg, leg.product, **identified, cause="verifier cannot grade",
                      explanation=f"circular {circular.number} prints the displayed band twice for NCM "
                                  f"{position.ncm}: {', '.join(map(_describe, exact))}")
     row = exact[0]
@@ -513,7 +515,7 @@ def _grade_leg(
             if isinstance(other, _Unavailable):
                 unread.append(f"circular {neighbour.number} of {neighbour.day} ({other.explanation})")
                 continue
-            same, _ = _position_rows(other, position)
+            same, _, _ = _position_rows(other, position)
             if matching([r for r in same if r.window == leg.window]):
                 other_days.append(f"circular {other.number} of {other.day}")
     if other_days and grade.material:

@@ -104,7 +104,7 @@ def test_a_session_the_ecb_fixed_is_not_a_boundary():
 def test_a_session_outside_the_document_is_not_checked():
     (row,) = _check("2024-01-02")
     assert row["result"] == "not checked" and "covers 2025-12-22..2026-04-07" in row["explanation"]
-    assert row["cause"] == "source unreadable"
+    assert row["cause"] == "source has no figure"
 
 
 def test_the_cli_replays_the_three_sessions_and_writes_one_records_file(tmp_path, capsys):

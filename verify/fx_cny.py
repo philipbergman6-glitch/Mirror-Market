@@ -214,7 +214,7 @@ def _grade_figure(
                      source_vintage=f"document ends at reference date {rates.last}; {ecb.VINTAGE_NOTE}",
                      explanation=f"the ECB document ends at {rates.last}; the page shows a rate dated {shown}")
     if shown < rates.first:
-        return _base(ctx, reading, figure, **graded, result="not checked", cause="source unreadable",
+        return _base(ctx, reading, figure, **graded, result="not checked", cause="source has no figure",
                      explanation=f"the ECB document covers {rates.first}..{rates.last}, not {shown}")
 
     cross = _cross(rates, shown, figure)

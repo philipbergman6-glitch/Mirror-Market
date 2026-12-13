@@ -129,5 +129,23 @@ def test_a_record_written_before_causes_existed_still_validates():
 
 
 def test_the_source_causes_are_a_named_subset_of_the_causes():
-    assert set(record.SOURCE_CAUSES) == {"source down", "source unreadable", "source stale", "source moved on"}
+    assert set(record.SOURCE_CAUSES) == {"source down", "source unreadable", "source moved on"}
     assert set(record.SOURCE_CAUSES) < set(record.CAUSES)
+
+
+def test_a_stale_source_and_a_source_with_no_figure_are_ours_not_the_sources():
+    # Owner 2026-12-13 (#807): each is ambiguous with a wrong date or contract on
+    # our page, so each turns the census red instead of warning.
+    for cause in ("source stale", "source has no figure"):
+        assert cause in record.CAUSES and cause not in record.SOURCE_CAUSES
+
+
+def test_an_explanation_that_opens_with_a_cause_name_must_be_that_cause():
+    # Owner 2026-12-13 (#807): the accuracy page shows the explanation; it never
+    # names one cause while the record carries another.
+    with pytest.raises(record.RecordError, match="opens with 'source unreadable'"):
+        record.committed(replace(NOT_CHECKED, explanation="source unreadable: transcript", cause="verifier cannot grade"))
+    with pytest.raises(record.RecordError, match="opens with 'page unreadable'"):
+        record.committed(replace(BASE, explanation="page unreadable: no figure"))
+    assert record.committed(replace(NOT_CHECKED, explanation="verifier cannot grade: transcript",
+                                    cause="verifier cannot grade"))["cause"] == "verifier cannot grade"

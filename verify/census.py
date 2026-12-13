@@ -34,9 +34,11 @@ records already written (this run's ``out``, then the roots ``run`` is handed).
 
 Every ``not checked`` record carries a typed ``cause`` (#807,
 ``record.CAUSES``). One whose cause is the source's (``record.SOURCE_CAUSES``:
-down, unreadable, stale, moved on) is the publisher's outage, not ours: the
-census reports it (``source_outages``) and stays green, and the dead-check
-relay (AL15 #771) escalates a streak. Any other cause, or a crash, fails it.
+down, unreadable, moved on) is the publisher's outage, not ours: the census
+reports it (``source_outages``) and stays green, and the dead-check relay
+(AL15 #771) escalates a number not checked on 3 of its last 5 sessions. Any
+other cause, or a crash, fails it: ``source stale`` and ``source has no
+figure`` too (owner 2026-12-13), each the same to read as our wrong date.
 
 A ``not yet published`` record is not a failure: the publisher has not posted,
 and the workflow retries it until the check's ``retry_cap`` (counted from the
