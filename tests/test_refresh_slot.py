@@ -125,25 +125,30 @@ def test_the_dce_backstop_stands_down_when_dce_was_delivered_today():
 
 
 @pytest.mark.parametrize(
-    "started,slot_day",
+    "started,trigger_day",
     [
-        # Real starts of the `0 8` cron (#809): GitHub ran it 15-17 h late.
+        # Real starts of the `0 8` cron: GitHub ran it 15-23 h late (#809).
         (datetime(2026, 12, 12, 1, 22, 41, tzinfo=UTC), date(2026, 12, 11)),  # Sat, for Fri
         (datetime(2026, 12, 11, 1, 24, 17, tzinfo=UTC), date(2026, 12, 10)),  # Thu, for Wed
         (datetime(2026, 12, 9, 23, 19, 35, tzinfo=UTC), date(2026, 12, 9)),   # same day
-        # On time.
-        (datetime(2026, 12, 9, 8, 0, 4, tzinfo=UTC), date(2026, 12, 9)),
-        # A Monday start before 08:00 can only stand in for Friday's slot.
-        (datetime(2026, 12, 14, 0, 30, tzinfo=UTC), date(2026, 12, 11)),
+        (datetime(2026, 12, 4, 6, 49, 57, tzinfo=UTC), date(2026, 12, 3)),    # Fri, for Thu
+        # On time: today's 10:30 trigger is not due, so yesterday's is checked.
+        (datetime(2026, 12, 9, 8, 5, tzinfo=UTC), date(2026, 12, 8)),
+        # A Monday start before 10:30 checks Friday's trigger.
+        (datetime(2026, 12, 14, 9, 0, tzinfo=UTC), date(2026, 12, 11)),
+        # 25 h late (Wed's slot, Thu 09:00): Wed, not "Thu, not yet due".
+        (datetime(2026, 12, 10, 9, 0, tzinfo=UTC), date(2026, 12, 9)),
     ],
 )
-def test_the_dce_backstop_looks_up_the_day_of_the_slot_it_stands_in_for(started, slot_day):
-    """Not the UTC day it happened to start on: a start past midnight
-    looked at the next day, found no dce dispatch yet, and went red."""
+def test_the_dce_backstop_checks_the_latest_trigger_already_due(started, trigger_day):
+    """The day checked is the latest weekday whose 10:30 UTC trigger had
+    passed when the run started (owner decision D4 on #809) — not the UTC
+    day the run happened to start on, which past midnight found no dce
+    dispatch yet and went red."""
     lookup = Lookup({rs.DCE_DISPATCH_TITLE})
     p = _scheduled(rs.SCHEDULE_DCE_BACKSTOP, now=started, lookup=lookup)
     assert p.skip is True and p.dce_backstop is False
-    assert lookup.calls == [(rs.DCE_DISPATCH_TITLE, datetime.combine(slot_day, time(0), tzinfo=UTC))]
+    assert lookup.calls == [(rs.DCE_DISPATCH_TITLE, datetime.combine(trigger_day, time(0), tzinfo=UTC))]
 
 
 def test_the_dce_backstop_fetches_dce_when_nothing_delivered():
@@ -171,14 +176,6 @@ def test_the_dce_backstop_names_the_run_when_the_dispatch_fired_but_did_not_deli
     assert "check the cron-job.org job" not in p.backstop_error
     assert "48281895070 cancelled" in p.backstop_error
     assert "did not fire" not in p.backstop_error
-
-
-def test_an_on_time_backstop_does_not_blame_a_trigger_that_was_not_yet_due():
-    """GitHub ran the 08:00 cron on time: the 10:30 dispatch is not due yet."""
-    p = _scheduled(rs.SCHEDULE_DCE_BACKSTOP, now=datetime(2026, 12, 9, 8, 0, 4, tzinfo=UTC))
-    assert (p.skip, p.dce_backstop) == (False, True)
-    assert p.backstop_error.startswith("title=DCE trigger not yet due::")
-    assert "check the cron-job.org job" not in p.backstop_error
 
 
 def test_only_a_backstop_that_fetches_carries_an_error():
@@ -351,15 +348,6 @@ def test_the_workflow_crons_are_exactly_the_routed_schedules():
     crons = {c["cron"] for c in on["schedule"]}
     assert crons == {rs.SCHEDULE_DCE_BACKSTOP, rs.SCHEDULE_EVENING, rs.SCHEDULE_CATCHUP}
     assert {"layers", "slot"} <= set(on["workflow_dispatch"]["inputs"])
-
-
-def test_the_parsed_backstop_slot_is_the_cron_the_workflow_schedules():
-    slot = rs.DCE_BACKSTOP_SLOT_UTC
-    days = sorted(rs.DCE_BACKSTOP_WEEKDAYS)
-    # Cron numbers weekdays 0 = Sunday; Python's weekday() 0 = Monday.
-    cron_days = f"{days[0] + 1}-{days[-1] + 1}"
-    assert days == list(range(days[0], days[-1] + 1))
-    assert f"{slot.minute} {slot.hour} * * {cron_days}" == rs.SCHEDULE_DCE_BACKSTOP
 
 
 def test_the_dce_backstop_goes_red_with_the_routed_cause_not_a_fixed_blame():

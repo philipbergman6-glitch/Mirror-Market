@@ -20,11 +20,11 @@ Slots, by trigger:
                                  on it (no board run delivered today).
   workflow_dispatch layers=...   anything else: fetch and gate what was asked.
   schedule 0 8                   the DCE backstop: stands down if a dispatched
-                                 dce run delivered on the weekday of the 08:00
-                                 slot it stands in for (not the UTC day it
-                                 started: GitHub starts it up to 17 h late,
-                                 #809), else fetches dce and goes red, naming
-                                 the cause.
+                                 dce run delivered on the latest weekday whose
+                                 10:30 UTC trigger was due at the start (not
+                                 the UTC day it started: GitHub starts it up
+                                 to 23 h late, #809 D4), else fetches dce and
+                                 goes red, naming the cause.
   schedule 7 20                  the evening refresh; gates nothing.
   schedule 30 23                 the FX catch-up; gates currencies, excuses a
                                  scheduler-late start.
@@ -63,14 +63,12 @@ BOARD_FETCH_LAYERS: tuple[str, ...] = (*BOARD_LAYERS, "contract_bars")
 DCE_LAYERS: tuple[str, ...] = ("dce",)
 
 SCHEDULE_DCE_BACKSTOP = "0 8 * * 1-5"
-# SCHEDULE_DCE_BACKSTOP, parsed: the occurrence a backstop run stands in for.
-DCE_BACKSTOP_SLOT_UTC = time(8, 0)
-DCE_BACKSTOP_WEEKDAYS = frozenset({0, 1, 2, 3, 4})  # Mon=0: Mon..Fri
 SCHEDULE_EVENING = "7 20 * * 1-5"
 SCHEDULE_CATCHUP = "30 23 * * 1-5"
 
 # The on-time dce trigger: cron-job.org, 10:30 UTC weekdays (LATENCY.md §4).
 DCE_DISPATCH_UTC = time(10, 30)
+DCE_DISPATCH_WEEKDAYS = frozenset({0, 1, 2, 3, 4})  # Mon=0: Mon..Fri
 
 BOARD_SLOT = "board"
 DCE_DISPATCH_TITLE = "Refresh Prices (dce)"
@@ -156,22 +154,26 @@ def board_day_start(now: datetime) -> datetime:
     return start.astimezone(timezone.utc)
 
 
-def dce_backstop_slot(now: datetime) -> datetime:
-    """The ``0 8 * * 1-5`` occurrence a backstop run started at ``now`` stands in for.
+def dce_trigger_checked(now: datetime) -> datetime:
+    """The dce trigger a backstop run started at ``now`` checks: the latest
+    weekday 10:30 UTC at or before ``now``.
 
-    The latest one at or before ``now``. GitHub starts this cron 5-17 h late
-    (#809: 01:22 UTC the next day), so the UTC day of the start is not the day
-    the run is for. GitHub does not say which occurrence a run is; a start more
-    than a weekday late would be read as the later slot's.
+    Anchored on the trigger's due time, not the 08:00 slot nor the UTC day of
+    the start (owner decision D4 on #809). GitHub starts the ``0 8`` cron
+    5-23 h late (01:22 UTC the next day on 12-12); a start before today's
+    10:30 checks the previous weekday's trigger, which is never "not yet due",
+    so the backstop is the only alarm when GitHub drops a slot. GitHub does not
+    say which occurrence a run is; a start more than a weekday late is read as
+    the later trigger's.
     """
     if now.tzinfo is None:
         raise SlotError("now must be timezone-aware")
     now = now.astimezone(timezone.utc)
     day = now.date()
     while True:
-        slot = datetime.combine(day, DCE_BACKSTOP_SLOT_UTC, tzinfo=timezone.utc)
-        if day.weekday() in DCE_BACKSTOP_WEEKDAYS and slot <= now:
-            return slot
+        due = datetime.combine(day, DCE_DISPATCH_UTC, tzinfo=timezone.utc)
+        if day.weekday() in DCE_DISPATCH_WEEKDAYS and due <= now:
+            return due
         day -= timedelta(days=1)
 
 
@@ -255,11 +257,11 @@ def plan(
 
 
 def _dce_backstop(now: datetime, delivered: Delivered) -> SlotPlan:
-    slot = dce_backstop_slot(now)
-    since = utc_day_start(slot)
+    due = dce_trigger_checked(now)
+    since = utc_day_start(due)
     dce = _csv(DCE_LAYERS)
     record = delivered(DCE_DISPATCH_TITLE, since)
-    day = f"{slot:%a %Y-%m-%d}"
+    day = f"{due:%a %Y-%m-%d}"
     if record.delivered:
         return SlotPlan(
             layers=dce, gate=dce, skip=True,
@@ -267,19 +269,12 @@ def _dce_backstop(now: datetime, delivered: Delivered) -> SlotPlan:
                      "backstop stands down",),
         )
     started = f"{now.astimezone(timezone.utc):%a %Y-%m-%d %H:%M} UTC"
-    due = datetime.combine(slot.date(), DCE_DISPATCH_UTC, tzinfo=timezone.utc)
     if record.fired:
         error = (
             f"title=DCE dispatch did not deliver::A dce dispatch ran for {day}, but no "
             f"'{DCE_DISPATCH_TITLE}' run since {since:%Y-%m-%d %H:%M} UTC passed its own "
             f"latency gate ({', '.join(record.runs)}), so this backstop (started {started}) "
             "fetched dce late. Open that run to see why it did not deliver."
-        )
-    elif now < due:
-        error = (
-            f"title=DCE trigger not yet due::This backstop for {day} started {started}, before "
-            f"the {DCE_DISPATCH_UTC:%H:%M} UTC dce trigger was due, so it fetched dce itself; "
-            "GitHub ran the 08:00 cron on time, which it rarely does. Nothing to fix on the trigger."
         )
     else:
         error = (
