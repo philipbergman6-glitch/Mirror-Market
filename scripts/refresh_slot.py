@@ -20,8 +20,11 @@ Slots, by trigger:
                                  on it (no board run delivered today).
   workflow_dispatch layers=...   anything else: fetch and gate what was asked.
   schedule 0 8                   the DCE backstop: stands down if a dispatched
-                                 dce run delivered today, else fetches dce and
-                                 goes red.
+                                 dce run delivered on the latest weekday whose
+                                 10:30 UTC trigger was due at the start (not
+                                 the UTC day it started: GitHub starts it up
+                                 to 23 h late, #809 D4), else fetches dce and
+                                 goes red, naming the cause.
   schedule 7 20                  the evening refresh; gates nothing.
   schedule 30 23                 the FX catch-up; gates currencies, excuses a
                                  scheduler-late start.
@@ -63,6 +66,15 @@ SCHEDULE_DCE_BACKSTOP = "0 8 * * 1-5"
 SCHEDULE_EVENING = "7 20 * * 1-5"
 SCHEDULE_CATCHUP = "30 23 * * 1-5"
 
+# The on-time dce trigger: cron-job.org, 10:30 UTC weekdays (LATENCY.md §4).
+DCE_DISPATCH_UTC = time(10, 30)
+DCE_DISPATCH_WEEKDAYS = frozenset({0, 1, 2, 3, 4})  # Mon=0: Mon..Fri
+# How long after 10:30 a trigger counts as due to the backstop: the dispatch
+# fires 10:30:52 and its own gate step finished 10:35:47 on 12-11 (run
+# 48764349578). A backstop started inside the grace checks the previous
+# weekday instead of racing a run still on its way (BOARD_BACKSTOP_GRACE).
+DCE_BACKSTOP_GRACE = timedelta(hours=1)
+
 BOARD_SLOT = "board"
 DCE_DISPATCH_TITLE = "Refresh Prices (dce)"
 BOARD_DISPATCH_TITLE = f"Refresh Prices ({BOARD_SLOT})"
@@ -97,10 +109,11 @@ class SlotPlan:
     dce_backstop: bool = False
     board_backstop: bool = False
     board_gate: str = ""      # layers the board-backstop step fails on
+    backstop_error: str = ""  # "title=...::message" the DCE backstop goes red with
     notices: tuple[str, ...] = field(default_factory=tuple)
 
     def outputs(self) -> dict[str, str]:
-        return {
+        outputs = {
             "layers": self.layers,
             "gate": self.gate,
             "skip": _flag(self.skip),
@@ -108,7 +121,12 @@ class SlotPlan:
             "backstop": _flag(self.dce_backstop),
             "board_backstop": _flag(self.board_backstop),
             "board_gate": self.board_gate,
+            "backstop_error": self.backstop_error,
         }
+        for key, value in outputs.items():
+            if "\n" in value or "\r" in value:
+                raise SlotError(f"output {key} must be one line for $GITHUB_OUTPUT: {value!r}")
+        return outputs
 
 
 def _flag(value: bool) -> str:
@@ -141,15 +159,60 @@ def board_day_start(now: datetime) -> datetime:
     return start.astimezone(timezone.utc)
 
 
-def utc_day_start(now: datetime) -> datetime:
-    """00:00 UTC of ``now``'s UTC day: the DCE lookup's floor (unchanged)."""
-    day = now.astimezone(timezone.utc).date()
+def dce_trigger_checked(now: datetime) -> datetime:
+    """The dce trigger a backstop run started at ``now`` checks: the latest
+    weekday 10:30 UTC whose ``DCE_BACKSTOP_GRACE`` had passed by ``now``.
+
+    Anchored on the trigger's due time, not the 08:00 slot nor the UTC day of
+    the start (owner decision D4 on #809). GitHub starts the ``0 8`` cron
+    5-23 h late (01:22 UTC the next day on 12-12); a start before today's
+    10:30 checks the previous weekday's trigger, which is never "not yet due",
+    so the backstop is the only alarm when GitHub drops a slot. GitHub does not
+    say which occurrence a run is; a start more than a weekday late is read as
+    the later trigger's.
+    """
+    if now.tzinfo is None:
+        raise SlotError("now must be timezone-aware")
+    now = now.astimezone(timezone.utc)
+    day = now.date()
+    while True:
+        due = datetime.combine(day, DCE_DISPATCH_UTC, tzinfo=timezone.utc)
+        if day.weekday() in DCE_DISPATCH_WEEKDAYS and due + DCE_BACKSTOP_GRACE <= now:
+            return due
+        day -= timedelta(days=1)
+
+
+def utc_day_start(instant: datetime) -> datetime:
+    """00:00 UTC of ``instant``'s UTC day: the DCE lookup's floor."""
+    day = instant.astimezone(timezone.utc).date()
     return datetime.combine(day, time(0, 0), tzinfo=timezone.utc)
 
 
-Delivered = Callable[[str, datetime], bool]
-"""delivered(title, since) — did a dispatched run with that title deliver
-its own layers on time since that instant?"""
+@dataclass(frozen=True)
+class DispatchRecord:
+    """What the lookup found for one dispatch title since an instant.
+
+    ``runs`` is every run so titled, as "<id> <conclusion or status>": the
+    evidence a backstop names when it goes red. A dispatch that fired but did
+    not deliver (cancelled, in progress, red on its own gate) is not a trigger
+    that did not fire.
+    """
+
+    delivered: bool
+    runs: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.delivered and not self.runs:
+            raise SlotError("a dispatch cannot have delivered without a run")
+
+    @property
+    def fired(self) -> bool:
+        return bool(self.runs)
+
+
+Delivered = Callable[[str, datetime], DispatchRecord]
+"""delivered(title, since) — what dispatched runs with that title did since
+that instant, and whether one delivered its own layers on time."""
 
 
 def plan(
@@ -185,17 +248,7 @@ def plan(
         raise SlotError("a scheduled run carries no inputs")
 
     if schedule == SCHEDULE_DCE_BACKSTOP:
-        if delivered(DCE_DISPATCH_TITLE, utc_day_start(now)):
-            return SlotPlan(
-                layers=_csv(DCE_LAYERS), gate=_csv(DCE_LAYERS), skip=True,
-                notices=("notice::dce was refreshed on time by a dispatched run today — "
-                         "backstop stands down",),
-            )
-        return SlotPlan(
-            layers=_csv(DCE_LAYERS), gate=_csv(DCE_LAYERS), dce_backstop=True,
-            notices=("warning::no dispatched dce refresh delivered today — the outside "
-                     "scheduler did not fire; fetching dce late",),
-        )
+        return _dce_backstop(now, delivered)
     if schedule == SCHEDULE_CATCHUP:
         # Proves FX (the London-day bar closed 23:00/00:00 UTC); not the board,
         # which is final only at 00:00 New York — after this slot lands on
@@ -206,6 +259,39 @@ def plan(
         # so it holds D-1 FX and D-1 CBOT by design; it gates nothing (#176).
         return SlotPlan()
     raise SlotError(f"unknown schedule {schedule!r}; add it to scripts/refresh_slot.py")
+
+
+def _dce_backstop(now: datetime, delivered: Delivered) -> SlotPlan:
+    due = dce_trigger_checked(now)
+    since = utc_day_start(due)
+    dce = _csv(DCE_LAYERS)
+    record = delivered(DCE_DISPATCH_TITLE, since)
+    day = f"{due:%a %Y-%m-%d}"
+    if record.delivered:
+        return SlotPlan(
+            layers=dce, gate=dce, skip=True,
+            notices=(f"notice::dce was refreshed on time by a dispatched run for {day} — "
+                     "backstop stands down",),
+        )
+    started = f"{now.astimezone(timezone.utc):%a %Y-%m-%d %H:%M} UTC"
+    if record.fired:
+        error = (
+            f"title=DCE dispatch did not deliver::A dce dispatch ran for {day}, but no "
+            f"'{DCE_DISPATCH_TITLE}' run since {since:%Y-%m-%d %H:%M} UTC passed its own "
+            f"latency gate ({', '.join(record.runs)}), so this backstop (started {started}) "
+            "fetched dce late. Open that run to see why it did not deliver."
+        )
+    else:
+        error = (
+            f"title=DCE trigger did not fire::No '{DCE_DISPATCH_TITLE}' dispatch ran for {day} "
+            f"(looked since {since:%Y-%m-%d %H:%M} UTC; this backstop started {started}; the "
+            f"trigger is due {DCE_DISPATCH_UTC:%H:%M} UTC) — check the cron-job.org job "
+            "(enabled? token valid?)."
+        )
+    return SlotPlan(
+        layers=dce, gate=dce, dce_backstop=True, backstop_error=error,
+        notices=(f"warning::no dispatched dce refresh delivered for {day} — fetching dce late",),
+    )
 
 
 def _dce_dispatch(now: datetime, delivered: Delivered) -> SlotPlan:
@@ -223,7 +309,7 @@ def _dce_dispatch(now: datetime, delivered: Delivered) -> SlotPlan:
             notices=(f"notice::today's board dispatch is not yet overdue (due "
                      f"{due:%H:%M} UTC + {BOARD_BACKSTOP_GRACE}) — board backstop stands down",),
         )
-    if delivered(BOARD_DISPATCH_TITLE, board_day_start(now)):
+    if delivered(BOARD_DISPATCH_TITLE, board_day_start(now)).delivered:
         return SlotPlan(
             layers=dce, gate=dce,
             notices=("notice::the board was refreshed on time by a dispatched run today — "
@@ -269,13 +355,27 @@ def delivered_from_runs(
     return False
 
 
+def record_from_runs(
+    runs: Iterable[Mapping[str, Any]],
+    title: str,
+    jobs_of: Callable[[int], list[Mapping[str, Any]]],
+) -> DispatchRecord:
+    """Every run titled ``title`` as evidence, and whether one delivered."""
+    runs = list(runs)
+    seen = tuple(
+        f"{run['databaseId']} {run.get('conclusion') or run.get('status')}"
+        for run in runs if run.get("displayTitle") == title
+    )
+    return DispatchRecord(delivered=delivered_from_runs(runs, title, jobs_of), runs=seen)
+
+
 def _gh_json(args: list[str]) -> Any:
     # check=True: a failed lookup fails the run rather than guessing either way.
     out = subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
     return json.loads(out)
 
 
-def gh_delivered(title: str, since: datetime) -> bool:
+def gh_delivered(title: str, since: datetime) -> DispatchRecord:
     runs = _gh_json([
         "run", "list", "--workflow", WORKFLOW, "--event", "workflow_dispatch",
         "--created", f">={since.astimezone(timezone.utc):%Y-%m-%dT%H:%M:%SZ}",
@@ -285,7 +385,7 @@ def gh_delivered(title: str, since: datetime) -> bool:
     def jobs_of(run_id: int) -> list[Mapping[str, Any]]:
         return list(_gh_json(["run", "view", str(run_id), "--json", "jobs"]).get("jobs") or [])
 
-    return delivered_from_runs(runs, title, jobs_of)
+    return record_from_runs(runs, title, jobs_of)
 
 
 def main(argv: list[str] | None = None) -> int:
