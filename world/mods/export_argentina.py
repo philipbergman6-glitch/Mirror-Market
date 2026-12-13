@@ -72,9 +72,11 @@ DEX_ANNEX = {"seccion": "primera", "nroAnexo": "2", "idAnexo": "7670081", "fecha
 INFOLEG = "https://servicios.infoleg.gob.ar/infolegInternet/verNorma.do?id=426351"
 BCR_EST = "https://www.bcr.com.ar/es/mercados/gea/estimaciones-nacionales-de-produccion/estimaciones"
 BCR_WK = "https://www.bcr.com.ar/es/mercados/gea/seguimiento-de-cultivos/informe-semanal-zona-nucleo"
-# The weekly core-zone PDF: gea_<n>_<yyyy>_<mm>_<dd>.pdf, and BCR may re-post a corrected file with a
-# _v<k> suffix (gea_998_2026_12_03_v2.pdf, 4 Dec 2026). Resolved from the listing each run.
-BCR_WK_PDF = re.compile(r"gea_\d+_\d{4}_\d\d_\d\d(?:_v\d+)?\.pdf$")
+# The weekly core-zone PDF: gea_<n>_<yyyy>_<mm>_<dd>.pdf, and BCR may re-post it with one free suffix word
+# (gea_998_2026_12_03_v2.pdf 4 Dec 2026, gea_999_2026_12_10_ok.pdf 10 Dec 2026). The suffix is not whitelisted:
+# the file is proven the week's report by its own "Semana al" stamp equal to the named date (bcr_weekly_week).
+# Resolved from the listing each run.
+BCR_WK_PDF = re.compile(r"gea_\d+_(\d{4})_(\d\d)_(\d\d)(?:_[A-Za-z0-9]+)?\.pdf$")
 BCBA = "https://www.bolsadecereales.com/estimaciones-informes"
 # MAGyP Estimaciones Agrícolas: the weekly report (Thursdays) lists its PDFs by month on this page.
 # The PDF name carries the date and changes every week (rotating-URL trap): resolved from the listing each run.
@@ -668,6 +670,31 @@ def magyp_progress() -> dict:
                           page=MAGYP_EST_LIST.format(ym=rep.strftime('%Y-%m')), unit="hectares; % of area to sow")}
 
 
+def bcr_weekly_link(content: bytes) -> tuple[str, date]:
+    """The listing's one weekly core-zone PDF: its absolute URL and the date its name carries."""
+    _, s = page_text(content)
+    hrefs = list(dict.fromkeys(a["href"] for a in s.find_all("a", href=True) if BCR_WK_PDF.search(a["href"])))
+    if not hrefs:
+        raise ScraperShapeError("BCR weekly: no gea_<n>_<yyyy>_<mm>_<dd>[_<word>].pdf link, layout changed")
+    if len(hrefs) > 1:
+        raise ScraperShapeError(f"BCR weekly: {len(hrefs)} different gea_ PDF links, layout changed: {hrefs}")
+    href = hrefs[0]
+    y, mo, d = BCR_WK_PDF.search(href).groups()
+    return (href if href.startswith("http") else "https://www.bcr.com.ar" + href), date(int(y), int(mo), int(d))
+
+
+def bcr_weekly_week(pdf_text: str, named: date) -> date:
+    """The PDF's own "Semana al <date>" stamp, which must be the week its file name carries."""
+    wk = re.search(r"Semana al (\d{1,2} de \w+ de \d{4})", pdf_text)
+    if not wk:
+        raise ScraperShapeError("BCR weekly PDF: no 'Semana al' stamp")
+    week = fecha_es(wk.group(1))
+    if week != named:
+        raise ScraperShapeError(f"BCR weekly PDF: stamped {week.isoformat()} but its file is named "
+                                f"{named.isoformat()}, not this listing's report")
+    return week
+
+
 def bcr() -> dict:
     out = {}
     try:
@@ -706,20 +733,14 @@ def bcr() -> dict:
     except requests.RequestException as exc:
         out["national"] = na(f"BCR national estimate page unreachable ({exc})")
     try:
-        r = get(BCR_WK)
-        _, s = page_text(r.content)
-        pdfs = [a["href"] for a in s.find_all("a", href=True) if BCR_WK_PDF.search(a["href"])]
-        if not pdfs:
-            raise ScraperShapeError("BCR weekly: no gea_<n>_<date>[_v<k>].pdf link, layout changed")
-        url = pdfs[0] if pdfs[0].startswith("http") else "https://www.bcr.com.ar" + pdfs[0]
+        url, named = bcr_weekly_link(get(BCR_WK).content)
         raw = get(url).content
         pt = re.sub(r"\s+", " ", " ".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(raw)).pages))
-        wk = re.search(r"Semana al (\d{1,2} de \w+ de \d{4})", pt)
+        week = bcr_weekly_week(pt, named)
+        wk = re.search(r"Semana al \d{1,2} de \w+ de \d{4}", pt)
         m = re.search(r"La siembra de soja de 1ra alcanza el (\d+)% del área intencionada en la región núcleo[^.]*\.",
                       pt)
-        if not wk:
-            raise ScraperShapeError("BCR weekly PDF: no 'Semana al' stamp")
-        out["core"] = {"state": "ok", "week": fecha_es(wk.group(1)).isoformat(),
+        out["core"] = {"state": "ok", "week": week.isoformat(),
                        "first_soy_planted_pct": float(m.group(1)) if m else None,
                        "why": ({} if m else
                                {"first_soy_planted_pct": "this week's report has no first-crop soy planting sentence"}),
