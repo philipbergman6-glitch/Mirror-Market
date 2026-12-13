@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 from bs4 import BeautifulSoup
@@ -47,9 +48,37 @@ def _fetch(url: str) -> str:
         return response.read().decode("utf-8")
 
 
+PAGE_RETRY_WAITS = (10, 30)  # seconds before the 2nd and 3rd read of one page
+
+
+def _fetch_page(url: str, *, fetch=None, sleep=None) -> str:
+    """Read one published page, asking again after a 5xx or a dropped connection.
+
+    GitHub Pages answers a burst of 503s right after a deploy (Update Dashboard run
+    49124789947 smoked red on one while the site served 200 moments later). A 4xx is a
+    page that is really missing and fails at once; a third 5xx fails, naming every try.
+    """
+    fetch = fetch or _fetch
+    sleep = sleep or time.sleep
+    errors: list[str] = []
+    for attempt in range(len(PAGE_RETRY_WAITS) + 1):
+        if attempt:
+            sleep(PAGE_RETRY_WAITS[attempt - 1])
+        try:
+            return fetch(url)
+        except HTTPError as exc:
+            if exc.code < 500:
+                raise
+            errors.append(f"HTTP {exc.code}")
+        except URLError as exc:
+            errors.append(str(exc.reason) or type(exc).__name__)
+        print(f"page read: {url} — {errors[-1]} (attempt {attempt + 1})")
+    raise RuntimeError(f"{url}: not served after {len(errors)} attempts: {'; '.join(errors)}")
+
+
 def _load_remote(base_url: str) -> dict[str, str]:
     base = base_url.rstrip("/") + "/"
-    return {path: _fetch(base + path) for path in expected_site_paths()}
+    return {path: _fetch_page(base + path) for path in expected_site_paths()}
 
 
 def _generated_at(html: str) -> datetime | None:
