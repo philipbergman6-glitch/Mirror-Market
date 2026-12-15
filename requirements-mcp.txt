@@ -2,4 +2,4 @@
 # requirements, never by the pipeline: the pipeline's import graph must not
 # pick up a server framework. Pinned to a release at least two weeks old.
 -r requirements.txt
-fastmcp~=4.1.3
+fastmcp~=4.2.6

@@ -1,35 +1,35 @@
 # Compatible-release pins (~=) against the versions the pipeline is
 # developed and tested with — yfinance/akshare especially have a history
 # of breaking minor releases.
-yfinance~=1.5.2
-pandas~=3.0.5
+yfinance~=1.8.0
+pandas~=3.1.1
 requests~=2.34.2
 cot-reports~=0.1.3
 openpyxl~=3.1.5
-akshare~=1.18.80
-plotly~=6.9.0
+akshare~=1.20.70
+plotly~=7.2.0
 jinja2~=3.1.6
 beautifulsoup4~=4.15.0
 xlrd~=2.0.2
-pypdf~=6.14.2
+pypdf~=7.2.0
 # Layer 38 (ANEC) reads a sparse PDF table by glyph position; pypdf drops the
 # x position of the first cell of each row, so the column would be a guess.
 pdfplumber==0.11.11
-pyyaml~=6.0.3
+pyyaml~=6.0.4
 # Layer 29 (EPA RFS) reads RIN prices from EPA's Qlik Sense engine, which
 # speaks JSON-RPC over a websocket and nothing else. Already in the tree via
 # yfinance; pinned here because fetchers/epa_rfs.py imports it directly.
-websockets~=16.1.1
+websockets~=17.4.0
 # Layer 34 (NOAA NHC) publishes its forecast track and wind radii as zipped
 # ESRI shapefiles. Pure Python, no compiled wheel.
-pyshp~=3.1.6
+pyshp~=3.1.10
 # The durable DB seed (pipeline/db_snapshot.py) speaks to Cloudflare R2 over
 # its S3-compatible API. Imported lazily — only the deploy workflow's
 # seed/snapshot steps use it, and only when the R2 secrets are set.
-boto3~=1.43.0
+boto3~=1.44.13
 # Loads the local .env before config.py binds its key constants. Inert in CI,
 # which sets its keys from GitHub secrets and ships no .env.
-python-dotenv~=1.2.3
+python-dotenv~=1.2.4
 # The globe's daily cloud layer (world/clouds.py, #710) decodes NASA GIBS PNGs and encodes WebP.
 # pdfplumber needs Pillow>=13; dependabot moves the two together (group pdf-imaging).
 pillow~=13.0.0
